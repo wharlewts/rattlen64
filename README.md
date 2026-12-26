@@ -30,7 +30,7 @@ No copyrighted ROMs, BIOS dumps, or game files are included in this repo. Bring 
 All 12 crates check and prove clean under ANTT with zero axioms and zero host floats.
 
 What passes today:
-- `nemu64-test` (`n64-systemtest` v3.0.0): all ~4,700 subtests pass
+- [`nemu64-test` base profile](tools/nemu64_runner/README.md) passed 4,742 of 4,742 cases on the pinned image
 - `PeterLemon-N64` core CPU and CP1 suite: 123 of 125 ROMs pass (all 123 functional ROMs pass)
 - `PeterLemon-N64` extra hardware ROMs (RSP, RDP, RDRAM, Interrupt, RCP): 50 of 65 pass (including `COP1FullMode`, `RDPTest`, and the core `RSPTest/CPU` and `RSPTest/CP2` suites)
 - `n64-tests` (and `simpleboot`): all 52 ROMs pass (~3.2M instruction executions)
