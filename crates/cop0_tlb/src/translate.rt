@@ -1,0 +1,229 @@
+//! NEC VR4300i virtual-to-physical address translation across 32-bit and 64-bit
+//! segments (`KUSEG/USEG`, `KSEG0`, `KSEG1`, `KSSEG`, `KSEG2`, `XUSEG`, `XSSEG`,
+//! `XKPHYS`, `XKSEG`) with formal contracts on KSEG0/KSEG1 direct physical mapping.
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 4
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu.vhd
+//! - https://github.com/CTSRD-CHERI/sail-cheri-mips/blob/master/mips/mips_tlb.sail
+#![dialect(Rust)]
+
+use crate::cop0::{Cop0, MODE_KERNEL, MODE_SUPERVISOR, MODE_USER, STATUS_ERL};
+use crate::tlb::{tlb_lookup, Tlb, TlbLookup};
+
+/// Start and end of canonical 64-bit sign-extended KSEG0 (unmapped, cached).
+pub const KSEG0_BASE: u64 = 0xFFFF_FFFF_8000_0000;
+pub const KSEG0_END: u64 = 0xFFFF_FFFF_9FFF_FFFF;
+
+/// Start and end of canonical 64-bit sign-extended KSEG1 (unmapped, uncached).
+pub const KSEG1_BASE: u64 = 0xFFFF_FFFF_A000_0000;
+pub const KSEG1_END: u64 = 0xFFFF_FFFF_BFFF_FFFF;
+
+/// Successful virtual-to-physical address translation.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Translation {
+    pub phys: u32,
+    pub cached: bool,
+}
+
+/// Fault produced during VR4300i virtual address translation.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TranslateError {
+    TlbRefill,
+    TlbInvalid,
+    TlbMod,
+    AddressError,
+}
+
+/// Outcome of `translate_vaddr`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TranslateResult {
+    Mapped(Translation),
+    Fault(TranslateError),
+}
+
+/// Direct physical mapping for canonical `KSEG0` (`0xFFFF_FFFF_8000_0000..=0xFFFF_FFFF_9FFF_FFFF`).
+pub fn kseg0_phys(vaddr: u64) -> u32
+    requires { 0xFFFF_FFFF_8000_0000 ≤ vaddr × vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF }
+    ensures { result ≡ vaddr - 0xFFFF_FFFF_8000_0000 × result < 0x2000_0000 }
+{
+    vaddr.wrapping_sub(KSEG0_BASE) as u32
+}
+
+/// Direct physical mapping for canonical `KSEG1` (`0xFFFF_FFFF_A000_0000..=0xFFFF_FFFF_BFFF_FFFF`).
+pub fn kseg1_phys(vaddr: u64) -> u32
+    requires { 0xFFFF_FFFF_A000_0000 ≤ vaddr × vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF }
+    ensures { result ≡ vaddr - 0xFFFF_FFFF_A000_0000 × result < 0x2000_0000 }
+{
+    vaddr.wrapping_sub(KSEG1_BASE) as u32
+}
+
+/// Translate a canonical `KSEG0` address directly to physical memory (cached unless `Config.K0 == 2`).
+pub fn translate_kseg0(vaddr: u64, config: u32) -> Translation
+    requires { 0xFFFF_FFFF_8000_0000 ≤ vaddr × vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF }
+    ensures { result.phys ≡ vaddr - 0xFFFF_FFFF_8000_0000 × result.phys < 0x2000_0000 }
+{
+    let phys = kseg0_phys(vaddr);
+    let cached = (config & 7) != 2;
+    Translation { phys, cached }
+}
+
+/// Translate a canonical `KSEG1` address directly to uncached physical memory.
+pub fn translate_kseg1(vaddr: u64) -> Translation
+    requires { 0xFFFF_FFFF_A000_0000 ≤ vaddr × vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF }
+    ensures {
+        result.phys ≡ vaddr - 0xFFFF_FFFF_A000_0000
+            × result.phys < 0x2000_0000
+            × result.cached ≡ false
+    }
+{
+    Translation {
+        phys: kseg1_phys(vaddr),
+        cached: false,
+    }
+}
+
+/// Resolve a TLB-mapped address through the 32-entry joint TLB.
+fn translate_via_tlb(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool) -> TranslateResult {
+    let asid = (cop0.entry_hi & 0xFF) as u8;
+    match tlb_lookup(tlb, vaddr, asid) {
+        TlbLookup::Miss => TranslateResult::Fault(TranslateError::TlbRefill),
+        TlbLookup::Hit {
+            index: _,
+            phys,
+            valid,
+            dirty,
+            cached,
+        } => {
+            if !valid {
+                TranslateResult::Fault(TranslateError::TlbInvalid)
+            } else if is_write && !dirty {
+                TranslateResult::Fault(TranslateError::TlbMod)
+            } else {
+                TranslateResult::Mapped(Translation { phys, cached })
+            }
+        }
+    }
+}
+
+/// Translate `vaddr` in 32-bit compatibility mode (`KX`/`SX`/`UX` disabled).
+///
+/// VR4300i silicon quirk (verified by `nemu64-test` `AddressErrorVsTlbMiss32` and
+/// `AddressUpperBitsWithTlbEntry32`): when bit 31 is 0 (KUSEG/USEG), the upper 32 bits
+/// are NOT rejected as AddressError; instead TLB lookup compares bits `63..62` (R) and
+/// `39..13` (VPN2). When bit 31 is 1 (KSEG0/KSEG1/KSSEG/KSEG2), canonical sign-extension
+/// (`vaddr >> 32 == 0xFFFF_FFFF`) is required, otherwise AddressError is raised.
+/// Normalize a faulting virtual address for `BadVAddr`/`EntryHi` per VR4300i silicon:
+/// in 32-bit User mode with bit 31 = 0, bits `63..62` (R) and `39..32` are cleared.
+pub fn fault_vaddr(cop0: &Cop0, vaddr: u64) -> u64 {
+    if cop0.effective_mode() == MODE_USER && !cop0.is_64bit_mode() && (vaddr & 0x8000_0000) == 0 {
+        vaddr & !0xC000_00FF_0000_0000u64
+    } else {
+        vaddr
+    }
+}
+
+fn translate_32bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32) -> TranslateResult {
+    if (vaddr & 0x8000_0000) == 0 {
+        // KUSEG / USEG: unmapped & uncached when Status.ERL == 1, else TLB-mapped.
+        if (cop0.status & STATUS_ERL) != 0 {
+            return TranslateResult::Mapped(Translation {
+                phys: (vaddr & 0x7FFF_FFFF) as u32,
+                cached: false,
+            });
+        }
+        let va_tlb = if mode == MODE_USER { vaddr & !0xC000_00FF_0000_0000u64 } else { vaddr };
+        return translate_via_tlb(cop0, tlb, va_tlb, is_write);
+    }
+    if (vaddr >> 32) != 0xFFFF_FFFF {
+        return TranslateResult::Fault(TranslateError::AddressError);
+    }
+    if vaddr >= KSEG0_BASE && vaddr <= KSEG0_END {
+        if mode != MODE_KERNEL {
+            return TranslateResult::Fault(TranslateError::AddressError);
+        }
+        return TranslateResult::Mapped(translate_kseg0(vaddr, cop0.config));
+    }
+    if vaddr >= KSEG1_BASE && vaddr <= KSEG1_END {
+        if mode != MODE_KERNEL {
+            return TranslateResult::Fault(TranslateError::AddressError);
+        }
+        return TranslateResult::Mapped(translate_kseg1(vaddr));
+    }
+    if vaddr >= 0xFFFF_FFFF_C000_0000 && vaddr <= 0xFFFF_FFFF_DFFF_FFFF {
+        if mode != MODE_KERNEL && mode != MODE_SUPERVISOR {
+            return TranslateResult::Fault(TranslateError::AddressError);
+        }
+        return translate_via_tlb(cop0, tlb, vaddr, is_write);
+    }
+    // KSEG2 / KSEG3: 0xFFFF_FFFF_E000_0000..=0xFFFF_FFFF_FFFF_FFFF (Kernel only).
+    if mode != MODE_KERNEL {
+        return TranslateResult::Fault(TranslateError::AddressError);
+    }
+    translate_via_tlb(cop0, tlb, vaddr, is_write)
+}
+
+/// Translate `vaddr` in 64-bit extended addressing mode (`XUSEG`, `XSSEG`, `XKPHYS`,
+/// `XKSEG`, and 32-bit compatibility segments `CKSEG0`/`CKSEG1`/`CKSSEG`/`CKSEG3`).
+fn translate_64bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32) -> TranslateResult {
+    if vaddr <= 0x0000_00FF_FFFF_FFFF {
+        // XUSEG (40-bit user virtual address space).
+        if (cop0.status & STATUS_ERL) != 0 && vaddr <= 0x0000_0000_7FFF_FFFF {
+            return TranslateResult::Mapped(Translation {
+                phys: (vaddr & 0x7FFF_FFFF) as u32,
+                cached: false,
+            });
+        }
+        return translate_via_tlb(cop0, tlb, vaddr, is_write);
+    }
+    if vaddr >= 0x4000_0000_0000_0000 && vaddr <= 0x4000_00FF_FFFF_FFFF {
+        // XSSEG (Kernel/Supervisor).
+        if mode != MODE_KERNEL && mode != MODE_SUPERVISOR {
+            return TranslateResult::Fault(TranslateError::AddressError);
+        }
+        return translate_via_tlb(cop0, tlb, vaddr, is_write);
+    }
+    if vaddr >= 0x8000_0000_0000_0000 && vaddr <= 0xBFFF_FFFF_FFFF_FFFF {
+        // XKPHYS (Kernel only; bits 58..32 must be 0 on VR4300i).
+        if mode != MODE_KERNEL || ((vaddr >> 32) & 0x07FF_FFFF) != 0 {
+            return TranslateResult::Fault(TranslateError::AddressError);
+        }
+        let cca = ((vaddr >> 59) & 7) as u32;
+        return TranslateResult::Mapped(Translation {
+            phys: (vaddr & 0xFFFF_FFFF) as u32,
+            cached: cca != 2,
+        });
+    }
+    if vaddr >= 0xC000_0000_0000_0000 && vaddr <= 0xC000_00FF_7FFF_FFFF {
+        // XKSEG (Kernel only).
+        if mode != MODE_KERNEL {
+            return TranslateResult::Fault(TranslateError::AddressError);
+        }
+        return translate_via_tlb(cop0, tlb, vaddr, is_write);
+    }
+    if vaddr >= KSEG0_BASE {
+        return translate_32bit(cop0, tlb, vaddr, is_write, mode);
+    }
+    TranslateResult::Fault(TranslateError::AddressError)
+}
+
+/// Translate virtual address `vaddr` using VR4300i COP0 privilege/addressing state
+/// and the 32-entry joint TLB.
+pub fn translate_vaddr(
+    cop0: &Cop0,
+    tlb: &Tlb,
+    vaddr: u64,
+    is_write: bool,
+    is_fetch: bool,
+) -> TranslateResult {
+    // Instruction fetches must be 4-byte aligned (Address Error on misaligned PC).
+    if is_fetch && (vaddr & 3) != 0 {
+        return TranslateResult::Fault(TranslateError::AddressError);
+    }
+    let mode = cop0.effective_mode();
+    if cop0.is_64bit_mode() {
+        translate_64bit(cop0, tlb, vaddr, is_write, mode)
+    } else {
+        translate_32bit(cop0, tlb, vaddr, is_write, mode)
+    }
+}

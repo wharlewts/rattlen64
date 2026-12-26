@@ -1,0 +1,25 @@
+//! Verified N64 snapshot container (`N64S/v1`), 4 KiB page-diff deduplication,
+//! exponential-thinning rewind `Tape` (adopting `glassbox/proven/history`),
+//! and `.m64` controller input stream parser.
+//!
+//! Pure plain-data crate: `#![total]`, zero `#[partial]`, zero axioms, zero IO,
+//! strictly game-independent.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod hash;
+pub mod m64;
+pub mod snapshot;
+pub mod tape;
+
+pub use hash::{crc32, crc32_update, fnv1a_64, fnv1a_64_update};
+pub use m64::{encode_m64, parse_m64, parse_m64_header, M64Header, M64Movie, OSContPad, M64_HEADER_BYTES, M64_MAGIC};
+pub use snapshot::{
+    decode_snapshot, encode_snapshot, restore_rdram, take_diff, DirtyPage, N64Snapshot,
+    N64SnapshotHeader, FLAG_EXPANSION_PAK, FLAG_PAGE_DIFF, PAGE_SIZE, SNAPSHOT_HEADER_BYTES,
+    SNAPSHOT_MAGIC, SNAPSHOT_VERSION,
+};
+pub use tape::{
+    Tape, CHECKPOINT_INTERVAL, MOST_CHECKPOINTS, TAPE_HEADER_BYTES, TAPE_MAGIC, TAPE_VERSION,
+};

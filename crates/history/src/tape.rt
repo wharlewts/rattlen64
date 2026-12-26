@@ -1,0 +1,449 @@
+//! Verified sparse-checkpoint rewind `Tape` with exponential thinning,
+//! adopting `glassbox/proven/history/src/tape.rt`'s `ghost` invariant pattern.
+//!
+//! Invariants maintained across all operations (`new`, `record_input`, `save_checkpoint`,
+//! `seek`, `forget_later`, `thin_out`, `decode`):
+//! - `within`: `position <= inputs.len()`
+//! - `non_empty`: `checkpoints.len() > 0`
+//! - `root_at_zero`: `checkpoints[0].header.frame == 0`
+//! - `sorted`: checkpoint frames are monotonically non-decreasing
+//! - `bounded`: every checkpoint frame `<= inputs.len()`
+#![dialect(Rust)]
+
+use crate::hash::{
+    crc32_update, read_be_u16, read_be_u32, read_be_u64, write_be_u16, write_be_u32, write_be_u64,
+};
+use crate::snapshot::{self, N64Snapshot, MAX_SNAPSHOT_BYTES};
+
+ghost { from native.List use get_elem?, length, take };
+ghost { from std.List use ◌++◌ };
+
+/// Big-endian magic bytes `"N64T"` for serialized `Tape` containers.
+pub const TAPE_MAGIC: [u8; 4] = [0x4E, 0x36, 0x34, 0x54];
+/// Tape container format version (`N64T/v1`).
+pub const TAPE_VERSION: u16 = 1;
+/// Fixed big-endian `N64T/v1` header size in bytes.
+pub const TAPE_HEADER_BYTES: usize = 40;
+/// Maximum checkpoints kept before exponential thinning drops every other older checkpoint.
+pub const MOST_CHECKPOINTS: usize = 64;
+/// Default periodic checkpoint interval (60 VI frames = 1 second NTSC).
+pub const CHECKPOINT_INTERVAL: usize = 60;
+
+/// Verified recording tape: baseline frame-0 state, recorded 32-bit `OSContPad` inputs,
+/// and exponentially thinned sparse `N64Snapshot` checkpoints.
+#[derive(Drop)]
+pub struct Tape {
+    base_rdram: Vec<u8>,
+    base_aux: Vec<u8>,
+    inputs: Vec<u32>,
+    checkpoints: Vec<N64Snapshot>,
+    position: usize,
+    ghost within: { position ≤ length inputs },
+    ghost non_empty: { 0 < length checkpoints },
+    ghost root_at_zero: { (c : specs.Snapshot) → get_elem? checkpoints 0 ≡ Some c → c.header.frame ≡ 0 },
+    ghost sorted: {
+        (i : ℕ) (j : ℕ) (ci : specs.Snapshot) (cj : specs.Snapshot) →
+        i ≤ j → get_elem? checkpoints i ≡ Some ci → get_elem? checkpoints j ≡ Some cj →
+        ci.header.frame ≤ cj.header.frame
+    },
+    ghost bounded: {
+        (i : ℕ) (c : specs.Snapshot) →
+        get_elem? checkpoints i ≡ Some c → c.header.frame ≤ length inputs
+    },
+}
+
+impl Tape {
+    /// Create a fresh `Tape` rooted at frame 0 with baseline `(base_rdram, base_aux)`.
+    pub fn new(base_rdram: Vec<u8>, base_aux: Vec<u8>) -> Tape
+        requires { length base_rdram ≤ 0x1000_0000 }
+        requires { length base_aux ≤ 0x1000_0000 }
+        ensures { result.position ≡ 0 }
+        ensures { length result.inputs ≡ 0 }
+        ensures { length result.checkpoints ≡ 1 }
+    {
+        let root = snapshot::take_diff(0, &base_rdram, &base_rdram, base_aux.clone());
+        let mut checkpoints = Vec::new();
+        checkpoints.push(root);
+        Tape {
+            base_rdram,
+            base_aux,
+            inputs: Vec::new(),
+            checkpoints,
+            position: 0,
+        }
+    }
+
+    /// Reference to the baseline frame-0 RDRAM buffer.
+    pub fn base_rdram(&self) -> &[u8] {
+        &self.base_rdram
+    }
+
+    /// Reference to the baseline frame-0 aux register blob.
+    pub fn base_aux(&self) -> &[u8] {
+        &self.base_aux
+    }
+
+    /// Recorded 4-byte `OSContPad` input words.
+    pub fn inputs(&self) -> &[u32] {
+        &self.inputs
+    }
+
+    /// Number of recorded input frames.
+    pub fn len(&self) -> usize
+        ensures { result ≡ length self.now.inputs }
+    {
+        self.inputs.len()
+    }
+
+    /// Current frame cursor (`<= len()`).
+    pub fn position(&self) -> usize
+        ensures { result ≡ self.now.position }
+    {
+        self.position
+    }
+
+    /// Number of stored sparse checkpoints (`>= 1`).
+    pub fn checkpoint_count(&self) -> usize
+        ensures { result ≡ length self.now.checkpoints }
+        ensures { 0 < result }
+    {
+        self.checkpoints.len()
+    }
+
+    /// Borrow checkpoint at `idx`.
+    pub fn checkpoint(&self, idx: usize) -> &N64Snapshot
+        requires { idx < length self.now.checkpoints }
+    {
+        &self.checkpoints[idx]
+    }
+
+    /// Record one `OSContPad` input word at the current cursor.
+    /// If the cursor was rewound, discards future inputs and checkpoints first (exact `glassbox` rule).
+    pub fn record_input(&mut self, pad: u32)
+        ensures same_base { self.new.base_rdram ≡ self.old.base_rdram }
+        ensures adds { self.new.inputs ≡ take self.old.position self.old.inputs ++ [ pad ] }
+        ensures moves { self.new.position ≡ self.old.position + 1 }
+    {
+        if self.position < self.inputs.len() {
+            self.forget_later();
+        }
+        self.inputs.push(pad);
+        self.position += 1;
+    }
+
+    /// Save a sparse checkpoint at `frame`.
+    /// Rejects (returning `false`) if `snap.header.frame != frame`, `frame == 0`,
+    /// `frame > inputs.len()`, or `frame` is not strictly after the latest checkpoint.
+    /// When `checkpoints.len() >= MOST_CHECKPOINTS`, runs exponential thinning first.
+    pub fn save_checkpoint(&mut self, frame: u64, snap: N64Snapshot) -> bool
+        ensures same_inputs { self.new.inputs ≡ self.old.inputs }
+        ensures same_pos { self.new.position ≡ self.old.position }
+    {
+        if snap.header.frame != frame || frame == 0 || frame > (self.inputs.len() as u64) {
+            return false;
+        }
+        let last_idx = self.checkpoints.len() - 1;
+        if frame <= self.checkpoints[last_idx].header.frame {
+            return false;
+        }
+        if self.checkpoints.len() >= MOST_CHECKPOINTS {
+            self.thin_out();
+        }
+        self.checkpoints.push(snap);
+        true
+    }
+
+    /// Find the index of the latest checkpoint whose frame is `<= target_frame`.
+    ///
+    /// Formally proved:
+    /// - `in_bounds`: `result < checkpoints.len()`
+    /// - `not_after`: `checkpoints[result].header.frame <= target_frame`
+    /// - `latest`: for every checkpoint `k` with `frame <= target_frame`, `checkpoints[k].frame <= checkpoints[result].frame`
+    pub fn nearest_checkpoint(&self, target_frame: u64) -> usize
+        requires { 0 < length self.now.checkpoints }
+        ensures in_bounds { result < length self.now.checkpoints }
+        ensures not_after {
+            (c : specs.Snapshot) →
+            get_elem? self.now.checkpoints result ≡ Some c → c.header.frame ≤ target_frame
+        }
+        ensures latest {
+            (k : ℕ) (ck : specs.Snapshot) (cr : specs.Snapshot) →
+            get_elem? self.now.checkpoints k ≡ Some ck →
+            get_elem? self.now.checkpoints result ≡ Some cr →
+            ck.header.frame ≤ target_frame → ck.header.frame ≤ cr.header.frame
+        }
+    {
+        let mut best: usize = 0;
+        let mut best_frame: u64 = 0;
+        let mut index: usize = 0;
+        while index < self.checkpoints.len() {
+            let at = self.checkpoints[index].header.frame;
+            if at <= target_frame && at >= best_frame {
+                best_frame = at;
+                best = index;
+            }
+            index += 1;
+        }
+        best
+    }
+
+    /// Rewind or fast-forward cursor to `target_frame` (if `<= len()`), returning the
+    /// index of the nearest checkpoint `<= target_frame` to restore from.
+    pub fn seek(&mut self, target_frame: u64) -> Option<usize>
+        ensures same_inputs { self.new.inputs ≡ self.old.inputs }
+        ensures arrives { target_frame ≤ length self.old.inputs → self.new.position ≡ target_frame }
+        ensures refuses { length self.old.inputs < target_frame → result ≡ None × self.new ≡ self.old }
+    {
+        if target_frame > (self.inputs.len() as u64) {
+            return None;
+        }
+        let idx = self.nearest_checkpoint(target_frame);
+        self.position = target_frame as usize;
+        Some(idx)
+    }
+
+    /// Reconstruct full RDRAM at checkpoint `idx` from `base_rdram`.
+    pub fn restore_checkpoint_rdram(&self, idx: usize) -> Vec<u8>
+        requires { idx < length self.now.checkpoints }
+    {
+        snapshot::restore_rdram(&self.checkpoints[idx], &self.base_rdram)
+    }
+
+    /// Drop inputs and checkpoints strictly after `self.position` (preserves root checkpoint 0).
+    fn forget_later(&mut self)
+        ensures { self.new.base_rdram ≡ self.old.base_rdram }
+        ensures { self.new.position ≡ self.old.position }
+        ensures { self.new.inputs ≡ take self.old.position self.old.inputs }
+    {
+        let limit = self.position as u64;
+        let mut index: usize = 0;
+        while index < self.checkpoints.len() {
+            if self.checkpoints[index].header.frame > limit {
+                let _ = self.checkpoints.remove(index);
+            } else {
+                index += 1;
+            }
+        }
+        self.inputs.truncate(self.position);
+    }
+
+    /// Exponential thinning (`glassbox/proven/history` pattern): drop every other checkpoint
+    /// in the older half while always preserving root checkpoint `0` and monotonic ordering.
+    fn thin_out(&mut self)
+        ensures { self.new.base_rdram ≡ self.old.base_rdram }
+        ensures { self.new.position ≡ self.old.position }
+        ensures { self.new.inputs ≡ self.old.inputs }
+        ensures keeps_bound {
+            (bound : ℕ) →
+            ((j : ℕ) (cj : specs.Snapshot) → get_elem? self.old.checkpoints j ≡ Some cj → cj.header.frame ≤ bound) →
+            ((i : ℕ) (ci : specs.Snapshot) → get_elem? self.new.checkpoints i ≡ Some ci → ci.header.frame ≤ bound)
+        }
+    {
+        let mut index: usize = 1;
+        while index < MOST_CHECKPOINTS / 4 && index < self.checkpoints.len() {
+            let _ = self.checkpoints.remove(index);
+            index += 1;
+        }
+    }
+
+    /// Serialize the entire `Tape` into big-endian `N64T/v1` wire format with CRC-32.
+    pub fn encode(&self) -> Vec<u8> {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&self.base_rdram);
+        payload.extend_from_slice(&self.base_aux);
+        for i in 0usize..self.inputs.len() {
+            write_be_u32(&mut payload, self.inputs[i]);
+        }
+        for i in 0usize..self.checkpoints.len() {
+            let enc = snapshot::encode_snapshot(&self.checkpoints[i]);
+            write_be_u32(&mut payload, enc.len() as u32);
+            payload.extend_from_slice(&enc);
+        }
+        let mut prefix = Vec::with_capacity(32);
+        prefix.push(TAPE_MAGIC[0]);
+        prefix.push(TAPE_MAGIC[1]);
+        prefix.push(TAPE_MAGIC[2]);
+        prefix.push(TAPE_MAGIC[3]);
+        write_be_u16(&mut prefix, TAPE_VERSION);
+        write_be_u16(&mut prefix, 0);
+        write_be_u64(&mut prefix, self.position as u64);
+        write_be_u32(&mut prefix, self.base_rdram.len() as u32);
+        write_be_u32(&mut prefix, self.base_aux.len() as u32);
+        write_be_u32(&mut prefix, self.inputs.len() as u32);
+        write_be_u32(&mut prefix, self.checkpoints.len() as u32);
+        let crc = !crc32_update(crc32_update(0xFFFF_FFFF, &prefix), &payload);
+        let mut out = Vec::with_capacity(TAPE_HEADER_BYTES.wrapping_add(payload.len()));
+        out.extend_from_slice(&prefix);
+        write_be_u32(&mut out, crc);
+        write_be_u32(&mut out, 0);
+        out.extend_from_slice(&payload);
+        out
+    }
+
+    /// Deserialize a big-endian `N64T/v1` `Tape` verifying CRC-32 and all `Tape` invariants.
+    pub fn decode(bytes: &[u8]) -> Option<Tape> {
+        decode_tape(bytes)
+    }
+}
+
+/// Parsed raw `N64T/v1` header fields.
+#[derive(Clone, Copy)]
+struct TapeHeader {
+    position: usize,
+    base_rdram_len: usize,
+    base_aux_len: usize,
+    input_count: usize,
+    checkpoint_count: usize,
+    crc32: u32,
+}
+
+fn decode_tape_header(bytes: &[u8]) -> Option<TapeHeader> {
+    if bytes.len() < TAPE_HEADER_BYTES {
+        return None;
+    }
+    if bytes[0] != TAPE_MAGIC[0]
+        || bytes[1] != TAPE_MAGIC[1]
+        || bytes[2] != TAPE_MAGIC[2]
+        || bytes[3] != TAPE_MAGIC[3]
+    {
+        return None;
+    }
+    if read_be_u16(bytes, 4) != TAPE_VERSION {
+        return None;
+    }
+    let position = read_be_u64(bytes, 8) as usize;
+    let base_rdram_len = read_be_u32(bytes, 16) as usize;
+    let base_aux_len = read_be_u32(bytes, 20) as usize;
+    let input_count = read_be_u32(bytes, 24) as usize;
+    let checkpoint_count = read_be_u32(bytes, 28) as usize;
+    let crc32 = read_be_u32(bytes, 32);
+    if position > input_count || checkpoint_count == 0 {
+        return None;
+    }
+    if base_rdram_len > MAX_SNAPSHOT_BYTES || base_aux_len > MAX_SNAPSHOT_BYTES {
+        return None;
+    }
+    Some(TapeHeader {
+        position,
+        base_rdram_len,
+        base_aux_len,
+        input_count,
+        checkpoint_count,
+        crc32,
+    })
+}
+
+fn decode_inputs(bytes: &[u8], cursor: usize, count: usize) -> Option<(Vec<u32>, usize)>
+    ensures {
+        (pair : List ℕ × ℕ) → result ≡ Some pair → length pair.0 ≡ count
+    }
+{
+    let needed = count.checked_mul(4)?;
+    if bytes.len() < cursor || bytes.len() - cursor < needed {
+        return None;
+    }
+    let mut inputs = Vec::with_capacity(count);
+    for i in 0usize..count {
+        let off = cursor + i * 4;
+        inputs.push(read_be_u32(bytes, off));
+    }
+    Some((inputs, cursor + needed))
+}
+
+fn decode_checkpoints(
+    bytes: &[u8],
+    cursor: usize,
+    count: usize,
+    max_frame: usize,
+) -> Option<(Vec<N64Snapshot>, usize)>
+    requires { 0 < count }
+    ensures {
+        (pair : List specs.Snapshot × ℕ) → result ≡ Some pair →
+        0 < length pair.0
+        × ((c : specs.Snapshot) → get_elem? pair.0 0 ≡ Some c → c.header.frame ≡ 0)
+        × ((i : ℕ) (j : ℕ) (ci : specs.Snapshot) (cj : specs.Snapshot) →
+            i ≤ j → get_elem? pair.0 i ≡ Some ci → get_elem? pair.0 j ≡ Some cj →
+            ci.header.frame ≤ cj.header.frame)
+        × ((i : ℕ) (c : specs.Snapshot) → get_elem? pair.0 i ≡ Some c → c.header.frame ≤ max_frame)
+    }
+{
+    let mut checkpoints: Vec<N64Snapshot> = Vec::with_capacity(count);
+    let mut pos = cursor;
+    let mut prev_frame: u64 = 0;
+    let mut idx: usize = 0;
+    while idx < count {
+        if bytes.len() < pos || bytes.len() - pos < 4 {
+            return None;
+        }
+        let enc_len = read_be_u32(bytes, pos) as usize;
+        pos += 4;
+        if bytes.len() - pos < enc_len {
+            return None;
+        }
+        let snap = match snapshot::decode_snapshot(&bytes[pos..pos + enc_len]) {
+            Some(s) => s,
+            None => return None,
+        };
+        let f = snap.header.frame;
+        if idx == 0 && f != 0 {
+            return None;
+        }
+        if f < prev_frame || f > (max_frame as u64) {
+            return None;
+        }
+        prev_frame = f;
+        checkpoints.push(snap);
+        pos += enc_len;
+        idx += 1;
+    }
+    Some((checkpoints, pos))
+}
+
+fn decode_tape(bytes: &[u8]) -> Option<Tape> {
+    if bytes.len() < TAPE_HEADER_BYTES {
+        return None;
+    }
+    let hdr = match decode_tape_header(bytes) {
+        Some(h) => h,
+        None => return None,
+    };
+    if hdr.position > hdr.input_count || hdr.checkpoint_count == 0 {
+        return None;
+    }
+    let expected_crc = !crc32_update(
+        crc32_update(0xFFFF_FFFF, &bytes[0..32]),
+        &bytes[TAPE_HEADER_BYTES..],
+    );
+    if expected_crc != hdr.crc32 {
+        return None;
+    }
+    let mut pos = TAPE_HEADER_BYTES;
+    if bytes.len() - pos < hdr.base_rdram_len {
+        return None;
+    }
+    let base_rdram = bytes[pos..pos + hdr.base_rdram_len].to_vec();
+    pos += hdr.base_rdram_len;
+    if bytes.len() - pos < hdr.base_aux_len {
+        return None;
+    }
+    let base_aux = bytes[pos..pos + hdr.base_aux_len].to_vec();
+    pos += hdr.base_aux_len;
+    let (inputs, pos2) = match decode_inputs(bytes, pos, hdr.input_count) {
+        Some(p) => p,
+        None => return None,
+    };
+    let (checkpoints, pos3) = match decode_checkpoints(bytes, pos2, hdr.checkpoint_count, inputs.len()) {
+        Some(p) => p,
+        None => return None,
+    };
+    if pos3 != bytes.len() {
+        return None;
+    }
+    Some(Tape {
+        base_rdram,
+        base_aux,
+        inputs,
+        checkpoints,
+        position: hdr.position,
+    })
+}

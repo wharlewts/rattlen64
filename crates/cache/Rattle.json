@@ -1,0 +1,12 @@
+{
+  "name": "rattlen64_cache",
+  "version": "0.1.0",
+  "crates": {
+    "rattlen64_cache": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

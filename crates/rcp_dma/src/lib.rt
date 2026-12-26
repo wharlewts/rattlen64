@@ -1,0 +1,166 @@
+//! Verified non-coherent N64 RCP DMA engines (PI, SI, SP), MI interrupt controller,
+//! VI line counter, and exact RDRAM DMA write footprint tracking.
+//!
+//! All DMA engines read/write `Bus.rdram` directly (bypassing VR4300i D-cache!) and
+//! record exact `[start, end)` write footprints for the DMA Noninterference &
+//! Machine->Sequential Bridge Theorem.
+//!
+//! Pure plain-data state (zero IO, zero unsafe, `#![total]`, zero axioms).
+//! Strictly game-independent.
+//!
+//! Hardware References:
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/PI.vhd
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/SI.vhd
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RSP.vhd
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/MI.vhd
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/VI.vhd
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod mi;
+pub mod pi;
+pub mod si;
+pub mod sp;
+pub mod vi;
+
+pub use mi::{
+    mi_clear_intr, mi_irq_pending, mi_raise_intr, mi_write_mask, mi_write_mode, MI_INTR_AI,
+    MI_INTR_DP, MI_INTR_PI, MI_INTR_SI, MI_INTR_SP, MI_INTR_VI,
+};
+pub use pi::{
+    pi_dma_cart_to_rdram, pi_dma_rdram_to_cart, pi_exec_cart_to_rdram, pi_write_status,
+    PI_ROW_SIZE, PI_STATUS_DMA_BUSY, PI_STATUS_ERROR, PI_STATUS_IO_BUSY, PI_STATUS_IRQ,
+};
+pub use si::{si_clear_irq, si_dma_pif_to_rdram, si_dma_rdram_to_pif, SI_DMA_BYTES, SI_STATUS_IRQ};
+pub use sp::{
+    sp_clear_irq, sp_dma_rdram_to_sp, sp_dma_row_count, sp_dma_row_len, sp_dma_skip,
+    sp_dma_sp_to_rdram,
+};
+pub use vi::{vi_advance_line, vi_clear_irq, vi_read_rdram_u32, VI_DEFAULT_VSYNC};
+
+/// Which RCP DMA master produced an RDRAM write footprint.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DmaSource {
+    None,
+    PiCartToRdram,
+    SiPifToRdram,
+    SpMemToRdram,
+}
+
+/// Exact half-open physical RDRAM write footprint `[start, end)` emitted by a DMA transfer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DmaFootprint {
+    pub source: DmaSource,
+    pub start: u32,
+    pub end: u32,
+    pub non_empty: bool,
+}
+
+impl DmaFootprint {
+    /// Empty (no-write) DMA footprint.
+    pub fn empty() -> DmaFootprint {
+        DmaFootprint {
+            source: DmaSource::None,
+            start: 0,
+            end: 0,
+            non_empty: false,
+        }
+    }
+
+    /// Construct a footprint `[start, end)`; empty if `start >= end`.
+    pub fn from_range(source: DmaSource, start: u32, end: u32) -> DmaFootprint {
+        if start < end {
+            DmaFootprint {
+                source,
+                start,
+                end,
+                non_empty: true,
+            }
+        } else {
+            DmaFootprint::empty()
+        }
+    }
+
+    /// Returns `true` iff this write footprint overlaps physical byte range `[addr, addr + len)`.
+    pub fn overlaps(&self, addr: u32, len: u32) -> bool {
+        if !self.non_empty || len == 0 {
+            return false;
+        }
+        let s0 = self.start as u64;
+        let e0 = self.end as u64;
+        let s1 = addr as u64;
+        let e1 = s1.wrapping_add(len as u64);
+        s0 < e1 && s1 < e0
+    }
+
+    /// Returns `true` iff this write footprint touches the 16-byte D-cache line containing `paddr`.
+    pub fn overlaps_dcache_line(&self, paddr: u32) -> bool {
+        let line_start = paddr & !0x0Fu32;
+        self.overlaps(line_start, 16)
+    }
+
+    /// Returns `true` iff this footprint is strictly disjoint from `[addr, addr + len)`.
+    pub fn disjoint_from_range(&self, addr: u32, len: u32) -> bool {
+        !self.overlaps(addr, len)
+    }
+
+    /// Returns `true` iff this footprint is strictly disjoint from `paddr`'s 16 B D-cache line.
+    pub fn disjoint_from_dcache_line(&self, paddr: u32) -> bool {
+        !self.overlaps_dcache_line(paddr)
+    }
+}
+
+/// Cumulative log of all non-empty RCP DMA RDRAM write footprints.
+#[derive(Drop)]
+pub struct DmaLog {
+    pub entries: Vec<DmaFootprint>,
+    pub total_bytes_written: u64,
+}
+
+impl DmaLog {
+    /// Create an empty DMA write footprint log.
+    pub fn new() -> DmaLog {
+        DmaLog {
+            entries: Vec::new(),
+            total_bytes_written: 0,
+        }
+    }
+
+    /// Record a footprint if non-empty.
+    pub fn record(&mut self, fp: DmaFootprint) {
+        if fp.non_empty && fp.start < fp.end {
+            let bytes = fp.end.wrapping_sub(fp.start) as u64;
+            self.total_bytes_written = self.total_bytes_written.wrapping_add(bytes);
+            self.entries.push(fp);
+        }
+    }
+
+    /// Clear all recorded footprints.
+    pub fn clear(&mut self) {
+        self.entries = Vec::new();
+        self.total_bytes_written = 0;
+    }
+
+    /// Returns `true` iff any recorded DMA write overlapped `[addr, addr + len)`.
+    pub fn any_overlaps(&self, addr: u32, len: u32) -> bool {
+        let n = self.entries.len();
+        for i in 0usize..n {
+            if i < self.entries.len() && self.entries[i].overlaps(addr, len) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Returns `true` iff any recorded DMA write overlapped `paddr`'s 16 B D-cache line.
+    pub fn any_overlaps_dcache_line(&self, paddr: u32) -> bool {
+        let line_start = paddr & !0x0Fu32;
+        self.any_overlaps(line_start, 16)
+    }
+
+    /// Noninterference predicate: `true` iff NO recorded DMA write touched `paddr`'s 16 B line.
+    pub fn disjoint_from_dcache_line(&self, paddr: u32) -> bool {
+        !self.any_overlaps_dcache_line(paddr)
+    }
+}

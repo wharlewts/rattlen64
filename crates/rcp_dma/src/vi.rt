@@ -1,0 +1,65 @@
+//! Video Interface (VI) scanline counter, `VI_INTR` assertion, and read-only RDRAM consumer.
+//!
+//! VI is strictly a read-only consumer of RDRAM (zero DMA write footprint).
+//!
+//! Hardware Reference:
+//! - `N64_MiSTer/rtl/VI.vhd` (lines 233, 306)
+//! - https://n64brew.dev/wiki/Video_Interface
+#![dialect(Rust)]
+
+use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_VI};
+use rattlen64_bus::Bus;
+
+/// Default NTSC half-line count per field (`VI_V_SYNC` reset default; UNPINNED for PAL).
+pub const VI_DEFAULT_VSYNC: u32 = 525;
+
+/// Advance `VI_CURRENT` by one scanline (2 half-lines) and assert `MI_INTR_VI` if
+/// `(VI_CURRENT & 0x3FE) == (VI_INTR & 0x3FE)` (matching `VI.vhd:233`).
+///
+/// Returns `true` iff `MI_INTR_VI` was asserted on this line. Never writes RDRAM.
+pub fn vi_advance_line(bus: &mut Bus) -> bool {
+    let limit = if bus.vi.v_sync > 1 {
+        bus.vi.v_sync & 0x03FF
+    } else {
+        VI_DEFAULT_VSYNC
+    };
+    let field = bus.vi.v_current & 1;
+    let next_even = (bus.vi.v_current & 0x03FE).wrapping_add(2);
+    if next_even >= limit {
+        let serrate = (bus.vi.ctrl & 0x40) != 0;
+        let next_field = if serrate { field ^ 1 } else { 0 };
+        bus.vi.v_current = next_field;
+    } else {
+        bus.vi.v_current = (next_even | field) & 0x03FF;
+    }
+    let fired = (bus.vi.v_current & 0x03FE) == (bus.vi.v_intr & 0x03FE);
+    if fired {
+        mi_raise_intr(&mut bus.mi, MI_INTR_VI);
+    }
+    fired
+}
+
+/// Clear `MI_INTR_VI` (hardware semantics of any CPU write to `VI_CURRENT` `0x0440_0010`; `VI.vhd:306`).
+pub fn vi_clear_irq(bus: &mut Bus) {
+    mi_clear_intr(&mut bus.mi, MI_INTR_VI);
+}
+
+/// Read-only framebuffer word fetch from `VI_ORIGIN + byte_offset` directly in RDRAM.
+/// Takes `&Bus` (immutable), proving VI cannot mutate RDRAM.
+pub fn vi_read_rdram_u32(bus: &Bus, byte_offset: u32) -> u32 {
+    let paddr = (bus.vi.origin & 0x00FF_FFFF).wrapping_add(byte_offset);
+    let b0 = read_rdram_ro(bus, paddr) as u32;
+    let b1 = read_rdram_ro(bus, paddr.wrapping_add(1)) as u32;
+    let b2 = read_rdram_ro(bus, paddr.wrapping_add(2)) as u32;
+    let b3 = read_rdram_ro(bus, paddr.wrapping_add(3)) as u32;
+    (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+}
+
+fn read_rdram_ro(bus: &Bus, paddr: u32) -> u8 {
+    let idx = paddr as usize;
+    if idx < bus.rdram.len() {
+        bus.rdram[idx]
+    } else {
+        0
+    }
+}

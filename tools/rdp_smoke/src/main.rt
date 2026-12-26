@@ -1,0 +1,328 @@
+//! Executable N64 RDP Smoke & Verification Suite (`tools/rdp_smoke`).
+//!
+//! Tests:
+//! - T01: DP MMIO register bank, DPC_START/DPC_END/START_VALID/END_VALID latching, DPC_STATUS pairs & counter clears
+//! - T02: FREEZE pause & resume semantics
+//! - T03: RDRAM command list (SetColorImage, SetDepthImage, SetTextureImage, SetScissor, SetOtherModes,
+//!        SetFillColor, SetCombine, SyncLoad/Pipe/Tile, 22-word Triangle, TextureRect, SyncFull IRQ)
+//! - T04: XBUS DMEM 4 KiB wraparound command list (straddling 0x0FF8..0x1028)
+//! - T05: Partial multi-word command buffering (CMD_BUSY held until DPC_END advances past full command)
+//! - T06: Exhaustive verification of all 64 RDP opcode word/byte lengths (0x00..=0x3F)
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_rdp::{
+    cmd_byte_len, cmd_word_len, Rdp, DPC_BUFBUSY_OFF, DPC_CLOCK_OFF, DPC_CLR_CLOCK_CTR,
+    DPC_CLR_CMD_CTR, DPC_CLR_FLUSH, DPC_CLR_FREEZE, DPC_CLR_PIPE_CTR, DPC_CLR_TMEM_CTR,
+    DPC_CLR_XBUS_DMEM_DMA, DPC_CURRENT_OFF, DPC_END_OFF, DPC_PIPEBUSY_OFF, DPC_SET_FLUSH,
+    DPC_SET_FREEZE, DPC_SET_XBUS_DMEM_DMA, DPC_START_OFF, DPC_STATUS_CBUF_READY,
+    DPC_STATUS_CMD_BUSY, DPC_STATUS_DMA_BUSY, DPC_STATUS_END_VALID, DPC_STATUS_FLUSH,
+    DPC_STATUS_FREEZE, DPC_STATUS_OFF, DPC_STATUS_PIPE_BUSY, DPC_STATUS_START_GCLK,
+    DPC_STATUS_START_VALID, DPC_STATUS_TMEM_BUSY, DPC_STATUS_XBUS_DMEM_DMA, DPC_TMEM_OFF,
+    OP_SET_COLOR_IMAGE, OP_SET_COMBINE, OP_SET_DEPTH_IMAGE, OP_SET_FILL_COLOR,
+    OP_SET_OTHER_MODES, OP_SET_SCISSOR, OP_SET_TEXTURE_IMAGE, OP_SYNC_FULL, OP_SYNC_LOAD,
+    OP_SYNC_PIPE, OP_SYNC_TILE, OP_TEX_RECT, OP_TRI_SHADED_TEXTURE_Z, OP_TRI_UNSHADED,
+};
+
+/// Write one big-endian 64-bit command word into `buf` at byte offset `addr`.
+fn put_cmd(buf: &mut [u8], addr: usize, w: u64) {
+    for i in 0usize..8 {
+        let idx = addr.wrapping_add(i);
+        if idx < buf.len() {
+            let shift = (7usize.wrapping_sub(i) << 3) as u32;
+            buf[idx] = ((w >> shift) & 0xFF) as u8;
+        }
+    }
+}
+
+/// Write one big-endian 64-bit command word into 4 KiB DMEM with `& 0x0FFF` wraparound.
+fn put_dmem_cmd(dmem: &mut [u8], addr: u32, w: u64) {
+    for i in 0u32..8 {
+        let idx = (addr.wrapping_add(i) & 0x0FFF) as usize;
+        if idx < dmem.len() {
+            let shift = (7u32.wrapping_sub(i)) << 3;
+            dmem[idx] = ((w >> shift) & 0xFF) as u8;
+        }
+    }
+}
+
+/// Encode a 64-bit RDP command header with opcode in bits [61:56].
+fn enc_op(op: u8, payload: u64) -> u64 {
+    (((op & 0x3F) as u64) << 56) | (payload & 0x00FF_FFFF_FFFF_FFFF)
+}
+
+/// Check status clear/set bit pairs and read-only register protection.
+fn test_status_pairs_and_ro(rdp: &mut Rdp) -> bool {
+    rdp.clock = 0x1234;
+    rdp.tmem = 0x56;
+    rdp.write_mmio(DPC_CURRENT_OFF, 0x0000_9998);
+    rdp.write_mmio(DPC_CLOCK_OFF, 0x0000_FFFF);
+    rdp.write_mmio(DPC_BUFBUSY_OFF, 0x0000_FFFF);
+    rdp.write_mmio(DPC_PIPEBUSY_OFF, 0x0000_FFFF);
+    rdp.write_mmio(DPC_TMEM_OFF, 0x0000_FFFF);
+    let ro_ok = rdp.read_mmio(DPC_CURRENT_OFF) == 0x0000_1238
+        && rdp.read_mmio(DPC_CLOCK_OFF) == 0x1234
+        && rdp.read_mmio(DPC_TMEM_OFF) == 0x56
+        && (rdp.read_mmio(DPC_STATUS_OFF) & DPC_STATUS_TMEM_BUSY) != 0;
+
+    rdp.write_mmio(
+        DPC_STATUS_OFF,
+        DPC_SET_XBUS_DMEM_DMA | DPC_SET_FLUSH | DPC_CLR_TMEM_CTR | DPC_CLR_PIPE_CTR
+            | DPC_CLR_CMD_CTR | DPC_CLR_CLOCK_CTR,
+    );
+    let s3 = rdp.read_mmio(DPC_STATUS_OFF);
+    let set_clr_ok = (s3 & DPC_STATUS_XBUS_DMEM_DMA) != 0
+        && (s3 & DPC_STATUS_FLUSH) != 0
+        && (s3 & DPC_STATUS_TMEM_BUSY) == 0
+        && (s3 & DPC_STATUS_PIPE_BUSY) == 0
+        && (s3 & DPC_STATUS_CMD_BUSY) == 0
+        && rdp.read_mmio(DPC_CLOCK_OFF) == 0
+        && rdp.read_mmio(DPC_BUFBUSY_OFF) == 0
+        && rdp.read_mmio(DPC_PIPEBUSY_OFF) == 0
+        && rdp.read_mmio(DPC_TMEM_OFF) == 0;
+
+    rdp.write_mmio(DPC_STATUS_OFF, DPC_CLR_XBUS_DMEM_DMA | DPC_CLR_FLUSH);
+    let s4 = rdp.read_mmio(DPC_STATUS_OFF);
+    let clear_ok = (s4 & DPC_STATUS_XBUS_DMEM_DMA) == 0 && (s4 & DPC_STATUS_FLUSH) == 0;
+    ro_ok && set_clr_ok && clear_ok
+}
+
+/// T01: DP MMIO register bank, START_VALID/END_VALID latches, status pairs & counter clears.
+fn test_mmio_and_latches() -> bool {
+    let mut rdp = Rdp::new();
+    let init_ok = rdp.read_mmio(DPC_STATUS_OFF) == DPC_STATUS_CBUF_READY
+        && rdp.read_mmio(DPC_START_OFF) == 0
+        && rdp.read_mmio(DPC_END_OFF) == 0
+        && rdp.read_mmio(DPC_CURRENT_OFF) == 0;
+
+    rdp.write_mmio(DPC_START_OFF, 0xFF00_123D);
+    let s1 = rdp.read_mmio(DPC_STATUS_OFF);
+    let start_latch_ok = rdp.read_mmio(DPC_START_OFF) == 0x0000_1238
+        && (s1 & DPC_STATUS_START_VALID) != 0
+        && (s1 & DPC_STATUS_END_VALID) == 0;
+
+    rdp.write_mmio(DPC_START_OFF, 0x0000_5678);
+    let second_start_ignored = rdp.read_mmio(DPC_START_OFF) == 0x0000_1238
+        && (rdp.read_mmio(DPC_STATUS_OFF) & DPC_STATUS_START_VALID) != 0;
+
+    rdp.write_mmio(DPC_END_OFF, 0x0000_1287);
+    let s2 = rdp.read_mmio(DPC_STATUS_OFF);
+    let end_latch_ok = rdp.read_mmio(DPC_END_OFF) == 0x0000_1280
+        && rdp.read_mmio(DPC_CURRENT_OFF) == 0x0000_1238
+        && (s2 & DPC_STATUS_START_VALID) == 0
+        && (s2 & DPC_STATUS_END_VALID) != 0
+        && (s2 & DPC_STATUS_DMA_BUSY) != 0
+        && (s2 & DPC_STATUS_CMD_BUSY) != 0
+        && (s2 & DPC_STATUS_PIPE_BUSY) != 0
+        && (s2 & DPC_STATUS_START_GCLK) != 0;
+
+    init_ok && start_latch_ok && second_start_ignored && end_latch_ok
+        && test_status_pairs_and_ro(&mut rdp)
+}
+
+/// T02: FREEZE pause & resume semantics.
+fn test_freeze_pause_resume() -> bool {
+    let mut rdram = vec![0u8; 4096];
+    let dmem = vec![0u8; 4096];
+    put_cmd(&mut rdram, 0x100, enc_op(OP_SET_FILL_COLOR, 0xCAFE_BABEu64));
+    put_cmd(&mut rdram, 0x108, enc_op(OP_SYNC_FULL, 0));
+
+    let mut rdp = Rdp::new();
+    rdp.write_mmio(DPC_STATUS_OFF, DPC_SET_FREEZE);
+    rdp.write_mmio(DPC_START_OFF, 0x100);
+    rdp.write_mmio(DPC_END_OFF, 0x110);
+
+    let frozen_cmds = rdp.step_dp(&rdram, &dmem);
+    let frozen_ok = frozen_cmds == 0
+        && (rdp.read_status() & DPC_STATUS_FREEZE) != 0
+        && rdp.current == 0x100
+        && rdp.fill_color == 0
+        && !rdp.sync_full_irq;
+
+    // Clear FREEZE and step: both queued commands now execute and raise sync_full_irq.
+    let resumed_cmds = rdp.write_mmio_and_step(DPC_STATUS_OFF, DPC_CLR_FREEZE, &rdram, &dmem);
+    let resumed_ok = resumed_cmds == 2
+        && (rdp.read_status() & DPC_STATUS_FREEZE) == 0
+        && rdp.current == 0x110
+        && rdp.fill_color == 0xCAFE_BABE
+        && rdp.sync_full_irq
+        && rdp.sync_full_count == 1
+        && (rdp.read_status() & DPC_STATUS_PIPE_BUSY) == 0
+        && (rdp.read_status() & DPC_STATUS_CMD_BUSY) == 0;
+
+    frozen_ok && resumed_ok
+}
+
+/// Populate RDRAM with a full 13-command display list starting at `base`; return end offset.
+fn build_rdram_display_list(rdram: &mut [u8], base: usize, om_bits: u64, cmb_bits: u64) -> usize {
+    let mut p = base;
+    let w_ci = enc_op(OP_SET_COLOR_IMAGE, (0u64 << 53) | (2u64 << 51) | (319u64 << 32) | 0x0010_0000);
+    put_cmd(rdram, p, w_ci); p = p.wrapping_add(8);
+    put_cmd(rdram, p, enc_op(OP_SET_DEPTH_IMAGE, 0x0015_0000)); p = p.wrapping_add(8);
+    let w_ti = enc_op(OP_SET_TEXTURE_IMAGE, (3u64 << 53) | (1u64 << 51) | (63u64 << 32) | 0x0020_0040);
+    put_cmd(rdram, p, w_ti); p = p.wrapping_add(8);
+    let w_sc = enc_op(
+        OP_SET_SCISSOR,
+        (0x010u64 << 44) | (0x020u64 << 32) | (1u64 << 25) | (0x500u64 << 12) | 0x3C0u64,
+    );
+    put_cmd(rdram, p, w_sc); p = p.wrapping_add(8);
+    put_cmd(rdram, p, enc_op(OP_SET_OTHER_MODES, om_bits)); p = p.wrapping_add(8);
+    put_cmd(rdram, p, enc_op(OP_SET_FILL_COLOR, 0x0001_0001)); p = p.wrapping_add(8);
+    put_cmd(rdram, p, enc_op(OP_SET_COMBINE, cmb_bits)); p = p.wrapping_add(8);
+    put_cmd(rdram, p, enc_op(OP_SYNC_LOAD, 0)); p = p.wrapping_add(8);
+    put_cmd(rdram, p, enc_op(OP_SYNC_PIPE, 0)); p = p.wrapping_add(8);
+    put_cmd(rdram, p, enc_op(OP_SYNC_TILE, 0)); p = p.wrapping_add(8);
+    put_cmd(rdram, p, enc_op(OP_TRI_SHADED_TEXTURE_Z, 0)); p = p.wrapping_add(22 * 8);
+    put_cmd(rdram, p, enc_op(OP_TEX_RECT, 0)); p = p.wrapping_add(2 * 8);
+    put_cmd(rdram, p, enc_op(OP_SYNC_FULL, 0)); p = p.wrapping_add(8);
+    p
+}
+
+/// T03: RDRAM display list with Set* commands, 22-word Triangle, TextureRect, and SyncFull IRQ.
+fn test_rdram_command_list() -> bool {
+    let mut rdram = vec![0u8; 8192];
+    let dmem = vec![0u8; 4096];
+    let om_bits: u64 = 0x0030_1234_5678_9ABC;
+    let cmb_bits: u64 = 0x0012_3456_789A_BCDE;
+    let end_off = build_rdram_display_list(&mut rdram, 0x0200, om_bits, cmb_bits);
+
+    let mut rdp = Rdp::new();
+    rdp.write_mmio(DPC_START_OFF, 0x0200);
+    let cmds = rdp.write_mmio_and_step(DPC_END_OFF, end_off as u32, &rdram, &dmem);
+
+    let state_ok = cmds == 13
+        && rdp.current == (end_off as u32)
+        && rdp.color_image_addr == 0x0010_0000 && rdp.color_image_format == 0
+        && rdp.color_image_size == 2 && rdp.color_image_width == 319
+        && rdp.depth_image_addr == 0x0015_0000
+        && rdp.tex_image_addr == 0x0020_0040 && rdp.tex_image_format == 3
+        && rdp.tex_image_size == 1 && rdp.tex_image_width == 63
+        && rdp.scissor_xh == 0x010 && rdp.scissor_yh == 0x020
+        && rdp.scissor_field && !rdp.scissor_odd
+        && rdp.scissor_xl == 0x500 && rdp.scissor_yl == 0x3C0
+        && rdp.other_modes == om_bits && rdp.fill_color == 0x0001_0001
+        && rdp.combine_mode == cmb_bits;
+
+    let counts_ok = rdp.sync_load_count == 1 && rdp.sync_pipe_count == 1
+        && rdp.sync_tile_count == 1 && rdp.triangles_count == 1
+        && rdp.rects_count == 1 && rdp.sync_full_count == 1 && rdp.commands_executed == 13;
+
+    let st = rdp.read_status();
+    let irq1 = rdp.take_sync_full_irq();
+    let irq2 = rdp.take_sync_full_irq();
+    let irq_ok = irq1 && !irq2 && !rdp.sync_full_irq
+        && (st & DPC_STATUS_PIPE_BUSY) == 0 && (st & DPC_STATUS_CMD_BUSY) == 0
+        && (st & DPC_STATUS_START_GCLK) == 0 && (st & DPC_STATUS_DMA_BUSY) == 0
+        && (st & DPC_STATUS_CBUF_READY) != 0;
+
+    state_ok && counts_ok && irq_ok
+}
+
+/// T04: XBUS DMEM 4 KiB wraparound command list straddling 0x0FF8..0x1028.
+fn test_xbus_dmem_wraparound() -> bool {
+    let rdram = vec![0u8; 8192];
+    let mut dmem = vec![0u8; 4096];
+
+    // Place 4 commands (6 words = 48 bytes) wrapping around 4 KiB DMEM boundary:
+    // 0x0FF8: SetColorImage (1 word)
+    // 0x1000 -> wraps to 0x0000: Texture_Rectangle (2 words: 0x0000, 0x0008)
+    // 0x1010 -> wraps to 0x0010: SetFillColor (1 word)
+    // 0x1018 -> wraps to 0x0018: SyncFull (1 word)
+    let w_ci = enc_op(OP_SET_COLOR_IMAGE, (0u64 << 53) | (3u64 << 51) | (639u64 << 32) | 0x0030_0000);
+    put_dmem_cmd(&mut dmem, 0x0FF8, w_ci);
+    put_dmem_cmd(&mut dmem, 0x0000, enc_op(OP_TEX_RECT, 0x00AA_BBCC_DDEE_FF00));
+    put_dmem_cmd(&mut dmem, 0x0008, 0x1122_3344_5566_7788);
+    put_dmem_cmd(&mut dmem, 0x0010, enc_op(OP_SET_FILL_COLOR, 0xDEAD_BEEF));
+    put_dmem_cmd(&mut dmem, 0x0018, enc_op(OP_SYNC_FULL, 0));
+
+    let mut rdp = Rdp::new();
+    rdp.write_mmio(DPC_STATUS_OFF, DPC_SET_XBUS_DMEM_DMA);
+    rdp.write_mmio(DPC_START_OFF, 0x0FF8);
+    let cmds = rdp.write_mmio_and_step(DPC_END_OFF, 0x1020, &rdram, &dmem);
+
+    cmds == 4
+        && (rdp.read_status() & DPC_STATUS_XBUS_DMEM_DMA) != 0
+        && rdp.current == 0x1020
+        && rdp.color_image_addr == 0x0030_0000
+        && rdp.color_image_size == 3
+        && rdp.color_image_width == 639
+        && rdp.fill_color == 0xDEAD_BEEF
+        && rdp.rects_count == 1
+        && rdp.sync_full_irq
+        && rdp.sync_full_count == 1
+}
+
+/// T05: Partial multi-word command buffering waits until DPC_END advances past full command.
+fn test_partial_command_buffering() -> bool {
+    let mut rdram = vec![0u8; 4096];
+    let dmem = vec![0u8; 4096];
+
+    // 4-word Unshaded_Triangle (0x08 = 32 bytes) at 0x0400..0x0420, then SyncFull at 0x0420..0x0428.
+    put_cmd(&mut rdram, 0x0400, enc_op(OP_TRI_UNSHADED, 0));
+    put_cmd(&mut rdram, 0x0420, enc_op(OP_SYNC_FULL, 0));
+
+    let mut rdp = Rdp::new();
+    rdp.write_mmio(DPC_START_OFF, 0x0400);
+    // Expose only 2 of the 4 words (0x0400..0x0410): must hold current at 0x0400 with CMD_BUSY set!
+    let cmds1 = rdp.write_mmio_and_step(DPC_END_OFF, 0x0410, &rdram, &dmem);
+    let st1 = rdp.read_status();
+    let partial_ok = cmds1 == 0
+        && rdp.current == 0x0400
+        && (st1 & DPC_STATUS_CMD_BUSY) != 0
+        && (st1 & DPC_STATUS_PIPE_BUSY) != 0
+        && rdp.triangles_count == 0
+        && !rdp.sync_full_irq;
+
+    // Now advance DPC_END to 0x0428 without rewriting DPC_START: both commands complete!
+    let cmds2 = rdp.write_mmio_and_step(DPC_END_OFF, 0x0428, &rdram, &dmem);
+    let st2 = rdp.read_status();
+    let complete_ok = cmds2 == 2
+        && rdp.current == 0x0428
+        && rdp.triangles_count == 1
+        && rdp.sync_full_irq
+        && rdp.sync_full_count == 1
+        && (st2 & DPC_STATUS_CMD_BUSY) == 0
+        && (st2 & DPC_STATUS_PIPE_BUSY) == 0;
+
+    partial_ok && complete_ok
+}
+
+/// T06: Exhaustive check of all 64 RDP opcodes (0x00..=0x3F) word & byte lengths.
+fn test_all_64_opcode_lengths() -> bool {
+    let expected: [u32; 64] = [
+        1, 1, 1, 1, 1, 1, 1, 1, 4, 6, 12, 14, 12, 14, 20, 22,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    ];
+    for op in 0usize..64 {
+        let wl = cmd_word_len(op as u8);
+        let bl = cmd_byte_len(op as u8);
+        if wl != expected[op] || bl != expected[op] * 8 || (bl & 7) != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn main() {
+    let t1 = test_mmio_and_latches();
+    let t2 = test_freeze_pause_resume();
+    let t3 = test_rdram_command_list();
+    let t4 = test_xbus_dmem_wraparound();
+    let t5 = test_partial_command_buffering();
+    let t6 = test_all_64_opcode_lengths();
+
+    println!("RDP_SMOKE T01_MMIO_AND_LATCHES: {}", if t1 { "PASS" } else { "FAIL" });
+    println!("RDP_SMOKE T02_FREEZE_PAUSE_RESUME: {}", if t2 { "PASS" } else { "FAIL" });
+    println!("RDP_SMOKE T03_RDRAM_CMD_LIST_SYNCFULL: {}", if t3 { "PASS" } else { "FAIL" });
+    println!("RDP_SMOKE T04_XBUS_DMEM_WRAPAROUND: {}", if t4 { "PASS" } else { "FAIL" });
+    println!("RDP_SMOKE T05_PARTIAL_CMD_BUFFERING: {}", if t5 { "PASS" } else { "FAIL" });
+    println!("RDP_SMOKE T06_ALL_64_OPCODE_LENGTHS: {}", if t6 { "PASS" } else { "FAIL" });
+
+    if t1 && t2 && t3 && t4 && t5 && t6 {
+        println!("RDP_SMOKE ALL 6/6 PASSED");
+    } else {
+        println!("RDP_SMOKE FAILED");
+    }
+}

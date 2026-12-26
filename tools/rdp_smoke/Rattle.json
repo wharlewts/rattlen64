@@ -1,0 +1,19 @@
+{
+  "name": "rdp_smoke",
+  "version": "0.1.0",
+  "crates": {
+    "rdp_smoke": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_rdp"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_rdp": {
+      "version": "0.1.0",
+      "path": "../../crates/rdp"
+    }
+  }
+}

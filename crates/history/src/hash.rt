@@ -1,0 +1,147 @@
+//! Deterministic content-addressing hashes (FNV-1a 64-bit, IEEE CRC-32)
+//! and big-endian / little-endian binary encoding primitives.
+//!
+//! All arithmetic uses wrapping/masked operations for `#![total]` verification.
+#![dialect(Rust)]
+
+/// FNV-1a 64-bit offset basis (`14695981039346656037`).
+pub const FNV1A64_OFFSET_BASIS: u64 = 0xCBF2_9CE4_8422_2325;
+/// FNV-1a 64-bit prime (`1099511628211`).
+pub const FNV1A64_PRIME: u64 = 0x0000_0100_0000_01B3;
+/// IEEE 802.3 CRC-32 reflected polynomial.
+pub const CRC32_POLY: u32 = 0xEDB8_8320;
+
+/// Read a big-endian `u16` from `buf[off..off+2]`.
+pub fn read_be_u16(buf: &[u8], off: usize) -> u16
+    requires { off + 2 ≤ length buf.now }
+{
+    ((buf[off] as u16) << 8) | (buf[off + 1] as u16)
+}
+
+/// Read a big-endian `u32` from `buf[off..off+4]`.
+pub fn read_be_u32(buf: &[u8], off: usize) -> u32
+    requires { off + 4 ≤ length buf.now }
+{
+    ((buf[off] as u32) << 24)
+        | ((buf[off + 1] as u32) << 16)
+        | ((buf[off + 2] as u32) << 8)
+        | (buf[off + 3] as u32)
+}
+
+/// Read a big-endian `u64` from `buf[off..off+8]`.
+pub fn read_be_u64(buf: &[u8], off: usize) -> u64
+    requires { off + 8 ≤ length buf.now }
+{
+    let hi = read_be_u32(buf, off) as u64;
+    let lo = read_be_u32(buf, off + 4) as u64;
+    (hi << 32) | lo
+}
+
+/// Append a big-endian `u16` to `out`.
+pub fn write_be_u16(out: &mut Vec<u8>, v: u16)
+    ensures { length out.new ≡ length out.old + 2 }
+{
+    out.push(((v >> 8) & 0xFF) as u8);
+    out.push((v & 0xFF) as u8);
+}
+
+/// Append a big-endian `u32` to `out`.
+pub fn write_be_u32(out: &mut Vec<u8>, v: u32)
+    ensures { length out.new ≡ length out.old + 4 }
+{
+    out.push(((v >> 24) & 0xFF) as u8);
+    out.push(((v >> 16) & 0xFF) as u8);
+    out.push(((v >> 8) & 0xFF) as u8);
+    out.push((v & 0xFF) as u8);
+}
+
+/// Append a big-endian `u64` to `out`.
+pub fn write_be_u64(out: &mut Vec<u8>, v: u64)
+    ensures { length out.new ≡ length out.old + 8 }
+{
+    write_be_u32(out, ((v >> 32) & 0xFFFF_FFFF) as u32);
+    write_be_u32(out, (v & 0xFFFF_FFFF) as u32);
+}
+
+/// Read a little-endian `u16` from `buf[off..off+2]` (used for `.m64` headers).
+pub fn read_le_u16(buf: &[u8], off: usize) -> u16
+    requires { off + 2 ≤ length buf.now }
+{
+    (buf[off] as u16) | ((buf[off + 1] as u16) << 8)
+}
+
+/// Read a little-endian `u32` from `buf[off..off+4]` (used for `.m64` headers).
+pub fn read_le_u32(buf: &[u8], off: usize) -> u32
+    requires { off + 4 ≤ length buf.now }
+{
+    (buf[off] as u32)
+        | ((buf[off + 1] as u32) << 8)
+        | ((buf[off + 2] as u32) << 16)
+        | ((buf[off + 3] as u32) << 24)
+}
+
+/// Write a little-endian `u16` into `buf[off..off+2]`.
+pub fn put_le_u16(buf: &mut [u8], off: usize, v: u16)
+    requires { off + 2 ≤ length buf.old }
+    ensures { length buf.new ≡ length buf.old }
+{
+    buf[off] = (v & 0xFF) as u8;
+    buf[off + 1] = ((v >> 8) & 0xFF) as u8;
+}
+
+/// Write a little-endian `u32` into `buf[off..off+4]`.
+pub fn put_le_u32(buf: &mut [u8], off: usize, v: u32)
+    requires { off + 4 ≤ length buf.old }
+    ensures { length buf.new ≡ length buf.old }
+{
+    buf[off] = (v & 0xFF) as u8;
+    buf[off + 1] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 2] = ((v >> 16) & 0xFF) as u8;
+    buf[off + 3] = ((v >> 24) & 0xFF) as u8;
+}
+
+/// Single-byte FNV-1a 64-bit mixing step.
+pub fn fnv1a_64_step(hash: u64, byte: u8) -> u64 {
+    (hash ^ (byte as u64)).wrapping_mul(FNV1A64_PRIME)
+}
+
+/// Update an ongoing FNV-1a 64-bit hash over `data`.
+pub fn fnv1a_64_update(seed: u64, data: &[u8]) -> u64 {
+    let mut h = seed;
+    for i in 0usize..data.len() {
+        h = fnv1a_64_step(h, data[i]);
+    }
+    h
+}
+
+/// Compute the deterministic FNV-1a 64-bit content hash of `data`.
+pub fn fnv1a_64(data: &[u8]) -> u64 {
+    fnv1a_64_update(FNV1A64_OFFSET_BASIS, data)
+}
+
+/// Single-byte IEEE 802.3 CRC-32 mixing step (reflected polynomial `0xEDB8_8320`).
+pub fn crc32_step(crc: u32, byte: u8) -> u32 {
+    let mut c = crc ^ (byte as u32);
+    for _bit in 0u32..8 {
+        if (c & 1) != 0 {
+            c = (c >> 1) ^ CRC32_POLY;
+        } else {
+            c = c >> 1;
+        }
+    }
+    c
+}
+
+/// Update an ongoing (unfinalized, starting at `0xFFFF_FFFF`) IEEE CRC-32 over `data`.
+pub fn crc32_update(crc: u32, data: &[u8]) -> u32 {
+    let mut c = crc;
+    for i in 0usize..data.len() {
+        c = crc32_step(c, data[i]);
+    }
+    c
+}
+
+/// Compute the finalized IEEE 802.3 CRC-32 checksum of `data`.
+pub fn crc32(data: &[u8]) -> u32 {
+    !crc32_update(0xFFFF_FFFF, data)
+}

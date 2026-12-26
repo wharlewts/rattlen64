@@ -1,0 +1,23 @@
+{
+  "name": "rsp_smoke",
+  "version": "0.1.0",
+  "crates": {
+    "rsp_smoke": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_rsp"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_bits": {
+      "version": "0.1.0",
+      "path": "../../crates/bits"
+    },
+    "rattlen64_rsp": {
+      "version": "0.1.0",
+      "path": "../../crates/rsp"
+    }
+  }
+}

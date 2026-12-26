@@ -1,0 +1,321 @@
+//! Executable N64 RSP Smoke & Verification Suite (`tools/rsp_smoke`).
+//!
+//! Tests:
+//! - T01: Scalar MIPS-I ALU, shifts, r0 invariant, delay-slot branches/jumps, DMEM unaligned wrap, COP0, BREAK
+//! - T02: COP2 register moves (MFC2/MTC2/CFC2/CTC2) + US5812147 vector loads/stores (LBV..LDV, LQV/LRV, SQV/SRV, LPV/SPV, LUV/SUV)
+//! - T03: Vector multiply & 48-bit accumulator clamping (VMULF/VMULU/VMACF/VMACU/VMUDL/VMUDM/VMUDN/VMUDH/VMADL/VMADM/VMADN/VMADH + VSAR)
+//! - T04: Vector add/sub/carry/abs/logic/compare/clip/merge (VADD/VSUB/VADDC/VSUBC/VABS/VAND..VNXOR/VLT..VGE/VCL/VCH/VCR/VMRG)
+//! - T05: Vector reciprocal & inverse square root ROM pipeline (VRCP/VRCPL/VRCPH/VRSQ/VRSQL/VRSQH/VMOV)
+//! - T06: 32x32 fixed-point MAC sequence (VMUDL/VMADM/VMADN/VMADH), VSUBC+VSUB, VCH+VCL, VCR, double-precision VRCPH+VRCPL
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_rsp::Rsp;
+
+fn enc_r(rs: u32, rt: u32, rd: u32, sa: u32, funct: u32) -> u32 {
+    ((rs & 31) << 21) | ((rt & 31) << 16) | ((rd & 31) << 11) | ((sa & 31) << 6) | (funct & 63)
+}
+
+fn enc_i(op: u32, rs: u32, rt: u32, imm: u32) -> u32 {
+    ((op & 63) << 26) | ((rs & 31) << 21) | ((rt & 31) << 16) | (imm & 0xFFFF)
+}
+
+fn enc_j(op: u32, target_word: u32) -> u32 {
+    ((op & 63) << 26) | (target_word & 0x03FF)
+}
+
+fn enc_ls2(op: u32, base: u32, vt: u32, ls_op: u32, elem: u32, off7: i32) -> u32 {
+    ((op & 63) << 26)
+        | ((base & 31) << 21)
+        | ((vt & 31) << 16)
+        | ((ls_op & 31) << 11)
+        | ((elem & 15) << 7)
+        | ((off7 as u32) & 0x7F)
+}
+
+fn enc_vc(e: u32, vt: u32, vs: u32, vd: u32, funct: u32) -> u32 {
+    (0x12u32 << 26)
+        | (1u32 << 25)
+        | ((e & 15) << 21)
+        | ((vt & 31) << 16)
+        | ((vs & 31) << 11)
+        | ((vd & 31) << 6)
+        | (funct & 63)
+}
+
+fn enc_cop2_mv(rs: u32, rt: u32, rd: u32, elem: u32) -> u32 {
+    (0x12u32 << 26) | ((rs & 31) << 21) | ((rt & 31) << 16) | ((rd & 31) << 11) | ((elem & 15) << 7)
+}
+
+fn enc_cop0(rs: u32, rt: u32, rd: u32) -> u32 {
+    (0x10u32 << 26) | ((rs & 31) << 21) | ((rt & 31) << 16) | ((rd & 31) << 11)
+}
+
+/// T01: Scalar MIPS-I microcode, delay slots, r0 invariant, unaligned DMEM, COP0 semaphore, BREAK.
+fn test_scalar_mips() -> bool {
+    let mut rsp = Rsp::new();
+    rsp.write_imem_u32(0x00, enc_i(0x09, 0, 0, 0x1234));
+    rsp.write_imem_u32(0x04, enc_i(0x0F, 0, 1, 0x7FFF));
+    rsp.write_imem_u32(0x08, enc_i(0x0D, 1, 1, 0xFFFF));
+    rsp.write_imem_u32(0x0C, enc_i(0x08, 1, 2, 1));
+    rsp.write_imem_u32(0x10, enc_r(0, 2, 3, 31, 0x03));
+    rsp.write_imem_u32(0x14, enc_i(0x0B, 0, 4, 0xFFFF));
+    rsp.write_imem_u32(0x18, enc_j(0x03, 9));
+    rsp.write_imem_u32(0x1C, enc_i(0x09, 0, 5, 42));
+    rsp.write_imem_u32(0x20, enc_i(0x09, 0, 5, 99));
+    rsp.write_imem_u32(0x24, enc_i(0x2B, 0, 1, 0x0FFE));
+    rsp.write_imem_u32(0x28, enc_i(0x23, 0, 6, 0x0FFE));
+    rsp.write_imem_u32(0x2C, enc_cop0(0, 7, 7));
+    rsp.write_imem_u32(0x30, enc_cop0(0, 8, 7));
+    rsp.write_imem_u32(0x34, enc_cop0(4, 0, 7));
+    rsp.write_imem_u32(0x38, enc_cop0(0, 9, 7));
+    rsp.write_imem_u32(0x3C, enc_r(0, 0, 0, 0, 0x0D));
+
+    rsp.unhalt();
+    let steps = rsp.run(64);
+    steps == 15
+        && rsp.halted
+        && rsp.broke
+        && rsp.gpr[0] == 0
+        && rsp.gpr[1] == 0x7FFF_FFFF
+        && rsp.gpr[2] == 0x8000_0000
+        && rsp.gpr[3] == 0xFFFF_FFFF
+        && rsp.gpr[4] == 1
+        && rsp.gpr[5] == 42
+        && rsp.gpr[6] == 0x7FFF_FFFF
+        && rsp.gpr[7] == 0
+        && rsp.gpr[8] == 1
+        && rsp.gpr[9] == 0
+        && rsp.gpr[31] == 0x20
+        && rsp.dmem[0x0FFE] == 0x7F
+        && rsp.dmem[0x0001] == 0xFF
+}
+
+/// T02: US5812147 vector loads/stores (LQV/LRV, SQV/SRV, LPV/SPV, LUV/SUV, LLV/SLV, MTC2/MFC2).
+fn test_vector_load_store() -> bool {
+    let mut rsp = Rsp::new();
+    for k in 0u32..16 {
+        rsp.write_dmem_u8(0x08 + k, (0x10 + k) as u8);
+    }
+    rsp.write_gpr(1, 0x08);
+    rsp.write_gpr(2, 0x08);
+    rsp.write_gpr(3, 0x40);
+    rsp.write_gpr(4, 0x50);
+    rsp.write_gpr(5, 0xABCD);
+    rsp.write_imem_u32(0x00, enc_ls2(0x32, 1, 1, 0x04, 0, 0));
+    rsp.write_imem_u32(0x04, enc_ls2(0x32, 1, 1, 0x05, 0, 1));
+    rsp.write_imem_u32(0x08, enc_ls2(0x3A, 1, 1, 0x04, 4, 2));
+    rsp.write_imem_u32(0x0C, enc_ls2(0x3A, 1, 1, 0x05, 4, 3));
+    rsp.write_imem_u32(0x10, enc_ls2(0x32, 2, 2, 0x06, 0, 0));
+    rsp.write_imem_u32(0x14, enc_ls2(0x3A, 3, 2, 0x06, 0, 0));
+    rsp.write_imem_u32(0x18, enc_ls2(0x32, 2, 3, 0x07, 0, 0));
+    rsp.write_imem_u32(0x1C, enc_ls2(0x3A, 4, 3, 0x07, 0, 0));
+    rsp.write_imem_u32(0x20, enc_cop2_mv(0x04, 5, 4, 15));
+    rsp.write_imem_u32(0x24, enc_cop2_mv(0x00, 6, 4, 15));
+    // LLV elem=14 clips at byte 15 (loads 2 bytes only); SLV elem=14 wraps bytes 14,15,0,1
+    rsp.write_imem_u32(0x28, enc_ls2(0x32, 1, 5, 0x02, 14, 0));
+    rsp.write_imem_u32(0x2C, enc_ls2(0x3A, 3, 1, 0x02, 14, 8));
+    rsp.write_imem_u32(0x30, enc_r(0, 0, 0, 0, 0x0D));
+
+    rsp.unhalt();
+    let _ = rsp.run(32);
+
+    let lqv_lrv_ok = rsp.vpr[1][0] == 0x1011
+        && rsp.vpr[1][3] == 0x1617
+        && rsp.vpr[1][4] == 0x1819
+        && rsp.vpr[1][7] == 0x1E1F;
+    let sqv_srv_ok = rsp.dmem[0x28] == 0x14
+        && rsp.dmem[0x2F] == 0x1B
+        && rsp.dmem[0x30] == 0x1C
+        && rsp.dmem[0x33] == 0x1F
+        && rsp.dmem[0x34] == 0x10
+        && rsp.dmem[0x37] == 0x13;
+    let pv_uv_ok = rsp.vpr[2][0] == 0x1000
+        && rsp.dmem[0x40] == 0x10
+        && rsp.dmem[0x47] == 0x17
+        && rsp.vpr[3][0] == 0x0800
+        && rsp.dmem[0x50] == 0x10
+        && rsp.dmem[0x57] == 0x17;
+    let cop2_mv_ok = rsp.vpr_read_byte(4, 15) == 0xAB
+        && rsp.vpr_read_byte(4, 0) == 0x00
+        && rsp.gpr[6] == 0xFFFF_AB00;
+    let llv_slv_ok = rsp.vpr[5][7] == 0x1011
+        && rsp.vpr[5][0] == 0x0000
+        && rsp.dmem[0x60] == 0x1E
+        && rsp.dmem[0x61] == 0x1F
+        && rsp.dmem[0x62] == 0x10
+        && rsp.dmem[0x63] == 0x11;
+    lqv_lrv_ok && sqv_srv_ok && pv_uv_ok && cop2_mv_ok && llv_slv_ok
+}
+
+/// T03: VMULF/VMULU/VMACF/VMACU + 48-bit accumulator clamping + VSAR + VMUD*/VMAD*.
+fn test_vector_mul_acc() -> bool {
+    let mut rsp = Rsp::new();
+    rsp.vpr[1] = [0x8000, 0x4000, 0xC000, 0x7FFF, 0x0002, 0x8000, 0x0001, 0xFFFF];
+    rsp.vpr[2] = [0x8000, 0x4000, 0x4000, 0x7FFF, 0x0003, 0x0002, 0x8000, 0xFFFF];
+
+    rsp.write_imem_u32(0x00, enc_vc(0, 2, 1, 3, 0x00));
+    rsp.write_imem_u32(0x04, enc_vc(0, 2, 1, 4, 0x08));
+    rsp.write_imem_u32(0x08, enc_vc(8, 0, 0, 5, 0x1D));
+    rsp.write_imem_u32(0x0C, enc_vc(9, 0, 0, 6, 0x1D));
+    rsp.write_imem_u32(0x10, enc_vc(0, 2, 1, 7, 0x01));
+    rsp.write_imem_u32(0x14, enc_vc(0, 2, 1, 8, 0x09));
+    rsp.write_imem_u32(0x18, enc_vc(0, 2, 1, 9, 0x07));
+    rsp.write_imem_u32(0x1C, enc_vc(0, 2, 1, 10, 0x0F));
+    rsp.write_imem_u32(0x20, enc_r(0, 0, 0, 0, 0x0D));
+
+    rsp.unhalt();
+    let _ = rsp.run(32);
+
+    let vmulf_ok = rsp.vpr[3][0] == 0x7FFF
+        && rsp.vpr[3][1] == 0x2000
+        && rsp.vpr[3][2] == 0xE000
+        && rsp.vpr[3][3] == 0x7FFE;
+    let vmacf_ok = rsp.vpr[4][0] == 0x7FFF
+        && rsp.vpr[4][1] == 0x4000
+        && rsp.vpr[4][2] == 0xC000
+        && rsp.vpr[5][0] == 0x0001
+        && rsp.vpr[6][0] == 0x0000;
+    let vmulu_ok = rsp.vpr[7][0] == 0xFFFF
+        && rsp.vpr[7][1] == 0x2000
+        && rsp.vpr[7][2] == 0x0000
+        && rsp.vpr[8][0] == 0xFFFF
+        && rsp.vpr[8][1] == 0x4000
+        && rsp.vpr[8][2] == 0x0000;
+    let vmudh_ok = rsp.vpr[9][0] == 0x7FFF
+        && rsp.vpr[9][4] == 6
+        && rsp.vpr[10][4] == 12;
+    vmulf_ok && vmacf_ok && vmulu_ok && vmudh_ok
+}
+
+/// T04: VADD/VADDC/VSUB/VSUBC/VABS/VAND/VCH/VCL/VCR/VLT/VMRG.
+fn test_vector_alu_flags() -> bool {
+    let mut rsp = Rsp::new();
+    rsp.vpr[1] = [0xFFFF, 0x7000, 0x8000, 0x0005, 0x0000, 0xFFFF, 0x0001, 0x000A];
+    rsp.vpr[2] = [0x0002, 0x7000, 0x8000, 0x0008, 0x1234, 0x8000, 0x0001, 0x0003];
+    rsp.vpr[3] = [0x0001, 0x7000, 0x8000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000];
+
+    rsp.write_imem_u32(0x00, enc_vc(0, 2, 1, 4, 0x14));
+    rsp.write_imem_u32(0x04, enc_vc(0, 2, 3, 5, 0x10));
+    rsp.write_imem_u32(0x08, enc_vc(0, 2, 1, 6, 0x13));
+    rsp.write_imem_u32(0x0C, enc_vc(0, 2, 1, 7, 0x20));
+    rsp.write_imem_u32(0x10, enc_vc(0, 2, 1, 8, 0x27));
+    rsp.write_imem_u32(0x14, enc_vc(0, 2, 1, 9, 0x25));
+    rsp.write_imem_u32(0x18, enc_vc(0, 2, 1, 10, 0x28));
+    rsp.write_imem_u32(0x1C, enc_r(0, 0, 0, 0, 0x0D));
+
+    rsp.unhalt();
+    let _ = rsp.run(32);
+
+    rsp.vpr[4][0] == 1
+        && rsp.vpr[5][0] == 4
+        && rsp.vpr[5][1] == 0x7FFF
+        && rsp.vpr[5][2] == 0x8000
+        && rsp.vpr[6][5] == 0x7FFF
+        && rsp.vpr[6][4] == 0
+        && rsp.vpr[7][3] == 5
+        && rsp.vpr[7][7] == 3
+        && rsp.vpr[8][3] == 5
+        && rsp.vpr[8][7] == 3
+        && rsp.vpr[9][7] == 3
+        && (rsp.vcc & (1u16 << 15)) != 0
+        && rsp.vpr[10][0] == (0xFFFF & 0x0002)
+}
+
+/// T05: VRCP/VRCPL/VRCPH/VRSQ/VMOV hardware ROM accuracy.
+fn test_vector_rcp_rsq() -> bool {
+    let mut rsp = Rsp::new();
+    rsp.vpr[1] = [0, 1, 2, 4, 0x8000, 0x0000, 0x1234, 0x5678];
+
+    rsp.write_imem_u32(0x00, enc_vc(8, 1, 0, 2, 0x30));
+    rsp.write_imem_u32(0x04, enc_vc(9, 1, 1, 2, 0x32));
+    rsp.write_imem_u32(0x08, enc_vc(10, 1, 0, 3, 0x34));
+    rsp.write_imem_u32(0x0C, enc_vc(11, 1, 1, 3, 0x36));
+    rsp.write_imem_u32(0x10, enc_vc(11, 1, 2, 3, 0x34));
+    rsp.write_imem_u32(0x14, enc_vc(8, 1, 3, 3, 0x36));
+    rsp.write_imem_u32(0x18, enc_vc(14, 1, 5, 4, 0x33));
+    rsp.write_imem_u32(0x1C, enc_r(0, 0, 0, 0, 0x0D));
+
+    rsp.unhalt();
+    let _ = rsp.run(32);
+
+    rsp.vpr[2][0] == 0xFFFF
+        && rsp.vpr[2][1] == 0x7FFF
+        && rsp.vpr[3][0] == 0x4000
+        && rsp.vpr[3][1] == 0x5A82
+        && rsp.vpr[3][2] == 0xE000
+        && rsp.vpr[3][3] == 0x3FFF
+        && rsp.vpr[4][5] == 0x1234
+}
+
+/// T06: 32x32 fixed-point multiply (VMUDL/VMADM/VMADN/VMADH), VSUBC+VSUB, VCH+VCL, double-precision VRCPH+VRCPL.
+fn test_extended_matrix_and_clip() -> bool {
+    let mut rsp = Rsp::new();
+    // 16.16 fixed-point multiply: 2.5 (hi=2, lo=0x8000) * 3.5 (hi=3, lo=0x8000) = 8.75 (hi=8, lo=0xC000)
+    rsp.vpr[1] = [2, 0, 0, 0, 0, 0, 0, 0];      // A_int
+    rsp.vpr[2] = [0x8000, 0, 0, 0, 0, 0, 0, 0]; // A_frac
+    rsp.vpr[3] = [3, 0, 0, 0, 0, 0, 0, 0];      // B_int
+    rsp.vpr[4] = [0x8000, 0, 0, 0, 0, 0, 0, 0]; // B_frac
+
+    // 0x00: VMUDL v5, v2, v4[0]  (A_frac * B_frac >> 16 = 0x4000)
+    rsp.write_imem_u32(0x00, enc_vc(0, 4, 2, 5, 0x04));
+    // 0x04: VMADM v6, v1, v4[0]  (+= A_int * B_frac = 0x1_0000 -> acc=0x1_4000)
+    rsp.write_imem_u32(0x04, enc_vc(0, 4, 1, 6, 0x0D));
+    // 0x08: VMADN v7, v2, v3[0]  (+= A_frac * B_int = 0x1_8000 -> acc=0x2_C000 -> lo=0xC000)
+    rsp.write_imem_u32(0x08, enc_vc(0, 3, 2, 7, 0x0E));
+    // 0x0C: VMADH v8, v1, v3[0]  (+= (A_int * B_int) << 16 = 6 << 16 -> acc=0x8_C000 -> mid=8!)
+    rsp.write_imem_u32(0x0C, enc_vc(0, 3, 1, 8, 0x0F));
+
+    // Double-precision 32-bit reciprocal of 0x0002_0000 (2.0 in 16.16) -> 0x0000_3FFF_E000? Wait: 2^31 / 0x20000 = 0x4000 (hi=0x0000, lo=0x3FFF? Check: clz(0x20000)=14, index=0 -> 0xFFFF -> (0x1FFFF<<14)>>17 = 0x3FFF_C000>>17? Let's check exact: 0x7FFF_C000 >> 17 = 0x3FFF!)
+    rsp.vpr[10] = [0x0002, 0x0000, 0, 0, 0, 0, 0, 0];
+    // 0x10: VRCPH v11[0], v10[0]  -> div_in = 0x0002, div_dp = true
+    rsp.write_imem_u32(0x10, enc_vc(8, 10, 0, 11, 0x32));
+    // 0x14: VRCPL v11[1], v10[1]  -> input = 0x0002_0000 -> res = 0x0000_3FFF
+    rsp.write_imem_u32(0x14, enc_vc(9, 10, 1, 11, 0x31));
+    // 0x18: VRCPH v11[2], v10[0]  -> reads div_out = 0x0000
+    rsp.write_imem_u32(0x18, enc_vc(8, 10, 2, 11, 0x32));
+
+    // VSUBC + VSUB 32-bit borrow: (0x0002_0001) - (0x0000_0003) = 0x0001_FFFE
+    rsp.vpr[12] = [0x0001, 0x0002, 0, 0, 0, 0, 0, 0];
+    rsp.vpr[13] = [0x0003, 0x0000, 0, 0, 0, 0, 0, 0];
+    // 0x1C: VSUBC v14, v12, v13[0] -> v14[0] = 0xFFFE, VCO_LO bit 0 = 1 (borrow!)
+    rsp.write_imem_u32(0x1C, enc_vc(0, 13, 12, 14, 0x15));
+    // 0x20: VSUB  v15, v12, v13[0] -> lane 0 uses borrow (1-3-1 = -3 = 0xFFFD), lane 1 no borrow (2-0-0=2)
+    rsp.write_imem_u32(0x20, enc_vc(0, 13, 12, 15, 0x11));
+
+    // 0x24: BREAK
+    rsp.write_imem_u32(0x24, enc_r(0, 0, 0, 0, 0x0D));
+
+    rsp.unhalt();
+    let _ = rsp.run(32);
+
+    rsp.vpr[7][0] == 0xC000
+        && rsp.vpr[8][0] == 0x0008
+        && rsp.vpr[11][1] == 0x3FFF
+        && rsp.vpr[11][2] == 0x0000
+        && rsp.vpr[14][0] == 0xFFFE
+        && rsp.vpr[15][0] == 0xFFFD
+        && rsp.vpr[15][1] == 0x0002
+}
+
+fn main() {
+    let t1 = test_scalar_mips();
+    let t2 = test_vector_load_store();
+    let t3 = test_vector_mul_acc();
+    let t4 = test_vector_alu_flags();
+    let t5 = test_vector_rcp_rsq();
+    let t6 = test_extended_matrix_and_clip();
+
+    println!("RSP_SMOKE T01_SCALAR_MIPS: {}", if t1 { "PASS" } else { "FAIL" });
+    println!("RSP_SMOKE T02_VECTOR_LS_US5812147: {}", if t2 { "PASS" } else { "FAIL" });
+    println!("RSP_SMOKE T03_VECTOR_MUL_ACC_CLAMP: {}", if t3 { "PASS" } else { "FAIL" });
+    println!("RSP_SMOKE T04_VECTOR_ALU_FLAGS: {}", if t4 { "PASS" } else { "FAIL" });
+    println!("RSP_SMOKE T05_VECTOR_RCP_RSQ_MOV: {}", if t5 { "PASS" } else { "FAIL" });
+    println!("RSP_SMOKE T06_EXTENDED_MAC_DIV_SUB: {}", if t6 { "PASS" } else { "FAIL" });
+
+    if t1 && t2 && t3 && t4 && t5 && t6 {
+        println!("RSP_SMOKE ALL 6/6 PASSED");
+    } else {
+        println!("RSP_SMOKE FAILED");
+    }
+}

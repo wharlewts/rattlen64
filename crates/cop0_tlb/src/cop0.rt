@@ -1,0 +1,340 @@
+//! NEC VR4300i System Control Coprocessor (COP0) registers, Random/Wired
+//! bounds, and Count/Compare IP7 timer logic.
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 5
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
+#![dialect(Rust)]
+
+pub const COP0_INDEX: u32 = 0;
+pub const COP0_RANDOM: u32 = 1;
+pub const COP0_ENTRYLO0: u32 = 2;
+pub const COP0_ENTRYLO1: u32 = 3;
+pub const COP0_CONTEXT: u32 = 4;
+pub const COP0_PAGEMASK: u32 = 5;
+pub const COP0_WIRED: u32 = 6;
+pub const COP0_BADVADDR: u32 = 8;
+pub const COP0_COUNT: u32 = 9;
+pub const COP0_ENTRYHI: u32 = 10;
+pub const COP0_COMPARE: u32 = 11;
+pub const COP0_STATUS: u32 = 12;
+pub const COP0_CAUSE: u32 = 13;
+pub const COP0_EPC: u32 = 14;
+pub const COP0_PRID: u32 = 15;
+pub const COP0_CONFIG: u32 = 16;
+pub const COP0_LLADDR: u32 = 17;
+pub const COP0_WATCHLO: u32 = 18;
+pub const COP0_WATCHHI: u32 = 19;
+pub const COP0_XCONTEXT: u32 = 20;
+pub const COP0_TAGLO: u32 = 28;
+pub const COP0_TAGHI: u32 = 29;
+pub const COP0_ERROREPC: u32 = 30;
+
+pub const STATUS_IE: u32 = 0x0000_0001;
+pub const STATUS_EXL: u32 = 0x0000_0002;
+pub const STATUS_ERL: u32 = 0x0000_0004;
+pub const STATUS_KSU_MASK: u32 = 0x0000_0018;
+pub const STATUS_UX: u32 = 0x0000_0020;
+pub const STATUS_SX: u32 = 0x0000_0040;
+pub const STATUS_KX: u32 = 0x0000_0080;
+pub const STATUS_IM_MASK: u32 = 0x0000_FF00;
+pub const STATUS_BEV: u32 = 0x0040_0000;
+
+pub const CAUSE_EXCCODE_MASK: u32 = 0x0000_007C;
+pub const CAUSE_IP_MASK: u32 = 0x0000_FF00;
+pub const CAUSE_IP7: u32 = 0x0000_8000;
+pub const CAUSE_BD: u32 = 0x8000_0000;
+
+pub const MODE_KERNEL: u32 = 0;
+pub const MODE_SUPERVISOR: u32 = 1;
+pub const MODE_USER: u32 = 2;
+
+/// Compute the next VR4300i `Random` register value given current `random`
+/// and lower bound `wired` (`0..=31`). Decrements by 1 down to `wired`, then
+/// wraps to `31` (NEC VR4300 Manual §5.3.2; `N64_MiSTer` `cpu_cop0.vhd`).
+pub fn next_random(random: u32, wired: u32) -> u32
+    requires { wired ≤ 31 }
+    ensures { wired ≤ result × result ≤ 31 }
+{
+    let r = random & 0x1F;
+    if r <= wired {
+        31
+    } else {
+        r.wrapping_sub(1)
+    }
+}
+
+/// Pure architectural VR4300i COP0 register file.
+///
+/// Invariant maintained by `new`, `set_wired`, `tick_random`, and `write_reg`:
+/// `wired <= 31` and `wired <= random <= 31`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Cop0 {
+    pub index: u32,
+    pub random: u32,
+    pub random_oob: u32,
+    pub entry_lo0: u64,
+    pub entry_lo1: u64,
+    pub context: u64,
+    pub page_mask: u32,
+    pub wired: u32,
+    pub wired_hi: bool,
+    pub bad_vaddr: u64,
+    pub count: u32,
+    pub count_half: bool,
+    pub entry_hi: u64,
+    pub compare: u32,
+    pub status: u32,
+    pub cause: u32,
+    pub epc: u64,
+    pub prid: u32,
+    pub config: u32,
+    pub lladdr: u32,
+    pub watch_lo: u32,
+    pub watch_hi: u32,
+    pub xcontext: u64,
+    pub parity_err: u32,
+    pub tag_lo: u32,
+    pub tag_hi: u32,
+    pub error_epc: u64,
+    pub latch: u64,
+}
+
+impl Cop0 {
+    /// Initialize VR4300i COP0 to canonical post-reset / N64 IPL state.
+    pub fn new() -> Cop0
+        ensures { result.wired ≤ 31 × result.wired ≤ result.random × result.random ≤ 31 }
+    {
+        Cop0 {
+            index: 0,
+            random: 31,
+            random_oob: 31,
+            entry_lo0: 0,
+            entry_lo1: 0,
+            context: 0,
+            page_mask: 0,
+            wired: 0,
+            wired_hi: false,
+            bad_vaddr: 0,
+            count: 0,
+            count_half: false,
+            entry_hi: 0,
+            compare: 0,
+            status: 0x3400_0000,
+            cause: 0,
+            epc: 0,
+            prid: 0x0000_0B22,
+            config: 0x7006_E463,
+            lladdr: 0,
+            watch_lo: 0,
+            watch_hi: 0,
+            xcontext: 0,
+            parity_err: 0,
+            tag_lo: 0,
+            tag_hi: 0,
+            error_epc: 0,
+            latch: 0,
+        }
+    }
+
+    /// Set `Wired` (low 5 bits, `0..=31`) and reset `Random = 31` per VR4300i spec.
+    pub fn set_wired(&mut self, val: u32)
+        ensures {
+            self.new.wired ≤ 31
+                × self.new.random ≡ 31
+                × self.new.wired ≤ self.new.random
+        }
+    {
+        self.wired = val & 0x1F;
+        self.random = 31;
+    }
+
+    /// Step the `Random` register by one cycle, staying strictly in `[Wired..=31]`.
+    pub fn tick_random(&mut self) -> u32
+        requires { self.old.wired ≤ 31 }
+        ensures {
+            self.new.wired ≡ self.old.wired
+                × self.new.wired ≤ result
+                × result ≤ 31
+                × self.new.random ≡ result
+        }
+    {
+        let next = next_random(self.random, self.wired);
+        self.random = next;
+        self.random_oob = self.random_oob.wrapping_sub(1) & 0x3F;
+        next
+    }
+
+    /// Return the current `Random` TLB entry index guaranteed in `[Wired..=31]`.
+    pub fn random_index(&self) -> usize
+        requires { self.now.wired ≤ 31 × self.now.wired ≤ self.now.random × self.now.random ≤ 31 }
+        ensures { self.now.wired ≤ result × result < 32 }
+    {
+        self.random as usize
+    }
+
+    /// Write `Compare` (COP0 reg 11) and clear `Cause.IP7` (bit 15).
+    /// Per NEC VR4300 Manual §5.3.10 & `N64_MiSTer` `cpu_cop0.vhd`.
+    pub fn write_compare(&mut self, val: u32)
+        ensures {
+            self.new.compare ≡ val
+                × self.new.wired ≡ self.old.wired
+                × self.new.random ≡ self.old.random
+        }
+    {
+        self.compare = val;
+        self.cause &= !CAUSE_IP7;
+    }
+
+    /// Advance `Count` by `delta` count ticks; assert `Cause.IP7` if `Compare`
+    /// is matched on any tick in `(old_count, old_count + delta]` (mod 2^32).
+    pub fn tick_count_by(&mut self, delta: u32) -> bool {
+        if delta == 0 {
+            return false;
+        }
+        let old = self.count;
+        let dist = self.compare.wrapping_sub(old);
+        self.count = old.wrapping_add(delta);
+        let hit = dist != 0 && dist <= delta;
+        if hit {
+            self.cause |= CAUSE_IP7;
+        }
+        hit
+    }
+
+    /// Advance `Count` by 1 tick; assert `Cause.IP7` when `Count == Compare`.
+    pub fn tick_count(&mut self) -> bool {
+        self.tick_count_by(1)
+    }
+
+    /// Advance by 1 VR4300i PClock cycle (`Count` increments every 2 PClock cycles).
+    pub fn tick_pclock(&mut self) -> bool {
+        if self.count_half {
+            self.count_half = false;
+            self.tick_count()
+        } else {
+            self.count_half = true;
+            false
+        }
+    }
+
+    /// Returns true iff an unmasked interrupt (including `IP7`) is currently pending.
+    /// Per NEC VR4300 Manual §6.3.1 & `N64_MiSTer` `cpu_cop0.vhd`.
+    pub fn has_pending_interrupt(&self) -> bool {
+        let ie = (self.status & STATUS_IE) != 0;
+        let exl_or_erl = (self.status & (STATUS_EXL | STATUS_ERL)) != 0;
+        let active = (self.status & self.cause & CAUSE_IP_MASK) != 0;
+        ie && !exl_or_erl && active
+    }
+
+    /// Effective privilege mode: `EXL == 1` or `ERL == 1` forces Kernel mode (0).
+    pub fn effective_mode(&self) -> u32 {
+        if (self.status & (STATUS_EXL | STATUS_ERL)) != 0 {
+            MODE_KERNEL
+        } else {
+            let ksu = (self.status >> 3) & 3;
+            if ksu == 1 {
+                MODE_SUPERVISOR
+            } else if ksu >= 2 {
+                MODE_USER
+            } else {
+                MODE_KERNEL
+            }
+        }
+    }
+
+    /// Returns true iff 64-bit extended addressing (`KX`/`SX`/`UX`) is active for
+    /// the current effective privilege mode.
+    pub fn is_64bit_mode(&self) -> bool {
+        match self.effective_mode() {
+            1 => (self.status & STATUS_SX) != 0,
+            2 => (self.status & STATUS_UX) != 0,
+            _ => (self.status & STATUS_KX) != 0,
+        }
+    }
+
+    /// Returns true iff Reverse Endian (`Status.RE`, bit 25) is active (User mode only).
+    pub fn is_reverse_endian(&self) -> bool {
+        self.effective_mode() == MODE_USER && (self.status & 0x0200_0000) != 0
+    }
+
+    /// Read COP0 register `reg` (low 5 bits) with VR4300i hardware bit layout.
+    pub fn read_reg(&self, reg: u32) -> u64 {
+        match reg & 0x1F {
+            0 => self.index as u64,
+            1 => {
+                if self.wired_hi {
+                    (self.random_oob & 0x3F) as u64
+                } else {
+                    (self.random & 0x1F) as u64
+                }
+            }
+            2 => self.entry_lo0,
+            3 => self.entry_lo1,
+            4 => self.context,
+            5 => self.page_mask as u64,
+            6 => ((self.wired & 0x1F) | (if self.wired_hi { 0x20 } else { 0 })) as u64,
+            8 => self.bad_vaddr,
+            9 => self.count as u64,
+            10 => self.entry_hi,
+            11 => self.compare as u64,
+            12 => self.status as u64,
+            13 => self.cause as u64,
+            14 => self.epc,
+            15 => self.prid as u64,
+            16 => self.config as u64,
+            17 => self.lladdr as u64,
+            18 => self.watch_lo as u64,
+            19 => self.watch_hi as u64,
+            20 => self.xcontext,
+            26 => (self.parity_err & 0xFF) as u64,
+            27 => 0,
+            28 => self.tag_lo as u64,
+            29 => 0,
+            30 => self.error_epc,
+            _ => self.latch,
+        }
+    }
+
+    /// Write COP0 register `reg` (low 5 bits) respecting VR4300i read-only masks,
+    /// `Wired` -> `Random = 31`, `Compare` -> clear `Cause.IP7`, and internal COP0 latch.
+    pub fn write_reg(&mut self, reg: u32, val: u64)
+        requires { self.old.wired ≤ 31 × self.old.wired ≤ self.old.random × self.old.random ≤ 31 }
+        ensures { self.new.wired ≤ 31 × self.new.wired ≤ self.new.random × self.new.random ≤ 31 }
+    {
+        self.latch = val;
+        match reg & 0x1F {
+            0 => self.index = (val as u32) & 0x8000_003F,
+            // Random (1), BadVAddr (8), PRId (15) are hardware read-only.
+            1 | 8 | 15 => {}
+            2 => self.entry_lo0 = val & 0x3FFF_FFFF,
+            3 => self.entry_lo1 = val & 0x3FFF_FFFF,
+            4 => self.context = (self.context & 0x007F_FFF0) | (val & 0xFFFF_FFFF_FF80_0000),
+            5 => self.page_mask = (val as u32) & 0x01FF_E000,
+            6 => {
+                self.wired_hi = (val & 0x20) != 0;
+                self.set_wired(val as u32);
+                self.random_oob = 31;
+            }
+            9 => {
+                self.count = val as u32;
+                self.count_half = false;
+            }
+            10 => self.entry_hi = val & 0xC000_00FF_FFFF_E0FF,
+            11 => self.write_compare(val as u32),
+            12 => self.status = (val as u32) & 0xFF57_FFFF,
+            13 => self.cause = (self.cause & !0x0300) | ((val as u32) & 0x0300),
+            14 => self.epc = val,
+            16 => self.config = (self.config & !0x0F00_800F) | ((val as u32) & 0x0F00_800F),
+            17 => self.lladdr = val as u32,
+            18 => self.watch_lo = (val as u32) & 0xFFFF_FFFB,
+            19 => self.watch_hi = (val as u32) & 0x0000_000F,
+            20 => self.xcontext = (self.xcontext & 0x0000_0001_FFFF_FFF0) | (val & 0xFFFF_FFFE_0000_0000),
+            26 => self.parity_err = (val as u32) & 0xFF,
+            28 => self.tag_lo = val as u32,
+            29 => self.tag_hi = 0,
+            30 => self.error_epc = val,
+            _ => {}
+        }
+    }
+}

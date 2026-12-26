@@ -1,0 +1,19 @@
+{
+  "name": "rattlen64_rcp_dma",
+  "version": "0.1.0",
+  "crates": {
+    "rattlen64_rcp_dma": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_bus"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_bus": {
+      "version": "0.1.0",
+      "path": "../bus"
+    }
+  }
+}

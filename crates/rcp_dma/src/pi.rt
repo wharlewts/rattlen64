@@ -1,0 +1,178 @@
+//! Peripheral Interface (PI) non-coherent DMA engine (Cart ROM <-> RDRAM).
+//!
+//! Writes/reads `Bus.rdram` directly (bypassing VR4300i D-cache!) and enforces N64
+//! 128-byte block, 2 KiB RDRAM row-boundary (`0x800`), and 8-byte alignment rules.
+//!
+//! Hardware Reference:
+//! - `N64_MiSTer/rtl/PI.vhd` (lines 264, 386-410, 581-615, 709-723)
+//! - https://n64brew.dev/wiki/Peripheral_Interface
+#![dialect(Rust)]
+
+use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_PI};
+use crate::{DmaFootprint, DmaLog, DmaSource};
+use rattlen64_bus::{Bus, CART_ROM_END, CART_ROM_START};
+
+pub const PI_STATUS_DMA_BUSY: u32 = 0x01;
+pub const PI_STATUS_IO_BUSY: u32 = 0x02;
+pub const PI_STATUS_ERROR: u32 = 0x04;
+pub const PI_STATUS_IRQ: u32 = 0x08;
+/// RDRAM row size (2 KiB = 0x800 bytes; `PI.vhd:264`).
+pub const PI_ROW_SIZE: u32 = 0x0800;
+
+/// Read one byte from Cartridge ROM at physical `cart_addr` (0 if out of range).
+fn read_cart_byte(bus: &Bus, cart_addr: u32) -> u8 {
+    if cart_addr >= CART_ROM_START && cart_addr <= CART_ROM_END {
+        let off = cart_addr.wrapping_sub(CART_ROM_START) as usize;
+        if off < bus.rom.len() {
+            return bus.rom[off];
+        }
+    }
+    0
+}
+
+/// Write one byte directly to backing RDRAM (bypassing VR4300 D-cache).
+fn write_rdram_direct(bus: &mut Bus, paddr: u32, val: u8) {
+    let idx = paddr as usize;
+    if idx < bus.rdram.len() {
+        bus.rdram[idx] = val;
+    }
+}
+
+/// Write `PI_STATUS` (`0x0460_0010`): bit 0 resets DMA controller, bit 1 clears PI IRQ.
+pub fn pi_write_status(bus: &mut Bus, val: u32) {
+    if (val & 0x01) != 0 {
+        bus.pi.status = bus.pi.status & !(PI_STATUS_DMA_BUSY | PI_STATUS_ERROR);
+    }
+    if (val & 0x02) != 0 {
+        bus.pi.status = bus.pi.status & !PI_STATUS_IRQ;
+        mi_clear_intr(&mut bus.mi, MI_INTR_PI);
+    }
+}
+
+/// Compute single PI Cart->RDRAM block length per `PI.vhd:585-591`.
+fn pi_next_block_len(rem: u32, dram: u32, max_block: u32) -> u32 {
+    let misalign = dram & 7;
+    let dist_row = PI_ROW_SIZE.wrapping_sub(dram & 0x7FF);
+    let mut blen = if max_block > misalign {
+        max_block.wrapping_sub(misalign)
+    } else {
+        1
+    };
+    if dist_row < blen {
+        blen = dist_row;
+    }
+    if rem < blen {
+        blen = rem;
+    }
+    if blen == 0 { 1 } else { blen }
+}
+
+/// Copy one PI block (`<= 128` B) from Cart to RDRAM, returning bytes written to RDRAM.
+fn pi_copy_cart_block(
+    bus: &mut Bus,
+    dram: u32,
+    cart: u32,
+    block_len: u32,
+    first_block: bool,
+) -> u32 {
+    let misalign = dram & 7;
+    let raw_write = if block_len > misalign {
+        block_len.wrapping_sub(misalign)
+    } else {
+        0
+    };
+    let write_len = if first_block && block_len < 127u32.wrapping_sub(misalign) {
+        raw_write
+    } else {
+        raw_write.wrapping_add(1) & !1u32
+    };
+    let count = if write_len > 128 { 128 } else { write_len };
+    for i in 0u32..count {
+        let b = read_cart_byte(bus, cart.wrapping_add(i));
+        write_rdram_direct(bus, dram.wrapping_add(i), b);
+    }
+    count
+}
+
+/// Execute non-coherent PI DMA from Cartridge ROM to RDRAM (`PI_WR_LEN`, `0x0460_000C`).
+///
+/// Enforces 128 B block / 2 KiB RDRAM row-boundary / 8 B RDRAM alignment rounding (`PI.vhd`),
+/// raises `PI_STATUS_IRQ` + `MI_INTR_PI`, and records exact RDRAM write footprints in `log`.
+pub fn pi_dma_cart_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> DmaFootprint {
+    let total_len = (wr_len_val & 0x00FF_FFFF).wrapping_add(1);
+    let mut dram = bus.pi.dram_addr & 0x00FF_FFFE;
+    let mut cart = bus.pi.cart_addr & 0xFFFF_FFFE;
+    let mut rem = total_len;
+    let mut max_block: u32 = 128;
+    let mut first_block = true;
+    let mut has_write = false;
+    let mut fp_start: u32 = 0;
+    let mut fp_end: u32 = 0;
+    let mut last_wr_len: u32 = 0x7F;
+    let max_iters = total_len;
+    for _step in 0u32..max_iters {
+        if rem == 0 {
+            break;
+        }
+        let misalign = dram & 7;
+        let dist_row = PI_ROW_SIZE.wrapping_sub(dram & 0x7FF);
+        let blen = pi_next_block_len(rem, dram, max_block);
+        let written = pi_copy_cart_block(bus, dram, cart, blen, first_block);
+        if written > 0 {
+            let b_end = dram.wrapping_add(written);
+            if !has_write {
+                fp_start = dram;
+                fp_end = b_end;
+                has_write = true;
+            } else if b_end > fp_end {
+                fp_end = b_end;
+            }
+            log.record(DmaFootprint::from_range(DmaSource::PiCartToRdram, dram, b_end));
+        }
+        let step_cart = blen.wrapping_add(1) & !1u32;
+        cart = cart.wrapping_add(step_cart);
+        dram = dram.wrapping_add(written).wrapping_add(7) & !7u32;
+        max_block = if dist_row < 8 { 128u32.wrapping_sub(misalign) } else { 128 };
+        last_wr_len = if blen > 8 { 0x7F } else { 127u32.wrapping_sub(misalign) };
+        first_block = false;
+        rem = if rem > step_cart { rem.wrapping_sub(step_cart) } else { 0 };
+    }
+    bus.pi.dram_addr = dram & 0x00FF_FFFE;
+    bus.pi.cart_addr = cart & 0xFFFF_FFFE;
+    bus.pi.wr_len = last_wr_len;
+    bus.pi.status = (bus.pi.status & !PI_STATUS_DMA_BUSY) | PI_STATUS_IRQ;
+    mi_raise_intr(&mut bus.mi, MI_INTR_PI);
+    if has_write {
+        DmaFootprint::from_range(DmaSource::PiCartToRdram, fp_start, fp_end)
+    } else {
+        DmaFootprint::empty()
+    }
+}
+
+/// Convenience helper: configure `PI_DRAM_ADDR` & `PI_CART_ADDR` and execute Cart->RDRAM DMA.
+pub fn pi_exec_cart_to_rdram(
+    bus: &mut Bus,
+    log: &mut DmaLog,
+    dram_addr: u32,
+    cart_addr: u32,
+    len_minus_1: u32,
+) -> DmaFootprint {
+    bus.pi.dram_addr = dram_addr & 0x00FF_FFFE;
+    bus.pi.cart_addr = cart_addr & 0xFFFF_FFFE;
+    pi_dma_cart_to_rdram(bus, log, len_minus_1)
+}
+
+/// Execute non-coherent PI DMA from RDRAM to Cart (`PI_RD_LEN`, `0x0460_0008`).
+/// Read-only on RDRAM (zero write footprint); raises `PI_STATUS_IRQ` and `MI_INTR_PI`.
+pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32 {
+    let raw_len = (rd_len_val & 0x00FF_FFFF).wrapping_add(1);
+    let even_len = raw_len.wrapping_add(1) & !1u32;
+    let dram = bus.pi.dram_addr & 0x00FF_FFFE;
+    let cart = bus.pi.cart_addr & 0xFFFF_FFFE;
+    bus.pi.dram_addr = dram.wrapping_add(even_len) & 0x00FF_FFFE;
+    bus.pi.cart_addr = cart.wrapping_add(even_len) & 0xFFFF_FFFE;
+    bus.pi.rd_len = 0x7F;
+    bus.pi.status = (bus.pi.status & !PI_STATUS_DMA_BUSY) | PI_STATUS_IRQ;
+    mi_raise_intr(&mut bus.mi, MI_INTR_PI);
+    even_len
+}

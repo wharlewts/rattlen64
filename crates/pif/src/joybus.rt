@@ -1,0 +1,174 @@
+//! Exact N64 PIF Joybus channel parser and PIF RAM control byte (`pif_ram[63]`) FSM.
+//!
+//! Hardware References:
+//! - `ares/ares/n64/pif/hle.cpp` (`joyParse`, `joyRun`, `mainHLE`)
+//! - `gopher64/src/device/pif.rs` (`setup_channels_format`, `update_pif_ram`, `process_ram`)
+//! - `N64_MiSTer/rtl/PIF.vhd` (`EVALWRITE`, `EXTCOMM_FETCHNEXT`)
+#![dialect(Rust)]
+
+use crate::cic::cic_nus_6105_challenge;
+use crate::controller::dispatch_controller;
+use crate::eeprom::dispatch_eeprom;
+use crate::{
+    Pif, JOYBUS_END_MARKER, JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_PADDING,
+    JOYBUS_RESET_CH, JOYBUS_SKIP_CH, PIF_CMD_ACK, PIF_CMD_ACQUIRE_CHECKSUM,
+    PIF_CMD_CIC_CHALLENGE, PIF_CMD_CLEAR_RAM, PIF_CMD_IDX, PIF_CMD_JOYBUS,
+    PIF_CMD_ROM_LOCKOUT, PIF_CMD_TERMINATE_BOOT,
+};
+
+ghost { from native.List use get_elem? };
+
+/// Dispatch one parsed Joybus packet on channel `ch` (`0..=3` controllers, `4` EEPROM).
+fn dispatch_channel(
+    pif: &mut Pif,
+    ch: usize,
+    tx_start: usize,
+    tx_len: usize,
+    rx_start: usize,
+    rx_len: usize,
+) -> u8
+    requires { tx_start < 63 }
+    requires { tx_len ≥ 1 }
+{
+    if ch < 4 {
+        dispatch_controller(
+            pif.controller_mask,
+            pif.pak_mask,
+            &pif.pads,
+            ch,
+            &mut pif.ram,
+            tx_start,
+            tx_len,
+            rx_start,
+            rx_len,
+        )
+    } else if ch == 4 {
+        dispatch_eeprom(
+            &mut pif.eeprom,
+            pif.eeprom_kind,
+            &mut pif.ram,
+            tx_start,
+            tx_len,
+            rx_start,
+            rx_len,
+        )
+    } else {
+        JOYBUS_ERR_NO_DEVICE
+    }
+}
+
+/// Execute one TX/RX packet starting at `i` on channel `ch`.
+/// Returns `end_offset` (`> 63` signals malformed/truncated packet -> stop loop).
+fn exec_packet(pif: &mut Pif, i: usize, ch: usize, tx_raw: u8) -> usize
+    requires { i < 63 }
+{
+    let rx_pos = i.wrapping_add(1);
+    if rx_pos >= 63 {
+        return 64;
+    }
+    let rx_raw = pif.ram[rx_pos];
+    let tx_len = (tx_raw & 0x3F) as usize;
+    let rx_len = (rx_raw & 0x3F) as usize;
+    let tx_start = i.wrapping_add(2);
+    let rx_start = tx_start.wrapping_add(tx_len);
+    let end_off = rx_start.wrapping_add(rx_len);
+    if end_off > 63 {
+        pif.ram[rx_pos] = (rx_len as u8) | JOYBUS_ERR_BAD_LEN;
+        return 64;
+    }
+    if (tx_raw & 0xC0) != 0 || tx_len == 0 {
+        return end_off;
+    }
+    pif.ram[rx_pos] = rx_len as u8;
+    let err = dispatch_channel(pif, ch, tx_start, tx_len, rx_start, rx_len);
+    if err != 0 {
+        pif.ram[rx_pos] = (rx_len as u8) | err;
+    }
+    end_off
+}
+
+/// Clear bit 0 (`PIF_CMD_JOYBUS`) of `pif.ram[63]`.
+fn clear_joybus_bit(pif: &mut Pif)
+    ensures { (b : ℕ) → get_elem? pif.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
+{
+    pif.ram[PIF_CMD_IDX] = (pif.ram[PIF_CMD_IDX] / 2) * 2;
+}
+
+/// Parse and execute the Joybus command block in `pif.ram[0..63]` across channels `0..5`.
+///
+/// Formally total: executes at most 63 loop steps (`result <= 64`) and always clears
+/// bit 0 (`PIF_CMD_JOYBUS`) of `pif.ram[63]` upon completion.
+pub fn process_joybus(pif: &mut Pif) -> u8
+    ensures { result ≤ 64 }
+    ensures { (b : ℕ) → get_elem? pif.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
+{
+    let mut i: usize = 0;
+    let mut ch: usize = 0;
+    for iter in 0u8..63 {
+        if i >= 63 || ch >= 5 {
+            clear_joybus_bit(pif);
+            return iter;
+        }
+        let b = pif.ram[i];
+        if b == JOYBUS_PADDING {
+            i = i.wrapping_add(1);
+        } else if b == JOYBUS_SKIP_CH || b == JOYBUS_RESET_CH {
+            i = i.wrapping_add(1);
+            ch = ch.wrapping_add(1);
+        } else if b == JOYBUS_END_MARKER {
+            clear_joybus_bit(pif);
+            return iter + 1;
+        } else {
+            let next_i = exec_packet(pif, i, ch, b);
+            if next_i > 63 {
+                clear_joybus_bit(pif);
+                return iter + 1;
+            }
+            i = next_i;
+            ch = ch.wrapping_add(1);
+        }
+    }
+    clear_joybus_bit(pif);
+    63
+}
+
+/// Process all control flags in `pif.ram[63]`:
+/// - `bit 6` (`0x40`): clear `pif.ram[0..63]` to `0` and clear `0x40`
+/// - `bit 4` (`0x10`): set `rom_lockout = true` and clear `0x10`
+/// - `bit 3` (`0x08`): set `boot_terminated = true` and clear `0x08`
+/// - `bit 5` (`0x20`): acquire checksum ack (clear `0x20`, set `0x80`)
+/// - `bit 1` (`0x02`): CIC-NUS-6105 challenge/response and clear `0x02`
+/// - `bit 0` (`0x01`): execute Joybus command block and clear `0x01`
+pub fn process_control_byte(pif: &mut Pif) -> u8
+    ensures { result ≤ 64 }
+    ensures { (b : ℕ) → get_elem? pif.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
+{
+    let cmd = pif.ram[PIF_CMD_IDX];
+    if (cmd & PIF_CMD_CLEAR_RAM) != 0 {
+        for idx in 0usize..63 {
+            pif.ram[idx] = 0;
+        }
+        pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_CLEAR_RAM;
+    }
+    if (cmd & PIF_CMD_ROM_LOCKOUT) != 0 {
+        pif.rom_lockout = true;
+        pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_ROM_LOCKOUT;
+    }
+    if (cmd & PIF_CMD_TERMINATE_BOOT) != 0 {
+        pif.boot_terminated = true;
+        pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_TERMINATE_BOOT;
+    }
+    if (cmd & PIF_CMD_ACQUIRE_CHECKSUM) != 0 {
+        pif.ram[PIF_CMD_IDX] = (pif.ram[PIF_CMD_IDX] & !PIF_CMD_ACQUIRE_CHECKSUM) | PIF_CMD_ACK;
+    }
+    if (cmd & PIF_CMD_CIC_CHALLENGE) != 0 {
+        cic_nus_6105_challenge(&mut pif.ram);
+        pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_CIC_CHALLENGE;
+    }
+    if (cmd & PIF_CMD_JOYBUS) != 0 {
+        process_joybus(pif)
+    } else {
+        clear_joybus_bit(pif);
+        0
+    }
+}

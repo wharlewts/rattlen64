@@ -1,0 +1,173 @@
+//! NEC VR4300i 8 KiB direct-mapped writeback D-cache read/write/fill/writeback engine.
+//! Virtually indexed (`vaddr[12:4]`), physically tagged (`paddr[31:12]`).
+//!
+//! Reference: `N64_MiSTer/rtl/cpu_datacache.vhd`, `ares/ares/n64/cpu/dcache.cpp`,
+//! NEC VR4300 User's Manual §11.3.
+#![dialect(Rust)]
+
+use crate::{dcache_index, dcache_line_base, dcache_offset, dcache_tag, peek_rdram_u8, Cache};
+
+/// Write one byte to backing RDRAM (out-of-range writes ignored, no mirroring).
+fn write_rdram_u8(rdram: &mut [u8], paddr: u32, val: u8) {
+    let idx = paddr as usize;
+    if idx < rdram.len() {
+        rdram[idx] = val;
+    }
+}
+
+/// Flush all 16 bytes of D-cache line `idx` back to backing RDRAM WITHOUT modifying `dirty`
+/// (VR4300i hardware: `IndexWBInvalidate` and `HitWBInvalidate` preserve the `dirty` latch).
+pub fn dcache_writeback_keep_dirty(cache: &mut Cache, rdram: &mut [u8], idx: usize) {
+    if idx >= cache.dcache.len() {
+        return;
+    }
+    let line = cache.dcache[idx];
+    let base = dcache_line_base(line.tag, idx);
+    for off in 0usize..16 {
+        write_rdram_u8(rdram, base.wrapping_add(off as u32), line.data[off]);
+    }
+    cache.wb_count = cache.wb_count.wrapping_add(1);
+    cache.last_wb_valid = true;
+    cache.last_wb_addr = base;
+}
+
+/// Flush all 16 bytes of D-cache line `idx` back to backing RDRAM and clear its dirty flag.
+pub fn dcache_writeback_index(cache: &mut Cache, rdram: &mut [u8], idx: usize) {
+    dcache_writeback_keep_dirty(cache, rdram, idx);
+    if idx < cache.dcache.len() {
+        let mut updated = cache.dcache[idx];
+        updated.dirty = false;
+        updated.written_mask = 0;
+        cache.dcache[idx] = updated;
+    }
+}
+
+/// Ensure the 16-byte D-cache line for `(vaddr, paddr)` is resident (VIPT).
+/// On miss, evicts victim ONLY if `existing.valid && existing.dirty` (`ares` `dcache.cpp:54`).
+pub fn dcache_ensure_line_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32) {
+    let idx = dcache_index(vaddr as u32);
+    let tag = dcache_tag(paddr);
+    if idx >= cache.dcache.len() {
+        return;
+    }
+    let existing = cache.dcache[idx];
+    if existing.valid && existing.tag == tag {
+        return;
+    }
+    if existing.valid && existing.dirty {
+        dcache_writeback_keep_dirty(cache, rdram, idx);
+    }
+    let line_base = paddr & !0x0Fu32;
+    let mut data = [0u8; 16];
+    for off in 0usize..16 {
+        data[off] = peek_rdram_u8(rdram, line_base.wrapping_add(off as u32));
+    }
+    if idx < cache.dcache.len() {
+        let mut line = cache.dcache[idx];
+        line.valid = true;
+        line.dirty = false;
+        line.tag = tag;
+        line.data = data;
+        line.written_mask = 0;
+        cache.dcache[idx] = line;
+        cache.fill_count = cache.fill_count.wrapping_add(1);
+    }
+}
+
+/// Cached read of 1 byte at `(vaddr, paddr)` (VIPT).
+pub fn dcache_read_u8_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32) -> u8 {
+    dcache_ensure_line_vi(cache, rdram, vaddr, paddr);
+    let idx = dcache_index(vaddr as u32);
+    let off = dcache_offset(paddr);
+    if idx < cache.dcache.len() {
+        cache.dcache[idx].data[off]
+    } else {
+        0
+    }
+}
+
+/// Cached big-endian read of 16-bit halfword at `(vaddr, paddr)` (VIPT).
+pub fn dcache_read_u16_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32) -> u16 {
+    let b0 = dcache_read_u8_vi(cache, rdram, vaddr, paddr) as u16;
+    let b1 = dcache_read_u8_vi(cache, rdram, vaddr.wrapping_add(1), paddr.wrapping_add(1)) as u16;
+    (b0 << 8) | b1
+}
+
+/// Cached big-endian read of 32-bit word at `(vaddr, paddr)` (VIPT).
+pub fn dcache_read_u32_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32) -> u32 {
+    let b0 = dcache_read_u8_vi(cache, rdram, vaddr, paddr) as u32;
+    let b1 = dcache_read_u8_vi(cache, rdram, vaddr.wrapping_add(1), paddr.wrapping_add(1)) as u32;
+    let b2 = dcache_read_u8_vi(cache, rdram, vaddr.wrapping_add(2), paddr.wrapping_add(2)) as u32;
+    let b3 = dcache_read_u8_vi(cache, rdram, vaddr.wrapping_add(3), paddr.wrapping_add(3)) as u32;
+    (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+}
+
+/// Cached big-endian read of 64-bit doubleword at `(vaddr, paddr)` (VIPT).
+pub fn dcache_read_u64_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32) -> u64 {
+    let hi = dcache_read_u32_vi(cache, rdram, vaddr, paddr) as u64;
+    let lo = dcache_read_u32_vi(cache, rdram, vaddr.wrapping_add(4), paddr.wrapping_add(4)) as u64;
+    (hi << 32) | lo
+}
+
+/// Cached write of 1 byte at `(vaddr, paddr)` (VIPT write-allocate, writeback).
+pub fn dcache_write_u8_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32, val: u8) {
+    dcache_ensure_line_vi(cache, rdram, vaddr, paddr);
+    let idx = dcache_index(vaddr as u32);
+    let off = dcache_offset(paddr);
+    if idx < cache.dcache.len() {
+        let mut line = cache.dcache[idx];
+        line.data[off] = val;
+        line.dirty = true;
+        line.written_mask = line.written_mask | (1u16 << (off as u32));
+        cache.dcache[idx] = line;
+    }
+}
+
+/// Cached big-endian write of 16-bit halfword at `(vaddr, paddr)` (VIPT).
+pub fn dcache_write_u16_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32, val: u16) {
+    dcache_write_u8_vi(cache, rdram, vaddr, paddr, ((val >> 8) & 0xFF) as u8);
+    dcache_write_u8_vi(cache, rdram, vaddr.wrapping_add(1), paddr.wrapping_add(1), (val & 0xFF) as u8);
+}
+
+/// Cached big-endian write of 32-bit word at `(vaddr, paddr)` (VIPT).
+pub fn dcache_write_u32_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32, val: u32) {
+    dcache_write_u8_vi(cache, rdram, vaddr, paddr, ((val >> 24) & 0xFF) as u8);
+    dcache_write_u8_vi(cache, rdram, vaddr.wrapping_add(1), paddr.wrapping_add(1), ((val >> 16) & 0xFF) as u8);
+    dcache_write_u8_vi(cache, rdram, vaddr.wrapping_add(2), paddr.wrapping_add(2), ((val >> 8) & 0xFF) as u8);
+    dcache_write_u8_vi(cache, rdram, vaddr.wrapping_add(3), paddr.wrapping_add(3), (val & 0xFF) as u8);
+}
+
+/// Cached big-endian write of 64-bit doubleword at `(vaddr, paddr)` (VIPT).
+pub fn dcache_write_u64_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32, val: u64) {
+    dcache_write_u32_vi(cache, rdram, vaddr, paddr, ((val >> 32) & 0xFFFF_FFFF) as u32);
+    dcache_write_u32_vi(cache, rdram, vaddr.wrapping_add(4), paddr.wrapping_add(4), (val & 0xFFFF_FFFF) as u32);
+}
+
+/// Identity-indexed wrappers (KSEG0 / physical callers).
+pub fn dcache_ensure_line(cache: &mut Cache, rdram: &mut [u8], paddr: u32) {
+    dcache_ensure_line_vi(cache, rdram, paddr as u64, paddr);
+}
+pub fn dcache_read_u8(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u8 {
+    dcache_read_u8_vi(cache, rdram, paddr as u64, paddr)
+}
+pub fn dcache_read_u16(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u16 {
+    dcache_read_u16_vi(cache, rdram, paddr as u64, paddr)
+}
+pub fn dcache_read_u32(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u32 {
+    dcache_read_u32_vi(cache, rdram, paddr as u64, paddr)
+}
+pub fn dcache_read_u64(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u64 {
+    dcache_read_u64_vi(cache, rdram, paddr as u64, paddr)
+}
+pub fn dcache_write_u8(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u8) {
+    dcache_write_u8_vi(cache, rdram, paddr as u64, paddr, val);
+}
+pub fn dcache_write_u16(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u16) {
+    dcache_write_u16_vi(cache, rdram, paddr as u64, paddr, val);
+}
+pub fn dcache_write_u32(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u32) {
+    dcache_write_u32_vi(cache, rdram, paddr as u64, paddr, val);
+}
+pub fn dcache_write_u64(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u64) {
+    dcache_write_u64_vi(cache, rdram, paddr as u64, paddr, val);
+}

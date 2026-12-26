@@ -1,0 +1,370 @@
+//! Formally verified N64 Reality Signal Processor (RSP) core:
+//! Scalar Unit (SU, MIPS-I subset), COP2 Vector Unit (VU, 32x128-bit SIMD,
+//! 48-bit accumulators, VCO/VCC/VCE flags, reciprocal/rsqrt ROM),
+//! 4 KiB IMEM, and 4 KiB DMEM.
+//!
+//! Pure plain-data state (zero IO, zero unsafe, `#![total]`, zero axioms).
+//!
+//! Hardware References:
+//! - US5812147 (SGI / Nintendo RSP vector load/store unit)
+//! - `N64_MiSTer/rtl/RSP_core.vhd`, `RSP_vector.vhd`, `RSP_divsqrt.vhd`, `RSP_divtable.vhd`
+//! - `parallel-rsp/rsp/` & `ares/ares/n64/rsp/` & `r64emu/doc/rsp.md`
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+mod scalar;
+mod valu;
+mod vls;
+pub mod vtable;
+
+use rattlen64_bits::mips_opcode;
+
+ghost { from native.List use get_elem? };
+
+/// RSP COP0 register index: `SP_STATUS` (bit 0 = HALT, bit 1 = BROKE).
+pub const COP0_SP_STATUS: usize = 4;
+/// RSP COP0 register index: `SP_SEMAPHORE` (atomic test-and-set on read).
+pub const COP0_SP_SEMAPHORE: usize = 7;
+
+/// Architectural state of the N64 Reality Signal Processor (SU + VU + IMEM/DMEM).
+///
+/// Invariant: `gpr[0] == 0` is established by `Rsp::new` and preserved by `write_gpr` and `step`.
+pub struct Rsp {
+    pub gpr: [u32; 32],
+    pub vpr: [[u16; 8]; 32],
+    pub acc_hi: [u16; 8],
+    pub acc_mid: [u16; 8],
+    pub acc_lo: [u16; 8],
+    pub vco: u16,
+    pub vcc: u16,
+    pub vce: u8,
+    pub pc: u16,
+    pub next_pc: u16,
+    pub halted: bool,
+    pub broke: bool,
+    pub dmem: [u8; 4096],
+    pub imem: [u8; 4096],
+    pub div_in: u16,
+    pub div_out: u16,
+    pub div_dp: bool,
+    pub cop0: [u32; 16],
+    pub cop0_write_pending: bool,
+    pub cop0_write_reg: u8,
+    pub cop0_write_val: u32,
+    pub cop0_read_sem: bool,
+}
+
+impl Rsp {
+    /// Create a freshly reset RSP (halted at PC 0, `gpr[0] == 0`, zeroed IMEM/DMEM/VPR).
+    pub fn new() -> Rsp
+        ensures { get_elem? result.gpr 0 ≡ Some 0 }
+    {
+        let mut gpr = [0u32; 32];
+        gpr[0] = 0;
+        let mut cop0 = [0u32; 16];
+        cop0[COP0_SP_STATUS] = 1;
+        Rsp {
+            gpr,
+            vpr: [[0u16; 8]; 32],
+            acc_hi: [0u16; 8],
+            acc_mid: [0u16; 8],
+            acc_lo: [0u16; 8],
+            vco: 0,
+            vcc: 0,
+            vce: 0,
+            pc: 0,
+            next_pc: 4,
+            halted: true,
+            broke: false,
+            dmem: [0u8; 4096],
+            imem: [0u8; 4096],
+            div_in: 0,
+            div_out: 0,
+            div_dp: false,
+            cop0,
+            cop0_write_pending: false,
+            cop0_write_reg: 0,
+            cop0_write_val: 0,
+            cop0_read_sem: false,
+        }
+    }
+
+    /// Read scalar GPR `reg` (low 5 bits). Register 0 always reads as 0.
+    pub fn read_gpr(&self, reg: u32) -> u32 {
+        let idx = (reg & 0x1F) as usize;
+        if idx == 0 || idx >= 32 {
+            0
+        } else {
+            self.gpr[idx]
+        }
+    }
+
+    /// Write scalar GPR `reg` (low 5 bits). Writes to register 0 are discarded.
+    pub fn write_gpr(&mut self, reg: u32, val: u32) {
+        let idx = (reg & 0x1F) as usize;
+        if idx != 0 && idx < 32 {
+            self.gpr[idx] = val;
+        }
+    }
+
+    /// Reset RSP PC to 12-bit word-aligned IMEM address and clear delay pipeline.
+    pub fn set_pc(&mut self, addr: u16) {
+        let aligned = addr & 0x0FFC;
+        self.pc = aligned;
+        self.next_pc = aligned.wrapping_add(4) & 0x0FFC;
+    }
+
+    /// Clear `halted` and `broke` flags so `step` / `run` can execute microcode.
+    pub fn unhalt(&mut self) {
+        self.halted = false;
+        self.broke = false;
+        self.cop0[COP0_SP_STATUS] &= !0x0003;
+    }
+
+    /// Read a byte from 4 KiB DMEM (address wrapped modulo 4096).
+    pub fn read_dmem_u8(&self, addr: u32) -> u8 {
+        let idx = (addr & 0x0FFF) as usize;
+        if idx < 4096 { self.dmem[idx] } else { 0 }
+    }
+
+    /// Write a byte to 4 KiB DMEM (address wrapped modulo 4096).
+    pub fn write_dmem_u8(&mut self, addr: u32, val: u8) {
+        let idx = (addr & 0x0FFF) as usize;
+        if idx < 4096 {
+            self.dmem[idx] = val;
+        }
+    }
+
+    /// Read a big-endian `u16` from DMEM (unaligned wrap supported per hardware).
+    pub fn read_dmem_u16(&self, addr: u32) -> u16 {
+        let b0 = self.read_dmem_u8(addr) as u16;
+        let b1 = self.read_dmem_u8(addr.wrapping_add(1)) as u16;
+        (b0 << 8) | b1
+    }
+
+    /// Write a big-endian `u16` to DMEM (unaligned wrap supported per hardware).
+    pub fn write_dmem_u16(&mut self, addr: u32, val: u16) {
+        self.write_dmem_u8(addr, ((val >> 8) & 0xFF) as u8);
+        self.write_dmem_u8(addr.wrapping_add(1), (val & 0xFF) as u8);
+    }
+
+    /// Read a big-endian `u32` from DMEM (unaligned wrap supported per hardware).
+    pub fn read_dmem_u32(&self, addr: u32) -> u32 {
+        let b0 = self.read_dmem_u8(addr) as u32;
+        let b1 = self.read_dmem_u8(addr.wrapping_add(1)) as u32;
+        let b2 = self.read_dmem_u8(addr.wrapping_add(2)) as u32;
+        let b3 = self.read_dmem_u8(addr.wrapping_add(3)) as u32;
+        (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+    }
+
+    /// Write a big-endian `u32` to DMEM (unaligned wrap supported per hardware).
+    pub fn write_dmem_u32(&mut self, addr: u32, val: u32) {
+        self.write_dmem_u8(addr, ((val >> 24) & 0xFF) as u8);
+        self.write_dmem_u8(addr.wrapping_add(1), ((val >> 16) & 0xFF) as u8);
+        self.write_dmem_u8(addr.wrapping_add(2), ((val >> 8) & 0xFF) as u8);
+        self.write_dmem_u8(addr.wrapping_add(3), (val & 0xFF) as u8);
+    }
+
+    /// Read a big-endian instruction word from 4 KiB IMEM (word-aligned, modulo 4096).
+    pub fn read_imem_u32(&self, addr: u32) -> u32 {
+        let base = (addr & 0x0FFC) as usize;
+        if base + 3 < 4096 {
+            ((self.imem[base] as u32) << 24)
+                | ((self.imem[base + 1] as u32) << 16)
+                | ((self.imem[base + 2] as u32) << 8)
+                | (self.imem[base + 3] as u32)
+        } else {
+            0
+        }
+    }
+
+    /// Write a big-endian instruction word into 4 KiB IMEM (word-aligned, modulo 4096).
+    pub fn write_imem_u32(&mut self, addr: u32, word: u32) {
+        let base = (addr & 0x0FFC) as usize;
+        if base + 3 < 4096 {
+            self.imem[base] = ((word >> 24) & 0xFF) as u8;
+            self.imem[base + 1] = ((word >> 16) & 0xFF) as u8;
+            self.imem[base + 2] = ((word >> 8) & 0xFF) as u8;
+            self.imem[base + 3] = (word & 0xFF) as u8;
+        }
+    }
+
+    /// Read byte `byte_idx & 15` (big-endian lane order) from vector register `vt & 31`.
+    pub fn vpr_read_byte(&self, vt: u32, byte_idx: u32) -> u8 {
+        let r = (vt & 0x1F) as usize;
+        let b = (byte_idx & 0x0F) as usize;
+        let lane = b >> 1;
+        if r < 32 && lane < 8 {
+            let hw = self.vpr[r][lane];
+            if (b & 1) == 0 { ((hw >> 8) & 0xFF) as u8 } else { (hw & 0xFF) as u8 }
+        } else {
+            0
+        }
+    }
+
+    /// Write byte `byte_idx & 15` (big-endian lane order) into vector register `vt & 31`.
+    pub fn vpr_write_byte(&mut self, vt: u32, byte_idx: u32, val: u8) {
+        let r = (vt & 0x1F) as usize;
+        let b = (byte_idx & 0x0F) as usize;
+        let lane = b >> 1;
+        if r < 32 && lane < 8 {
+            let cur = self.vpr[r][lane];
+            if (b & 1) == 0 {
+                self.vpr[r][lane] = (cur & 0x00FF) | ((val as u16) << 8);
+            } else {
+                self.vpr[r][lane] = (cur & 0xFF00) | (val as u16);
+            }
+        }
+    }
+
+    /// Read vector register `reg & 31` with COP2 broadcast modifier `e` (`0..15`).
+    pub fn vpr_broadcast(&self, reg: u32, e: u32) -> [u16; 8] {
+        let r = (reg & 0x1F) as usize;
+        let src = if r < 32 { self.vpr[r] } else { [0u16; 8] };
+        let mut out = [0u16; 8];
+        let eb = e & 0x0F;
+        for i in 0u32..8 {
+            let lane = if eb < 2 {
+                i
+            } else if eb < 4 {
+                (i & 6) | (eb & 1)
+            } else if eb < 8 {
+                (i & 4) | (eb & 3)
+            } else {
+                eb & 7
+            };
+            let li = lane as usize;
+            let oi = i as usize;
+            if li < 8 && oi < 8 {
+                out[oi] = src[li];
+            }
+        }
+        out
+    }
+
+    /// Read signed 48-bit accumulator lane `n` (`0..7`), sign-extended to `i64`.
+    pub fn acc_get_i64(&self, n: usize) -> i64 {
+        if n >= 8 {
+            return 0;
+        }
+        let raw: u64 = ((self.acc_hi[n] as u64) << 32)
+            | ((self.acc_mid[n] as u64) << 16)
+            | (self.acc_lo[n] as u64);
+        ((raw << 16) as i64) >> 16
+    }
+
+    /// Store low 48 bits of `val` into accumulator lane `n` (`0..7`).
+    pub fn acc_set_u64(&mut self, n: usize, val: u64) {
+        if n < 8 {
+            self.acc_hi[n] = ((val >> 32) & 0xFFFF) as u16;
+            self.acc_mid[n] = ((val >> 16) & 0xFFFF) as u16;
+            self.acc_lo[n] = (val & 0xFFFF) as u16;
+        }
+    }
+
+    /// Signed 16-bit saturation of 48-bit accumulator lane `n` (middle slice `acc_mid`).
+    pub fn clamp_signed(&self, n: usize) -> u16 {
+        if n >= 8 {
+            return 0;
+        }
+        let hi = self.acc_hi[n];
+        let mid = self.acc_mid[n];
+        if (hi as i16) < 0 {
+            if hi != 0xFFFF || (mid as i16) >= 0 { 0x8000 } else { mid }
+        } else if hi != 0 || (mid as i16) < 0 {
+            0x7FFF
+        } else {
+            mid
+        }
+    }
+
+    /// Unsigned low-slice saturation of 48-bit accumulator lane `n` (`VMADL` / `VMADN`).
+    pub fn clamp_unsigned_lo(&self, n: usize) -> u16 {
+        if n >= 8 {
+            return 0;
+        }
+        let hi = self.acc_hi[n];
+        let mid = self.acc_mid[n];
+        if (hi as i16) < 0 {
+            if hi != 0xFFFF || (mid as i16) >= 0 { 0x0000 } else { self.acc_lo[n] }
+        } else if hi != 0 || (mid as i16) < 0 {
+            0xFFFF
+        } else {
+            self.acc_lo[n]
+        }
+    }
+
+    /// Unsigned fraction saturation of 48-bit accumulator lane `n` (`VMULU` / `VMACU`).
+    pub fn clamp_vmacu(&self, n: usize) -> u16 {
+        if n >= 8 {
+            return 0;
+        }
+        let hi = self.acc_hi[n];
+        let mid = self.acc_mid[n];
+        if (hi as i16) < 0 {
+            0x0000
+        } else if hi != 0 || (mid as i16) < 0 {
+            0xFFFF
+        } else {
+            mid
+        }
+    }
+
+    /// Execute one RSP instruction from IMEM at `self.pc`. Returns `false` if already halted.
+    pub fn step(&mut self) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.cop0_write_pending = false;
+        self.cop0_read_sem = false;
+        let cur_pc = self.pc & 0x0FFC;
+        let word = self.read_imem_u32(cur_pc as u32);
+        let seq_next = self.next_pc & 0x0FFC;
+        let link_addr = seq_next.wrapping_add(4) & 0x0FFC;
+        self.pc = seq_next;
+        self.next_pc = link_addr;
+        self.dispatch(word, seq_next, link_addr);
+        true
+    }
+
+    /// Execute up to `max_steps` RSP instructions, stopping early on `BREAK` / `HALT`.
+    pub fn run(&mut self, max_steps: u32) -> u32 {
+        let mut count: u32 = 0;
+        for _i in 0u32..max_steps {
+            if !self.step() {
+                return count;
+            }
+            count = count.wrapping_add(1);
+        }
+        count
+    }
+
+    fn dispatch(&mut self, word: u32, seq_next: u16, link_addr: u16) {
+        let op = mips_opcode(word);
+        match op {
+            0x00 => scalar::exec_special(self, word, link_addr),
+            0x01 => scalar::exec_regimm(self, word, seq_next, link_addr),
+            0x02 | 0x03 | 0x04 | 0x05 | 0x06 | 0x07 => {
+                scalar::exec_branch(self, word, seq_next, link_addr)
+            }
+            0x08 | 0x09 | 0x0A | 0x0B | 0x0C | 0x0D | 0x0E | 0x0F => {
+                scalar::exec_imm(self, word)
+            }
+            0x10 => scalar::exec_cop0(self, word),
+            0x12 => {
+                if (word & 0x0200_0000) != 0 {
+                    valu::exec_cop2_compute(self, word);
+                } else {
+                    vls::exec_cop2_move(self, word);
+                }
+            }
+            0x20 | 0x21 | 0x23 | 0x24 | 0x25 | 0x27 | 0x28 | 0x29 | 0x2B => {
+                scalar::exec_mem(self, word)
+            }
+            0x32 => vls::exec_lwc2(self, word),
+            0x3A => vls::exec_swc2(self, word),
+            _ => {}
+        }
+    }
+}

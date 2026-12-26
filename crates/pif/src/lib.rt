@@ -1,0 +1,331 @@
+//! Formally verified N64 PIF RAM, Joybus channel parser, standard controllers
+//! (`OSContPad` 4-byte wire format), 4kbit/16kbit cartridge EEPROM, and CIC-6102
+//! boot state crate (`rattlen64_pif`).
+//!
+//! Pure plain-data state (zero host IO, zero unsafe, `#![total]`, zero axioms,
+//! strictly game-independent).
+//!
+//! Hardware References:
+//! - `ares/ares/n64/pif/{hle.cpp, io.cpp, pif.hpp}` & `controller/gamepad/gamepad.cpp`
+//! - `gopher64/src/device/{pif.rs, controller.rs, cart.rs}`
+//! - `N64_MiSTer/rtl/{PIF.vhd, PIF_cic6105.vhd}`
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod cic;
+pub mod controller;
+pub mod crc;
+pub mod eeprom;
+pub mod joybus;
+
+ghost { from native.List use get_elem? };
+ghost { from Rattle.rattlen64_pif.types use Eeprom4k };
+
+pub use cic::{cic_6102_boot_pif_ram, cic_boot_pif_ram, cic_boot_word, cic_nus_6105_challenge};
+pub use controller::{
+    dispatch_controller, CONT_STATUS_PAK_ABSENT, CONT_STATUS_PAK_PRESENT, CONT_TYPE_HI,
+    CONT_TYPE_LO,
+};
+pub use crc::{joybus_addr_crc5, joybus_crc8, joybus_crc8_slice};
+pub use eeprom::{
+    dispatch_eeprom, eeprom_4k_block_offset, eeprom_block_offset, eeprom_byte_size,
+    eeprom_read_block, eeprom_write_block,
+};
+pub use joybus::{process_control_byte, process_joybus};
+
+/// PIF RAM capacity in bytes (`0x1FC0_07C0..=0x1FC0_07FF`).
+pub const PIF_RAM_SIZE: usize = 64;
+/// Index of the PIF control/status byte (`ram[63]`, physical `0x1FC0_07FF`).
+pub const PIF_CMD_IDX: usize = 63;
+/// Number of hardware Joybus channels (0..3 controllers, 4 cartridge EEPROM).
+pub const PIF_CHANNELS: usize = 5;
+
+/// 4kbit EEPROM capacity in bytes (64 blocks * 8 bytes = 512 bytes).
+pub const EEPROM_4K_SIZE: usize = 512;
+/// 16kbit EEPROM capacity in bytes (256 blocks * 8 bytes = 2048 bytes).
+pub const EEPROM_16K_SIZE: usize = 2048;
+/// EEPROM block size in bytes.
+pub const EEPROM_BLOCK_SIZE: usize = 8;
+
+/// PIF control byte (`pif_ram[63]`) bit flags.
+pub const PIF_CMD_JOYBUS: u8 = 0x01;
+pub const PIF_CMD_CIC_CHALLENGE: u8 = 0x02;
+pub const PIF_CMD_TERMINATE_BOOT: u8 = 0x08;
+pub const PIF_CMD_ROM_LOCKOUT: u8 = 0x10;
+pub const PIF_CMD_ACQUIRE_CHECKSUM: u8 = 0x20;
+pub const PIF_CMD_CLEAR_RAM: u8 = 0x40;
+pub const PIF_CMD_ACK: u8 = 0x80;
+
+/// Joybus frame special markers.
+pub const JOYBUS_SKIP_CH: u8 = 0x00;
+pub const JOYBUS_RESET_CH: u8 = 0xFD;
+pub const JOYBUS_END_MARKER: u8 = 0xFE;
+pub const JOYBUS_PADDING: u8 = 0xFF;
+
+/// Joybus RX error status bits written into `pif_ram[i + 1]`.
+pub const JOYBUS_ERR_OK: u8 = 0x00;
+pub const JOYBUS_ERR_BAD_LEN: u8 = 0x40;
+pub const JOYBUS_ERR_NO_DEVICE: u8 = 0x80;
+
+/// Joybus command opcodes.
+pub const JCMD_INFO: u8 = 0x00;
+pub const JCMD_READ_CONTROLLER: u8 = 0x01;
+pub const JCMD_PAK_READ: u8 = 0x02;
+pub const JCMD_PAK_WRITE: u8 = 0x03;
+pub const JCMD_EEPROM_READ: u8 = 0x04;
+pub const JCMD_EEPROM_WRITE: u8 = 0x05;
+pub const JCMD_RESET: u8 = 0xFF;
+
+/// Cartridge EEPROM configuration attached to Joybus Channel 4.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EepromKind {
+    None,
+    Eeprom4k,
+    Eeprom16k,
+}
+
+/// Mask `offset` to a 4-byte-aligned word offset strictly within 64-byte PIF RAM (`0..=60`).
+pub fn align_pif_word_offset(offset: usize) -> usize
+    ensures { result ≡ ((offset / 4) % 16) * 4 }
+    ensures { (result % 4) ≡ 0 }
+    ensures { result + 3 < 64 }
+{
+    ((offset / 4) % 16) * 4
+}
+
+/// Pack four big-endian bytes into a 32-bit word.
+pub fn pack_be_u32(b0: u8, b1: u8, b2: u8, b3: u8) -> u32
+    ensures { result ≡ b0 * 16777216 + b1 * 65536 + b2 * 256 + b3 }
+{
+    (b0 as u32) * 16777216 + (b1 as u32) * 65536 + (b2 as u32) * 256 + (b3 as u32)
+}
+
+/// Formal big-endian split/pack round-trip identity for 32-bit PIF RAM words.
+pub fn be_u32_roundtrip(val: u32) -> u32
+    ensures { result ≡ val }
+{
+    let b0 = ((val / 16777216) % 256) as u8;
+    let b1 = ((val / 65536) % 256) as u8;
+    let b2 = ((val / 256) % 256) as u8;
+    let b3 = (val % 256) as u8;
+    pack_be_u32(b0, b1, b2, b3)
+}
+
+/// Pure architectural state of the N64 PIF, Joybus controllers, and Cartridge EEPROM.
+pub struct Pif {
+    pub ram: [u8; 64],
+    pub controller_mask: u8,
+    pub pak_mask: u8,
+    pub pads: [u32; 4],
+    pub eeprom_kind: EepromKind,
+    pub eeprom: [u8; 2048],
+    pub rom_lockout: bool,
+    pub boot_terminated: bool,
+}
+
+impl Pif {
+    /// Create a freshly reset N64 PIF: channel 0 connected, no paks, 4kbit EEPROM
+    /// initialized to erased `0xFF`, zeroed PIF RAM and neutral controller pads.
+    pub fn new() -> Pif
+        ensures { result.controller_mask ≡ 0x01 }
+        ensures { result.pak_mask ≡ 0x00 }
+        ensures { result.rom_lockout ≡ false }
+        ensures { result.boot_terminated ≡ false }
+        ensures { result.eeprom_kind ≡ Eeprom4k }
+        ensures { get_elem? result.ram 63 ≡ Some 0 }
+        ensures { get_elem? result.pads 0 ≡ Some 0 }
+        ensures { get_elem? result.pads 1 ≡ Some 0 }
+        ensures { get_elem? result.pads 2 ≡ Some 0 }
+        ensures { get_elem? result.pads 3 ≡ Some 0 }
+    {
+        let mut ram = [0u8; 64];
+        ram[63] = 0;
+        let mut pads = [0u32; 4];
+        pads[0] = 0;
+        pads[1] = 0;
+        pads[2] = 0;
+        pads[3] = 0;
+        Pif {
+            ram,
+            controller_mask: 0x01,
+            pak_mask: 0x00,
+            pads,
+            eeprom_kind: EepromKind::Eeprom4k,
+            eeprom: [0xFFu8; 2048],
+            rom_lockout: false,
+            boot_terminated: false,
+        }
+    }
+
+    /// Create a PIF pre-populated with NTSC CIC-6102 cold-boot PIF RAM seed bytes.
+    pub fn with_cic_6102_boot() -> Pif
+        ensures { result.controller_mask ≡ 0x01 }
+        ensures { result.eeprom_kind ≡ Eeprom4k }
+        ensures { get_elem? result.ram 0x26 ≡ Some 0x3F }
+        ensures { get_elem? result.ram 0x27 ≡ Some 0x3F }
+        ensures { get_elem? result.ram 63 ≡ Some 0 }
+    {
+        let mut pif = Pif::new();
+        pif.ram = cic_6102_boot_pif_ram();
+        pif
+    }
+
+    /// Connect or disconnect controller channel `ch` (`0..=3`).
+    pub fn set_controller_connected(&mut self, ch: usize, connected: bool) {
+        if ch < 4 {
+            let bit = 1u8 << (ch as u8);
+            if connected {
+                self.controller_mask = self.controller_mask | bit;
+            } else {
+                self.controller_mask = self.controller_mask & !bit;
+            }
+        }
+    }
+
+    /// Returns `true` iff controller channel `ch` (`0..=3`) is connected.
+    pub fn is_controller_connected(&self, ch: usize) -> bool {
+        if ch < 4 {
+            (self.controller_mask & (1u8 << (ch as u8))) != 0
+        } else {
+            false
+        }
+    }
+
+    /// Attach or detach a Controller Pak on channel `ch` (`0..=3`).
+    pub fn set_pak_present(&mut self, ch: usize, present: bool) {
+        if ch < 4 {
+            let bit = 1u8 << (ch as u8);
+            if present {
+                self.pak_mask = self.pak_mask | bit;
+            } else {
+                self.pak_mask = self.pak_mask & !bit;
+            }
+        }
+    }
+
+    /// Returns `true` iff a Controller Pak is attached on channel `ch` (`0..=3`).
+    pub fn is_pak_present(&self, ch: usize) -> bool {
+        if ch < 4 {
+            (self.pak_mask & (1u8 << (ch as u8))) != 0
+        } else {
+            false
+        }
+    }
+
+    /// Select the cartridge EEPROM type (`None`, `Eeprom4k`, or `Eeprom16k`).
+    pub fn set_eeprom_kind(&mut self, kind: EepromKind)
+        ensures { self.new.eeprom_kind ≡ kind }
+    {
+        self.eeprom_kind = kind;
+    }
+
+    /// Set the 4-byte big-endian `OSContPad` wire word for controller channel `ch` (`0..=3`).
+    ///
+    /// Byte order matches `crates/history::m64::OSContPad::to_u32()`:
+    /// `[buttons_hi, buttons_lo, stick_x, stick_y]`.
+    pub fn set_controller_pad(&mut self, ch: usize, pad_u32: u32)
+        ensures { ch < 4 → get_elem? self.new.pads ch ≡ Some pad_u32 }
+        ensures { ¬(ch < 4) → self.new.pads ≡ self.old.pads }
+    {
+        if ch < 4 {
+            self.pads[ch] = pad_u32;
+        }
+    }
+
+    /// Read the 4-byte big-endian `OSContPad` wire word for controller channel `ch`.
+    pub fn get_controller_pad(&self, ch: usize) -> u32
+        ensures { ch ≥ 4 → result ≡ 0 }
+    {
+        if ch < 4 {
+            self.pads[ch]
+        } else {
+            0
+        }
+    }
+
+    /// Read one byte from 64-byte PIF RAM (`offset & 0x3F`).
+    pub fn read_byte(&self, offset: usize) -> u8 {
+        self.ram[offset & 0x3F]
+    }
+
+    /// Write one byte into 64-byte PIF RAM (`offset & 0x3F`).
+    pub fn write_byte(&mut self, offset: usize, val: u8) {
+        self.ram[offset & 0x3F] = val;
+    }
+
+    /// Read a big-endian 32-bit word from PIF RAM at 4-byte-aligned `offset & 0x3C`.
+    pub fn read_word(&self, offset: usize) -> u32
+        ensures {
+            (b0 b1 b2 b3 : ℕ)
+                → get_elem? self.now.ram (((offset / 4) % 16) * 4) ≡ Some b0
+                → get_elem? self.now.ram (((offset / 4) % 16) * 4 + 1) ≡ Some b1
+                → get_elem? self.now.ram (((offset / 4) % 16) * 4 + 2) ≡ Some b2
+                → get_elem? self.now.ram (((offset / 4) % 16) * 4 + 3) ≡ Some b3
+                → result ≡ b0 * 16777216 + b1 * 65536 + b2 * 256 + b3
+        }
+    {
+        let base = align_pif_word_offset(offset);
+        pack_be_u32(
+            self.ram[base],
+            self.ram[base + 1],
+            self.ram[base + 2],
+            self.ram[base + 3],
+        )
+    }
+
+    /// Write a big-endian 32-bit word into PIF RAM at 4-byte-aligned `offset & 0x3C`.
+    pub fn write_word(&mut self, offset: usize, val: u32)
+        ensures { get_elem? self.new.ram (((offset / 4) % 16) * 4) ≡ Some ((val / 16777216) % 256) }
+        ensures { get_elem? self.new.ram (((offset / 4) % 16) * 4 + 1) ≡ Some ((val / 65536) % 256) }
+        ensures { get_elem? self.new.ram (((offset / 4) % 16) * 4 + 2) ≡ Some ((val / 256) % 256) }
+        ensures { get_elem? self.new.ram (((offset / 4) % 16) * 4 + 3) ≡ Some (val % 256) }
+    {
+        let base = align_pif_word_offset(offset);
+        self.ram[base] = ((val / 16777216) % 256) as u8;
+        self.ram[base + 1] = ((val / 65536) % 256) as u8;
+        self.ram[base + 2] = ((val / 256) % 256) as u8;
+        self.ram[base + 3] = (val % 256) as u8;
+    }
+
+    /// Write a big-endian 32-bit word into PIF RAM and immediately read it back,
+    /// formally proving big-endian word round-trip preservation.
+    pub fn write_and_read_word(&mut self, offset: usize, val: u32) -> u32
+        ensures { result ≡ val }
+    {
+        self.write_word(offset, val);
+        self.read_word(offset)
+    }
+
+    /// Execute the Joybus channel parser on `self.ram[0..63]` and clear bit 0 of `self.ram[63]`.
+    pub fn process_joybus(&mut self) -> u8
+        ensures { result ≤ 64 }
+        ensures { (b : ℕ) → get_elem? self.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
+    {
+        process_joybus(self)
+    }
+
+    /// Process control byte `self.ram[63]` (clear RAM, lockout, terminate boot, checksum ack, Joybus).
+    pub fn process_control(&mut self) -> u8
+        ensures { result ≤ 64 }
+        ensures { (b : ℕ) → get_elem? self.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
+    {
+        process_control_byte(self)
+    }
+
+    /// Write a full 64-byte SI DMA payload into PIF RAM and process `ram[63]`.
+    pub fn si_dma_write(&mut self, src: &[u8; 64]) -> u8
+        ensures { result ≤ 64 }
+        ensures { (b : ℕ) → get_elem? self.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
+    {
+        for i in 0usize..64 {
+            self.ram[i] = src[i];
+        }
+        process_control_byte(self)
+    }
+
+    /// Return a 64-byte snapshot of PIF RAM for SI DMA read (`PIF -> RDRAM`).
+    pub fn si_dma_read(&self) -> [u8; 64] {
+        self.ram
+    }
+}

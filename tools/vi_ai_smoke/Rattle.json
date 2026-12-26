@@ -1,0 +1,19 @@
+{
+  "name": "vi_ai_smoke",
+  "version": "0.1.0",
+  "crates": {
+    "vi_ai_smoke": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_vi_ai"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_vi_ai": {
+      "version": "0.1.0",
+      "path": "../../crates/vi_ai"
+    }
+  }
+}

@@ -1,0 +1,291 @@
+//! Executable N64 VI & AI Smoke Verification Suite (`tools/vi_ai_smoke`).
+//!
+//! Tests:
+//! - T01_VI_SCANLINE_AND_VINTR_IRQ: 14-register VI MMIO bank, scanline advancement, V_INTR match IRQ
+//! - T02_VI_CURRENT_WRITE_CLEARS_IRQ: Writing VI_V_CURRENT (0x10) clears vi_irq without corrupting scanline
+//! - T03_VI_FULL_FRAME_WRAP: NTSC 525 half-line frame wrap, frame_count, interlace field toggle, v_sync=0 safety
+//! - T04_AI_2ENTRY_FIFO_ENQUEUE_FULL: AI 2-entry FIFO enqueue, 0->1 IRQ, AI_STATUS bits, full FIFO drop
+//! - T05_AI_DMA_DRAIN_AND_IRQ_CLEAR: dacrate-timed sample drain, slot 1->0 shift + IRQ, AI_STATUS write clear
+//! - T06_AI_EMPTY_AND_ZERO_LEN_NOOP: Empty FIFO no-op, zero/sub-8-byte AI_LEN no-op, dma_enabled=false hold
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_vi_ai::{
+    Ai, Vi, AI_BITRATE_OFF, AI_CONTROL_DMA_ENABLE, AI_CONTROL_OFF, AI_DACRATE_OFF,
+    AI_DRAM_ADDR_OFF, AI_LEN_OFF, AI_STATUS_DMA_BUSY, AI_STATUS_DMA_ENABLED, AI_STATUS_FIFO_FULL,
+    AI_STATUS_FIFO_FULL_LO, AI_STATUS_OFF, VI_BURST_OFF, VI_CTRL_OFF, VI_CTRL_SERRATE,
+    VI_H_START_OFF, VI_H_SYNC_OFF, VI_LEAP_OFF, VI_NTSC_CYCLES_PER_HALFLINE, VI_ORIGIN_OFF,
+    VI_V_BURST_OFF, VI_V_CURRENT_OFF, VI_V_INTR_OFF, VI_V_START_OFF, VI_V_SYNC_OFF, VI_WIDTH_OFF,
+    VI_X_SCALE_OFF, VI_Y_SCALE_OFF,
+};
+
+/// Verify all 14 VI MMIO registers read/write with exact hardware masks.
+fn check_vi_14_regs(vi: &mut Vi) -> bool {
+    vi.write_mmio(VI_CTRL_OFF, 0xFFFF_320E);
+    vi.write_mmio(VI_ORIGIN_OFF, 0xFF12_3456);
+    vi.write_mmio(VI_WIDTH_OFF, 0xFFFF_0140);
+    vi.write_mmio(VI_V_INTR_OFF, 0xFFFF_0008);
+    vi.write_mmio(VI_BURST_OFF, 0xFFFF_FFFF);
+    vi.write_mmio(VI_V_SYNC_OFF, 0xFFFF_020D);
+    vi.write_mmio(VI_H_SYNC_OFF, 0xFFFF_FFFF);
+    vi.write_mmio(VI_LEAP_OFF, 0xFFFF_FFFF);
+    vi.write_mmio(VI_H_START_OFF, 0xFFFF_FFFF);
+    vi.write_mmio(VI_V_START_OFF, 0xFFFF_FFFF);
+    vi.write_mmio(VI_V_BURST_OFF, 0xFFFF_FFFF);
+    vi.write_mmio(VI_X_SCALE_OFF, 0xFFFF_FFFF);
+    vi.write_mmio(VI_Y_SCALE_OFF, 0xFFFF_FFFF);
+
+    vi.read_mmio(VI_CTRL_OFF) == 0x0001_320E
+        && vi.read_mmio(VI_ORIGIN_OFF) == 0x0012_3456
+        && vi.read_mmio(VI_WIDTH_OFF) == 0x0140
+        && vi.read_mmio(VI_V_INTR_OFF) == 0x0008
+        && vi.read_mmio(VI_BURST_OFF) == 0x3FFF_FFFF
+        && vi.read_mmio(VI_V_SYNC_OFF) == 525
+        && vi.read_mmio(VI_H_SYNC_OFF) == 0x001F_0FFF
+        && vi.read_mmio(VI_LEAP_OFF) == 0x0FFF_0FFF
+        && vi.read_mmio(VI_H_START_OFF) == 0x03FF_03FF
+        && vi.read_mmio(VI_V_START_OFF) == 0x03FF_03FF
+        && vi.read_mmio(VI_V_BURST_OFF) == 0x03FF_03FF
+        && vi.read_mmio(VI_X_SCALE_OFF) == 0x0FFF_0FFF
+        && vi.read_mmio(VI_Y_SCALE_OFF) == 0x0FFF_0FFF
+}
+
+/// T01: 14-register VI MMIO bank, deterministic scanline stepping, and V_INTR IRQ latch.
+fn test_vi_scanline_and_vintr_irq() -> bool {
+    let mut vi = Vi::new();
+    let regs_ok = check_vi_14_regs(&mut vi);
+    let hl = VI_NTSC_CYCLES_PER_HALFLINE;
+
+    // Step 6 half-lines (0 -> 6): scanline reaches 6, V_INTR=8 not yet reached.
+    let f1 = vi.step_vi(hl * 6);
+    let pre_ok = !f1 && !vi.vi_irq && vi.read_mmio(VI_V_CURRENT_OFF) == 6;
+
+    // Step 1 more half-line (6 -> 7): still scanline 6, no IRQ.
+    let f2 = vi.step_vi(hl);
+    let odd_ok = !f2 && !vi.vi_irq && vi.read_mmio(VI_V_CURRENT_OFF) == 6;
+
+    // Step 1 more half-line (7 -> 8): enters scanline 8 == V_INTR -> latches vi_irq!
+    let f3 = vi.step_vi(hl);
+    let hit_ok = f3 && vi.vi_irq && vi.read_mmio(VI_V_CURRENT_OFF) == 8;
+
+    regs_ok && pre_ok && odd_ok && hit_ok
+}
+
+/// T02: Writing ANY value to VI_V_CURRENT (0x10) clears vi_irq without corrupting scanline.
+fn test_vi_current_write_clears_irq() -> bool {
+    let mut vi = Vi::new();
+    vi.write_mmio(VI_V_SYNC_OFF, 525);
+    vi.write_mmio(VI_V_INTR_OFF, 0x0100);
+
+    let fired = vi.step_vi(VI_NTSC_CYCLES_PER_HALFLINE * 0x0100);
+    let before_ok = fired && vi.vi_irq && vi.read_mmio(VI_V_CURRENT_OFF) == 0x0100;
+
+    // Write arbitrary non-zero value to VI_V_CURRENT: clears IRQ, preserves live scanline!
+    vi.write_mmio(VI_V_CURRENT_OFF, 0xDEAD_BEEF);
+    let after_ok = !vi.vi_irq
+        && vi.read_mmio(VI_V_CURRENT_OFF) == 0x0100
+        && vi.half_line == 0x0100;
+
+    // Subsequent stepping continues cleanly from scanline 0x0100 -> 0x0102.
+    let f2 = vi.step_vi(VI_NTSC_CYCLES_PER_HALFLINE * 2);
+    let cont_ok = !f2 && !vi.vi_irq && vi.read_mmio(VI_V_CURRENT_OFF) == 0x0102;
+
+    before_ok && after_ok && cont_ok
+}
+
+/// T03: Full NTSC frame wrap, frame_count increment, interlace field toggle, and v_sync=0 safety.
+fn test_vi_full_frame_wrap() -> bool {
+    // 1. v_sync = 0: zero-division safe, advances frame_count, never fires vi_irq.
+    let mut vi_off = Vi::new();
+    let off_fired = vi_off.step_vi(VI_NTSC_CYCLES_PER_HALFLINE * 525);
+    let off_ok = !off_fired
+        && !vi_off.vi_irq
+        && vi_off.frame_count == 1
+        && vi_off.read_mmio(VI_V_CURRENT_OFF) == 0;
+
+    // 2. Progressive NTSC (v_sync = 525, odd): field stays 0 across frame wraps.
+    let mut vi = Vi::new();
+    vi.write_mmio(VI_V_SYNC_OFF, 525);
+    vi.write_mmio(VI_V_INTR_OFF, 2);
+    let frame_cycles = VI_NTSC_CYCLES_PER_HALFLINE * 525;
+    let f1 = vi.step_vi(frame_cycles);
+    let prog_ok = f1
+        && vi.vi_irq
+        && vi.frame_count == 1
+        && vi.read_mmio(VI_V_CURRENT_OFF) == 0
+        && vi.field == 0;
+
+    // 3. Interlaced NTSC (serrate=1, v_sync = 524 even): field bit 0 toggles 0 -> 1 -> 0.
+    let mut vi_int = Vi::new();
+    vi_int.write_mmio(VI_CTRL_OFF, VI_CTRL_SERRATE | 0x02);
+    vi_int.write_mmio(VI_V_SYNC_OFF, 524);
+    vi_int.write_mmio(VI_V_INTR_OFF, 2);
+    let p_int = vi_int.cycles_per_halfline();
+    let _ = vi_int.step_vi(p_int * 524);
+    let field1_ok = vi_int.frame_count == 1
+        && vi_int.field == 1
+        && vi_int.read_mmio(VI_V_CURRENT_OFF) == 1;
+    let _ = vi_int.step_vi(p_int * 524);
+    let field2_ok = vi_int.frame_count == 2
+        && vi_int.field == 0
+        && vi_int.read_mmio(VI_V_CURRENT_OFF) == 0;
+
+    off_ok && prog_ok && field1_ok && field2_ok
+}
+
+/// T04: AI 2-entry hardware DMA FIFO enqueue, 0->1 IRQ, AI_STATUS bits, and full FIFO drop.
+fn test_ai_2entry_fifo_enqueue_full() -> bool {
+    let mut ai = Ai::new();
+    ai.write_mmio(AI_CONTROL_OFF, AI_CONTROL_DMA_ENABLE);
+    ai.write_mmio(AI_DACRATE_OFF, 1520);
+    ai.write_mmio(AI_BITRATE_OFF, 15);
+
+    let init_ok = ai.read_mmio(AI_STATUS_OFF) == AI_STATUS_DMA_ENABLED
+        && ai.read_mmio(AI_LEN_OFF) == 0
+        && ai.fifo_count == 0
+        && !ai.ai_irq;
+
+    // Enqueue buffer 1 (unaligned inputs masked to 8-byte boundaries).
+    ai.write_mmio(AI_DRAM_ADDR_OFF, 0xFF10_0007);
+    ai.write_mmio(AI_LEN_OFF, 0x0000_0807);
+    let st1 = ai.read_mmio(AI_STATUS_OFF);
+    let slot1_ok = ai.fifo_count == 1
+        && ai.ai_irq
+        && ai.fifo_addr[0] == 0x0010_0000
+        && ai.read_mmio(AI_LEN_OFF) == 0x0000_0800
+        && (st1 & AI_STATUS_DMA_BUSY) != 0
+        && (st1 & AI_STATUS_DMA_ENABLED) != 0
+        && (st1 & AI_STATUS_FIFO_FULL) == 0
+        && (st1 & AI_STATUS_FIFO_FULL_LO) == 0;
+
+    // Clear IRQ, then enqueue buffer 2 -> FIFO full (count == 2).
+    ai.write_mmio(AI_STATUS_OFF, 0);
+    ai.write_mmio(AI_DRAM_ADDR_OFF, 0x0010_1000);
+    ai.write_mmio(AI_LEN_OFF, 0x0000_0400);
+    let st2 = ai.read_mmio(AI_STATUS_OFF);
+    let expected_full = AI_STATUS_FIFO_FULL | AI_STATUS_DMA_BUSY
+        | AI_STATUS_DMA_ENABLED | AI_STATUS_FIFO_FULL_LO;
+    let slot2_ok = ai.fifo_count == 2
+        && !ai.ai_irq
+        && st2 == expected_full
+        && ai.fifo_addr[1] == 0x0010_1000
+        && ai.fifo_len[1] == 0x0000_0400
+        && ai.read_mmio(AI_LEN_OFF) == 0x0000_0800;
+
+    // Attempt 3rd enqueue while full -> must drop cleanly, leaving count == 2 and slots intact.
+    ai.write_mmio(AI_DRAM_ADDR_OFF, 0x0020_0000);
+    ai.write_mmio(AI_LEN_OFF, 0x0000_0200);
+    let drop_ok = ai.fifo_count == 2
+        && ai.fifo_addr[0] == 0x0010_0000
+        && ai.fifo_len[0] == 0x0000_0800
+        && ai.fifo_addr[1] == 0x0010_1000
+        && ai.fifo_len[1] == 0x0000_0400;
+
+    init_ok && slot1_ok && slot2_ok && drop_ok
+}
+
+/// T05: AI dacrate-driven DMA drain, slot 1->0 shift + IRQ, and AI_STATUS write clear.
+fn test_ai_dma_drain_and_irq_clear() -> bool {
+    let mut ai = Ai::new();
+    ai.write_mmio(AI_CONTROL_OFF, AI_CONTROL_DMA_ENABLE);
+    ai.write_mmio(AI_DACRATE_OFF, 1520);
+    let period = ai.sample_period_cycles();
+
+    // Queue buf1 (32 B = 8 samples) and buf2 (16 B = 4 samples), clear initial 0->1 IRQ.
+    ai.write_mmio(AI_DRAM_ADDR_OFF, 0x0005_0000);
+    ai.write_mmio(AI_LEN_OFF, 32);
+    ai.write_mmio(AI_STATUS_OFF, 0x1111_1111);
+    ai.write_mmio(AI_DRAM_ADDR_OFF, 0x0006_0000);
+    ai.write_mmio(AI_LEN_OFF, 16);
+
+    // Step 4 samples (16 bytes): partial drain of buf1.
+    let r1 = ai.step_ai(period * 4);
+    let mid_ok = !r1
+        && !ai.ai_irq
+        && ai.fifo_count == 2
+        && ai.read_mmio(AI_LEN_OFF) == 16
+        && ai.fifo_addr[0] == 0x0005_0010
+        && ai.bytes_consumed == 16;
+
+    // Step 4 more samples (16 bytes): buf1 finishes, slot 1 shifts to slot 0, IRQ raised!
+    let r2 = ai.step_ai(period * 4);
+    let shift_ok = r2
+        && ai.ai_irq
+        && ai.fifo_count == 1
+        && ai.fifo_addr[0] == 0x0006_0000
+        && ai.read_mmio(AI_LEN_OFF) == 16
+        && (ai.read_mmio(AI_STATUS_OFF) & AI_STATUS_FIFO_FULL) == 0
+        && (ai.read_mmio(AI_STATUS_OFF) & AI_STATUS_DMA_BUSY) != 0
+        && ai.buffers_completed == 1;
+
+    // Write ANY value to AI_STATUS (0x0C) -> clears ai_irq!
+    ai.write_mmio(AI_STATUS_OFF, 0xCAFE_BABE);
+    let clear_ok = !ai.ai_irq && ai.fifo_count == 1;
+
+    // Step 4 more samples (16 bytes): buf2 completes (1 -> 0), IRQ raised!
+    let r3 = ai.step_ai(period * 4);
+    let done_ok = r3
+        && ai.ai_irq
+        && ai.fifo_count == 0
+        && ai.read_mmio(AI_LEN_OFF) == 0
+        && (ai.read_mmio(AI_STATUS_OFF) & AI_STATUS_DMA_BUSY) == 0
+        && ai.buffers_completed == 2
+        && ai.bytes_consumed == 48;
+
+    ai.write_mmio(AI_STATUS_OFF, 0);
+    mid_ok && shift_ok && clear_ok && done_ok && !ai.ai_irq
+}
+
+/// T06: Empty AI no-op, zero/sub-8-byte AI_LEN no-op, and dma_enabled=false hold.
+fn test_ai_empty_and_zero_len_noop() -> bool {
+    let mut ai = Ai::new();
+    ai.write_mmio(AI_DACRATE_OFF, 1520);
+
+    // Stepping empty FIFO is a pure no-op.
+    let r_empty = ai.step_ai(100_000);
+    let empty_ok = !r_empty
+        && !ai.ai_irq
+        && ai.fifo_count == 0
+        && ai.bytes_consumed == 0
+        && ai.read_mmio(AI_LEN_OFF) == 0;
+
+    // Zero or sub-8-byte AI_LEN masks to 0 -> must not enqueue or raise IRQ.
+    ai.write_mmio(AI_DRAM_ADDR_OFF, 0x0008_0000);
+    ai.write_mmio(AI_LEN_OFF, 0);
+    ai.write_mmio(AI_LEN_OFF, 7);
+    let zero_ok = !ai.ai_irq && ai.fifo_count == 0 && ai.read_mmio(AI_LEN_OFF) == 0;
+
+    // Enqueue with dma_enabled == false: queued, but step_ai does not drain bytes.
+    ai.write_mmio(AI_LEN_OFF, 64);
+    ai.write_mmio(AI_STATUS_OFF, 0);
+    let r_dis = ai.step_ai(100_000);
+    let disabled_ok = !r_dis
+        && !ai.ai_irq
+        && ai.fifo_count == 1
+        && ai.read_mmio(AI_LEN_OFF) == 64
+        && ai.bytes_consumed == 0;
+
+    empty_ok && zero_ok && disabled_ok
+}
+
+fn main() {
+    let t1 = test_vi_scanline_and_vintr_irq();
+    let t2 = test_vi_current_write_clears_irq();
+    let t3 = test_vi_full_frame_wrap();
+    let t4 = test_ai_2entry_fifo_enqueue_full();
+    let t5 = test_ai_dma_drain_and_irq_clear();
+    let t6 = test_ai_empty_and_zero_len_noop();
+
+    println!("VI_AI_SMOKE T01_VI_SCANLINE_AND_VINTR_IRQ: {}", if t1 { "PASS" } else { "FAIL" });
+    println!("VI_AI_SMOKE T02_VI_CURRENT_WRITE_CLEARS_IRQ: {}", if t2 { "PASS" } else { "FAIL" });
+    println!("VI_AI_SMOKE T03_VI_FULL_FRAME_WRAP: {}", if t3 { "PASS" } else { "FAIL" });
+    println!("VI_AI_SMOKE T04_AI_2ENTRY_FIFO_ENQUEUE_FULL: {}", if t4 { "PASS" } else { "FAIL" });
+    println!("VI_AI_SMOKE T05_AI_DMA_DRAIN_AND_IRQ_CLEAR: {}", if t5 { "PASS" } else { "FAIL" });
+    println!("VI_AI_SMOKE T06_AI_EMPTY_AND_ZERO_LEN_NOOP: {}", if t6 { "PASS" } else { "FAIL" });
+
+    if t1 && t2 && t3 && t4 && t5 && t6 {
+        println!("VI_AI_SMOKE ALL 6/6 PASSED");
+    } else {
+        println!("VI_AI_SMOKE FAILED");
+    }
+}

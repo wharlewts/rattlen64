@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_cache"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Verified NEC VR4300i 8 KiB writeback D-cache, 16 KiB I-cache, all CACHE opcodes, and side-effect-free provenance peek"

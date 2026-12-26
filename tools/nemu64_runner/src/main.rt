@@ -1,0 +1,81 @@
+//! Headless `nemu64-test` (`n64-systemtest v3.0.0`) runner built on the formally
+//! proved `rattlen64_n64` + `rattlen64_rsp` stack.
+//!
+//! Boots `nemu64-test.z64` directly through libdragon open-source IPL3
+//! at `0xA400_0040`, streams EMUX `XLOG` / IS-Viewer text output live, and exits
+//! cleanly on EMUX `XIOCTL_EXIT` (`0x4200_006C`) or step budget.
+//!
+//! Usage:
+//!   nemu64_runner [rom_path] [max_cycles]
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{PowerOn, N64};
+use std::env;
+use std::fs;
+use std::io::Write;
+
+fn parse_usize_arg(args: &[String], idx: usize, default_val: usize) -> usize {
+    if idx < args.len() {
+        match args[idx].parse::<usize>() {
+            Ok(v) => v,
+            Err(_) => default_val,
+        }
+    } else {
+        default_val
+    }
+}
+
+#[unconfined]
+fn flush_bytes(buf: &mut Vec<u8>) {
+    if buf.len() == 0 {
+        return;
+    }
+    let s = String::from_utf8_lossy(buf);
+    print!("{}", s);
+    let _ = std::io::stdout().flush();
+    buf.clear();
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    let rom_path = if args.len() > 1 {
+        args[1].as_str()
+    } else {
+        "nemu64-test.z64"
+    };
+    let max_cycles = parse_usize_arg(&args, 2, 500_000_000);
+
+    let rom = match fs::read(rom_path) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            println!("NEMU64_ERROR read_failed={} path={}", e, rom_path);
+            return;
+        }
+    };
+
+    let mut n64 = N64::power_on(rom, PowerOn::ipl3_8mb());
+    let mut steps: usize = 0;
+    let mut reason = "budget";
+
+    while steps < max_cycles {
+        n64.step();
+        steps += 1;
+        if n64.emux_log.len() > 0 {
+            flush_bytes(&mut n64.emux_log);
+        }
+        if n64.bus.isv_log.len() > 0 {
+            flush_bytes(&mut n64.bus.isv_log);
+        }
+        if n64.emux_exit {
+            reason = "emux_exit";
+            break;
+        }
+    }
+
+    println!(
+        "\nNEMU64_DONE reason={} steps={} final_pc=0x{:016X} status=0x{:08X} cause=0x{:08X} epc=0x{:016X}",
+        reason, steps, n64.cpu.pc, n64.cop0.status, n64.cop0.cause, n64.cop0.epc
+    );
+}

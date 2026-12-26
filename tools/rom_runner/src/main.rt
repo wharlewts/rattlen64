@@ -1,0 +1,162 @@
+//! N64 ROM runner built on the formally proved `rattlen64_n64` top-level machine
+//! (`N64::power_on` + `N64::step`), exercising VR4300i CPU, COP0/TLB, D/I-cache,
+//! Bus, and non-coherent RCP DMA (PI/SI/SP/MI/VI).
+//!
+//! Usage:
+//!   rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height]
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_bits::be_u32;
+use rattlen64_bus::kseg_to_phys;
+use rattlen64_n64::{PowerOn, N64};
+use std::env;
+use std::fs;
+
+fn normalize_rom_endianness(rom: &mut Vec<u8>) {
+    if rom.len() < 4 {
+        return;
+    }
+    if rom[0] == 0x37 && rom[1] == 0x80 {
+        let mut i: usize = 0;
+        while i + 1 < rom.len() {
+            let a = rom[i];
+            rom[i] = rom[i + 1];
+            rom[i + 1] = a;
+            i += 2;
+        }
+    } else if rom[0] == 0x40 && rom[1] == 0x12 {
+        let mut i: usize = 0;
+        while i + 3 < rom.len() {
+            let b0 = rom[i];
+            let b1 = rom[i + 1];
+            let b2 = rom[i + 2];
+            let b3 = rom[i + 3];
+            rom[i] = b3;
+            rom[i + 1] = b2;
+            rom[i + 2] = b1;
+            rom[i + 3] = b0;
+            i += 4;
+        }
+    }
+}
+
+fn is_self_halt(n64: &N64) -> bool {
+    if n64.cop0.has_pending_interrupt() {
+        return false;
+    }
+    let pc = n64.cpu.pc;
+    let w = n64.bus.read_u32(kseg_to_phys(pc));
+    let j_self = 0x0800_0000u32 | (((pc >> 2) as u32) & 0x03FF_FFFF);
+    let ds = n64.bus.read_u32(kseg_to_phys(pc.wrapping_add(4)));
+    (w == j_self || w == 0x1000_FFFF) && ds == 0
+}
+
+fn parse_usize_arg(args: &[String], idx: usize, default_val: usize) -> usize {
+    if idx < args.len() {
+        match args[idx].parse::<usize>() {
+            Ok(v) => v,
+            Err(_) => default_val,
+        }
+    } else {
+        default_val
+    }
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.len() < 2 {
+        println!("USAGE: rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height]");
+        return;
+    }
+    let rom_path = &args[1];
+    let max_cycles = parse_usize_arg(&args, 2, 8_000_000);
+    let dump_path = if args.len() > 3 { args[3].as_str() } else { "" };
+    let fb_w = parse_usize_arg(&args, 4, 640);
+    let fb_h = parse_usize_arg(&args, 5, 480);
+
+    let mut rom = match fs::read(rom_path) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            println!("ROM_ERROR read_failed={} path={}", e, rom_path);
+            return;
+        }
+    };
+    if rom.len() < 0x1000 {
+        println!("ROM_ERROR too_small len={}", rom.len());
+        return;
+    }
+    normalize_rom_endianness(&mut rom);
+    let boot_pc = be_u32(rom[8], rom[9], rom[10], rom[11]);
+    let power_on = PowerOn::ntsc_8mb(boot_pc);
+    let mut n64 = N64::power_on(rom, power_on);
+
+    let mut steps_run: usize = 0;
+    let mut halt_reason = "budget";
+    let mut self_hits: u32 = 0;
+    let mut last_y_scale: u32 = n64.bus.vi.y_scale;
+    let mut y_scale_toggles: u32 = 0;
+
+    while steps_run < max_cycles {
+        if is_self_halt(&n64) {
+            self_hits += 1;
+            if self_hits >= 2 {
+                halt_reason = "self_loop";
+                break;
+            }
+        } else if !n64.cpu.in_delay_slot {
+            self_hits = 0;
+        }
+        n64.step();
+        steps_run += 1;
+
+        if steps_run > 200_000 && n64.bus.vi.y_scale != last_y_scale {
+            last_y_scale = n64.bus.vi.y_scale;
+            y_scale_toggles += 1;
+            if y_scale_toggles >= 4 {
+                halt_reason = "vi_loop";
+                break;
+            }
+        }
+    }
+
+    let fb_phys = if n64.bus.vi.origin != 0 && (n64.bus.vi.origin & 0x00FF_FFFF) < 0x0080_0000 {
+        (n64.bus.vi.origin & 0x00FF_FFFF) as usize
+    } else {
+        0x0010_0000usize
+    };
+    let fb_bytes = fb_w * fb_h * 4;
+    let mut nonbg: usize = 0;
+    if fb_phys + fb_bytes <= n64.bus.rdram.len() {
+        let mut p: usize = 0;
+        while p < fb_bytes {
+            let px = be_u32(
+                n64.bus.rdram[fb_phys + p],
+                n64.bus.rdram[fb_phys + p + 1],
+                n64.bus.rdram[fb_phys + p + 2],
+                n64.bus.rdram[fb_phys + p + 3],
+            );
+            if px != 0 && px != 0x0000_00FF {
+                nonbg += 1;
+            }
+            p += 4;
+        }
+        if dump_path.len() > 0 && dump_path != "-" {
+            let slice = &n64.bus.rdram[fb_phys..fb_phys + fb_bytes];
+            let _ = fs::write(dump_path, slice);
+        }
+    }
+
+    println!(
+        "ROM_RESULT boot_pc=0x{:08X} final_pc=0x{:016X} steps={} halt={} vi_origin=0x{:08X} vi_width={} fb_phys=0x{:06X} fb_nonbg={}",
+        boot_pc,
+        n64.cpu.pc,
+        steps_run,
+        halt_reason,
+        n64.bus.vi.origin,
+        n64.bus.vi.width,
+        fb_phys,
+        nonbg
+    );
+}

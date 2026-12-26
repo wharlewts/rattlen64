@@ -1,0 +1,203 @@
+//! Exact NEC VR4300i exception entry (`Cause.BD`, `EPC`, `Status.EXL`,
+//! `BadVAddr`, `Context`, `XContext`, `EntryHi`) and vector dispatch.
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 6
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
+//! - US5774709A (Branch delay slot handling with single EPC)
+#![dialect(Rust)]
+
+use crate::cop0::{
+    Cop0, CAUSE_BD, CAUSE_EXCCODE_MASK, STATUS_BEV, STATUS_ERL, STATUS_EXL,
+};
+
+/// Canonical 64-bit sign-extended VR4300i exception vectors (`BEV == 0`).
+pub const VEC_TLB_REFILL: u64 = 0xFFFF_FFFF_8000_0000;
+pub const VEC_XTLB_REFILL: u64 = 0xFFFF_FFFF_8000_0080;
+pub const VEC_GENERAL: u64 = 0xFFFF_FFFF_8000_0180;
+
+/// Canonical 64-bit sign-extended VR4300i boot exception vectors (`BEV == 1`).
+pub const VEC_BEV_TLB_REFILL: u64 = 0xFFFF_FFFF_BFC0_0200;
+pub const VEC_BEV_XTLB_REFILL: u64 = 0xFFFF_FFFF_BFC0_0280;
+pub const VEC_BEV_GENERAL: u64 = 0xFFFF_FFFF_BFC0_0380;
+
+/// VR4300i exception classification carrying both hardware `Cause.ExcCode`
+/// and TLB-refill vs TLB-invalid vector distinction.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExcCode {
+    Interrupt,
+    TlbMod,
+    TlbRefillLoad,
+    TlbRefillStore,
+    TlbInvalidLoad,
+    TlbInvalidStore,
+    AddressErrorLoad,
+    AddressErrorStore,
+    InstructionBusError,
+    DataBusError,
+    Syscall,
+    Breakpoint,
+    ReservedInstruction,
+    CoprocessorUnusable,
+    ArithmeticOverflow,
+    Trap,
+    FloatingPoint,
+    Watch,
+}
+
+impl ExcCode {
+    /// 5-bit hardware `Cause.ExcCode` field value (bits 6..2).
+    pub fn hw_code(self) -> u32 {
+        match self {
+            ExcCode::Interrupt => 0,
+            ExcCode::TlbMod => 1,
+            ExcCode::TlbRefillLoad | ExcCode::TlbInvalidLoad => 2,
+            ExcCode::TlbRefillStore | ExcCode::TlbInvalidStore => 3,
+            ExcCode::AddressErrorLoad => 4,
+            ExcCode::AddressErrorStore => 5,
+            ExcCode::InstructionBusError => 6,
+            ExcCode::DataBusError => 7,
+            ExcCode::Syscall => 8,
+            ExcCode::Breakpoint => 9,
+            ExcCode::ReservedInstruction => 10,
+            ExcCode::CoprocessorUnusable => 11,
+            ExcCode::ArithmeticOverflow => 12,
+            ExcCode::Trap => 13,
+            ExcCode::FloatingPoint => 15,
+            ExcCode::Watch => 23,
+        }
+    }
+
+    /// True iff this exception uses the dedicated TLB/XTLB Refill vector (when `EXL == 0`).
+    pub fn is_tlb_refill(self) -> bool {
+        match self {
+            ExcCode::TlbRefillLoad | ExcCode::TlbRefillStore => true,
+            _ => false,
+        }
+    }
+
+    /// True iff this is any TLB exception (updates `BadVAddr`, `Context`, `XContext`, `EntryHi`).
+    pub fn is_tlb_exc(self) -> bool {
+        match self {
+            ExcCode::TlbMod
+            | ExcCode::TlbRefillLoad
+            | ExcCode::TlbRefillStore
+            | ExcCode::TlbInvalidLoad
+            | ExcCode::TlbInvalidStore => true,
+            _ => false,
+        }
+    }
+
+    /// True iff this is an Address Error (`AdEL` / `AdES`, updates `BadVAddr`).
+    pub fn is_addr_err(self) -> bool {
+        match self {
+            ExcCode::AddressErrorLoad | ExcCode::AddressErrorStore => true,
+            _ => false,
+        }
+    }
+}
+
+/// Compute the exact VR4300i exception vector given pre-exception `exl_was_set`,
+/// `bev`, `is_64bit`, and `exc_code`.
+pub fn exc_vector(exl_was_set: bool, bev: bool, is_64bit: bool, exc_code: ExcCode) -> u64 {
+    let use_refill = !exl_was_set && exc_code.is_tlb_refill();
+    if bev {
+        if use_refill {
+            if is_64bit { VEC_BEV_XTLB_REFILL } else { VEC_BEV_TLB_REFILL }
+        } else {
+            VEC_BEV_GENERAL
+        }
+    } else if use_refill {
+        if is_64bit { VEC_XTLB_REFILL } else { VEC_TLB_REFILL }
+    } else {
+        VEC_GENERAL
+    }
+}
+
+/// Compute the post-exception `EPC` value per NEC VR4300 Manual §6.3 & US5774709A:
+/// preserves `old_epc` when `exl_was_set` (nested exception), sets `pc - 4` in a
+/// branch delay slot, and `pc` otherwise.
+pub fn next_epc_on_exception(
+    exl_was_set: bool,
+    old_epc: u64,
+    pc: u64,
+    in_delay_slot: bool,
+) -> u64
+    ensures {
+        (exl_was_set ≡ true → result ≡ old_epc)
+            × ((exl_was_set ≡ false × in_delay_slot ≡ false) → result ≡ pc)
+    }
+{
+    if exl_was_set {
+        old_epc
+    } else if in_delay_slot {
+        pc.wrapping_sub(4)
+    } else {
+        pc
+    }
+}
+
+/// Execute exact VR4300i exception entry and return the exception handler PC vector.
+///
+/// Per NEC VR4300 Manual §6.3 & US5774709A:
+/// - When `Status.EXL == 0`: sets `EPC = pc - 4` & `Cause.BD = 1` if `in_delay_slot`,
+///   else `EPC = pc` & `Cause.BD = 0`; sets `Status.EXL = 1`.
+/// - When `Status.EXL == 1` (nested exception): preserves `EPC` and `Cause.BD`, and
+///   always routes to the General exception vector.
+/// - Updates `BadVAddr` for Address Error & TLB exceptions, and `Context` / `XContext` /
+///   `EntryHi` for TLB exceptions.
+pub fn raise_exception(
+    cop0: &mut Cop0,
+    pc: u64,
+    in_delay_slot: bool,
+    exc_code: ExcCode,
+    bad_vaddr: u64,
+) -> u64
+    ensures {
+        cop0.new.wired ≡ cop0.old.wired
+            × cop0.new.random ≡ cop0.old.random
+    }
+{
+    let exl_was_set = (cop0.status & STATUS_EXL) != 0;
+    let bev = (cop0.status & STATUS_BEV) != 0;
+    let is_64bit = cop0.is_64bit_mode();
+
+    cop0.epc = next_epc_on_exception(exl_was_set, cop0.epc, pc, in_delay_slot);
+    if !exl_was_set {
+        if in_delay_slot {
+            cop0.cause |= CAUSE_BD;
+        } else {
+            cop0.cause &= !CAUSE_BD;
+        }
+        cop0.status |= STATUS_EXL;
+    }
+
+    let code_bits = (exc_code.hw_code() & 0x1F) << 2;
+    // Clear Cause.CE (bits 29..28) and ExcCode (bits 6..2), then write new ExcCode.
+    // Per NEC VR4300 Manual §6.3 & `N64_MiSTer` `cpu_cop0.vhd`.
+    cop0.cause = (cop0.cause & !(CAUSE_EXCCODE_MASK | 0x3000_0000)) | code_bits;
+
+    if exc_code.is_tlb_exc() || exc_code.is_addr_err() {
+        cop0.bad_vaddr = bad_vaddr;
+        let bad_vpn2_32 = ((bad_vaddr >> 13) & 0x0007_FFFF) << 4;
+        cop0.context = (cop0.context & 0xFFFF_FFFF_FF80_0000) | bad_vpn2_32;
+        let region_bits = ((bad_vaddr >> 62) & 3) << 31;
+        let bad_vpn2_64 = ((bad_vaddr >> 13) & 0x07FF_FFFF) << 4;
+        cop0.xcontext = (cop0.xcontext & 0xFFFF_FFFE_0000_0000) | region_bits | bad_vpn2_64;
+        cop0.entry_hi = (cop0.entry_hi & 0xFF) | (bad_vaddr & 0xC000_00FF_FFFF_E000);
+    }
+
+    exc_vector(exl_was_set, bev, is_64bit, exc_code)
+}
+
+/// Execute `ERET`: clear `ERL` and return `ErrorEPC` if `ERL == 1`, else clear `EXL`
+/// and return `EPC`.
+pub fn eret(cop0: &mut Cop0) -> u64 {
+    if (cop0.status & STATUS_ERL) != 0 {
+        cop0.status &= !STATUS_ERL;
+        cop0.error_epc
+    } else {
+        cop0.status &= !STATUS_EXL;
+        cop0.epc
+    }
+}

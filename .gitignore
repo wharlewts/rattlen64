@@ -1,0 +1,32 @@
+# Never commit copyrighted game ROMs, binaries, or savestates
+*.z64
+*.n64
+*.v64
+*.elf
+*.bin
+*.o
+*.so
+*.sav
+*.st
+*.m64p
+baserom*
+
+# Build outputs, virtualenvs, and proof caches
+target/
+build/
+dist/
+.venv/
+.tools/
+.maraca/
+.antt-cache/
+__pycache__/
+*.pyc
+bazel-*
+
+# Local secrets, environment files, and generated reports
+.env
+.env.*
+*.local.json
+audit_report.json
+diff_fuzz_report.json
+suite_manifest.json

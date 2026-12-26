@@ -1,0 +1,224 @@
+//! RSP (`rattlen64_rsp`) synchronization, live COP0 DMA/DP bridge, and stepping hooks
+//! for `rattlen64_n64`.
+//!
+//! Keeps `bus.sp_dmem`, `bus.sp_imem`, `bus.sp`, and `rdp` coherent with the verified
+//! `Rsp` core across CPU MMIO and RSP `MTC0`/`MFC0` DMA & DP command submissions.
+//!
+//! Hardware Reference:
+//! - https://n64brew.dev/wiki/Reality_Signal_Processor
+//! - `N64_MiSTer/rtl/RSP.vhd`
+#![dialect(Rust)]
+
+use crate::rdp_ops::{rdp_write_mmio_n64, sync_rdp_mirrors};
+use crate::N64;
+use rattlen64_rcp_dma::{
+    mi_raise_intr, sp_clear_irq, sp_dma_row_count, sp_dma_row_len, sp_dma_skip, DmaFootprint,
+    DmaSource, MI_INTR_SP,
+};
+use rattlen64_rsp::{COP0_SP_SEMAPHORE, COP0_SP_STATUS};
+
+/// Copy SP DMEM/IMEM and control registers from `n64.bus` into `n64.rsp`.
+pub fn sync_bus_to_rsp(n64: &mut N64) {
+    for i in 0usize..4096 {
+        if i < n64.bus.sp_dmem.len() {
+            n64.rsp.dmem[i] = n64.bus.sp_dmem[i];
+        }
+        if i < n64.bus.sp_imem.len() {
+            n64.rsp.imem[i] = n64.bus.sp_imem[i];
+        }
+    }
+    n64.rsp.set_pc((n64.bus.sp.pc & 0x0FFC) as u16);
+    n64.rsp.halted = (n64.bus.sp.status & 0x0001) != 0;
+    n64.rsp.broke = (n64.bus.sp.status & 0x0002) != 0;
+    n64.rsp.cop0[0] = n64.bus.sp.mem_addr & 0x1FF8;
+    n64.rsp.cop0[1] = n64.bus.sp.dram_addr & 0x00FF_FFF8;
+    n64.rsp.cop0[2] = n64.bus.sp.rd_len;
+    n64.rsp.cop0[3] = n64.bus.sp.wr_len;
+    n64.rsp.cop0[COP0_SP_STATUS] = n64.bus.sp.status;
+    n64.rsp.cop0[5] = n64.bus.sp.dma_full;
+    n64.rsp.cop0[6] = n64.bus.sp.dma_busy;
+    n64.rsp.cop0[COP0_SP_SEMAPHORE] = n64.bus.sp.semaphore & 1;
+    sync_rdp_mirrors(n64);
+}
+
+/// Copy SP DMEM from `n64.rsp.dmem` into `n64.bus.sp_dmem` (for XBUS RDP reads).
+fn sync_rsp_dmem_to_bus(n64: &mut N64) {
+    for i in 0usize..4096 {
+        if i < n64.bus.sp_dmem.len() {
+            n64.bus.sp_dmem[i] = n64.rsp.dmem[i];
+        }
+    }
+}
+
+/// Copy SP DMEM/IMEM and control registers from `n64.rsp` back into `n64.bus`.
+pub fn sync_rsp_to_bus(n64: &mut N64) {
+    for i in 0usize..4096 {
+        if i < n64.bus.sp_dmem.len() {
+            n64.bus.sp_dmem[i] = n64.rsp.dmem[i];
+        }
+        if i < n64.bus.sp_imem.len() {
+            n64.bus.sp_imem[i] = n64.rsp.imem[i];
+        }
+    }
+    sync_rsp_regs_to_bus(n64);
+}
+
+/// Sync lightweight RSP status/PC/semaphore registers back into `n64.bus.sp`.
+pub fn sync_rsp_regs_to_bus(n64: &mut N64) {
+    let mut st = n64.rsp.cop0[COP0_SP_STATUS] & !0x0003;
+    if n64.rsp.halted {
+        st |= 0x0001;
+    }
+    if n64.rsp.broke {
+        st |= 0x0002;
+    }
+    n64.bus.sp.status = st;
+    n64.bus.sp.pc = (n64.rsp.pc as u32) & 0x0FFC;
+    n64.bus.sp.semaphore = n64.rsp.cop0[COP0_SP_SEMAPHORE] & 1;
+}
+
+/// Live RSP-initiated DMA: RDRAM -> `rsp.dmem`/`rsp.imem` (`MTC0 SP_RD_LEN`).
+/// Non-coherent (bypasses CPU D-cache) and does NOT raise `MI_INTR_SP`.
+fn rsp_dma_rdram_to_sp_live(n64: &mut N64, rd_len_val: u32) {
+    let row_len = sp_dma_row_len(rd_len_val);
+    let count = sp_dma_row_count(rd_len_val);
+    let skip = sp_dma_skip(rd_len_val);
+    let is_imem = (n64.rsp.cop0[0] & 0x1000) != 0;
+    let mut sp_off = n64.rsp.cop0[0] & 0x0FF8;
+    let mut dram = n64.rsp.cop0[1] & 0x00FF_FFF8;
+    for r in 0u32..count {
+        for i in 0u32..row_len {
+            let src = dram.wrapping_add(i) as usize;
+            let b = if src < n64.bus.rdram.len() { n64.bus.rdram[src] } else { 0u8 };
+            let dst = (sp_off.wrapping_add(i) & 0x0FFF) as usize;
+            if is_imem {
+                n64.rsp.imem[dst] = b;
+            } else {
+                n64.rsp.dmem[dst] = b;
+            }
+        }
+        sp_off = sp_off.wrapping_add(row_len) & 0x0FFF;
+        dram = dram.wrapping_add(row_len) & 0x00FF_FFF8;
+        if r.wrapping_add(1) < count {
+            dram = dram.wrapping_add(skip) & 0x00FF_FFF8;
+        }
+    }
+    let bank_bit = if is_imem { 0x1000u32 } else { 0u32 };
+    let end_mem = bank_bit | (sp_off & 0x0FF8);
+    n64.rsp.cop0[0] = end_mem;
+    n64.rsp.cop0[1] = dram;
+    n64.rsp.cop0[2] = 0x0FF8;
+    n64.rsp.cop0[3] = 0x0FF8;
+    n64.bus.sp.mem_addr = end_mem;
+    n64.bus.sp.dram_addr = dram;
+    n64.bus.sp.rd_len = 0x0FF8;
+    n64.bus.sp.wr_len = 0x0FF8;
+}
+
+/// Live RSP-initiated DMA: `rsp.dmem`/`rsp.imem` -> RDRAM (`MTC0 SP_WR_LEN`).
+/// Non-coherent (records exact `DmaFootprint`) and does NOT raise `MI_INTR_SP`.
+fn rsp_dma_sp_to_rdram_live(n64: &mut N64, wr_len_val: u32) {
+    let row_len = sp_dma_row_len(wr_len_val);
+    let count = sp_dma_row_count(wr_len_val);
+    let skip = sp_dma_skip(wr_len_val);
+    let is_imem = (n64.rsp.cop0[0] & 0x1000) != 0;
+    let mut sp_off = n64.rsp.cop0[0] & 0x0FF8;
+    let mut dram = n64.rsp.cop0[1] & 0x00FF_FFF8;
+    for r in 0u32..count {
+        let row_start = dram;
+        for i in 0u32..row_len {
+            let src = (sp_off.wrapping_add(i) & 0x0FFF) as usize;
+            let b = if is_imem { n64.rsp.imem[src] } else { n64.rsp.dmem[src] };
+            let dst = dram.wrapping_add(i) as usize;
+            if dst < n64.bus.rdram.len() {
+                n64.bus.rdram[dst] = b;
+            }
+        }
+        let row_end = row_start.wrapping_add(row_len);
+        n64.dma_log.record(DmaFootprint::from_range(DmaSource::SpMemToRdram, row_start, row_end));
+        sp_off = sp_off.wrapping_add(row_len) & 0x0FFF;
+        dram = row_end & 0x00FF_FFF8;
+        if r.wrapping_add(1) < count {
+            dram = dram.wrapping_add(skip) & 0x00FF_FFF8;
+        }
+    }
+    let bank_bit = if is_imem { 0x1000u32 } else { 0u32 };
+    let end_mem = bank_bit | (sp_off & 0x0FF8);
+    n64.rsp.cop0[0] = end_mem;
+    n64.rsp.cop0[1] = dram;
+    n64.rsp.cop0[2] = 0x0FF8;
+    n64.rsp.cop0[3] = 0x0FF8;
+    n64.bus.sp.mem_addr = end_mem;
+    n64.bus.sp.dram_addr = dram;
+    n64.bus.sp.rd_len = 0x0FF8;
+    n64.bus.sp.wr_len = 0x0FF8;
+}
+
+/// Process a side-effecting RSP `MTC0` register write (SP DMA, SP_STATUS IRQ, DP MMIO).
+fn handle_rsp_cop0_write(n64: &mut N64) {
+    let reg = n64.rsp.cop0_write_reg;
+    let val = n64.rsp.cop0_write_val;
+    match reg {
+        0 => {
+            n64.rsp.cop0[0] = val & 0x1FF8;
+            n64.bus.sp.mem_addr = val & 0x1FF8;
+        }
+        1 => {
+            n64.rsp.cop0[1] = val & 0x00FF_FFF8;
+            n64.bus.sp.dram_addr = val & 0x00FF_FFF8;
+        }
+        2 => rsp_dma_rdram_to_sp_live(n64, val),
+        3 => rsp_dma_sp_to_rdram_live(n64, val),
+        4 => {
+            if (val & 0x08) != 0 && (val & 0x10) == 0 { sp_clear_irq(&mut n64.bus); }
+            if (val & 0x10) != 0 && (val & 0x08) == 0 { mi_raise_intr(&mut n64.bus.mi, MI_INTR_SP); }
+        }
+        7 => {
+            n64.bus.sp.semaphore = 0;
+            n64.rsp.cop0[7] = 0;
+        }
+        8 => rdp_write_mmio_n64(n64, 0x00, val),
+        9 => {
+            if n64.rdp.xbus_dmem_dma {
+                sync_rsp_dmem_to_bus(n64);
+            }
+            rdp_write_mmio_n64(n64, 0x04, val);
+        }
+        11 => {
+            if (val & 0x04) != 0 && n64.rdp.xbus_dmem_dma {
+                sync_rsp_dmem_to_bus(n64);
+            }
+            rdp_write_mmio_n64(n64, 0x0C, val);
+        }
+        _ => {}
+    }
+}
+
+/// Advance the RSP by one instruction when unhalted, handling live COP0 DMA/DP writes,
+/// `SINGLE_STEP`, and `INT_ON_BREAK`.
+pub fn step_rsp_n64(n64: &mut N64) {
+    if n64.rsp.halted {
+        return;
+    }
+    let was_broke = n64.rsp.broke;
+    let single_step = (n64.rsp.cop0[COP0_SP_STATUS] & 0x0020) != 0;
+    n64.rsp.cop0[COP0_SP_SEMAPHORE] = n64.bus.sp.semaphore & 1;
+    let _ = n64.rsp.step();
+    if n64.rsp.cop0_read_sem {
+        n64.bus.sp.semaphore = 1;
+    }
+    if n64.rsp.cop0_write_pending {
+        handle_rsp_cop0_write(n64);
+    }
+    if single_step {
+        n64.rsp.halted = true;
+        n64.rsp.cop0[COP0_SP_STATUS] |= 0x0001;
+    }
+    sync_rsp_regs_to_bus(n64);
+    if !was_broke && n64.rsp.broke && (n64.bus.sp.status & 0x0040) != 0 {
+        mi_raise_intr(&mut n64.bus.mi, MI_INTR_SP);
+    }
+    if n64.rsp.halted {
+        sync_rsp_to_bus(n64);
+    }
+}

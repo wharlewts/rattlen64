@@ -1,0 +1,138 @@
+//! Signal Processor (SP / RSP) non-coherent 2D strided DMA engine (DMEM/IMEM <-> RDRAM).
+//!
+//! Hardware Reference:
+//! - `N64_MiSTer/rtl/RSP.vhd` (lines 85-90, 410-414, 595-625)
+//! - https://n64brew.dev/wiki/Reality_Signal_Processor
+#![dialect(Rust)]
+
+use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_SP};
+use crate::{DmaFootprint, DmaLog, DmaSource};
+use rattlen64_bus::Bus;
+
+/// Decode SP DMA row length in bytes (`8..=4096`, 8-byte aligned; `RSP.vhd:410,623`).
+pub fn sp_dma_row_len(val: u32) -> u32
+    ensures { 8 ≤ result }
+    ensures { result ≤ 4096 }
+{
+    (((val >> 3) & 0x1FF) + 1) * 8
+}
+
+/// Decode SP DMA row count (`1..=256`; `RSP.vhd:411,604`).
+pub fn sp_dma_row_count(val: u32) -> u32
+    ensures { 1 ≤ result }
+    ensures { result ≤ 256 }
+{
+    ((val >> 12) & 0xFF) + 1
+}
+
+/// Decode SP DMA RDRAM skip stride in bytes (`0..=4088`, 8-byte aligned; `RSP.vhd:412,606`).
+pub fn sp_dma_skip(val: u32) -> u32
+    ensures { result ≤ 4088 }
+{
+    ((val >> 23) & 0x1FF) * 8
+}
+
+/// Read one byte from SP DMEM (`bank == 0`) or SP IMEM (`bank != 0`), wrapped to 4 KiB.
+fn read_sp_bank_u8(bus: &Bus, is_imem: bool, off: u32) -> u8 {
+    let idx = (off & 0x0FFF) as usize;
+    if is_imem {
+        if idx < bus.sp_imem.len() { bus.sp_imem[idx] } else { 0 }
+    } else if idx < bus.sp_dmem.len() {
+        bus.sp_dmem[idx]
+    } else {
+        0
+    }
+}
+
+/// Write one byte to SP DMEM (`bank == 0`) or SP IMEM (`bank != 0`), wrapped to 4 KiB.
+fn write_sp_bank_u8(bus: &mut Bus, is_imem: bool, off: u32, val: u8) {
+    let idx = (off & 0x0FFF) as usize;
+    if is_imem {
+        if idx < bus.sp_imem.len() { bus.sp_imem[idx] = val; }
+    } else if idx < bus.sp_dmem.len() {
+        bus.sp_dmem[idx] = val;
+    }
+}
+
+/// Clear `MI_INTR_SP`.
+pub fn sp_clear_irq(bus: &mut Bus) {
+    mi_clear_intr(&mut bus.mi, MI_INTR_SP);
+}
+
+/// Execute non-coherent SP DMA from RDRAM -> DMEM/IMEM (`SP_RD_LEN`, `0x0404_0008`).
+///
+/// Reads directly from `bus.rdram` (bypassing VR4300i D-cache!), supports count/skip stride,
+/// updates SP registers, and raises `MI_INTR_SP`. Zero RDRAM write footprint.
+pub fn sp_dma_rdram_to_sp(bus: &mut Bus, rd_len_val: u32) -> u32 {
+    let row_len = sp_dma_row_len(rd_len_val);
+    let count = sp_dma_row_count(rd_len_val);
+    let skip = sp_dma_skip(rd_len_val);
+    let is_imem = (bus.sp.mem_addr & 0x1000) != 0;
+    let mut sp_off = bus.sp.mem_addr & 0x0FF8;
+    let mut dram = bus.sp.dram_addr & 0x00FF_FFF8;
+    let mut copied: u32 = 0;
+    for r in 0u32..count {
+        for i in 0u32..row_len {
+            let src = dram.wrapping_add(i) as usize;
+            let b = if src < bus.rdram.len() { bus.rdram[src] } else { 0u8 };
+            write_sp_bank_u8(bus, is_imem, sp_off.wrapping_add(i), b);
+        }
+        sp_off = sp_off.wrapping_add(row_len) & 0x0FFF;
+        dram = dram.wrapping_add(row_len) & 0x00FF_FFF8;
+        if r.wrapping_add(1) < count {
+            dram = dram.wrapping_add(skip) & 0x00FF_FFF8;
+        }
+        copied = copied.wrapping_add(row_len);
+    }
+    let bank_bit = if is_imem { 0x1000u32 } else { 0u32 };
+    bus.sp.mem_addr = bank_bit | (sp_off & 0x0FF8);
+    bus.sp.dram_addr = dram;
+    bus.sp.rd_len = 0x0FF8;
+    bus.sp.dma_busy = 0;
+    bus.sp.dma_full = 0;
+    mi_raise_intr(&mut bus.mi, MI_INTR_SP);
+    copied
+}
+
+/// Execute non-coherent SP DMA from DMEM/IMEM -> RDRAM (`SP_WR_LEN`, `0x0404_000C`).
+///
+/// Writes directly to `bus.rdram` (bypassing VR4300i D-cache!), records each row's exact
+/// `[row_start, row_end)` write footprint in `log`, updates SP registers, and raises `MI_INTR_SP`.
+pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> DmaFootprint {
+    let row_len = sp_dma_row_len(wr_len_val);
+    let count = sp_dma_row_count(wr_len_val);
+    let skip = sp_dma_skip(wr_len_val);
+    let is_imem = (bus.sp.mem_addr & 0x1000) != 0;
+    let mut sp_off = bus.sp.mem_addr & 0x0FF8;
+    let mut dram = bus.sp.dram_addr & 0x00FF_FFF8;
+    let fp_start = dram;
+    let mut fp_end = dram;
+    for r in 0u32..count {
+        let row_start = dram;
+        for i in 0u32..row_len {
+            let b = read_sp_bank_u8(bus, is_imem, sp_off.wrapping_add(i));
+            let dst = dram.wrapping_add(i) as usize;
+            if dst < bus.rdram.len() {
+                bus.rdram[dst] = b;
+            }
+        }
+        let row_end = row_start.wrapping_add(row_len);
+        log.record(DmaFootprint::from_range(DmaSource::SpMemToRdram, row_start, row_end));
+        if row_end > fp_end {
+            fp_end = row_end;
+        }
+        sp_off = sp_off.wrapping_add(row_len) & 0x0FFF;
+        dram = row_end & 0x00FF_FFF8;
+        if r.wrapping_add(1) < count {
+            dram = dram.wrapping_add(skip) & 0x00FF_FFF8;
+        }
+    }
+    let bank_bit = if is_imem { 0x1000u32 } else { 0u32 };
+    bus.sp.mem_addr = bank_bit | (sp_off & 0x0FF8);
+    bus.sp.dram_addr = dram;
+    bus.sp.wr_len = 0x0FF8;
+    bus.sp.dma_busy = 0;
+    bus.sp.dma_full = 0;
+    mi_raise_intr(&mut bus.mi, MI_INTR_SP);
+    DmaFootprint::from_range(DmaSource::SpMemToRdram, fp_start, fp_end)
+}

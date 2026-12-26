@@ -1,0 +1,335 @@
+//! Formally verified N64 Video Interface (VI, MMIO `0x0440_0000..=0x0440_0037`).
+//!
+//! Implements the complete 14-register VI bank, deterministic cycle-driven
+//! half-line scanout timing, interlace field bit handling (`serrate` + even
+//! `v_sync`), exact `VI_V_CURRENT` (`0x10`) write-to-clear-IRQ without
+//! corrupting the live scanline counter, and `MI_INTR_VI` latch signaling.
+//!
+//! Hardware References:
+//! - `ares/ares/n64/vi/{io.cpp, vi.cpp}`
+//! - `gopher64/src/device/vi.rs`
+//! - `N64_MiSTer/rtl/VI.vhd`
+//! - https://n64brew.dev/wiki/Video_Interface
+#![dialect(Rust)]
+
+/// VI MMIO register byte offsets within `0x0440_0000..=0x0440_0037`.
+pub const VI_CTRL_OFF: u32 = 0x00;
+pub const VI_ORIGIN_OFF: u32 = 0x04;
+pub const VI_WIDTH_OFF: u32 = 0x08;
+pub const VI_V_INTR_OFF: u32 = 0x0C;
+pub const VI_V_CURRENT_OFF: u32 = 0x10;
+pub const VI_BURST_OFF: u32 = 0x14;
+pub const VI_V_SYNC_OFF: u32 = 0x18;
+pub const VI_H_SYNC_OFF: u32 = 0x1C;
+pub const VI_LEAP_OFF: u32 = 0x20;
+pub const VI_H_START_OFF: u32 = 0x24;
+pub const VI_V_START_OFF: u32 = 0x28;
+pub const VI_V_BURST_OFF: u32 = 0x2C;
+pub const VI_X_SCALE_OFF: u32 = 0x30;
+pub const VI_Y_SCALE_OFF: u32 = 0x34;
+
+/// VI register field masks (`N64_MiSTer/rtl/VI.vhd` lines 99-170).
+pub const VI_CTRL_MASK: u32 = 0x0001_FFFF;
+pub const VI_CTRL_SERRATE: u32 = 1 << 6;
+pub const VI_ORIGIN_MASK: u32 = 0x00FF_FFFF;
+pub const VI_WIDTH_MASK: u32 = 0x0FFF;
+pub const VI_V_MASK: u32 = 0x03FF;
+pub const VI_BURST_MASK: u32 = 0x3FFF_FFFF;
+pub const VI_H_SYNC_MASK: u32 = 0x001F_0FFF;
+pub const VI_LEAP_MASK: u32 = 0x0FFF_0FFF;
+pub const VI_START_MASK: u32 = 0x03FF_03FF;
+pub const VI_SCALE_MASK: u32 = 0x0FFF_0FFF;
+
+/// VR4300i CPU clock frequency (93.75 MHz) and 60 Hz NTSC frame cycle budget.
+/// UNPINNED for PAL (50 Hz) or custom overclocked crystal ratios.
+pub const VI_NTSC_CPU_HZ: u32 = 93_750_000;
+pub const VI_NTSC_FRAME_CYCLES: u32 = 1_562_500;
+/// NTSC default half-lines per field (`VI_V_SYNC = 0x20D = 525`; UNPINNED for PAL).
+pub const VI_DEFAULT_VSYNC: u32 = 525;
+/// Nominal NTSC CPU cycles per half-line (`1_562_500 / 525 = 2_976`; UNPINNED remainder).
+pub const VI_NTSC_CYCLES_PER_HALFLINE: u32 = 2_976;
+/// Minimum clamped half-line count (guarantees zero division is impossible).
+pub const VI_MIN_HALFLINES: u32 = 2;
+/// Maximum 10-bit half-line count (`0x3FF = 1023`).
+pub const VI_MAX_HALFLINES: u32 = 1023;
+
+/// Map a VI MMIO byte offset (`0x00..=0x3F`) to register word index `0..=15`.
+pub fn vi_reg_index(offset: u32) -> u32
+    ensures { result ≤ 15 }
+    ensures { offset ≡ 0x10 → result ≡ 4 }
+{
+    (offset % 64) / 4
+}
+
+/// Mask `line` to its 10-bit even scanline bits `[9:1]` (`line & 0x3FE`).
+pub fn vi_even_line(line: u32) -> u32
+    ensures { (result % 2) ≡ 0 }
+    ensures { result ≤ 0x03FE }
+{
+    ((line % 1024) / 2) * 2
+}
+
+/// Compute the effective half-line count per field from `v_sync`.
+/// Defaults to NTSC `525` when `v_sync == 0`, and clamps to `2..=1023` so
+/// zero division is formally impossible.
+pub fn vi_effective_half_lines(v_sync: u32) -> u32
+    ensures { result ≥ 2 }
+    ensures { result ≤ 1023 }
+{
+    let raw = v_sync % 1024;
+    if raw == 0 {
+        VI_DEFAULT_VSYNC
+    } else if raw < VI_MIN_HALFLINES {
+        VI_MIN_HALFLINES
+    } else {
+        raw
+    }
+}
+
+/// Compute CPU cycles per half-line from `v_sync` (`>= 1` always).
+/// For NTSC `v_sync = 525` (or default `0`), yields `2_976` cycles/half-line.
+pub fn vi_cycles_per_halfline(v_sync: u32) -> u32
+    ensures { result ≥ 1 }
+{
+    let lines = vi_effective_half_lines(v_sync);
+    let c = VI_NTSC_FRAME_CYCLES / lines;
+    if c == 0 { 1 } else { c }
+}
+
+/// Pure architectural state of the N64 Video Interface (VI).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Vi {
+    pub ctrl: u32,
+    pub origin: u32,
+    pub width: u32,
+    pub v_intr: u32,
+    pub v_current: u32,
+    pub burst: u32,
+    pub v_sync: u32,
+    pub h_sync: u32,
+    pub leap: u32,
+    pub h_start: u32,
+    pub v_start: u32,
+    pub v_burst: u32,
+    pub x_scale: u32,
+    pub y_scale: u32,
+    // Timing, interlace field bit, and MI_INTR_VI latch state
+    pub half_line: u32,
+    pub field: u32,
+    pub cycle_accum: u32,
+    pub vi_irq: bool,
+    pub frame_count: u64,
+}
+
+/// Returns `true` iff advancing `steps > 0` half-lines from `cur_hl` (`< limit`)
+/// with `wraps` frame wraps and landing at `new_hl` (`< limit`) enters even scanline `target`.
+pub fn vi_crossed_vintr(
+    cur_hl: u32,
+    new_hl: u32,
+    wraps: u64,
+    limit: u32,
+    target: u32,
+) -> bool {
+    if target >= limit {
+        false
+    } else if wraps >= 2 {
+        true
+    } else if wraps == 1 {
+        target > cur_hl || target <= new_hl
+    } else {
+        cur_hl < target && target <= new_hl
+    }
+}
+
+/// Update interlace `field` bit (`0` or `1`) across `wraps` frame wraps.
+/// Alternates only when `serrate` is set in `VI_CTRL` and `v_sync` is even.
+fn vi_next_field(ctrl: u32, v_sync: u32, old_field: u32, wraps: u64) -> u32
+    ensures { result ≤ 1 }
+{
+    let cur = old_field % 2;
+    if wraps == 0 {
+        return cur;
+    }
+    let serrate = (ctrl & VI_CTRL_SERRATE) != 0;
+    let even_vsync = (v_sync % 2) == 0;
+    if serrate && even_vsync {
+        if (wraps % 2) == 1 {
+            1u32.wrapping_sub(cur)
+        } else {
+            cur
+        }
+    } else {
+        0
+    }
+}
+
+impl Vi {
+    /// Create a freshly reset N64 VI with clean initial registers and no pending IRQ.
+    pub fn new() -> Vi
+        ensures { result.ctrl ≡ 0 }
+        ensures { result.origin ≡ 0 }
+        ensures { result.width ≡ 0 }
+        ensures { result.v_intr ≡ 0 }
+        ensures { result.v_current ≡ 0 }
+        ensures { result.v_sync ≡ 0 }
+        ensures { result.half_line ≡ 0 }
+        ensures { result.field ≡ 0 }
+        ensures { result.cycle_accum ≡ 0 }
+        ensures { result.vi_irq ≡ false }
+        ensures { result.frame_count ≡ 0 }
+    {
+        Vi {
+            ctrl: 0,
+            origin: 0,
+            width: 0,
+            v_intr: 0,
+            v_current: 0,
+            burst: 0,
+            v_sync: 0,
+            h_sync: 0,
+            leap: 0,
+            h_start: 0,
+            v_start: 0,
+            v_burst: 0,
+            x_scale: 0,
+            y_scale: 0,
+            half_line: 0,
+            field: 0,
+            cycle_accum: 0,
+            vi_irq: false,
+            frame_count: 0,
+        }
+    }
+
+    /// Effective clamped half-line count per field (`2..=1023`).
+    pub fn effective_half_lines(&self) -> u32
+        ensures { result ≥ 2 }
+        ensures { result ≤ 1023 }
+    {
+        vi_effective_half_lines(self.v_sync)
+    }
+
+    /// CPU cycles per half-line (`>= 1`).
+    pub fn cycles_per_halfline(&self) -> u32
+        ensures { result ≥ 1 }
+    {
+        vi_cycles_per_halfline(self.v_sync)
+    }
+
+    /// Returns `true` iff `MI_INTR_VI` is currently latched.
+    pub fn irq_pending(&self) -> bool {
+        self.vi_irq
+    }
+
+    /// Clear `vi_irq` (`MI_INTR_VI`) without affecting any scanline or register state.
+    pub fn clear_irq(&mut self)
+        ensures { self.new.vi_irq ≡ false }
+        ensures { self.new.v_current ≡ self.old.v_current }
+        ensures { self.new.half_line ≡ self.old.half_line }
+    {
+        self.vi_irq = false;
+    }
+
+    /// Atomically consume and clear the latched `vi_irq` flag.
+    pub fn take_irq(&mut self) -> bool
+        ensures { self.new.vi_irq ≡ false }
+        ensures { self.new.v_current ≡ self.old.v_current }
+    {
+        let pending = self.vi_irq;
+        self.vi_irq = false;
+        pending
+    }
+
+    /// Read one 32-bit word from the 14-register VI MMIO bank (`0x0440_0000..=0x0440_0037`).
+    pub fn read_mmio(&self, offset: u32) -> u32 {
+        match vi_reg_index(offset) {
+            0 => self.ctrl & VI_CTRL_MASK,
+            1 => self.origin & VI_ORIGIN_MASK,
+            2 => self.width & VI_WIDTH_MASK,
+            3 => self.v_intr % 1024,
+            4 => self.v_current % 1024,
+            5 => self.burst & VI_BURST_MASK,
+            6 => self.v_sync % 1024,
+            7 => self.h_sync & VI_H_SYNC_MASK,
+            8 => self.leap & VI_LEAP_MASK,
+            9 => self.h_start & VI_START_MASK,
+            10 => self.v_start & VI_START_MASK,
+            11 => self.v_burst & VI_START_MASK,
+            12 => self.x_scale & VI_SCALE_MASK,
+            13 => self.y_scale & VI_SCALE_MASK,
+            _ => 0,
+        }
+    }
+
+    /// Write one 32-bit word to the 14-register VI MMIO bank (`0x0440_0000..=0x0440_0037`).
+    ///
+    /// Writing ANY value to `VI_V_CURRENT` (`0x10`) clears `vi_irq` (`MI_INTR_VI`)
+    /// without corrupting the live scanline counter (`v_current`, `half_line`).
+    pub fn write_mmio(&mut self, offset: u32, val: u32)
+        ensures { offset ≡ 0x10 → self.new.vi_irq ≡ false }
+        ensures { self.new.v_current ≡ self.old.v_current }
+        ensures { self.new.half_line ≡ self.old.half_line }
+    {
+        match vi_reg_index(offset) {
+            0 => self.ctrl = val & VI_CTRL_MASK,
+            1 => self.origin = val & VI_ORIGIN_MASK,
+            2 => self.width = val & VI_WIDTH_MASK,
+            3 => self.v_intr = val % 1024,
+            4 => self.vi_irq = false,
+            5 => self.burst = val & VI_BURST_MASK,
+            6 => self.v_sync = val % 1024,
+            7 => self.h_sync = val & VI_H_SYNC_MASK,
+            8 => self.leap = val & VI_LEAP_MASK,
+            9 => self.h_start = val & VI_START_MASK,
+            10 => self.v_start = val & VI_START_MASK,
+            11 => self.v_burst = val & VI_START_MASK,
+            12 => self.x_scale = val & VI_SCALE_MASK,
+            13 => self.y_scale = val & VI_SCALE_MASK,
+            _ => {}
+        }
+    }
+
+    /// Deterministically advance VI scanline timing by `cycles` CPU cycles in O(1).
+    ///
+    /// Returns `true` iff `vi_irq` (`MI_INTR_VI`) was asserted during this step.
+    /// Formally total, loop-free, and division-by-zero safe.
+    pub fn step_vi(&mut self, cycles: u32) -> bool
+        ensures { self.new.v_current ≤ 0x03FF }
+        ensures { self.new.half_line < 1024 }
+        ensures { self.new.field ≤ 1 }
+        ensures { self.old.v_sync ≡ 0 → self.new.vi_irq ≡ self.old.vi_irq }
+    {
+        let limit = vi_effective_half_lines(self.v_sync);
+        let period = vi_cycles_per_halfline(self.v_sync) as u64;
+        let total = (self.cycle_accum as u64).wrapping_add(cycles as u64);
+        let steps = total / period;
+        self.cycle_accum = (total % period) as u32;
+
+        if steps == 0 {
+            self.half_line = self.half_line % 1024;
+            self.field = self.field % 2;
+            self.v_current = self.v_current % 1024;
+            return false;
+        }
+
+        let limit_u64 = limit as u64;
+        let cur_hl = (self.half_line % 1024) % limit;
+        let sum = (cur_hl as u64).wrapping_add(steps);
+        let wraps = sum / limit_u64;
+        let new_hl = (sum % limit_u64) as u32;
+        let next_field = vi_next_field(self.ctrl, self.v_sync, self.field, wraps);
+
+        self.half_line = new_hl;
+        self.field = next_field;
+        self.v_current = vi_even_line(new_hl).wrapping_add(next_field);
+        self.frame_count = self.frame_count.wrapping_add(wraps);
+
+        let target = vi_even_line(self.v_intr);
+        if self.v_sync > 0 && vi_crossed_vintr(cur_hl, new_hl, wraps, limit, target) {
+            self.vi_irq = true;
+            true
+        } else {
+            false
+        }
+    }
+}

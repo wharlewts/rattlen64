@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_cop0_tlb"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Verified NEC VR4300i COP0, 32-entry joint TLB, address translation, timer, and exception entry for rattlen64"

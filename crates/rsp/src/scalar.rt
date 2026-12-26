@@ -1,0 +1,224 @@
+//! RSP Scalar Unit (SU): MIPS-I ALU, shifts, branches, DMEM loads/stores, BREAK, and COP0.
+//!
+//! Hardware References:
+//! - `N64_MiSTer/rtl/RSP_core.vhd`
+//! - `parallel-rsp/debug_rsp.cpp`
+//! - `ares/ares/n64/rsp/interpreter-ipu.cpp` & `interpreter-scc.cpp`
+#![dialect(Rust)]
+
+use crate::{Rsp, COP0_SP_SEMAPHORE, COP0_SP_STATUS};
+use rattlen64_bits::{mips_funct, mips_imm16, mips_opcode, mips_rd, mips_rs, mips_rt, mips_sa};
+
+fn sign_ext16_u32(imm: u32) -> u32 {
+    ((imm as u16) as i16) as i32 as u32
+}
+
+/// Execute RSP SPECIAL (opcode `0x00`) scalar shifts, jumps, BREAK, and ALU ops.
+pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16) {
+    let funct = mips_funct(word);
+    let rs = rsp.read_gpr(mips_rs(word));
+    let rt = rsp.read_gpr(mips_rt(word));
+    let rd = mips_rd(word);
+    let sa = mips_sa(word) & 0x1F;
+    match funct {
+        0x00 => rsp.write_gpr(rd, rt << sa),
+        0x02 => rsp.write_gpr(rd, rt >> sa),
+        0x03 => rsp.write_gpr(rd, ((rt as i32) >> sa) as u32),
+        0x04 => rsp.write_gpr(rd, rt << (rs & 0x1F)),
+        0x06 => rsp.write_gpr(rd, rt >> (rs & 0x1F)),
+        0x07 => rsp.write_gpr(rd, ((rt as i32) >> (rs & 0x1F)) as u32),
+        0x08 => rsp.next_pc = (rs & 0x0FFC) as u16,
+        0x09 => {
+            rsp.write_gpr(rd, link_addr as u32);
+            rsp.next_pc = (rs & 0x0FFC) as u16;
+        }
+        0x0D => {
+            rsp.halted = true;
+            rsp.broke = true;
+            rsp.cop0[COP0_SP_STATUS] |= 0x0003;
+        }
+        0x20 | 0x21 => rsp.write_gpr(rd, rs.wrapping_add(rt)),
+        0x22 | 0x23 => rsp.write_gpr(rd, rs.wrapping_sub(rt)),
+        0x24 => rsp.write_gpr(rd, rs & rt),
+        0x25 => rsp.write_gpr(rd, rs | rt),
+        0x26 => rsp.write_gpr(rd, rs ^ rt),
+        0x27 => rsp.write_gpr(rd, !(rs | rt)),
+        0x2A => rsp.write_gpr(rd, if (rs as i32) < (rt as i32) { 1 } else { 0 }),
+        0x2B => rsp.write_gpr(rd, if rs < rt { 1 } else { 0 }),
+        _ => {}
+    }
+}
+
+/// Execute RSP REGIMM (opcode `0x01`) branches: BLTZ, BGEZ, BLTZAL, BGEZAL.
+pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
+    let rs = rsp.read_gpr(mips_rs(word)) as i32;
+    let rt = mips_rt(word);
+    let disp = ((mips_imm16(word) as u16) << 2) & 0x0FFC;
+    let target = seq_next.wrapping_add(disp) & 0x0FFC;
+    match rt {
+        0x00 => {
+            if rs < 0 {
+                rsp.next_pc = target;
+            }
+        }
+        0x01 => {
+            if rs >= 0 {
+                rsp.next_pc = target;
+            }
+        }
+        0x10 => {
+            rsp.write_gpr(31, link_addr as u32);
+            if rs < 0 {
+                rsp.next_pc = target;
+            }
+        }
+        0x11 => {
+            rsp.write_gpr(31, link_addr as u32);
+            if rs >= 0 {
+                rsp.next_pc = target;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Execute RSP direct jumps & conditional branches: J, JAL, BEQ, BNE, BLEZ, BGTZ.
+pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
+    let op = mips_opcode(word);
+    let rs = rsp.read_gpr(mips_rs(word));
+    let rt = rsp.read_gpr(mips_rt(word));
+    let disp = ((mips_imm16(word) as u16) << 2) & 0x0FFC;
+    let rel_target = seq_next.wrapping_add(disp) & 0x0FFC;
+    let abs_target = (((word & 0x03FF) << 2) as u16) & 0x0FFC;
+    match op {
+        0x02 => rsp.next_pc = abs_target,
+        0x03 => {
+            rsp.write_gpr(31, link_addr as u32);
+            rsp.next_pc = abs_target;
+        }
+        0x04 => {
+            if rs == rt {
+                rsp.next_pc = rel_target;
+            }
+        }
+        0x05 => {
+            if rs != rt {
+                rsp.next_pc = rel_target;
+            }
+        }
+        0x06 => {
+            if (rs as i32) <= 0 {
+                rsp.next_pc = rel_target;
+            }
+        }
+        0x07 => {
+            if (rs as i32) > 0 {
+                rsp.next_pc = rel_target;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Execute RSP I-type scalar ALU ops: ADDI/ADDIU/SLTI/SLTIU/ANDI/ORI/XORI/LUI.
+pub fn exec_imm(rsp: &mut Rsp, word: u32) {
+    let op = mips_opcode(word);
+    let rs = rsp.read_gpr(mips_rs(word));
+    let rt = mips_rt(word);
+    let imm = mips_imm16(word);
+    let imm_se = sign_ext16_u32(imm);
+    match op {
+        0x08 | 0x09 => rsp.write_gpr(rt, rs.wrapping_add(imm_se)),
+        0x0A => rsp.write_gpr(rt, if (rs as i32) < (imm_se as i32) { 1 } else { 0 }),
+        0x0B => rsp.write_gpr(rt, if rs < imm_se { 1 } else { 0 }),
+        0x0C => rsp.write_gpr(rt, rs & imm),
+        0x0D => rsp.write_gpr(rt, rs | imm),
+        0x0E => rsp.write_gpr(rt, rs ^ imm),
+        0x0F => rsp.write_gpr(rt, imm << 16),
+        _ => {}
+    }
+}
+
+/// Execute RSP scalar DMEM loads/stores (LB/LBU/LH/LHU/LW/LWU/SB/SH/SW).
+pub fn exec_mem(rsp: &mut Rsp, word: u32) {
+    let op = mips_opcode(word);
+    let base = rsp.read_gpr(mips_rs(word));
+    let rt = mips_rt(word);
+    let off = sign_ext16_u32(mips_imm16(word));
+    let addr = base.wrapping_add(off) & 0x0FFF;
+    match op {
+        0x20 => {
+            let b = rsp.read_dmem_u8(addr);
+            rsp.write_gpr(rt, (b as i8) as i32 as u32);
+        }
+        0x21 => {
+            let h = rsp.read_dmem_u16(addr);
+            rsp.write_gpr(rt, (h as i16) as i32 as u32);
+        }
+        0x23 | 0x27 => {
+            let w = rsp.read_dmem_u32(addr);
+            rsp.write_gpr(rt, w);
+        }
+        0x24 => rsp.write_gpr(rt, rsp.read_dmem_u8(addr) as u32),
+        0x25 => rsp.write_gpr(rt, rsp.read_dmem_u16(addr) as u32),
+        0x28 => rsp.write_dmem_u8(addr, (rsp.read_gpr(rt) & 0xFF) as u8),
+        0x29 => rsp.write_dmem_u16(addr, (rsp.read_gpr(rt) & 0xFFFF) as u16),
+        0x2B => rsp.write_dmem_u32(addr, rsp.read_gpr(rt)),
+        _ => {}
+    }
+}
+
+/// Write `SP_STATUS` clear/set bit pairs (RSP COP0 reg 4).
+fn write_sp_status(rsp: &mut Rsp, val: u32) {
+    let mut st = rsp.cop0[COP0_SP_STATUS];
+    if (val & 0x0001) != 0 && (val & 0x0002) == 0 { rsp.halted = false; st &= !0x0001; }
+    if (val & 0x0002) != 0 && (val & 0x0001) == 0 { rsp.halted = true; st |= 0x0001; }
+    if (val & 0x0004) != 0 { rsp.broke = false; st &= !0x0002; }
+    if (val & 0x0020) != 0 && (val & 0x0040) == 0 { st &= !0x0020; }
+    if (val & 0x0040) != 0 && (val & 0x0020) == 0 { st |= 0x0020; }
+    if (val & 0x0080) != 0 && (val & 0x0100) == 0 { st &= !0x0040; }
+    if (val & 0x0100) != 0 && (val & 0x0080) == 0 { st |= 0x0040; }
+    for s in 0u32..8 {
+        let clr_bit = 1u32 << (9u32.wrapping_add(s << 1) & 31);
+        let set_bit = 1u32 << (10u32.wrapping_add(s << 1) & 31);
+        let flag_bit = 1u32 << (7u32.wrapping_add(s) & 31);
+        if (val & clr_bit) != 0 && (val & set_bit) == 0 { st &= !flag_bit; }
+        if (val & set_bit) != 0 && (val & clr_bit) == 0 { st |= flag_bit; }
+    }
+    rsp.cop0[COP0_SP_STATUS] = st;
+}
+
+/// Execute RSP COP0 register transfers (`MFC0` / `MTC0`, regs 0..15).
+pub fn exec_cop0(rsp: &mut Rsp, word: u32) {
+    let rs = mips_rs(word);
+    let rt = mips_rt(word);
+    let rd = (mips_rd(word) & 0x0F) as usize;
+    if rs == 0x00 && rd < 16 {
+        let val = if rd == COP0_SP_STATUS {
+            let mut st = rsp.cop0[COP0_SP_STATUS] & !0x0003;
+            if rsp.halted { st |= 0x0001; }
+            if rsp.broke { st |= 0x0002; }
+            st
+        } else if rd == COP0_SP_SEMAPHORE {
+            let prev = rsp.cop0[COP0_SP_SEMAPHORE] & 1;
+            rsp.cop0[COP0_SP_SEMAPHORE] = 1;
+            rsp.cop0_read_sem = true;
+            prev
+        } else {
+            rsp.cop0[rd]
+        };
+        rsp.write_gpr(rt, val);
+    } else if rs == 0x04 && rd < 16 {
+        let val = rsp.read_gpr(rt);
+        rsp.cop0_write_pending = true;
+        rsp.cop0_write_reg = rd as u8;
+        rsp.cop0_write_val = val;
+        if rd == COP0_SP_STATUS {
+            write_sp_status(rsp, val);
+        } else if rd == COP0_SP_SEMAPHORE {
+            rsp.cop0[COP0_SP_SEMAPHORE] = 0;
+        } else {
+            rsp.cop0[rd] = val;
+        }
+    }
+}

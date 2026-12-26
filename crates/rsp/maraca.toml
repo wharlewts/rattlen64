@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_rsp"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Formally verified N64 Reality Signal Processor (RSP) Scalar Unit (SU) + COP2 Vector Unit (VU), 4 KiB IMEM, 4 KiB DMEM"

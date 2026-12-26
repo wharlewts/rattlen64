@@ -1,0 +1,37 @@
+//! Formally verified N64 Video Interface (VI) and Audio Interface (AI) timing,
+//! MMIO register banks, and 2-entry Audio DMA FIFO crate (`rattlen64_vi_ai`).
+//!
+//! Pure plain-data state (zero host IO, zero unsafe, `#![total]`, zero axioms,
+//! zero host `f32`/`f64`, strictly game-independent).
+//!
+//! Memory Noninterference: neither `Vi` nor `Ai` takes mutable access to RDRAM;
+//! both perform pure register, scanline, and DMA FIFO accounting only.
+//!
+//! Hardware References:
+//! - `ares/ares/n64/vi/{io.cpp, vi.cpp, vi.hpp}` & `ares/ares/n64/ai/{io.cpp, ai.cpp, ai.hpp}`
+//! - `gopher64/src/device/{vi.rs, ai.rs}`
+//! - `N64_MiSTer/rtl/{VI.vhd, AI.vhd}`
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod ai;
+pub mod vi;
+
+pub use ai::{
+    ai_align_addr, ai_align_len, ai_reg_index, ai_sample_period_cycles, Ai, AI_BITRATE_MASK,
+    AI_BITRATE_OFF, AI_BYTES_PER_SAMPLE, AI_CONTROL_DMA_ENABLE, AI_CONTROL_OFF, AI_DACRATE_MASK,
+    AI_DACRATE_OFF, AI_DRAM_ADDR_MASK, AI_DRAM_ADDR_OFF, AI_DRAM_WRAP_MASK, AI_FIFO_CAPACITY,
+    AI_LEN_MASK, AI_LEN_OFF, AI_STATUS_DMA_BUSY, AI_STATUS_DMA_ENABLED, AI_STATUS_FIFO_FULL,
+    AI_STATUS_FIFO_FULL_LO, AI_STATUS_OFF, AI_VI_CLOCK_NTSC_HZ,
+};
+pub use vi::{
+    vi_crossed_vintr, vi_cycles_per_halfline, vi_effective_half_lines, vi_even_line, vi_reg_index,
+    Vi, VI_BURST_MASK,
+    VI_BURST_OFF, VI_CTRL_MASK, VI_CTRL_OFF, VI_CTRL_SERRATE, VI_DEFAULT_VSYNC, VI_H_START_OFF,
+    VI_H_SYNC_MASK, VI_H_SYNC_OFF, VI_LEAP_MASK, VI_LEAP_OFF, VI_MAX_HALFLINES, VI_MIN_HALFLINES,
+    VI_NTSC_CPU_HZ, VI_NTSC_CYCLES_PER_HALFLINE, VI_NTSC_FRAME_CYCLES, VI_ORIGIN_MASK,
+    VI_ORIGIN_OFF, VI_SCALE_MASK, VI_START_MASK, VI_V_BURST_OFF, VI_V_CURRENT_OFF, VI_V_INTR_OFF,
+    VI_V_MASK, VI_V_START_OFF, VI_V_SYNC_OFF, VI_WIDTH_MASK, VI_WIDTH_OFF, VI_X_SCALE_OFF,
+    VI_Y_SCALE_OFF,
+};

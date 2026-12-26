@@ -1,0 +1,904 @@
+//! Verified integer-modeled VR4300i COP1 IEEE-754 double-precision (`u64`) soft-float
+//! primitives and cross-precision/64-bit integer conversions.
+//!
+//! Zero host `f32`/`f64`, zero `#[partial]`, zero axioms, loop-free totality (`#![total]`).
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 7 & Chapter 17
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_FPU.vhd
+//! - https://github.com/ares-emulator/ares/blob/master/ares/n64/cpu/interpreter-fpu.cpp
+#![dialect(Rust)]
+
+use crate::{
+    clz32, f32_exp, f32_frac, f32_is_inf, f32_is_nan, f32_is_zero, f32_pack_round_ex, f32_sign,
+    f32_unpack_norm, round_inc, shr_sticky_u64, sqrt_step55, F32_QNAN, FP_EXC_E, FP_EXC_I,
+    FP_EXC_O, FP_EXC_U, FP_EXC_V, FP_EXC_Z,
+};
+
+/// Canonical MIPS III / VR4300i double-precision quiet NaN (bit 51 = 0, legacy IEEE-754-1985).
+pub const F64_QNAN: u64 = 0x7FF7_FFFF_FFFF_FFFF;
+
+/// IEEE-754 double-precision sign bit (0 or 1).
+pub fn f64_sign(bits: u64) -> u64 {
+    (bits >> 63) & 1
+}
+
+/// IEEE-754 double-precision 11-bit biased exponent (0..2047).
+pub fn f64_exp(bits: u64) -> u64 {
+    (bits >> 52) & 0x7FF
+}
+
+/// IEEE-754 double-precision 52-bit fraction field.
+pub fn f64_frac(bits: u64) -> u64 {
+    bits & 0x000F_FFFF_FFFF_FFFF
+}
+
+/// Returns true iff `bits` encodes an IEEE-754 double-precision NaN.
+pub fn f64_is_nan(bits: u64) -> bool {
+    f64_exp(bits) == 0x7FF && f64_frac(bits) != 0
+}
+
+/// Returns true iff `bits` encodes a MIPS III IEEE-754-1985 double-precision signaling NaN (bit 51 = 1).
+pub fn f64_is_snan(bits: u64) -> bool {
+    f64_exp(bits) == 0x7FF && (bits & 0x0008_0000_0000_0000) != 0
+}
+
+/// Returns true iff `bits` encodes +Inf or -Inf.
+pub fn f64_is_inf(bits: u64) -> bool {
+    f64_exp(bits) == 0x7FF && f64_frac(bits) == 0
+}
+
+/// Returns true iff `bits` encodes +0.0 or -0.0.
+pub fn f64_is_zero(bits: u64) -> bool {
+    (bits & 0x7FFF_FFFF_FFFF_FFFF) == 0
+}
+
+/// Returns true iff `bits` encodes a subnormal double-precision float.
+pub fn f64_is_subnormal(bits: u64) -> bool {
+    f64_exp(bits) == 0 && f64_frac(bits) != 0
+}
+
+/// IEEE-754 double-precision absolute value (clears sign bit).
+pub fn f64_abs(bits: u64) -> u64 {
+    bits & 0x7FFF_FFFF_FFFF_FFFF
+}
+
+/// IEEE-754 double-precision negation (flips sign bit).
+pub fn f64_neg(bits: u64) -> u64 {
+    bits ^ 0x8000_0000_0000_0000
+}
+
+/// VR4300i FCSR flush-to-zero helper for subnormal f64 values.
+pub fn f64_flush_subnormal(bits: u64, fs_enabled: bool) -> u64 {
+    if fs_enabled && f64_is_subnormal(bits) {
+        bits & 0x8000_0000_0000_0000
+    } else {
+        bits
+    }
+}
+
+/// Branchless count leading zeros for `u64` (returns 64 for 0).
+pub fn clz64(x: u64) -> u32 {
+    if x == 0 {
+        return 64;
+    }
+    let hi = (x >> 32) as u32;
+    if hi != 0 {
+        clz32(hi)
+    } else {
+        32u32.wrapping_add(clz32(x as u32))
+    }
+}
+
+/// Unsigned 64x64 -> 128-bit product returning `(hi, lo)` via pure 64-bit arithmetic.
+fn mul64_wide_u(a: u64, b: u64) -> (u64, u64) {
+    let a_lo = a & 0xFFFF_FFFF;
+    let a_hi = a >> 32;
+    let b_lo = b & 0xFFFF_FFFF;
+    let b_hi = b >> 32;
+
+    let p0 = a_lo.wrapping_mul(b_lo);
+    let p1 = a_lo.wrapping_mul(b_hi);
+    let p2 = a_hi.wrapping_mul(b_lo);
+    let p3 = a_hi.wrapping_mul(b_hi);
+
+    let mid = (p0 >> 32)
+        .wrapping_add(p1 & 0xFFFF_FFFF)
+        .wrapping_add(p2 & 0xFFFF_FFFF);
+    let lo = (p0 & 0xFFFF_FFFF) | ((mid & 0xFFFF_FFFF) << 32);
+    let hi = p3
+        .wrapping_add(p1 >> 32)
+        .wrapping_add(p2 >> 32)
+        .wrapping_add(mid >> 32);
+    (hi, lo)
+}
+
+/// VR4300i f64 overflow result per FCSR rounding mode (`rm`).
+fn f64_overflow(sign: u64, rm: u32) -> u64 {
+    let s = sign << 63;
+    let mode = rm & 3;
+    let max_fin = s | 0x7FEF_FFFF_FFFF_FFFF;
+    let inf = s | 0x7FF0_0000_0000_0000;
+    if mode == 0 {
+        inf
+    } else if mode == 1 {
+        max_fin
+    } else if mode == 2 {
+        if sign == 0 { inf } else { max_fin }
+    } else {
+        if sign != 0 { inf } else { max_fin }
+    }
+}
+
+/// VR4300i `FPCSR_FS` output flush for subnormal f64 results per `rm`.
+fn f64_flush_underflow(bits: u64, rm: u32, fs: bool) -> u64 {
+    if !fs || !f64_is_subnormal(bits) {
+        return bits;
+    }
+    let sign = f64_sign(bits);
+    let mode = rm & 3;
+    if mode == 2 && sign == 0 {
+        0x0010_0000_0000_0000
+    } else if mode == 3 && sign != 0 {
+        0x8010_0000_0000_0000
+    } else {
+        sign << 63
+    }
+}
+
+/// VR4300i `FPCSR_FS` flushed output for a tiny/underflowed double-precision value.
+fn f64_flush_tiny(sign: u64, rm: u32) -> u64 {
+    let mode = rm & 3;
+    if mode == 2 && sign == 0 {
+        0x0010_0000_0000_0000
+    } else if mode == 3 && sign != 0 {
+        0x8010_0000_0000_0000
+    } else {
+        sign << 63
+    }
+}
+
+/// Round and pack a normalized f64 significand into IEEE-754 double precision with flags.
+fn f64_pack_round_ex(sign: u64, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> (u64, u32) {
+    if exp_in <= 0 {
+        let shift_u = (1i32.wrapping_sub(exp_in)) as u32;
+        let shifted = shr_sticky_u64(sig_grs, shift_u);
+        let sig = shifted >> 3;
+        let guard = ((shifted >> 2) & 1) as u32;
+        let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
+        let inexact = (guard | sticky) != 0;
+        let inc = round_inc(sign as u32, (sig & 1) as u32, guard, sticky, rm) as u64;
+        let rounded = sig.wrapping_add(inc);
+        if rounded >= 0x0010_0000_0000_0000 {
+            return ((sign << 63) | 0x0010_0000_0000_0000, FP_EXC_U | FP_EXC_I);
+        }
+        let res = if fs { f64_flush_tiny(sign, rm) } else { (sign << 63) | (rounded & 0x000F_FFFF_FFFF_FFFF) };
+        return (res, FP_EXC_U | FP_EXC_I);
+    }
+    if exp_in >= 2047 {
+        return (f64_overflow(sign, rm), FP_EXC_O | FP_EXC_I);
+    }
+    let sig = sig_grs >> 3;
+    let guard = ((sig_grs >> 2) & 1) as u32;
+    let sticky = if (sig_grs & 3) != 0 { 1u32 } else { 0u32 };
+    let inexact = (guard | sticky) != 0;
+    let inc = round_inc(sign as u32, (sig & 1) as u32, guard, sticky, rm) as u64;
+    let rounded = sig.wrapping_add(inc);
+    if (rounded >> 53) != 0 {
+        let exp_out = exp_in.wrapping_add(1);
+        if exp_out >= 2047 {
+            (f64_overflow(sign, rm), FP_EXC_O | FP_EXC_I)
+        } else {
+            let exc = if inexact { FP_EXC_I } else { 0 };
+            ((sign << 63) | ((exp_out as u64) << 52), exc)
+        }
+    } else {
+        let exc = if inexact { FP_EXC_I } else { 0 };
+        ((sign << 63) | ((exp_in as u64) << 52) | (rounded & 0x000F_FFFF_FFFF_FFFF), exc)
+    }
+}
+
+/// Normalize a non-zero f64 add/sub significand (`sig < 2^57`) to bit 55 and round/pack with flags.
+fn f64_norm_and_pack_ex(sign: u64, exp_in: i32, sig: u64, rm: u32, fs: bool) -> (u64, u32) {
+    if (sig >> 56) != 0 {
+        let norm = shr_sticky_u64(sig, 1);
+        f64_pack_round_ex(sign, exp_in.wrapping_add(1), norm, rm, fs)
+    } else if (sig >> 55) != 0 {
+        f64_pack_round_ex(sign, exp_in, sig, rm, fs)
+    } else {
+        let lz = clz64(sig);
+        let shift = lz.wrapping_sub(8);
+        let norm = sig << (shift & 63);
+        let exp = exp_in.wrapping_sub(shift as i32);
+        f64_pack_round_ex(sign, exp, norm, rm, fs)
+    }
+}
+
+/// Unpack a finite non-zero f64 without normalizing subnormals (for add/sub).
+fn f64_unpack_add(bits: u64) -> (i32, u64) {
+    let exp = f64_exp(bits);
+    let frac = f64_frac(bits);
+    if exp == 0 {
+        (1i32, frac)
+    } else {
+        (exp as i32, 0x0010_0000_0000_0000 | frac)
+    }
+}
+
+/// Normalize a finite non-zero f64 operand so bit 52 is always set (for mul/div/sqrt/cvt).
+fn f64_unpack_norm(bits: u64) -> (i32, u64) {
+    let exp = f64_exp(bits);
+    let frac = f64_frac(bits);
+    if exp != 0 {
+        (exp as i32, 0x0010_0000_0000_0000 | frac)
+    } else {
+        let lz = clz64(frac);
+        let shift = lz.wrapping_sub(11);
+        (1i32.wrapping_sub(shift as i32), frac << (shift & 63))
+    }
+}
+
+/// Handle NaN, Inf, and zero special cases for `f64_add_ex`.
+fn f64_add_special_ex(a: u64, b: u64, rm: u32, fs: bool) -> (bool, u64, u32) {
+    if f64_is_nan(a) || f64_is_nan(b) {
+        return (true, F64_QNAN, 0);
+    }
+    if f64_is_inf(a) && f64_is_inf(b) {
+        if f64_sign(a) != f64_sign(b) {
+            return (true, F64_QNAN, FP_EXC_V);
+        }
+        return (true, a, 0);
+    }
+    if f64_is_inf(a) {
+        return (true, a, 0);
+    }
+    if f64_is_inf(b) {
+        return (true, b, 0);
+    }
+    if f64_is_zero(a) && f64_is_zero(b) {
+        let sa = f64_sign(a);
+        let sb = f64_sign(b);
+        if sa == sb {
+            return (true, sa << 63, 0);
+        }
+        let z = if (rm & 3) == 3 { 0x8000_0000_0000_0000 } else { 0 };
+        return (true, z, 0);
+    }
+    if f64_is_zero(a) {
+        return (true, f64_flush_underflow(b, rm, fs), 0);
+    }
+    if f64_is_zero(b) {
+        return (true, f64_flush_underflow(a, rm, fs), 0);
+    }
+    (false, 0, 0)
+}
+
+/// IEEE-754 / VR4300i double-precision addition (`ADD.D`) returning `(bits, exc_flags)`.
+pub fn f64_add_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32) {
+    let (done, special, exc) = f64_add_special_ex(a, b, rm, fs);
+    if done {
+        return (special, exc);
+    }
+    let sa = f64_sign(a);
+    let sb = f64_sign(b);
+    let (ea, ma) = f64_unpack_add(a);
+    let (eb, mb) = f64_unpack_add(b);
+    let swap = ea < eb || (ea == eb && ma < mb);
+    let s1 = if swap { sb } else { sa };
+    let s2 = if swap { sa } else { sb };
+    let e1 = if swap { eb } else { ea };
+    let e2 = if swap { ea } else { eb };
+    let m1 = if swap { mb } else { ma };
+    let m2 = if swap { ma } else { mb };
+    let a_ext = m1 << 3;
+    let diff = (e1.wrapping_sub(e2)) as u32;
+    let b_ext = shr_sticky_u64(m2 << 3, diff);
+    if s1 == s2 {
+        f64_norm_and_pack_ex(s1, e1, a_ext.wrapping_add(b_ext), rm, fs)
+    } else {
+        let sub_sig = a_ext.wrapping_sub(b_ext);
+        if sub_sig == 0 {
+            (if (rm & 3) == 3 { 0x8000_0000_0000_0000 } else { 0 }, 0)
+        } else {
+            f64_norm_and_pack_ex(s1, e1, sub_sig, rm, fs)
+        }
+    }
+}
+
+/// IEEE-754 / VR4300i double-precision addition (`ADD.D`).
+pub fn f64_add(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
+    f64_add_ex(a, b, rm, fs).0
+}
+
+/// IEEE-754 / VR4300i double-precision subtraction (`SUB.D`) returning `(bits, exc_flags)`.
+pub fn f64_sub_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32) {
+    f64_add_ex(a, b ^ 0x8000_0000_0000_0000, rm, fs)
+}
+
+/// IEEE-754 / VR4300i double-precision subtraction (`SUB.D`).
+pub fn f64_sub(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
+    f64_sub_ex(a, b, rm, fs).0
+}
+
+/// IEEE-754 / VR4300i double-precision multiplication (`MUL.D`) returning `(bits, exc_flags)`.
+pub fn f64_mul_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32) {
+    if f64_is_nan(a) || f64_is_nan(b) {
+        return (F64_QNAN, 0);
+    }
+    let sign = f64_sign(a) ^ f64_sign(b);
+    if (f64_is_inf(a) && f64_is_zero(b)) || (f64_is_zero(a) && f64_is_inf(b)) {
+        return (F64_QNAN, FP_EXC_V);
+    }
+    if f64_is_inf(a) || f64_is_inf(b) {
+        return ((sign << 63) | 0x7FF0_0000_0000_0000, 0);
+    }
+    if f64_is_zero(a) || f64_is_zero(b) {
+        return (sign << 63, 0);
+    }
+    let (ea, ma) = f64_unpack_norm(a);
+    let (eb, mb) = f64_unpack_norm(b);
+    let (hi, lo) = mul64_wide_u(ma, mb);
+    let exp_base = ea.wrapping_add(eb).wrapping_sub(1023);
+    if (hi >> 41) != 0 {
+        let sticky = if (lo & 0x0003_FFFF_FFFF_FFFF) != 0 { 1u64 } else { 0u64 };
+        let sig_grs = (hi << 14) | (lo >> 50) | sticky;
+        f64_pack_round_ex(sign, exp_base.wrapping_add(1), sig_grs, rm, fs)
+    } else {
+        let sticky = if (lo & 0x0001_FFFF_FFFF_FFFF) != 0 { 1u64 } else { 0u64 };
+        let sig_grs = (hi << 15) | (lo >> 49) | sticky;
+        f64_pack_round_ex(sign, exp_base, sig_grs, rm, fs)
+    }
+}
+
+/// IEEE-754 / VR4300i double-precision multiplication (`MUL.D`).
+pub fn f64_mul(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
+    f64_mul_ex(a, b, rm, fs).0
+}
+
+/// One step of exact binary restoring division (`rem < 2*mb < 2^54`).
+fn div_step1(rem: u64, q: u64, mb: u64) -> (u64, u64) {
+    if rem >= mb {
+        ((rem.wrapping_sub(mb)) << 1, (q << 1) | 1)
+    } else {
+        (rem << 1, q << 1)
+    }
+}
+
+fn div_step5(rem: u64, q: u64, mb: u64) -> (u64, u64) {
+    let (r1, q1) = div_step1(rem, q, mb);
+    let (r2, q2) = div_step1(r1, q1, mb);
+    let (r3, q3) = div_step1(r2, q2, mb);
+    let (r4, q4) = div_step1(r3, q3, mb);
+    div_step1(r4, q4, mb)
+}
+
+fn div_step11(rem: u64, q: u64, mb: u64) -> (u64, u64) {
+    let (r1, q1) = div_step5(rem, q, mb);
+    let (r2, q2) = div_step5(r1, q1, mb);
+    div_step1(r2, q2, mb)
+}
+
+/// Compute 55 exact quotient bits + remaining remainder for normalized `mb <= rem < 2*mb`.
+fn div_step55(rem: u64, mb: u64) -> (u64, u64) {
+    let (r1, q1) = div_step11(rem, 0, mb);
+    let (r2, q2) = div_step11(r1, q1, mb);
+    let (r3, q3) = div_step11(r2, q2, mb);
+    let (r4, q4) = div_step11(r3, q3, mb);
+    div_step11(r4, q4, mb)
+}
+
+/// IEEE-754 / VR4300i double-precision division (`DIV.D`) returning `(bits, exc_flags)`.
+pub fn f64_div_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32) {
+    if f64_is_nan(a) || f64_is_nan(b) {
+        return (F64_QNAN, 0);
+    }
+    let sign = f64_sign(a) ^ f64_sign(b);
+    if (f64_is_inf(a) && f64_is_inf(b)) || (f64_is_zero(a) && f64_is_zero(b)) {
+        return (F64_QNAN, FP_EXC_V);
+    }
+    if f64_is_zero(b) {
+        return ((sign << 63) | 0x7FF0_0000_0000_0000, FP_EXC_Z);
+    }
+    if f64_is_inf(a) {
+        return ((sign << 63) | 0x7FF0_0000_0000_0000, 0);
+    }
+    if f64_is_zero(a) || f64_is_inf(b) {
+        return (sign << 63, 0);
+    }
+    let (ea, ma) = f64_unpack_norm(a);
+    let (eb, mb) = f64_unpack_norm(b);
+    let mut exp_out = ea.wrapping_sub(eb).wrapping_add(1023);
+    let rem0 = if ma < mb {
+        exp_out = exp_out.wrapping_sub(1);
+        ma << 1
+    } else {
+        ma
+    };
+    let (rem_fin, q) = div_step55(rem0, mb);
+    let sticky = if rem_fin != 0 { 1u64 } else { 0u64 };
+    let sig_grs = (q << 1) | sticky;
+    f64_pack_round_ex(sign, exp_out, sig_grs, rm, fs)
+}
+
+/// IEEE-754 / VR4300i double-precision division (`DIV.D`).
+pub fn f64_div(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
+    f64_div_ex(a, b, rm, fs).0
+}
+
+/// IEEE-754 / VR4300i double-precision square root (`SQRT.D`) returning `(bits, exc_flags)`.
+pub fn f64_sqrt_ex(a: u64, rm: u32, fs: bool) -> (u64, u32) {
+    if f64_is_nan(a) {
+        return (F64_QNAN, 0);
+    }
+    if f64_is_zero(a) {
+        return (a & 0x8000_0000_0000_0000, 0);
+    }
+    if f64_sign(a) != 0 {
+        return (F64_QNAN, FP_EXC_V);
+    }
+    if f64_is_inf(a) {
+        return (a, 0);
+    }
+    let (ea, ma) = f64_unpack_norm(a);
+    let mut e_unb = ea.wrapping_sub(1023);
+    let m_adj = if (e_unb & 1) != 0 {
+        e_unb = e_unb.wrapping_sub(1);
+        ma << 1
+    } else {
+        ma
+    };
+    let e_out = (e_unb >> 1).wrapping_add(1023);
+    let (r_fin, q, _rad) = sqrt_step55(m_adj << 10);
+    let sticky = if r_fin != 0 { 1u64 } else { 0u64 };
+    let sig_grs = (q << 1) | sticky;
+    f64_pack_round_ex(0, e_out, sig_grs, rm, fs)
+}
+
+/// IEEE-754 / VR4300i double-precision square root (`SQRT.D`).
+pub fn f64_sqrt(a: u64, rm: u32, fs: bool) -> u64 {
+    f64_sqrt_ex(a, rm, fs).0
+}
+
+/// IEEE-754 / VR4300i `CVT.D.S`: widen single-precision float to double-precision float.
+pub fn f64_cvt_d_s(a: u32) -> u64 {
+    if f32_is_nan(a) {
+        return F64_QNAN;
+    }
+    let sign = (f32_sign(a) as u64) << 63;
+    if f32_is_inf(a) {
+        return sign | 0x7FF0_0000_0000_0000;
+    }
+    if f32_is_zero(a) {
+        return sign;
+    }
+    let (ea, ma) = f32_unpack_norm(a);
+    let exp64 = (ea.wrapping_sub(127).wrapping_add(1023)) as u64;
+    let frac64 = ((ma & 0x007F_FFFF) as u64) << 29;
+    sign | (exp64 << 52) | frac64
+}
+
+/// IEEE-754 / VR4300i `CVT.S.D` returning `(bits, exc_flags)`.
+pub fn f64_cvt_s_d_ex(a: u64, rm: u32, fs: bool) -> (u32, u32) {
+    if f64_is_nan(a) {
+        return (F32_QNAN, 0);
+    }
+    let sign = f64_sign(a) as u32;
+    if f64_is_inf(a) {
+        return ((sign << 31) | 0x7F80_0000, 0);
+    }
+    if f64_is_zero(a) {
+        return (sign << 31, 0);
+    }
+    let (ea, ma) = f64_unpack_norm(a);
+    let exp32 = ea.wrapping_sub(1023).wrapping_add(127);
+    let sig_grs = shr_sticky_u64(ma, 26);
+    f32_pack_round_ex(sign, exp32, sig_grs, rm, fs)
+}
+
+/// IEEE-754 / VR4300i `CVT.S.D`: narrow double-precision float to single-precision float.
+pub fn f64_cvt_s_d(a: u64, rm: u32, fs: bool) -> u32 {
+    f64_cvt_s_d_ex(a, rm, fs).0
+}
+
+/// MIPS III `CVT.D.W`: convert signed 32-bit integer to exact IEEE-754 double-precision float.
+pub fn f64_cvt_d_w(v: i32) -> u64 {
+    if v == 0 {
+        return 0;
+    }
+    let bits = v as u32;
+    let sign = ((bits >> 31) & 1) as u64;
+    let mag = if sign != 0 { 0u32.wrapping_sub(bits) } else { bits };
+    let lz = clz32(mag);
+    let msb = 31u32.wrapping_sub(lz);
+    let exp = 1023u64.wrapping_add(msb as u64);
+    let shift = 52u32.wrapping_sub(msb);
+    let frac = ((mag as u64) << (shift & 63)) & 0x000F_FFFF_FFFF_FFFF;
+    (sign << 63) | (exp << 52) | frac
+}
+
+/// MIPS III `CVT.D.L` returning `(bits, exc_flags)` (VR4300i 55-bit range check).
+pub fn f64_cvt_d_l_ex(v: i64, rm: u32) -> (u64, u32) {
+    if v >= 0x0080_0000_0000_0000i64 || v < -0x0080_0000_0000_0000i64 {
+        return (0, FP_EXC_E);
+    }
+    if v == 0 {
+        return (0, 0);
+    }
+    let bits = v as u64;
+    let sign = (bits >> 63) & 1;
+    let mag = if sign != 0 { 0u64.wrapping_sub(bits) } else { bits };
+    let lz = clz64(mag);
+    let msb = 63u32.wrapping_sub(lz);
+    let exp = 1023u32.wrapping_add(msb);
+    if msb <= 52 {
+        let shift = 52u32.wrapping_sub(msb);
+        let frac = (mag << (shift & 63)) & 0x000F_FFFF_FFFF_FFFF;
+        return ((sign << 63) | ((exp as u64) << 52) | frac, 0);
+    }
+    let shift = msb.wrapping_sub(52);
+    let sig = mag >> (shift & 63);
+    let sm1 = shift.wrapping_sub(1) & 63;
+    let guard = ((mag >> sm1) & 1) as u32;
+    let sticky_mask = (1u64 << sm1).wrapping_sub(1);
+    let sticky = if (mag & sticky_mask) != 0 { 1u32 } else { 0u32 };
+    let exc = if (guard | sticky) != 0 { FP_EXC_I } else { 0 };
+    let inc = round_inc(sign as u32, (sig & 1) as u32, guard, sticky, rm) as u64;
+    let rounded = sig.wrapping_add(inc);
+    if (rounded >> 53) != 0 {
+        ((sign << 63) | ((exp.wrapping_add(1) as u64) << 52), exc)
+    } else {
+        ((sign << 63) | ((exp as u64) << 52) | (rounded & 0x000F_FFFF_FFFF_FFFF), exc)
+    }
+}
+
+/// MIPS III `CVT.D.L`: convert signed 64-bit integer to IEEE-754 double-precision float.
+pub fn f64_cvt_d_l(v: i64, rm: u32) -> u64 {
+    if v == 0 {
+        return 0;
+    }
+    let bits = v as u64;
+    let sign = (bits >> 63) & 1;
+    let mag = if sign != 0 { 0u64.wrapping_sub(bits) } else { bits };
+    let lz = clz64(mag);
+    let msb = 63u32.wrapping_sub(lz);
+    let exp = 1023u32.wrapping_add(msb);
+    if msb <= 52 {
+        let shift = 52u32.wrapping_sub(msb);
+        let frac = (mag << (shift & 63)) & 0x000F_FFFF_FFFF_FFFF;
+        return (sign << 63) | ((exp as u64) << 52) | frac;
+    }
+    let shift = msb.wrapping_sub(52);
+    let sig = mag >> (shift & 63);
+    let sm1 = shift.wrapping_sub(1) & 63;
+    let guard = ((mag >> sm1) & 1) as u32;
+    let sticky_mask = (1u64 << sm1).wrapping_sub(1);
+    let sticky = if (mag & sticky_mask) != 0 { 1u32 } else { 0u32 };
+    let inc = round_inc(sign as u32, (sig & 1) as u32, guard, sticky, rm) as u64;
+    let rounded = sig.wrapping_add(inc);
+    if (rounded >> 53) != 0 {
+        (sign << 63) | ((exp.wrapping_add(1) as u64) << 52)
+    } else {
+        (sign << 63) | ((exp as u64) << 52) | (rounded & 0x000F_FFFF_FFFF_FFFF)
+    }
+}
+
+/// MIPS III `CVT.S.L` returning `(bits, exc_flags)` (VR4300i 55-bit range check).
+pub fn f32_cvt_s_l_ex(v: i64, rm: u32) -> (u32, u32) {
+    if v >= 0x0080_0000_0000_0000i64 || v < -0x0080_0000_0000_0000i64 {
+        return (0, FP_EXC_E);
+    }
+    if v == 0 {
+        return (0, 0);
+    }
+    let bits = v as u64;
+    let sign = ((bits >> 63) & 1) as u32;
+    let mag = if sign != 0 { 0u64.wrapping_sub(bits) } else { bits };
+    let lz = clz64(mag);
+    let msb = 63u32.wrapping_sub(lz);
+    let exp = 127u32.wrapping_add(msb);
+    if msb <= 23 {
+        let shift = 23u32.wrapping_sub(msb);
+        let frac = ((mag as u32) << (shift & 31)) & 0x007F_FFFF;
+        return ((sign << 31) | (exp << 23) | frac, 0);
+    }
+    let shift = msb.wrapping_sub(23);
+    let sig = (mag >> (shift & 63)) as u32;
+    let sm1 = shift.wrapping_sub(1) & 63;
+    let guard = ((mag >> sm1) & 1) as u32;
+    let sticky_mask = (1u64 << sm1).wrapping_sub(1);
+    let sticky = if (mag & sticky_mask) != 0 { 1u32 } else { 0u32 };
+    let exc = if (guard | sticky) != 0 { FP_EXC_I } else { 0 };
+    let rounded = sig.wrapping_add(round_inc(sign, sig & 1, guard, sticky, rm));
+    if (rounded >> 24) != 0 {
+        ((sign << 31) | (exp.wrapping_add(1) << 23), exc)
+    } else {
+        ((sign << 31) | (exp << 23) | (rounded & 0x007F_FFFF), exc)
+    }
+}
+
+/// MIPS III `CVT.S.L`: convert signed 64-bit integer to IEEE-754 single-precision float.
+pub fn f32_cvt_s_l(v: i64, rm: u32) -> u32 {
+    if v == 0 {
+        return 0;
+    }
+    let bits = v as u64;
+    let sign = ((bits >> 63) & 1) as u32;
+    let mag = if sign != 0 { 0u64.wrapping_sub(bits) } else { bits };
+    let lz = clz64(mag);
+    let msb = 63u32.wrapping_sub(lz);
+    let exp = 127u32.wrapping_add(msb);
+    if msb <= 23 {
+        let shift = 23u32.wrapping_sub(msb);
+        let frac = ((mag as u32) << (shift & 31)) & 0x007F_FFFF;
+        return (sign << 31) | (exp << 23) | frac;
+    }
+    let shift = msb.wrapping_sub(23);
+    let sig = (mag >> (shift & 63)) as u32;
+    let sm1 = shift.wrapping_sub(1) & 63;
+    let guard = ((mag >> sm1) & 1) as u32;
+    let sticky_mask = (1u64 << sm1).wrapping_sub(1);
+    let sticky = if (mag & sticky_mask) != 0 { 1u32 } else { 0u32 };
+    let rounded = sig.wrapping_add(round_inc(sign, sig & 1, guard, sticky, rm));
+    if (rounded >> 24) != 0 {
+        (sign << 31) | (exp.wrapping_add(1) << 23)
+    } else {
+        (sign << 31) | (exp << 23) | (rounded & 0x007F_FFFF)
+    }
+}
+
+/// MIPS III `CVT.W.D` returning `(i32, exc_flags)` (VR4300i subnormal/range -> `FP_EXC_E`).
+pub fn f64_cvt_w_d_ex(bits: u64, rm: u32) -> (i32, u32) {
+    if f64_is_zero(bits) {
+        return (0, 0);
+    }
+    let sign = f64_sign(bits) as u32;
+    let exp = f64_exp(bits) as u32;
+    let frac = f64_frac(bits);
+    if exp == 0 || exp > 1054 {
+        return (0x7FFF_FFFFu32 as i32, FP_EXC_E);
+    }
+    if exp == 1054 && (sign == 0 || frac != 0) {
+        return (0x7FFF_FFFFu32 as i32, FP_EXC_E);
+    }
+    let sig = 0x0010_0000_0000_0000 | frac;
+    let rshift = 1075u32.wrapping_sub(exp);
+    let shifted = shr_sticky_u64(sig << 3, rshift);
+    let int_part = shifted >> 3;
+    let guard = ((shifted >> 2) & 1) as u32;
+    let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
+    let exc = if (guard | sticky) != 0 { FP_EXC_I } else { 0 };
+    let inc = round_inc(sign, (int_part & 1) as u32, guard, sticky, rm) as u64;
+    let mag = int_part.wrapping_add(inc);
+    if sign == 0 && mag <= 0x7FFF_FFFF {
+        (mag as i32, exc)
+    } else if sign != 0 && mag <= 0x8000_0000 {
+        ((0u32.wrapping_sub(mag as u32)) as i32, exc)
+    } else {
+        (0x7FFF_FFFFu32 as i32, FP_EXC_E)
+    }
+}
+
+/// MIPS III `CVT.W.D` under rounding mode `rm` (0=RN, 1=RZ, 2=RP, 3=RM).
+pub fn f64_cvt_w_d(bits: u64, rm: u32) -> i32 {
+    if f64_is_subnormal(bits) {
+        let sign = f64_sign(bits) as u32;
+        let inc = round_inc(sign, 0, 0, 1, rm);
+        return if sign != 0 { (0u32.wrapping_sub(inc)) as i32 } else { inc as i32 };
+    }
+    f64_cvt_w_d_ex(bits, rm).0
+}
+
+/// MIPS III `ROUND.W.D` (round to nearest-even).
+pub fn f64_round_w_d(bits: u64) -> i32 {
+    f64_cvt_w_d(bits, 0)
+}
+
+/// MIPS III `TRUNC.W.D` (truncate toward zero).
+pub fn f64_trunc_w_d(bits: u64) -> i32 {
+    f64_cvt_w_d(bits, 1)
+}
+
+/// MIPS III `CEIL.W.D` (round toward +inf).
+pub fn f64_ceil_w_d(bits: u64) -> i32 {
+    f64_cvt_w_d(bits, 2)
+}
+
+/// MIPS III `FLOOR.W.D` (round toward -inf).
+pub fn f64_floor_w_d(bits: u64) -> i32 {
+    f64_cvt_w_d(bits, 3)
+}
+
+/// MIPS III `CVT.L.D` returning `(i64, exc_flags)` (VR4300i 53-bit range -> `FP_EXC_E`).
+pub fn f64_cvt_l_d_ex(bits: u64, rm: u32) -> (i64, u32) {
+    if f64_is_zero(bits) {
+        return (0, 0);
+    }
+    let sign = f64_sign(bits) as u32;
+    let exp = f64_exp(bits) as u32;
+    let frac = f64_frac(bits);
+    if exp == 0 || exp >= 1076 {
+        return (0x7FFF_FFFF_FFFF_FFFFu64 as i64, FP_EXC_E);
+    }
+    let sig = 0x0010_0000_0000_0000 | frac;
+    if exp == 1075 {
+        return (if sign != 0 { (0u64.wrapping_sub(sig)) as i64 } else { sig as i64 }, 0);
+    }
+    let rshift = 1075u32.wrapping_sub(exp);
+    let shifted = shr_sticky_u64(sig << 3, rshift);
+    let int_part = shifted >> 3;
+    let guard = ((shifted >> 2) & 1) as u32;
+    let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
+    let exc = if (guard | sticky) != 0 { FP_EXC_I } else { 0 };
+    let inc = round_inc(sign, (int_part & 1) as u32, guard, sticky, rm) as u64;
+    let mag = int_part.wrapping_add(inc);
+    if mag >= 0x0020_0000_0000_0000 {
+        return (0x7FFF_FFFF_FFFF_FFFFu64 as i64, FP_EXC_E);
+    }
+    (if sign != 0 { (0u64.wrapping_sub(mag)) as i64 } else { mag as i64 }, exc)
+}
+
+/// MIPS III `CVT.L.S` returning `(i64, exc_flags)` (VR4300i 53-bit range -> `FP_EXC_E`).
+pub fn f32_cvt_l_s_ex(bits: u32, rm: u32) -> (i64, u32) {
+    if f32_is_zero(bits) {
+        return (0, 0);
+    }
+    let sign = f32_sign(bits);
+    let exp = f32_exp(bits);
+    let frac = f32_frac(bits);
+    if exp == 0 || exp >= 180 {
+        return (0x7FFF_FFFF_FFFF_FFFFu64 as i64, FP_EXC_E);
+    }
+    let sig = (0x0080_0000 | frac) as u64;
+    if exp >= 150 {
+        let mag = sig << (exp.wrapping_sub(150) & 63);
+        return (if sign != 0 { (0u64.wrapping_sub(mag)) as i64 } else { mag as i64 }, 0);
+    }
+    let rshift = 150u32.wrapping_sub(exp);
+    let shifted = shr_sticky_u64(sig << 3, rshift);
+    let int_part = shifted >> 3;
+    let guard = ((shifted >> 2) & 1) as u32;
+    let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
+    let exc = if (guard | sticky) != 0 { FP_EXC_I } else { 0 };
+    let inc = round_inc(sign, (int_part & 1) as u32, guard, sticky, rm) as u64;
+    let mag = int_part.wrapping_add(inc);
+    if mag >= 0x0020_0000_0000_0000 {
+        return (0x7FFF_FFFF_FFFF_FFFFu64 as i64, FP_EXC_E);
+    }
+    (if sign != 0 { (0u64.wrapping_sub(mag)) as i64 } else { mag as i64 }, exc)
+}
+
+/// MIPS III `CVT.L.D` under rounding mode `rm` (0=RN, 1=RZ, 2=RP, 3=RM).
+pub fn f64_cvt_l_d(bits: u64, rm: u32) -> i64 {
+    if f64_is_nan(bits) || f64_is_inf(bits) {
+        return 0x7FFF_FFFF_FFFF_FFFFu64 as i64;
+    }
+    if f64_is_zero(bits) {
+        return 0;
+    }
+    let sign = f64_sign(bits) as u32;
+    let exp = f64_exp(bits) as u32;
+    let frac = f64_frac(bits);
+    if exp == 0 {
+        let inc = round_inc(sign, 0, 0, 1, rm) as u64;
+        return if sign != 0 { (0u64.wrapping_sub(inc)) as i64 } else { inc as i64 };
+    }
+    if exp == 1086 && frac == 0 && sign != 0 {
+        return 0x8000_0000_0000_0000u64 as i64;
+    }
+    if exp >= 1086 {
+        return 0x7FFF_FFFF_FFFF_FFFFu64 as i64;
+    }
+    let sig = 0x0010_0000_0000_0000 | frac;
+    if exp >= 1075 {
+        let mag = sig << (exp.wrapping_sub(1075) & 63);
+        return if sign != 0 { (0u64.wrapping_sub(mag)) as i64 } else { mag as i64 };
+    }
+    let rshift = 1075u32.wrapping_sub(exp);
+    let shifted = shr_sticky_u64(sig << 3, rshift);
+    let int_part = shifted >> 3;
+    let guard = ((shifted >> 2) & 1) as u32;
+    let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
+    let inc = round_inc(sign, (int_part & 1) as u32, guard, sticky, rm) as u64;
+    let mag = int_part.wrapping_add(inc);
+    if sign != 0 { (0u64.wrapping_sub(mag)) as i64 } else { mag as i64 }
+}
+
+/// MIPS III `ROUND.L.D`, `TRUNC.L.D`, `CEIL.L.D`, `FLOOR.L.D`.
+pub fn f64_round_l_d(bits: u64) -> i64 { f64_cvt_l_d(bits, 0) }
+pub fn f64_trunc_l_d(bits: u64) -> i64 { f64_cvt_l_d(bits, 1) }
+pub fn f64_ceil_l_d(bits: u64) -> i64 { f64_cvt_l_d(bits, 2) }
+pub fn f64_floor_l_d(bits: u64) -> i64 { f64_cvt_l_d(bits, 3) }
+
+/// MIPS III `CVT.L.S` under rounding mode `rm` (0=RN, 1=RZ, 2=RP, 3=RM).
+pub fn f32_cvt_l_s(bits: u32, rm: u32) -> i64 {
+    if f32_is_nan(bits) || f32_is_inf(bits) {
+        return 0x7FFF_FFFF_FFFF_FFFFu64 as i64;
+    }
+    if f32_is_zero(bits) {
+        return 0;
+    }
+    let sign = f32_sign(bits);
+    let exp = f32_exp(bits);
+    let frac = f32_frac(bits);
+    if exp == 0 {
+        let inc = round_inc(sign, 0, 0, 1, rm) as u64;
+        return if sign != 0 { (0u64.wrapping_sub(inc)) as i64 } else { inc as i64 };
+    }
+    if exp == 190 && frac == 0 && sign != 0 {
+        return 0x8000_0000_0000_0000u64 as i64;
+    }
+    if exp >= 190 {
+        return 0x7FFF_FFFF_FFFF_FFFFu64 as i64;
+    }
+    let sig = (0x0080_0000 | frac) as u64;
+    if exp >= 150 {
+        let mag = sig << (exp.wrapping_sub(150) & 63);
+        return if sign != 0 { (0u64.wrapping_sub(mag)) as i64 } else { mag as i64 };
+    }
+    let rshift = 150u32.wrapping_sub(exp);
+    let shifted = shr_sticky_u64(sig << 3, rshift);
+    let int_part = shifted >> 3;
+    let guard = ((shifted >> 2) & 1) as u32;
+    let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
+    let inc = round_inc(sign, (int_part & 1) as u32, guard, sticky, rm) as u64;
+    let mag = int_part.wrapping_add(inc);
+    if sign != 0 { (0u64.wrapping_sub(mag)) as i64 } else { mag as i64 }
+}
+
+/// MIPS III `ROUND.L.S`, `TRUNC.L.S`, `CEIL.L.S`, `FLOOR.L.S`.
+pub fn f32_round_l_s(bits: u32) -> i64 { f32_cvt_l_s(bits, 0) }
+pub fn f32_trunc_l_s(bits: u32) -> i64 { f32_cvt_l_s(bits, 1) }
+pub fn f32_ceil_l_s(bits: u32) -> i64 { f32_cvt_l_s(bits, 2) }
+pub fn f32_floor_l_s(bits: u32) -> i64 { f32_cvt_l_s(bits, 3) }
+
+/// IEEE-754 double-precision ordered equality (`C.EQ.D`).
+pub fn f64_cmp_eq(a: u64, b: u64) -> bool {
+    if f64_is_nan(a) || f64_is_nan(b) {
+        false
+    } else if f64_is_zero(a) && f64_is_zero(b) {
+        true
+    } else {
+        a == b
+    }
+}
+
+/// IEEE-754 double-precision ordered less-than (`C.OLT.D`).
+pub fn f64_cmp_lt(a: u64, b: u64) -> bool {
+    if f64_is_nan(a) || f64_is_nan(b) {
+        return false;
+    }
+    if f64_is_zero(a) && f64_is_zero(b) {
+        return false;
+    }
+    let sa = f64_sign(a);
+    let sb = f64_sign(b);
+    if sa != sb {
+        sa != 0
+    } else if sa == 0 {
+        a < b
+    } else {
+        a > b
+    }
+}
+
+/// IEEE-754 double-precision ordered less-than-or-equal (`C.OLE.D`).
+pub fn f64_cmp_le(a: u64, b: u64) -> bool {
+    if f64_is_nan(a) || f64_is_nan(b) {
+        false
+    } else {
+        f64_cmp_lt(a, b) || f64_cmp_eq(a, b)
+    }
+}
+
+/// Full MIPS III `C.cond.D` predicate evaluation for `cond = funct & 0x0F`.
+/// Bit 0 = unordered, bit 1 = equal, bit 2 = less-than.
+pub fn f64_cmp_cond(a: u64, b: u64, cond: u32) -> bool {
+    if f64_is_nan(a) || f64_is_nan(b) {
+        (cond & 1) != 0
+    } else {
+        let eq = f64_cmp_eq(a, b);
+        let lt = f64_cmp_lt(a, b);
+        (((cond & 2) != 0) && eq) || (((cond & 4) != 0) && lt)
+    }
+}
+

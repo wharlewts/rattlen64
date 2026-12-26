@@ -1,0 +1,338 @@
+//! Formally verified N64 Audio Interface (AI, MMIO `0x0450_0000..=0x0450_0017`).
+//!
+//! Implements the complete 6-register AI bank, exact 2-entry hardware DMA FIFO
+//! (`fifo_count <= 2` formally proved across all operations), `AI_STATUS` bit
+//! layout (bits 31, 30, 25, 0), write-to-clear `AI_STATUS` IRQ semantics, and
+//! deterministic `dacrate`-driven sample consumption (`step_ai`).
+//!
+//! Memory Noninterference: `Ai` performs address/length accounting only and
+//! never accesses or mutates RDRAM.
+//!
+//! Hardware References:
+//! - `ares/ares/n64/ai/{io.cpp, ai.cpp}`
+//! - `gopher64/src/device/ai.rs`
+//! - `N64_MiSTer/rtl/AI.vhd`
+//! - https://n64brew.dev/wiki/Audio_Interface
+#![dialect(Rust)]
+
+use crate::vi::VI_NTSC_CPU_HZ;
+
+/// AI MMIO register byte offsets within `0x0450_0000..=0x0450_0017`.
+pub const AI_DRAM_ADDR_OFF: u32 = 0x00;
+pub const AI_LEN_OFF: u32 = 0x04;
+pub const AI_CONTROL_OFF: u32 = 0x08;
+pub const AI_STATUS_OFF: u32 = 0x0C;
+pub const AI_DACRATE_OFF: u32 = 0x10;
+pub const AI_BITRATE_OFF: u32 = 0x14;
+
+/// AI register masks and hardware constants.
+pub const AI_DRAM_ADDR_MASK: u32 = 0x00FF_FFF8;
+pub const AI_DRAM_WRAP_MASK: u32 = 0x00FF_FFFF;
+pub const AI_LEN_MASK: u32 = 0x0003_FFF8;
+pub const AI_CONTROL_DMA_ENABLE: u32 = 1 << 0;
+pub const AI_DACRATE_MASK: u32 = 0x3FFF;
+pub const AI_BITRATE_MASK: u32 = 0x0F;
+
+/// `AI_STATUS` (`0x0450_000C`) read bitmasks.
+pub const AI_STATUS_FIFO_FULL_LO: u32 = 1 << 0;
+pub const AI_STATUS_DMA_ENABLED: u32 = 1 << 25;
+pub const AI_STATUS_DMA_BUSY: u32 = 1 << 30;
+pub const AI_STATUS_FIFO_FULL: u32 = 1 << 31;
+
+/// Hardware AI DMA FIFO depth (strictly 2 entries: active head + 1 queued slot).
+pub const AI_FIFO_CAPACITY: u8 = 2;
+/// Stereo 16-bit PCM sample width in bytes (2 bytes L + 2 bytes R).
+pub const AI_BYTES_PER_SAMPLE: u32 = 4;
+/// NTSC VI clock driving the AI DAC (48.681812 MHz; UNPINNED for PAL 49.656530 MHz).
+pub const AI_VI_CLOCK_NTSC_HZ: u64 = 48_681_812;
+
+/// Map an AI MMIO byte offset (`0x00..=0x1F`) to register word index `0..=7`.
+pub fn ai_reg_index(offset: u32) -> u32
+    ensures { result ≤ 7 }
+    ensures { offset ≡ 0x0C → result ≡ 3 }
+{
+    (offset % 32) / 4
+}
+
+/// Mask `addr` to a 24-bit 8-byte-aligned AI RDRAM address (`addr & 0x00FF_FFF8`).
+pub fn ai_align_addr(addr: u32) -> u32
+    ensures { (result % 8) ≡ 0 }
+    ensures { result ≤ 0x00FF_FFF8 }
+{
+    ((addr / 8) % 0x0020_0000) * 8
+}
+
+/// Mask `len` to an 18-bit 8-byte-aligned AI DMA byte length (`len & 0x0003_FFF8`).
+pub fn ai_align_len(len: u32) -> u32
+    ensures { (result % 8) ≡ 0 }
+    ensures { result ≤ 0x0003_FFF8 }
+    ensures { len < 8 → result ≡ 0 }
+{
+    ((len / 8) % 0x0000_8000) * 8
+}
+
+/// Compute CPU cycles per 4-byte stereo audio sample from `dacrate`.
+///
+/// Sample rate is `VI_CLOCK_NTSC / ((dacrate & 0x3FFF) + 1)`, so sample period in
+/// VR4300i CPU cycles is `((dacrate & 0x3FFF) + 1) * 93_750_000 / 48_681_812`,
+/// clamped to `>= 1` so zero division is formally impossible.
+pub fn ai_sample_period_cycles(dacrate: u32) -> u32
+    ensures { result ≥ 1 }
+{
+    let div = ((dacrate % 0x4000) as u64).wrapping_add(1);
+    let num = div.wrapping_mul(VI_NTSC_CPU_HZ as u64);
+    let period = (num / AI_VI_CLOCK_NTSC_HZ) as u32;
+    if period == 0 { 1 } else { period }
+}
+
+/// Pure architectural state of the N64 Audio Interface (AI) and its 2-entry DMA FIFO.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Ai {
+    pub next_addr: u32,
+    pub fifo_addr: [u32; 2],
+    pub fifo_len: [u32; 2],
+    pub fifo_count: u8,
+    pub dma_enabled: bool,
+    pub dacrate: u32,
+    pub bitrate: u32,
+    pub ai_irq: bool,
+    pub cycle_accum: u32,
+    pub bytes_consumed: u64,
+    pub buffers_completed: u64,
+}
+
+/// Drain up to `bytes_avail` bytes from the active FIFO head (slot 0).
+/// Returns `(remaining_bytes_avail, irq_raised)` while preserving `fifo_count <= 2`.
+fn ai_drain_active_slot(ai: &mut Ai, bytes_avail: u64) -> (u64, bool)
+    requires { ai.old.fifo_count ≤ 2 }
+    ensures { ai.new.fifo_count ≤ 2 }
+    ensures { ai.old.fifo_count ≡ 0 → ai.new.fifo_count ≡ 0 }
+    ensures { ai.old.fifo_count ≡ 0 → result.1 ≡ false }
+{
+    if ai.fifo_count == 0 || bytes_avail == 0 {
+        return (bytes_avail, false);
+    }
+    let rem = ai.fifo_len[0] as u64;
+    if bytes_avail >= rem {
+        let left = bytes_avail.wrapping_sub(rem);
+        ai.fifo_addr[0] = ai.fifo_addr[0].wrapping_add(rem as u32) & AI_DRAM_WRAP_MASK;
+        ai.fifo_len[0] = 0;
+        ai.bytes_consumed = ai.bytes_consumed.wrapping_add(rem);
+        ai.buffers_completed = ai.buffers_completed.wrapping_add(1);
+        if ai.fifo_count == 2 {
+            ai.fifo_addr[0] = ai.fifo_addr[1];
+            ai.fifo_len[0] = ai.fifo_len[1];
+            ai.fifo_addr[1] = 0;
+            ai.fifo_len[1] = 0;
+            ai.fifo_count = 1;
+            ai.ai_irq = true;
+            (left, true)
+        } else {
+            ai.fifo_addr[0] = 0;
+            ai.fifo_len[0] = 0;
+            ai.fifo_count = 0;
+            ai.cycle_accum = 0;
+            ai.ai_irq = true;
+            (left, true)
+        }
+    } else {
+        let take = bytes_avail as u32;
+        ai.fifo_addr[0] = ai.fifo_addr[0].wrapping_add(take) & AI_DRAM_WRAP_MASK;
+        ai.fifo_len[0] = ai.fifo_len[0].wrapping_sub(take);
+        ai.bytes_consumed = ai.bytes_consumed.wrapping_add(bytes_avail);
+        (0, false)
+    }
+}
+
+impl Ai {
+    /// Create a freshly reset N64 AI with an empty 2-entry DMA FIFO and no pending IRQ.
+    pub fn new() -> Ai
+        ensures { result.next_addr ≡ 0 }
+        ensures { result.fifo_count ≡ 0 }
+        ensures { result.fifo_count ≤ 2 }
+        ensures { result.dma_enabled ≡ false }
+        ensures { result.dacrate ≡ 0 }
+        ensures { result.bitrate ≡ 0 }
+        ensures { result.ai_irq ≡ false }
+        ensures { result.cycle_accum ≡ 0 }
+        ensures { result.bytes_consumed ≡ 0 }
+        ensures { result.buffers_completed ≡ 0 }
+    {
+        Ai {
+            next_addr: 0,
+            fifo_addr: [0u32; 2],
+            fifo_len: [0u32; 2],
+            fifo_count: 0,
+            dma_enabled: false,
+            dacrate: 0,
+            bitrate: 0,
+            ai_irq: false,
+            cycle_accum: 0,
+            bytes_consumed: 0,
+            buffers_completed: 0,
+        }
+    }
+
+    /// CPU cycles per 4-byte stereo sample (`>= 1`).
+    pub fn sample_period_cycles(&self) -> u32
+        ensures { result ≥ 1 }
+    {
+        ai_sample_period_cycles(self.dacrate)
+    }
+
+    /// Returns `true` iff `MI_INTR_AI` is currently latched.
+    pub fn irq_pending(&self) -> bool {
+        self.ai_irq
+    }
+
+    /// Remaining byte length of the active FIFO head (`0` if FIFO is empty).
+    pub fn active_len(&self) -> u32 {
+        if self.fifo_count > 0 {
+            self.fifo_len[0]
+        } else {
+            0
+        }
+    }
+
+    /// Current RDRAM address of the active FIFO head (`0` if FIFO is empty).
+    pub fn active_addr(&self) -> u32 {
+        if self.fifo_count > 0 {
+            self.fifo_addr[0]
+        } else {
+            0
+        }
+    }
+
+    /// Clear `ai_irq` (`MI_INTR_AI`) without disturbing the DMA FIFO.
+    pub fn clear_irq(&mut self)
+        ensures { self.new.ai_irq ≡ false }
+        ensures { self.new.fifo_count ≡ self.old.fifo_count }
+    {
+        self.ai_irq = false;
+    }
+
+    /// Atomically consume and clear the latched `ai_irq` flag.
+    pub fn take_irq(&mut self) -> bool
+        ensures { self.new.ai_irq ≡ false }
+        ensures { self.new.fifo_count ≡ self.old.fifo_count }
+    {
+        let pending = self.ai_irq;
+        self.ai_irq = false;
+        pending
+    }
+
+    /// Assemble the `AI_STATUS` (`0x0450_000C`) register value:
+    /// - bit 31 = `fifo_full` (`fifo_count == 2`)
+    /// - bit 30 = `dma_busy` (`fifo_count > 0`)
+    /// - bit 25 = `dma_enabled`
+    /// - bit  0 = `fifo_full` (`fifo_count == 2`)
+    pub fn read_status(&self) -> u32 {
+        let mut s: u32 = 0;
+        if self.fifo_count >= 2 {
+            s |= AI_STATUS_FIFO_FULL | AI_STATUS_FIFO_FULL_LO;
+        }
+        if self.fifo_count > 0 {
+            s |= AI_STATUS_DMA_BUSY;
+        }
+        if self.dma_enabled {
+            s |= AI_STATUS_DMA_ENABLED;
+        }
+        s
+    }
+
+    /// Read one 32-bit word from the AI MMIO bank (`0x0450_0000..=0x0450_0017`).
+    ///
+    /// Reading `AI_STATUS` (`0x0C`) returns status bits; all other offsets return
+    /// remaining bytes of the active FIFO head (`0` when empty), matching hardware.
+    pub fn read_mmio(&self, offset: u32) -> u32 {
+        match ai_reg_index(offset) {
+            3 => self.read_status(),
+            _ => self.active_len(),
+        }
+    }
+
+    /// Enqueue `(self.next_addr, len & 0x0003_FFF8)` into the 2-entry DMA FIFO.
+    ///
+    /// Returns `true` if enqueued. When FIFO transitions `0 -> 1`, begins active
+    /// transfer and latches `ai_irq = true` (`MI_INTR_AI`). Preserves `fifo_count <= 2`.
+    pub fn enqueue(&mut self, raw_len: u32) -> bool
+        ensures { self.new.fifo_count ≤ 2 }
+        ensures { raw_len ≡ 0 → self.new.ai_irq ≡ self.old.ai_irq }
+        ensures { raw_len ≡ 0 → result ≡ false }
+        ensures { self.old.fifo_count ≥ 2 → self.new.fifo_count ≡ 2 }
+        ensures { self.old.fifo_count ≥ 2 → result ≡ false }
+    {
+        if self.fifo_count > 2 {
+            self.fifo_count = 2;
+        }
+        let len = ai_align_len(raw_len);
+        if len == 0 || self.fifo_count >= 2 {
+            return false;
+        }
+        let addr = ai_align_addr(self.next_addr);
+        if self.fifo_count == 0 {
+            self.fifo_addr[0] = addr;
+            self.fifo_len[0] = len;
+            self.fifo_count = 1;
+            self.ai_irq = true;
+            true
+        } else {
+            self.fifo_addr[1] = addr;
+            self.fifo_len[1] = len;
+            self.fifo_count = 2;
+            true
+        }
+    }
+
+    /// Write one 32-bit word to the 6-register AI MMIO bank (`0x0450_0000..=0x0450_0017`).
+    ///
+    /// Writing ANY value to `AI_STATUS` (`0x0C`) clears `ai_irq` (`MI_INTR_AI`).
+    /// Preserves `fifo_count <= 2` across every MMIO register write.
+    pub fn write_mmio(&mut self, offset: u32, val: u32)
+        ensures { offset ≡ 0x0C → self.new.ai_irq ≡ false }
+        ensures { self.new.fifo_count ≤ 2 }
+    {
+        if self.fifo_count > 2 {
+            self.fifo_count = 2;
+        }
+        match ai_reg_index(offset) {
+            0 => self.next_addr = ai_align_addr(val),
+            1 => {
+                let _ = self.enqueue(val);
+            }
+            2 => self.dma_enabled = (val & AI_CONTROL_DMA_ENABLE) != 0,
+            3 => self.ai_irq = false,
+            4 => self.dacrate = val & AI_DACRATE_MASK,
+            5 => self.bitrate = val & AI_BITRATE_MASK,
+            _ => {}
+        }
+    }
+
+    /// Deterministically advance AI DMA sample consumption by `cycles` CPU cycles.
+    ///
+    /// Drains the active FIFO head in 4-byte stereo samples at the rate configured by
+    /// `dacrate`. On active buffer completion, shifts slot 1 -> slot 0, decrements
+    /// `fifo_count`, and latches `ai_irq = true` (`MI_INTR_AI`).
+    /// Returns `true` iff `ai_irq` was raised during this step.
+    pub fn step_ai(&mut self, cycles: u32) -> bool
+        ensures { self.new.fifo_count ≤ 2 }
+        ensures { self.old.fifo_count ≡ 0 → self.new.fifo_count ≡ 0 }
+        ensures { self.old.fifo_count ≡ 0 → result ≡ false }
+        ensures { self.old.dma_enabled ≡ false → result ≡ false }
+    {
+        if self.fifo_count > 2 {
+            self.fifo_count = 2;
+        }
+        if self.fifo_count == 0 || !self.dma_enabled {
+            return false;
+        }
+        let period = ai_sample_period_cycles(self.dacrate) as u64;
+        let total = (self.cycle_accum as u64).wrapping_add(cycles as u64);
+        let samples = total / period;
+        self.cycle_accum = (total % period) as u32;
+        let bytes_avail = samples.wrapping_mul(AI_BYTES_PER_SAMPLE as u64);
+        let (left1, raised1) = ai_drain_active_slot(self, bytes_avail);
+        let (_left2, raised2) = ai_drain_active_slot(self, left1);
+        raised1 || raised2
+    }
+}

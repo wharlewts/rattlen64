@@ -1,0 +1,335 @@
+-- Formal proof discharges for `rattlen64_history` (zero axioms, zero `#[partial]`).
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+use Rattle.rattlen64_history.crate.needs as needs
+from Rattle.rattlen64_history.specs use
+    DirtyPage, Snapshot, dirty_page, page_count, page_size, restored_pages
+from Rattle.rattlen64_history.specs.Lemmas.Pages use
+    AllFrom, Left, all_pages, drop_all, one_page, page_count_step, restored_empty, restored_hit,
+    restored_miss, step_clean, step_dirty, take_step_eq
+from Rattle.rattlen64_history.specs.Lemmas.Tape use
+    all_of, inside, last_or_before, removed, sorted_after_push, sorted_after_remove
+from native.List use
+    drop, get_elem?, length, length-append, length-drop, length-take_of_le, take, take-suc
+from std.List use [], ◌++◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Byte-exact Page Equality (`pages_equal`)
+
+pub snapshot-pages_equal-loop-i-preserved {𝓁} : needs.snapshot-pages_equal-loop-i-preserved-goal {𝓁}
+snapshot-pages_equal-loop-i-preserved known =
+    let step = take_step_eq known.loop-i.i known.args.a.now known.args.b.now
+        known.element-a.value known.loop-i.invariant.1
+        known.element-a.is (grind (known.element-b.is, known.if-a-b.is)) in
+    (grind, grind (step))
+
+pub snapshot-pages_equal-returns {𝓁} : needs.snapshot-pages_equal-returns-goal {𝓁}
+snapshot-pages_equal-returns known =
+    λ _.
+      sym (all_of known.args.a.now known.loop-i.i (grind))
+        ∙ known.loop-i.invariant.1
+        ∙ all_of known.args.b.now known.loop-i.i (grind)
+
+-- ---- 4 KiB Sparse Page-Diff Snapshot Capture (`take_diff`)
+
+pub snapshot-take_diff-loop-new-preserved {𝓁} : needs.snapshot-take_diff-loop-new-preserved-goal {𝓁}
+snapshot-take_diff-loop-new-preserved known =
+    let old = known.loop-new.old.now in
+    let new = known.loop-new.new.now in
+    let old_page = one_page old known.if-len-lt4096.size
+        (elim known.if-len-lt4096.branch [
+          | inl way ↦ inl (grind, grind)
+          | inr way ↦ inr way.size-is
+        ]) in
+    let new_page = one_page new known.if-len-lt4096.size
+        (elim known.if-len-lt4096.branch [
+          | inl way ↦ inl (grind, grind)
+          | inr way ↦ inr way.size-is
+        ]) in
+    let old_is : known.split_at-old_page.result.1.now ≡ drop page_size old =
+        known.split_at-old_page.ensures.rest ∙ old_page.1 in
+    let new_is : known.split_at-new_page.result.1.now ≡ drop page_size new =
+        known.split_at-new_page.ensures.rest ∙ new_page.1 in
+    let pstep : page_count (length new) ≡ suc (page_count (length known.split_at-new_page.result.1.now)) =
+        page_count_step (length new) (grind only (known.loop-new-test.is, known.len.ensures.value))
+          ∙ ap (λ k. suc (page_count k)) (sym (length-drop page_size new) ∙ sym (ap length new_is)) in
+    let idx_suc : known.page_idx.result ≡ suc known.loop-new.page_idx =
+        grind only (known.page_idx.is) in
+    let left_suc = subst (λ r.
+        Left (page_count (length known.args.base_rdram.now)) r
+          known.loop-new.page_idx known.loop-new.dirty_pages
+          known.args.base_rdram.now known.args.now_rdram.now old new)
+        pstep known.loop-new.invariant.3 in
+    elim known.if-pages_equal.branch [
+      | inl way ↦
+          let next_left = step_clean
+              (page_count (length known.args.base_rdram.now))
+              (page_count (length known.split_at-new_page.result.1.now))
+              known.loop-new.page_idx
+              known.loop-new.dirty_pages
+              known.args.base_rdram.now known.args.now_rdram.now old new
+              left_suc
+              (grind only (old_page.0, new_page.0, known.split_at-old_page.ensures.front,
+                known.split_at-new_page.ensures.front, way.if-pages_equal.is,
+                known.pages_equal.ensures.value)) in
+          (grind (with_elements),
+            grind only (known.loop-new.invariant.1, pstep, known.page_idx.is),
+            grind only (known.loop-new.invariant.2, known.page_idx.is, way.dirty_pages-is),
+            λ rest rok others.
+              let rok' = subst (λ k. AllFrom k rest) idx_suc rok in
+              grind (next_left rest rok', others, idx_suc, old_is, new_is, way.dirty_pages-is))
+      | inr way ↦
+          let dp : DirtyPage = dirty_page known.loop-new.page_idx way.fnv1a_64-page_hash.result
+              way.to_vec.result in
+          let next_left = step_dirty
+              (page_count (length known.args.base_rdram.now))
+              (page_count (length known.split_at-new_page.result.1.now))
+              known.loop-new.page_idx
+              known.loop-new.dirty_pages
+              known.args.base_rdram.now known.args.now_rdram.now old new dp
+              left_suc
+              refl
+              (grind (new_page.0, known.split_at-new_page.ensures.front, with_elements)) in
+          (grind (with_elements),
+            grind only (known.loop-new.invariant.1, pstep, known.page_idx.is),
+            grind only (known.loop-new.invariant.2, known.page_idx.is, way.push.ensures.value,
+              way.dirty_pages-is, length-append known.loop-new.dirty_pages),
+            λ rest rok others.
+              let rok' = subst (λ k. AllFrom k rest) idx_suc rok in
+              grind (next_left rest rok', others, idx_suc, old_is, new_is,
+                way.push.ensures.value, way.dirty_pages-is))
+    ]
+
+pub snapshot-take_diff-returns-clause-same_ram {𝓁} : needs.snapshot-take_diff-returns-clause-same_ram-goal {𝓁}
+snapshot-take_diff-returns-clause-same_ram known =
+    all_pages (page_count (length known.args.base_rdram.now)) known.loop-new.dirty_pages
+      known.args.base_rdram.now known.args.now_rdram.now
+      (known.loop-new.invariant.3 [] zero (grind (with_elements)))
+
+-- ---- 4 KiB Sparse Page-Diff Snapshot Restoration (`restore_rdram`)
+
+pub snapshot-restore_rdram-loop-old-preserved {𝓁} : needs.snapshot-restore_rdram-loop-old-preserved-goal {𝓁}
+snapshot-restore_rdram-loop-old-preserved known =
+    let old = known.loop-old.old.now in
+    let old_page = one_page old known.if-len-lt4096.size
+        (elim known.if-len-lt4096.branch [
+          | inl way ↦ inl (grind, grind)
+          | inr way ↦ inr way.size-is
+        ]) in
+    let old_is : known.split_at-old_page.result.1.now ≡ drop page_size old =
+        known.split_at-old_page.ensures.rest ∙ old_page.1 in
+    let pstep : page_count (length old) ≡ suc (page_count (length known.split_at-old_page.result.1.now)) =
+        page_count_step (length old) (grind only (known.if-len-gt0.is, known.len-2.ensures.value))
+          ∙ ap (λ k. suc (page_count k)) (sym (length-drop page_size old) ∙ sym (ap length old_is)) in
+    let so_far = subst (λ r.
+        known.loop-old.ram ++ restored_pages r known.loop-old.page_idx
+          (drop known.loop-old.di known.fields_of-snap.dirty_pages) old
+        ≡ restored_pages (page_count (length known.args.base_rdram.now)) 0
+            known.fields_of-snap.dirty_pages known.args.base_rdram.now)
+        pstep known.loop-old.invariant.2 in
+    elim known.if-truncating_cast-page_idx.branch [
+      | inl way ↦
+          let step_eq = restored_hit known.fields_of-snap.dirty_pages known.loop-old.ram old
+              (restored_pages (page_count (length known.args.base_rdram.now)) 0
+                known.fields_of-snap.dirty_pages known.args.base_rdram.now)
+              (page_count (length known.split_at-old_page.result.1.now))
+              known.loop-old.page_idx known.loop-old.di known.element-value.value
+              (grind (with_elements)) (grind) so_far in
+          (grind, grind (pstep), grind (step_eq, old_is, with_elements))
+      | inr way ↦
+          let step_eq = restored_miss known.fields_of-snap.dirty_pages known.loop-old.ram old
+              (restored_pages (page_count (length known.args.base_rdram.now)) 0
+                known.fields_of-snap.dirty_pages known.args.base_rdram.now)
+              (page_count (length known.split_at-old_page.result.1.now))
+              known.loop-old.page_idx known.loop-old.di known.element-value.value
+              (grind (with_elements)) (λ eq. absurd (way.if-truncating_cast-page_idx.is (grind (eq)))) so_far in
+          (grind, grind (pstep), grind (step_eq, old_is, old_page.0, with_elements))
+    ]
+
+pub snapshot-restore_rdram-returns {𝓁} : needs.snapshot-restore_rdram-returns-goal {𝓁}
+snapshot-restore_rdram-returns known =
+    elim known.not-then-len-gt0.branch [
+      | inl way ↦ grind (known.loop-old.invariant.2, with_elements)
+      | inr way ↦
+          let empty_drop : drop known.loop-old.di known.fields_of-snap.dirty_pages ≡ [] =
+              drop_all known.fields_of-snap.dirty_pages known.loop-old.di (grind) in
+          let empty_res = restored_empty (page_count (length known.loop-old.old.now))
+              known.loop-old.page_idx known.loop-old.old.now in
+          grind (known.loop-old.invariant.2, empty_drop, empty_res, with_elements)
+    ]
+
+-- ---- Tape Recording, Checkpoint Insertion, Lookup, Truncation, and Exponential Thinning
+
+pub tape-impl-Tape-record_input-returns-clause-adds {𝓁} : needs.tape-impl-Tape-record_input-returns-clause-adds-goal {𝓁}
+tape-impl-Tape-record_input-returns-clause-adds known =
+    grind (all_of known.args.self.old.inputs known.args.self.old.position, with_elements)
+
+pub tape-impl-Tape-save_checkpoint-invariant_of-self {𝓁} : needs.tape-impl-Tape-save_checkpoint-invariant_of-self-goal {𝓁}
+tape-impl-Tape-save_checkpoint-invariant_of-self known =
+    let old_all_le : (j : ℕ) (cj : Snapshot) → get_elem? known.args.self.old.checkpoints j ≡ some cj
+          → cj.header.frame ≤ known.args.frame =
+        λ j cj gj.
+          let j_lt = inside known.args.self.old.checkpoints j cj gj in
+          let le_last = known.ranges.self-invariant.sorted j known.last_idx.result cj
+              known.element-value.value (grind (j_lt)) gj (grind (with_elements)) in
+          grind (le_last) in
+    let cur_all_le : (i : ℕ) (ci : Snapshot) → get_elem? known.if-len-ge64.self.checkpoints i ≡ some ci
+          → ci.header.frame ≤ known.args.frame =
+        elim known.if-len-ge64.branch [
+          | inl way ↦ λ i ci gi. way.thin_out.ensures.keeps_bound known.args.frame old_all_le i ci (grind (gi))
+          | inr way ↦ λ i ci gi. old_all_le i ci (grind (gi))
+        ] in
+    let new_sorted = sorted_after_push known.if-len-ge64.self.checkpoints known.args.snap
+        known.ranges-if-len-ge64.self-invariant.sorted
+        (λ i ci gi. grind (cur_all_le i ci gi)) in
+    let new_root : (c : Snapshot) → get_elem? known.borrow-push.new 0 ≡ some c → c.header.frame ≡ 0 =
+        λ c gc.
+          elim (last_or_before known.if-len-ge64.self.checkpoints known.args.snap 0 c (grind (gc))) [
+            | inl (_, old_c) ↦ known.ranges-if-len-ge64.self-invariant.root_at_zero c old_c
+            | inr (eq0, _) ↦ absurd (grind (known.ranges-if-len-ge64.self-invariant.non_empty, eq0))
+          ] in
+    let new_bounded : (i : ℕ) (c : Snapshot) → get_elem? known.borrow-push.new i ≡ some c
+          → c.header.frame ≤ length known.if-len-ge64.self.inputs =
+        λ i c gc.
+          elim (last_or_before known.if-len-ge64.self.checkpoints known.args.snap i c (grind (gc))) [
+            | inl (_, old_c) ↦ known.ranges-if-len-ge64.self-invariant.bounded i c old_c
+            | inr (_, is_snap) ↦ grind (is_snap)
+          ] in
+    record {
+      within = known.ranges-if-len-ge64.self-invariant.within;
+      non_empty = grind (length-append);
+      root_at_zero = new_root;
+      sorted = λ i j ci cj le gi gj. new_sorted i j ci cj le (grind (gi)) (grind (gj));
+      bounded = new_bounded;
+    }
+
+pub tape-impl-Tape-nearest_checkpoint-returns-clause-latest {𝓁} : needs.tape-impl-Tape-nearest_checkpoint-returns-clause-latest-goal {𝓁}
+tape-impl-Tape-nearest_checkpoint-returns-clause-latest known =
+    λ k ck cr gk gcr le_target.
+      let k_lt = inside known.args.self.now.checkpoints k ck gk in
+      let ck_le_bf = known.loop-index.invariant.3 k ck (grind (k_lt)) gk le_target in
+      let cr_eq_bf = known.loop-index.invariant.2 cr gcr in
+      grind (ck_le_bf, cr_eq_bf)
+
+pub tape-impl-Tape-forget_later-loop-index-preserved {𝓁} : needs.tape-impl-Tape-forget_later-loop-index-preserved-goal {𝓁}
+tape-impl-Tape-forget_later-loop-index-preserved known =
+    elim known.if-frame-limit.branch [
+      | inl way ↦
+          let idx_pos : 0 < known.loop-index.index =
+              grind (known.loop-index.invariant.1 known.element-value.value, way.if-frame-limit.is, with_elements) in
+          let new_non_empty : 0 < length way.borrow-remove.new = grind (idx_pos, way.remove.ensures.len) in
+          let new_root : (c : Snapshot) → get_elem? way.borrow-remove.new 0 ≡ some c → c.header.frame ≡ 0 =
+              λ c gc.
+                elim (removed known.loop-index.self-checkpoints known.loop-index.index 0 c (grind (gc))) [
+                  | inl (_, old0) ↦ known.loop-index.invariant.1 c old0
+                  | inr (ge, _) ↦ absurd (grind (idx_pos, ge))
+                ] in
+          let new_sorted = sorted_after_remove known.loop-index.self-checkpoints known.loop-index.index
+              known.loop-index.invariant.2 in
+          let new_prefix : (i : ℕ) (c : Snapshot) → get_elem? way.borrow-remove.new i ≡ some c
+                → i < known.loop-index.index → c.header.frame ≤ known.args.self.old.position =
+              λ i c gc i_lt.
+                elim (removed known.loop-index.self-checkpoints known.loop-index.index i c (grind (gc))) [
+                  | inl (_, old_i) ↦ known.loop-index.invariant.3 i c old_i i_lt
+                  | inr (ge, _) ↦ absurd (grind (i_lt, ge))
+                ] in
+          (grind (new_non_empty),
+            λ c gc. new_root c (grind (gc)),
+            λ i j ci cj le gi gj. new_sorted i j ci cj le (grind (gi)) (grind (gj)),
+            λ i c gc i_lt. new_prefix i c (grind (gc)) (grind (i_lt)))
+      | inr way ↦
+          (grind (known.loop-index.invariant.0),
+            λ c gc. known.loop-index.invariant.1 c (grind (gc)),
+            λ i j ci cj le gi gj. known.loop-index.invariant.2 i j ci cj le (grind (gi)) (grind (gj)),
+            λ i c gc i_lt. grind (known.loop-index.invariant.3 i c, way.if-frame-limit.is, with_elements))
+    ]
+
+pub tape-impl-Tape-forget_later-invariant_of-self {𝓁} : needs.tape-impl-Tape-forget_later-invariant_of-self-goal {𝓁}
+tape-impl-Tape-forget_later-invariant_of-self known =
+    record {
+      within = grind (length-take_of_le known.args.self.old.position known.args.self.old.inputs known.ranges.self-invariant.within);
+      non_empty = known.loop-index.invariant.0;
+      root_at_zero = known.loop-index.invariant.1;
+      sorted = known.loop-index.invariant.2;
+      bounded = λ i c gc.
+        let i_lt = inside known.loop-index.self-checkpoints i c gc in
+        grind (known.loop-index.invariant.3 i c gc (grind (i_lt)),
+          length-take_of_le known.args.self.old.position known.args.self.old.inputs known.ranges.self-invariant.within);
+    }
+
+pub tape-impl-Tape-thin_out-loop-index-preserved {𝓁} : needs.tape-impl-Tape-thin_out-loop-index-preserved-goal {𝓁}
+tape-impl-Tape-thin_out-loop-index-preserved known =
+    let new_root : (c : Snapshot) → get_elem? known.borrow-remove.new 0 ≡ some c → c.header.frame ≡ 0 =
+        λ c gc.
+          elim (removed known.loop-index.self-checkpoints known.loop-index.index 0 c (grind (gc))) [
+            | inl (_, old0) ↦ known.loop-index.invariant.2 c old0
+            | inr (ge, _) ↦ absurd (grind (known.loop-index.invariant.0, ge))
+          ] in
+    let new_sorted = sorted_after_remove known.loop-index.self-checkpoints known.loop-index.index
+        known.loop-index.invariant.3 in
+    let new_bounded : (i : ℕ) (c : Snapshot) → get_elem? known.borrow-remove.new i ≡ some c
+          → c.header.frame ≤ length known.args.self.old.inputs =
+        λ i c gc.
+          elim (removed known.loop-index.self-checkpoints known.loop-index.index i c (grind (gc))) [
+            | inl (_, old_i) ↦ known.loop-index.invariant.4 i c old_i
+            | inr (_, old_next) ↦ known.loop-index.invariant.4 (i + 1) c old_next
+          ] in
+    let new_keeps : (bound : ℕ)
+          → ((j : ℕ) (cj : Snapshot) → get_elem? known.args.self.old.checkpoints j ≡ some cj → cj.header.frame ≤ bound)
+          → ((i : ℕ) (ci : Snapshot) → get_elem? known.borrow-remove.new i ≡ some ci → ci.header.frame ≤ bound) =
+        λ bound all_le i ci gci.
+          elim (removed known.loop-index.self-checkpoints known.loop-index.index i ci (grind (gci))) [
+            | inl (_, old_i) ↦ known.loop-index.invariant.5 bound all_le i ci old_i
+            | inr (_, old_next) ↦ known.loop-index.invariant.5 bound all_le (i + 1) ci old_next
+          ] in
+    (grind,
+      grind (known.loop-index.invariant.0, known.remove.ensures.len),
+      new_root,
+      λ i j ci cj le gi gj. new_sorted i j ci cj le (grind (gi)) (grind (gj)),
+      new_bounded,
+      new_keeps)
+
+pub tape-decode_checkpoints-loop-idx-preserved {𝓁} : needs.tape-decode_checkpoints-loop-idx-preserved-goal {𝓁}
+tape-decode_checkpoints-loop-idx-preserved known =
+    let new_root : (c : Snapshot) → get_elem? known.borrow-push.new 0 ≡ some c → c.header.frame ≡ 0 =
+        λ c gc.
+          elim (last_or_before known.loop-idx.checkpoints known.in-Some.field-0 0 c (grind (gc))) [
+            | inl (_, old0) ↦ known.loop-idx.invariant.1 c old0
+            | inr (eq0, is_snap) ↦
+                elim known.not-then-idx-eq0.branch [
+                  | inl way ↦ absurd (grind (eq0, known.loop-idx.invariant.0, way.if-idx-eq0.is))
+                  | inr way ↦ grind (is_snap, way.if-f-ne0.is)
+                ]
+          ] in
+    let all_le_new : (i : ℕ) (ci : Snapshot) → get_elem? known.loop-idx.checkpoints i ≡ some ci
+          → ci.header.frame ≤ known.in-Some.field-0.header.frame =
+        λ i ci gi. grind (known.loop-idx.invariant.3 i ci gi, known.if-f-prev_frame.is) in
+    let new_sorted = sorted_after_push known.loop-idx.checkpoints known.in-Some.field-0
+        known.loop-idx.invariant.2 all_le_new in
+    let new_le_prev : (i : ℕ) (c : Snapshot) → get_elem? known.borrow-push.new i ≡ some c
+          → c.header.frame ≤ known.fields_of-snap-header.frame =
+        λ i c gc.
+          elim (last_or_before known.loop-idx.checkpoints known.in-Some.field-0 i c (grind (gc))) [
+            | inl (_, old_i) ↦ grind (known.loop-idx.invariant.3 i c old_i, known.if-f-prev_frame.is)
+            | inr (_, is_snap) ↦ grind (is_snap)
+          ] in
+    let new_le_max : (i : ℕ) (c : Snapshot) → get_elem? known.borrow-push.new i ≡ some c
+          → c.header.frame ≤ known.args.max_frame =
+        λ i c gc.
+          elim (last_or_before known.loop-idx.checkpoints known.in-Some.field-0 i c (grind (gc))) [
+            | inl (_, old_i) ↦ known.loop-idx.invariant.4 i c old_i
+            | inr (_, is_snap) ↦ grind (is_snap, known.if-f-truncating_cast.is)
+          ] in
+    (grind (length-append),
+      new_root,
+      λ i j ci cj le gi gj. new_sorted i j ci cj le (grind (gi)) (grind (gj)),
+      new_le_prev,
+      new_le_max)

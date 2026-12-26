@@ -1,0 +1,12 @@
+{
+  "name": "rattlen64_history",
+  "version": "0.1.0",
+  "crates": {
+    "rattlen64_history": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

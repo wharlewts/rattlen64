@@ -1,0 +1,318 @@
+//! RSP COP2 register moves (`MFC2`/`MTC2`/`CFC2`/`CTC2`) and vector load/store unit
+//! (`LWC2`/`SWC2`: `LBV`/`LSV`/`LLV`/`LDV`/`LQV`/`LRV`/`LPV`/`LUV`/`LHV`/`LTV` and store counterparts).
+//!
+//! Hardware References:
+//! - US5812147 ("Method and apparatus for loading and storing vector registers", SGI / Nintendo)
+//! - `N64_MiSTer/rtl/RSP_core.vhd`
+//! - `parallel-rsp/rsp/cp2.cpp`, `parallel-rsp/rsp/ls.cpp`
+//! - `ares/ares/n64/rsp/interpreter-vpu.cpp`
+//! - `r64emu/doc/rsp.md`
+#![dialect(Rust)]
+
+use crate::Rsp;
+use rattlen64_bits::{mips_rd, mips_rs, mips_rt};
+
+fn sign_ext7_i32(word: u32) -> i32 {
+    let raw = (word & 0x7F) as u32;
+    if (raw & 0x40) != 0 {
+        (raw | 0xFFFF_FF80) as i32
+    } else {
+        raw as i32
+    }
+}
+
+/// Execute COP2 scalar/vector moves (`MFC2`, `CFC2`, `MTC2`, `CTC2`).
+pub fn exec_cop2_move(rsp: &mut Rsp, word: u32) {
+    let rs = mips_rs(word);
+    let rt = mips_rt(word);
+    let rd = mips_rd(word);
+    let elem = (word >> 7) & 0x0F;
+    match rs {
+        0x00 => {
+            // MFC2 rt, vd[e]: big-endian 16-bit load wrapping within 16-byte VPR, sign-extended
+            let hi = rsp.vpr_read_byte(rd, elem) as u16;
+            let lo = rsp.vpr_read_byte(rd, elem.wrapping_add(1) & 0x0F) as u16;
+            let hw = (hi << 8) | lo;
+            rsp.write_gpr(rt, (hw as i16) as i32 as u32);
+        }
+        0x02 => {
+            // CFC2 rt, rd: VCO (0), VCC (1), VCE (2|3), sign-extended 16-bit to 32-bit
+            let val: u16 = match rd & 3 {
+                0 => rsp.vco,
+                1 => rsp.vcc,
+                _ => rsp.vce as u16,
+            };
+            rsp.write_gpr(rt, (val as i16) as i32 as u32);
+        }
+        0x04 => {
+            // MTC2 rt, vd[e]: writes byte e, and byte e+1 only if e < 15 (no wrap)
+            let v = (rsp.read_gpr(rt) & 0xFFFF) as u16;
+            rsp.vpr_write_byte(rd, elem, ((v >> 8) & 0xFF) as u8);
+            if elem < 15 {
+                rsp.vpr_write_byte(rd, elem.wrapping_add(1), (v & 0xFF) as u8);
+            }
+        }
+        0x06 => {
+            // CTC2 rt, rd: load VCO (0), VCC (1), or VCE (2|3, low 8 bits)
+            let v = (rsp.read_gpr(rt) & 0xFFFF) as u16;
+            match rd & 3 {
+                0 => rsp.vco = v,
+                1 => rsp.vcc = v,
+                _ => rsp.vce = (v & 0xFF) as u8,
+            }
+        }
+        _ => {}
+    }
+}
+
+fn load_linear(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, width: u32) {
+    for k in 0u32..width {
+        let dst = elem.wrapping_add(k);
+        if dst < 16 {
+            let b = rsp.read_dmem_u8(addr.wrapping_add(k));
+            rsp.vpr_write_byte(vt, dst, b);
+        }
+    }
+}
+
+fn store_linear(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, width: u32) {
+    for k in 0u32..width {
+        let b = rsp.vpr_read_byte(vt, elem.wrapping_add(k) & 0x0F);
+        rsp.write_dmem_u8(addr.wrapping_add(k), b);
+    }
+}
+
+fn load_lqv_lrv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool) {
+    let rem = addr & 0x0F;
+    if !is_right {
+        // LQV: load from addr up to next 16-byte boundary, clipped at byte 15 of VPR
+        let mut count = 16u32.wrapping_sub(rem);
+        let max_v = 16u32.wrapping_sub(elem);
+        if count > max_v {
+            count = max_v;
+        }
+        for k in 0u32..count {
+            let b = rsp.read_dmem_u8(addr.wrapping_add(k));
+            rsp.vpr_write_byte(vt, elem.wrapping_add(k), b);
+        }
+    } else if rem > elem {
+        // LRV: load from previous 16-byte boundary up to addr into right tail of VPR
+        let aligned = addr & 0x0FF0;
+        let count = rem.wrapping_sub(elem);
+        let start = 16u32.wrapping_sub(count);
+        for k in 0u32..count {
+            let b = rsp.read_dmem_u8(aligned.wrapping_add(k));
+            rsp.vpr_write_byte(vt, start.wrapping_add(k), b);
+        }
+    }
+}
+
+fn store_sqv_srv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool) {
+    let rem = addr & 0x0F;
+    if !is_right {
+        // SQV: store from addr up to next 16-byte boundary, wrapping VPR element
+        let count = 16u32.wrapping_sub(rem);
+        for k in 0u32..count {
+            let b = rsp.vpr_read_byte(vt, elem.wrapping_add(k) & 0x0F);
+            rsp.write_dmem_u8(addr.wrapping_add(k), b);
+        }
+    } else {
+        // SRV: store into previous 16-byte boundary..addr from wrapped right portion of VPR
+        let aligned = addr & 0x0FF0;
+        let base_e = elem.wrapping_add(16u32.wrapping_sub(rem));
+        for k in 0u32..rem {
+            let b = rsp.vpr_read_byte(vt, base_e.wrapping_add(k) & 0x0F);
+            rsp.write_dmem_u8(aligned.wrapping_add(k), b);
+        }
+    }
+}
+
+fn load_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, shift: u32, stride: u32) {
+    let r = (vt & 0x1F) as usize;
+    let idx = (addr & 7).wrapping_sub(elem);
+    let aligned = addr & 0x0FF8;
+    let sh = shift & 15;
+    for i in 0u32..8 {
+        let off = idx.wrapping_add(i.wrapping_mul(stride)) & 0x0F;
+        let b = rsp.read_dmem_u8(aligned.wrapping_add(off)) as u16;
+        let lane = i as usize;
+        if r < 32 && lane < 8 {
+            rsp.vpr[r][lane] = b << sh;
+        }
+    }
+}
+
+fn store_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_suv: bool) {
+    let r = (vt & 0x1F) as usize;
+    for k in 0u32..8 {
+        let ei = elem.wrapping_add(k) & 0x0F;
+        let lane = (ei & 7) as usize;
+        let hw = if r < 32 && lane < 8 { rsp.vpr[r][lane] } else { 0 };
+        let sh = if is_suv {
+            if ei < 8 { 7u32 } else { 8u32 }
+        } else if ei < 8 {
+            8u32
+        } else {
+            7u32
+        };
+        let byte_val = (((hw as i16) >> (sh & 15)) & 0xFF) as u8;
+        rsp.write_dmem_u8(addr.wrapping_add(k), byte_val);
+    }
+}
+
+fn load_ltv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+    let begin = addr & 0x0FF8;
+    let vt_base = vt & 0x18;
+    let mut cur = begin.wrapping_add(elem.wrapping_add(addr & 8) & 0x0F);
+    let mut voff = (elem >> 1) & 7;
+    for i in 0u32..8 {
+        let b0 = rsp.read_dmem_u8(cur);
+        cur = if cur.wrapping_add(1) == begin.wrapping_add(16) { begin } else { cur.wrapping_add(1) };
+        let b1 = rsp.read_dmem_u8(cur);
+        cur = if cur.wrapping_add(1) == begin.wrapping_add(16) { begin } else { cur.wrapping_add(1) };
+        rsp.vpr_write_byte(vt_base | voff, i << 1, b0);
+        rsp.vpr_write_byte(vt_base | voff, (i << 1) | 1, b1);
+        voff = voff.wrapping_add(1) & 7;
+    }
+}
+
+fn store_stv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+    let e_even = elem & 0x0E;
+    let vt_base = vt & 0x18;
+    let mut el = 16u32.wrapping_sub(e_even);
+    let mut base = (addr & 7).wrapping_sub(e_even);
+    let aligned = addr & 0x0FF8;
+    for i in 0u32..8 {
+        let r = vt_base | i;
+        let b0 = rsp.vpr_read_byte(r, el & 0x0F);
+        el = el.wrapping_add(1);
+        rsp.write_dmem_u8(aligned.wrapping_add(base & 0x0F), b0);
+        base = base.wrapping_add(1);
+        let b1 = rsp.vpr_read_byte(r, el & 0x0F);
+        el = el.wrapping_add(1);
+        rsp.write_dmem_u8(aligned.wrapping_add(base & 0x0F), b1);
+        base = base.wrapping_add(1);
+    }
+}
+
+fn load_lfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+    let idx = (addr & 7).wrapping_sub(elem);
+    let aligned = addr & 0x0FF8;
+    let mut tmp = [0u16; 8];
+    for i in 0u32..4 {
+        let b0 = rsp.read_dmem_u8(aligned.wrapping_add(idx.wrapping_add(i << 2) & 0x0F)) as u16;
+        let b1 = rsp.read_dmem_u8(aligned.wrapping_add(idx.wrapping_add((i << 2).wrapping_add(8)) & 0x0F)) as u16;
+        let li = i as usize;
+        if li < 4 {
+            tmp[li] = b0 << 7;
+            tmp[li + 4] = b1 << 7;
+        }
+    }
+    for k in 0u32..8 {
+        let b = elem.wrapping_add(k);
+        if b < 16 {
+            let lane = (b >> 1) as usize;
+            if lane < 8 {
+                let hw = tmp[lane];
+                let byte = if (b & 1) == 0 { ((hw >> 8) & 0xFF) as u8 } else { (hw & 0xFF) as u8 };
+                rsp.vpr_write_byte(vt, b, byte);
+            }
+        }
+    }
+}
+
+fn store_shv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+    let idx = addr & 7;
+    let aligned = addr & 0x0FF8;
+    for i in 0u32..8 {
+        let bo = elem.wrapping_add(i << 1);
+        let b0 = rsp.vpr_read_byte(vt, bo & 0x0F);
+        let b1 = rsp.vpr_read_byte(vt, bo.wrapping_add(1) & 0x0F);
+        let val = (b0 << 1) | (b1 >> 7);
+        rsp.write_dmem_u8(aligned.wrapping_add(idx.wrapping_add(i << 1) & 0x0F), val);
+    }
+}
+
+fn store_sfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+    let r = (vt & 0x1F) as usize;
+    let v = if r < 32 { rsp.vpr[r] } else { [0u16; 8] };
+    let base = addr & 7;
+    let aligned = addr & 0x0FF8;
+    let lanes: [usize; 4] = match elem {
+        0 | 15 => [0, 1, 2, 3],
+        1 => [6, 7, 4, 5],
+        4 => [1, 2, 3, 0],
+        5 => [7, 4, 5, 6],
+        8 => [4, 5, 6, 7],
+        11 => [3, 0, 1, 2],
+        12 => [5, 6, 7, 4],
+        _ => {
+            for k in 0u32..4 {
+                rsp.write_dmem_u8(aligned.wrapping_add(base.wrapping_add(k << 2) & 0x0F), 0);
+            }
+            return;
+        }
+    };
+    for k in 0u32..4 {
+        let li = lanes[k as usize];
+        let val = if li < 8 { ((v[li] >> 7) & 0xFF) as u8 } else { 0 };
+        rsp.write_dmem_u8(aligned.wrapping_add(base.wrapping_add(k << 2) & 0x0F), val);
+    }
+}
+
+fn store_swv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+    let mut base = addr & 7;
+    let aligned = addr & 0x0FF8;
+    for k in 0u32..16 {
+        let b = rsp.vpr_read_byte(vt, elem.wrapping_add(k) & 0x0F);
+        rsp.write_dmem_u8(aligned.wrapping_add(base & 0x0F), b);
+        base = base.wrapping_add(1);
+    }
+}
+
+/// Execute `LWC2` (opcode `0x32`) vector loads (`US5812147` DMEM -> VPR).
+pub fn exec_lwc2(rsp: &mut Rsp, word: u32) {
+    let base = rsp.read_gpr(mips_rs(word));
+    let vt = mips_rt(word);
+    let ls_op = mips_rd(word);
+    let elem = (word >> 7) & 0x0F;
+    let off = sign_ext7_i32(word) as u32;
+    match ls_op {
+        0x00 => load_linear(rsp, vt, elem, base.wrapping_add(off), 1),
+        0x01 => load_linear(rsp, vt, elem, base.wrapping_add(off << 1), 2),
+        0x02 => load_linear(rsp, vt, elem, base.wrapping_add(off << 2), 4),
+        0x03 => load_linear(rsp, vt, elem, base.wrapping_add(off << 3), 8),
+        0x04 => load_lqv_lrv(rsp, vt, elem, base.wrapping_add(off << 4), false),
+        0x05 => load_lqv_lrv(rsp, vt, elem, base.wrapping_add(off << 4), true),
+        0x06 => load_packed(rsp, vt, elem, base.wrapping_add(off << 3), 8, 1),
+        0x07 => load_packed(rsp, vt, elem, base.wrapping_add(off << 3), 7, 1),
+        0x08 => load_packed(rsp, vt, elem, base.wrapping_add(off << 4), 7, 2),
+        0x09 => load_lfv(rsp, vt, elem, base.wrapping_add(off << 4)),
+        0x0B => load_ltv(rsp, vt, elem, base.wrapping_add(off << 4)),
+        _ => {}
+    }
+}
+
+/// Execute `SWC2` (opcode `0x3A`) vector stores (`US5812147` VPR -> DMEM).
+pub fn exec_swc2(rsp: &mut Rsp, word: u32) {
+    let base = rsp.read_gpr(mips_rs(word));
+    let vt = mips_rt(word);
+    let ls_op = mips_rd(word);
+    let elem = (word >> 7) & 0x0F;
+    let off = sign_ext7_i32(word) as u32;
+    match ls_op {
+        0x00 => store_linear(rsp, vt, elem, base.wrapping_add(off), 1),
+        0x01 => store_linear(rsp, vt, elem, base.wrapping_add(off << 1), 2),
+        0x02 => store_linear(rsp, vt, elem, base.wrapping_add(off << 2), 4),
+        0x03 => store_linear(rsp, vt, elem, base.wrapping_add(off << 3), 8),
+        0x04 => store_sqv_srv(rsp, vt, elem, base.wrapping_add(off << 4), false),
+        0x05 => store_sqv_srv(rsp, vt, elem, base.wrapping_add(off << 4), true),
+        0x06 => store_packed(rsp, vt, elem, base.wrapping_add(off << 3), false),
+        0x07 => store_packed(rsp, vt, elem, base.wrapping_add(off << 3), true),
+        0x08 => store_shv(rsp, vt, elem, base.wrapping_add(off << 4)),
+        0x09 => store_sfv(rsp, vt, elem, base.wrapping_add(off << 4)),
+        0x0A => store_swv(rsp, vt, elem, base.wrapping_add(off << 4)),
+        0x0B => store_stv(rsp, vt, elem, base.wrapping_add(off << 4)),
+        _ => {}
+    }
+}

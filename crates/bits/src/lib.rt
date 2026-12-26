@@ -1,0 +1,738 @@
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+//! Verified bitfield, MIPS III sign-extension, endianness, and integer-modeled
+//! VR4300i COP1 IEEE-754 single-precision (`u32`) soft-float primitives.
+//!
+//! All arithmetic uses wrapping/masked integer operations with zero host `f32`/`f64`,
+//! zero `#[partial]`, zero axioms, and loop-free totality.
+
+pub mod f64;
+pub use f64::*;
+
+/// Canonical MIPS III / VR4300i quiet NaN bit pattern (bit 22 = 0 per IEEE-754-1985 MIPS).
+pub const F32_QNAN: u32 = 0x7FBF_FFFF;
+
+/// VR4300i FCSR Cause exception bitmasks (bits 17..12).
+pub const FP_EXC_I: u32 = 0x0000_1000;
+pub const FP_EXC_U: u32 = 0x0000_2000;
+pub const FP_EXC_O: u32 = 0x0000_4000;
+pub const FP_EXC_Z: u32 = 0x0000_8000;
+pub const FP_EXC_V: u32 = 0x0001_0000;
+pub const FP_EXC_E: u32 = 0x0002_0000;
+
+/// Extract a 6-bit MIPS III primary opcode (bits 31..26).
+pub fn mips_opcode(word: u32) -> u32 {
+    (word >> 26) & 0x3F
+}
+
+/// Extract the 5-bit `rs` field (bits 25..21).
+pub fn mips_rs(word: u32) -> u32 {
+    (word >> 21) & 0x1F
+}
+
+/// Extract the 5-bit `rt` field (bits 20..16).
+pub fn mips_rt(word: u32) -> u32 {
+    (word >> 16) & 0x1F
+}
+
+/// Extract the 5-bit `rd` field (bits 15..11).
+pub fn mips_rd(word: u32) -> u32 {
+    (word >> 11) & 0x1F
+}
+
+/// Extract the 5-bit `sa` shift amount (bits 10..6).
+pub fn mips_sa(word: u32) -> u32 {
+    (word >> 6) & 0x1F
+}
+
+/// Extract the 6-bit `funct` field (bits 5..0).
+pub fn mips_funct(word: u32) -> u32 {
+    word & 0x3F
+}
+
+/// Extract the 16-bit immediate field (bits 15..0).
+pub fn mips_imm16(word: u32) -> u32 {
+    word & 0xFFFF
+}
+
+/// Sign-extend a 32-bit value to 64 bits (canonical MIPS III 32-bit GPR sign-extension).
+pub fn sign_ext32(val: u32) -> u64 {
+    (val as i32) as i64 as u64
+}
+
+/// Sign-extend a 16-bit immediate to 64 bits.
+pub fn sign_ext16(val: u16) -> u64 {
+    (val as i16) as i64 as u64
+}
+
+/// Assemble a big-endian 32-bit word from four bytes (N64 RDRAM is big-endian).
+pub fn be_u32(b0: u8, b1: u8, b2: u8, b3: u8) -> u32 {
+    ((b0 as u32) << 24)
+        | ((b1 as u32) << 16)
+        | ((b2 as u32) << 8)
+        | (b3 as u32)
+}
+
+/// IEEE-754 single-precision sign bit (0 or 1).
+pub fn f32_sign(bits: u32) -> u32 {
+    (bits >> 31) & 1
+}
+
+/// IEEE-754 single-precision biased exponent (0..255).
+pub fn f32_exp(bits: u32) -> u32 {
+    (bits >> 23) & 0xFF
+}
+
+/// IEEE-754 single-precision 23-bit fraction field.
+pub fn f32_frac(bits: u32) -> u32 {
+    bits & 0x007F_FFFF
+}
+
+/// VR4300i FCSR flush-to-zero (`FPCSR_FS`) helper for subnormal f32 values.
+/// Per the NEC VR4300 User's Manual (FCSR = FPCSR_FS | FPCSR_EV),
+/// subnormal results (exp == 0, frac != 0) flush to signed zero when FS=1.
+pub fn f32_flush_subnormal(bits: u32, fs_enabled: bool) -> u32 {
+    if fs_enabled && f32_exp(bits) == 0 && f32_frac(bits) != 0 {
+        bits & 0x8000_0000
+    } else {
+        bits
+    }
+}
+
+/// Returns true iff `bits` encodes an IEEE-754 single-precision NaN.
+pub fn f32_is_nan(bits: u32) -> bool {
+    f32_exp(bits) == 0xFF && f32_frac(bits) != 0
+}
+
+/// Returns true iff `bits` encodes a MIPS III IEEE-754-1985 single-precision signaling NaN (bit 22 = 1).
+pub fn f32_is_snan(bits: u32) -> bool {
+    f32_exp(bits) == 0xFF && (bits & 0x0040_0000) != 0
+}
+
+/// Returns true iff `bits` encodes +Inf or -Inf.
+pub fn f32_is_inf(bits: u32) -> bool {
+    f32_exp(bits) == 0xFF && f32_frac(bits) == 0
+}
+
+/// Returns true iff `bits` encodes +0.0 or -0.0.
+pub fn f32_is_zero(bits: u32) -> bool {
+    (bits & 0x7FFF_FFFF) == 0
+}
+
+/// Returns true iff `bits` encodes a subnormal single-precision float.
+pub fn f32_is_subnormal(bits: u32) -> bool {
+    f32_exp(bits) == 0 && f32_frac(bits) != 0
+}
+
+/// IEEE-754 single-precision absolute value (clears sign bit).
+pub fn f32_abs(bits: u32) -> u32 {
+    bits & 0x7FFF_FFFF
+}
+
+/// IEEE-754 single-precision negation (flips sign bit).
+pub fn f32_neg(bits: u32) -> u32 {
+    bits ^ 0x8000_0000
+}
+
+/// Branchless count leading zeros for `u32` (returns 32 for 0).
+pub fn clz32(x: u32) -> u32 {
+    if x == 0 {
+        return 32;
+    }
+    let mut n: u32 = 0;
+    let mut v: u32 = x;
+    if (v >> 16) == 0 { n = n.wrapping_add(16); v = v << 16; }
+    if (v >> 24) == 0 { n = n.wrapping_add(8); v = v << 8; }
+    if (v >> 28) == 0 { n = n.wrapping_add(4); v = v << 4; }
+    if (v >> 30) == 0 { n = n.wrapping_add(2); v = v << 2; }
+    if (v >> 31) == 0 { n = n.wrapping_add(1); }
+    n
+}
+
+/// Right-shift `val` by `shift` bits, folding any shifted-out 1 bits into bit 0 (sticky).
+pub fn shr_sticky_u64(val: u64, shift: u32) -> u64 {
+    if shift == 0 {
+        val
+    } else if shift >= 64 {
+        if val != 0 { 1 } else { 0 }
+    } else {
+        let s = shift & 63;
+        let shifted = val >> s;
+        let mask = (1u64 << s).wrapping_sub(1);
+        let sticky = if (val & mask) != 0 { 1u64 } else { 0u64 };
+        shifted | sticky
+    }
+}
+
+/// IEEE-754 / VR4300i rounding increment (0 or 1).
+/// `rm`: 0=RN (nearest-even), 1=RZ (toward zero), 2=RP (+inf), 3=RM (-inf).
+pub fn round_inc(sign: u32, lsb: u32, guard: u32, sticky: u32, rm: u32) -> u32 {
+    let mode = rm & 3;
+    let inexact = (guard | sticky) != 0;
+    if mode == 0 {
+        if guard != 0 && (sticky != 0 || lsb != 0) { 1 } else { 0 }
+    } else if mode == 1 {
+        0
+    } else if mode == 2 {
+        if sign == 0 && inexact { 1 } else { 0 }
+    } else {
+        if sign != 0 && inexact { 1 } else { 0 }
+    }
+}
+
+/// VR4300i overflow result per FCSR rounding mode (`rm`).
+fn f32_overflow(sign: u32, rm: u32) -> u32 {
+    let s = sign << 31;
+    let mode = rm & 3;
+    let max_fin = s | 0x7F7F_FFFF;
+    let inf = s | 0x7F80_0000;
+    if mode == 0 {
+        inf
+    } else if mode == 1 {
+        max_fin
+    } else if mode == 2 {
+        if sign == 0 { inf } else { max_fin }
+    } else {
+        if sign != 0 { inf } else { max_fin }
+    }
+}
+
+/// VR4300i `FPCSR_FS` output flush for subnormal results per `rm`.
+/// Per NEC VR4300 manual, N64_MiSTer `cpu_FPU.vhd`, and `ares` `fpuFlushResult`:
+/// RN/RZ flush to signed zero; RP flushes +sub to +MIN_NORMAL and -sub to -0.0;
+/// RM flushes -sub to -MIN_NORMAL and +sub to +0.0.
+fn f32_flush_underflow(bits: u32, rm: u32, fs: bool) -> u32 {
+    if !fs || !f32_is_subnormal(bits) {
+        return bits;
+    }
+    let sign = f32_sign(bits);
+    let s = sign << 31;
+    let mode = rm & 3;
+    if mode == 2 && sign == 0 {
+        0x0080_0000
+    } else if mode == 3 && sign != 0 {
+        0x8080_0000
+    } else {
+        s
+    }
+}
+
+/// VR4300i `FPCSR_FS` flushed output for a tiny/underflowed single-precision value.
+fn f32_flush_tiny(sign: u32, rm: u32) -> u32 {
+    let mode = rm & 3;
+    if mode == 2 && sign == 0 {
+        0x0080_0000
+    } else if mode == 3 && sign != 0 {
+        0x8080_0000
+    } else {
+        sign << 31
+    }
+}
+
+/// Round and pack a normalized significand (bit 26 = implicit 1, bits 25..3 = frac,
+/// bit 2 = guard, bits 1..0 = round/sticky) into IEEE-754 single precision, returning
+/// `(bits, fcsr_cause_flags)`.
+pub fn f32_pack_round_ex(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> (u32, u32) {
+    if exp_in <= 0 {
+        let shift_u = (1i32.wrapping_sub(exp_in)) as u32;
+        let shifted = shr_sticky_u64(sig_grs, shift_u);
+        let sig = (shifted >> 3) as u32;
+        let guard = ((shifted >> 2) & 1) as u32;
+        let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
+        let inexact = (guard | sticky) != 0;
+        let rounded = sig.wrapping_add(round_inc(sign, sig & 1, guard, sticky, rm));
+        if rounded >= 0x0080_0000 {
+            return ((sign << 31) | 0x0080_0000, FP_EXC_U | FP_EXC_I);
+        }
+        let res = if fs { f32_flush_tiny(sign, rm) } else { (sign << 31) | (rounded & 0x007F_FFFF) };
+        return (res, FP_EXC_U | FP_EXC_I);
+    }
+    if exp_in >= 255 {
+        return (f32_overflow(sign, rm), FP_EXC_O | FP_EXC_I);
+    }
+    let sig = (sig_grs >> 3) as u32;
+    let guard = ((sig_grs >> 2) & 1) as u32;
+    let sticky = if (sig_grs & 3) != 0 { 1u32 } else { 0u32 };
+    let inexact = (guard | sticky) != 0;
+    let rounded = sig.wrapping_add(round_inc(sign, sig & 1, guard, sticky, rm));
+    if (rounded >> 24) != 0 {
+        let exp_out = exp_in.wrapping_add(1);
+        if exp_out >= 255 {
+            (f32_overflow(sign, rm), FP_EXC_O | FP_EXC_I)
+        } else {
+            let exc = if inexact { FP_EXC_I } else { 0 };
+            ((sign << 31) | ((exp_out as u32) << 23), exc)
+        }
+    } else {
+        let exc = if inexact { FP_EXC_I } else { 0 };
+        ((sign << 31) | ((exp_in as u32) << 23) | (rounded & 0x007F_FFFF), exc)
+    }
+}
+
+/// Round and pack a normalized significand into IEEE-754 single precision.
+pub fn f32_pack_round(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> u32 {
+    f32_pack_round_ex(sign, exp_in, sig_grs, rm, fs).0
+}
+
+/// Normalize a non-zero add/sub result (`sig < 2^28`) to bit 26 and round/pack with flags.
+fn f32_norm_and_pack_ex(sign: u32, exp_in: i32, sig: u64, rm: u32, fs: bool) -> (u32, u32) {
+    if (sig >> 27) != 0 {
+        let norm = shr_sticky_u64(sig, 1);
+        f32_pack_round_ex(sign, exp_in.wrapping_add(1), norm, rm, fs)
+    } else if (sig >> 26) != 0 {
+        f32_pack_round_ex(sign, exp_in, sig, rm, fs)
+    } else {
+        let lz = clz32(sig as u32);
+        let shift = lz.wrapping_sub(5);
+        let norm = sig << (shift & 31);
+        let exp = exp_in.wrapping_sub(shift as i32);
+        f32_pack_round_ex(sign, exp, norm, rm, fs)
+    }
+}
+
+/// Unpack a finite non-zero f32 into `(biased_exp, significand)` without normalizing subnormals.
+fn f32_unpack_add(bits: u32) -> (i32, u32) {
+    let exp = f32_exp(bits);
+    let frac = f32_frac(bits);
+    if exp == 0 {
+        (1i32, frac)
+    } else {
+        (exp as i32, 0x0080_0000 | frac)
+    }
+}
+
+/// Normalize a finite non-zero f32 operand so bit 23 is always set (for multiplication).
+pub fn f32_unpack_norm(bits: u32) -> (i32, u32) {
+    let exp = f32_exp(bits);
+    let frac = f32_frac(bits);
+    if exp != 0 {
+        (exp as i32, 0x0080_0000 | frac)
+    } else {
+        let lz = clz32(frac);
+        let shift = lz.wrapping_sub(8);
+        (1i32.wrapping_sub(shift as i32), frac << (shift & 31))
+    }
+}
+
+/// Handle NaN, Inf, and zero special cases for `f32_add_ex`.
+/// Returns `(handled, result, exc_flags)`.
+fn f32_add_special_ex(a: u32, b: u32, rm: u32, fs: bool) -> (bool, u32, u32) {
+    if f32_is_nan(a) || f32_is_nan(b) {
+        return (true, F32_QNAN, 0);
+    }
+    if f32_is_inf(a) && f32_is_inf(b) {
+        if f32_sign(a) != f32_sign(b) {
+            return (true, F32_QNAN, FP_EXC_V);
+        }
+        return (true, a, 0);
+    }
+    if f32_is_inf(a) {
+        return (true, a, 0);
+    }
+    if f32_is_inf(b) {
+        return (true, b, 0);
+    }
+    if f32_is_zero(a) && f32_is_zero(b) {
+        let sa = f32_sign(a);
+        let sb = f32_sign(b);
+        if sa == sb {
+            return (true, sa << 31, 0);
+        }
+        let z = if (rm & 3) == 3 { 0x8000_0000 } else { 0 };
+        return (true, z, 0);
+    }
+    if f32_is_zero(a) {
+        return (true, f32_flush_underflow(b, rm, fs), 0);
+    }
+    if f32_is_zero(b) {
+        return (true, f32_flush_underflow(a, rm, fs), 0);
+    }
+    (false, 0, 0)
+}
+
+/// IEEE-754 / VR4300i single-precision addition (`ADD.S`) returning `(bits, exc_flags)`.
+pub fn f32_add_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32) {
+    let (done, special, exc) = f32_add_special_ex(a, b, rm, fs);
+    if done {
+        return (special, exc);
+    }
+    let sa = f32_sign(a);
+    let sb = f32_sign(b);
+    let (ea, ma) = f32_unpack_add(a);
+    let (eb, mb) = f32_unpack_add(b);
+    let swap = ea < eb || (ea == eb && ma < mb);
+    let s1 = if swap { sb } else { sa };
+    let s2 = if swap { sa } else { sb };
+    let e1 = if swap { eb } else { ea };
+    let e2 = if swap { ea } else { eb };
+    let m1 = if swap { mb } else { ma };
+    let m2 = if swap { ma } else { mb };
+    let a_ext = (m1 as u64) << 3;
+    let diff = (e1.wrapping_sub(e2)) as u32;
+    let b_ext = shr_sticky_u64((m2 as u64) << 3, diff);
+    if s1 == s2 {
+        f32_norm_and_pack_ex(s1, e1, a_ext.wrapping_add(b_ext), rm, fs)
+    } else {
+        let sub_sig = a_ext.wrapping_sub(b_ext);
+        if sub_sig == 0 {
+            (if (rm & 3) == 3 { 0x8000_0000 } else { 0 }, 0)
+        } else {
+            f32_norm_and_pack_ex(s1, e1, sub_sig, rm, fs)
+        }
+    }
+}
+
+/// IEEE-754 / VR4300i single-precision addition (`ADD.S`).
+pub fn f32_add(a: u32, b: u32, rm: u32, fs: bool) -> u32 {
+    f32_add_ex(a, b, rm, fs).0
+}
+
+/// IEEE-754 / VR4300i single-precision subtraction (`SUB.S`) returning `(bits, exc_flags)`.
+pub fn f32_sub_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32) {
+    f32_add_ex(a, b ^ 0x8000_0000, rm, fs)
+}
+
+/// IEEE-754 / VR4300i single-precision subtraction (`SUB.S`).
+pub fn f32_sub(a: u32, b: u32, rm: u32, fs: bool) -> u32 {
+    f32_sub_ex(a, b, rm, fs).0
+}
+
+/// IEEE-754 / VR4300i single-precision multiplication (`MUL.S`) returning `(bits, exc_flags)`.
+pub fn f32_mul_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32) {
+    if f32_is_nan(a) || f32_is_nan(b) {
+        return (F32_QNAN, 0);
+    }
+    let sign = f32_sign(a) ^ f32_sign(b);
+    if (f32_is_inf(a) && f32_is_zero(b)) || (f32_is_zero(a) && f32_is_inf(b)) {
+        return (F32_QNAN, FP_EXC_V);
+    }
+    if f32_is_inf(a) || f32_is_inf(b) {
+        return ((sign << 31) | 0x7F80_0000, 0);
+    }
+    if f32_is_zero(a) || f32_is_zero(b) {
+        return (sign << 31, 0);
+    }
+    let (ea, ma) = f32_unpack_norm(a);
+    let (eb, mb) = f32_unpack_norm(b);
+    let prod = (ma as u64).wrapping_mul(mb as u64);
+    let exp_base = ea.wrapping_add(eb).wrapping_sub(127);
+    if (prod >> 47) != 0 {
+        let sig_grs = shr_sticky_u64(prod, 21);
+        f32_pack_round_ex(sign, exp_base.wrapping_add(1), sig_grs, rm, fs)
+    } else {
+        let sig_grs = shr_sticky_u64(prod, 20);
+        f32_pack_round_ex(sign, exp_base, sig_grs, rm, fs)
+    }
+}
+
+/// IEEE-754 / VR4300i single-precision multiplication (`MUL.S`).
+pub fn f32_mul(a: u32, b: u32, rm: u32, fs: bool) -> u32 {
+    f32_mul_ex(a, b, rm, fs).0
+}
+
+/// One digit-by-digit binary square root step consuming top 2 bits of `rad` (bits 63..62).
+fn sqrt_step1(r: u64, q: u64, rad: u64) -> (u64, u64, u64) {
+    let r1 = (r << 2) | (rad >> 62);
+    let d = (q << 2) | 1;
+    if r1 >= d {
+        (r1.wrapping_sub(d), (q << 1) | 1, rad << 2)
+    } else {
+        (r1, q << 1, rad << 2)
+    }
+}
+
+fn sqrt_step5(r: u64, q: u64, rad: u64) -> (u64, u64, u64) {
+    let (r1, q1, d1) = sqrt_step1(r, q, rad);
+    let (r2, q2, d2) = sqrt_step1(r1, q1, d1);
+    let (r3, q3, d3) = sqrt_step1(r2, q2, d2);
+    let (r4, q4, d4) = sqrt_step1(r3, q3, d3);
+    sqrt_step1(r4, q4, d4)
+}
+
+fn sqrt_step11(r: u64, q: u64, rad: u64) -> (u64, u64, u64) {
+    let (r1, q1, d1) = sqrt_step5(r, q, rad);
+    let (r2, q2, d2) = sqrt_step5(r1, q1, d1);
+    sqrt_step1(r2, q2, d2)
+}
+
+/// Exact 26-bit digit-by-digit binary square root (for `f32_sqrt`).
+fn sqrt_step26(rad: u64) -> (u64, u64, u64) {
+    let (r1, q1, d1) = sqrt_step11(0, 0, rad);
+    let (r2, q2, d2) = sqrt_step11(r1, q1, d1);
+    let (r3, q3, d3) = sqrt_step1(r2, q2, d2);
+    let (r4, q4, d4) = sqrt_step1(r3, q3, d3);
+    let (r5, q5, d5) = sqrt_step1(r4, q4, d4);
+    sqrt_step1(r5, q5, d5)
+}
+
+/// Exact 55-bit digit-by-digit binary square root (for `f64_sqrt`).
+pub fn sqrt_step55(rad: u64) -> (u64, u64, u64) {
+    let (r1, q1, d1) = sqrt_step11(0, 0, rad);
+    let (r2, q2, d2) = sqrt_step11(r1, q1, d1);
+    let (r3, q3, d3) = sqrt_step11(r2, q2, d2);
+    let (r4, q4, d4) = sqrt_step11(r3, q3, d3);
+    sqrt_step11(r4, q4, d4)
+}
+
+/// IEEE-754 / VR4300i single-precision division (`DIV.S`) returning `(bits, exc_flags)`.
+pub fn f32_div_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32) {
+    if f32_is_nan(a) || f32_is_nan(b) {
+        return (F32_QNAN, 0);
+    }
+    let sign = f32_sign(a) ^ f32_sign(b);
+    if (f32_is_inf(a) && f32_is_inf(b)) || (f32_is_zero(a) && f32_is_zero(b)) {
+        return (F32_QNAN, FP_EXC_V);
+    }
+    if f32_is_zero(b) {
+        return ((sign << 31) | 0x7F80_0000, FP_EXC_Z);
+    }
+    if f32_is_inf(a) {
+        return ((sign << 31) | 0x7F80_0000, 0);
+    }
+    if f32_is_zero(a) || f32_is_inf(b) {
+        return (sign << 31, 0);
+    }
+    let (ea, ma) = f32_unpack_norm(a);
+    let (eb, mb) = f32_unpack_norm(b);
+    if mb == 0 {
+        return (F32_QNAN, FP_EXC_V);
+    }
+    let mut exp_out = ea.wrapping_sub(eb).wrapping_add(127);
+    let ma_adj = if ma < mb {
+        exp_out = exp_out.wrapping_sub(1);
+        (ma as u64) << 1
+    } else {
+        ma as u64
+    };
+    let num = ma_adj << 25;
+    let den = mb as u64;
+    let q = num / den;
+    let rem = num % den;
+    let sig_grs = (q << 1) | (if rem != 0 { 1u64 } else { 0u64 });
+    f32_pack_round_ex(sign, exp_out, sig_grs, rm, fs)
+}
+
+/// IEEE-754 / VR4300i single-precision division (`DIV.S`).
+pub fn f32_div(a: u32, b: u32, rm: u32, fs: bool) -> u32 {
+    f32_div_ex(a, b, rm, fs).0
+}
+
+/// IEEE-754 / VR4300i single-precision square root (`SQRT.S`) returning `(bits, exc_flags)`.
+pub fn f32_sqrt_ex(a: u32, rm: u32, fs: bool) -> (u32, u32) {
+    if f32_is_nan(a) {
+        return (F32_QNAN, 0);
+    }
+    if f32_is_zero(a) {
+        return (a & 0x8000_0000, 0);
+    }
+    if f32_sign(a) != 0 {
+        return (F32_QNAN, FP_EXC_V);
+    }
+    if f32_is_inf(a) {
+        return (a, 0);
+    }
+    let (ea, ma) = f32_unpack_norm(a);
+    let mut e_unb = ea.wrapping_sub(127);
+    let m_adj = if (e_unb & 1) != 0 {
+        e_unb = e_unb.wrapping_sub(1);
+        (ma as u64) << 1
+    } else {
+        ma as u64
+    };
+    let e_out = (e_unb >> 1).wrapping_add(127);
+    let (r_fin, q, _rad) = sqrt_step26(m_adj << 39);
+    let sticky = if r_fin != 0 { 1u64 } else { 0u64 };
+    let sig_grs = (q << 1) | sticky;
+    f32_pack_round_ex(0, e_out, sig_grs, rm, fs)
+}
+
+/// IEEE-754 / VR4300i single-precision square root (`SQRT.S`).
+pub fn f32_sqrt(a: u32, rm: u32, fs: bool) -> u32 {
+    f32_sqrt_ex(a, rm, fs).0
+}
+
+/// IEEE-754 ordered equality (`C.EQ.S`): false if either operand is NaN; +0.0 == -0.0.
+pub fn f32_cmp_eq(a: u32, b: u32) -> bool {
+    if f32_is_nan(a) || f32_is_nan(b) {
+        false
+    } else if f32_is_zero(a) && f32_is_zero(b) {
+        true
+    } else {
+        a == b
+    }
+}
+
+/// IEEE-754 ordered less-than (`C.OLT.S`): false if either operand is NaN or both are zero.
+pub fn f32_cmp_lt(a: u32, b: u32) -> bool {
+    if f32_is_nan(a) || f32_is_nan(b) {
+        return false;
+    }
+    if f32_is_zero(a) && f32_is_zero(b) {
+        return false;
+    }
+    let sa = f32_sign(a);
+    let sb = f32_sign(b);
+    if sa != sb {
+        sa != 0
+    } else if sa == 0 {
+        a < b
+    } else {
+        a > b
+    }
+}
+
+/// IEEE-754 ordered less-than-or-equal (`C.OLE.S`): false if either operand is NaN.
+pub fn f32_cmp_le(a: u32, b: u32) -> bool {
+    if f32_is_nan(a) || f32_is_nan(b) {
+        false
+    } else {
+        f32_cmp_lt(a, b) || f32_cmp_eq(a, b)
+    }
+}
+
+/// Full MIPS III `C.cond.S` predicate evaluation for `cond = funct & 0x0F`.
+/// Bit 0 = unordered, bit 1 = equal, bit 2 = less-than.
+pub fn f32_cmp_cond(a: u32, b: u32, cond: u32) -> bool {
+    if f32_is_nan(a) || f32_is_nan(b) {
+        (cond & 1) != 0
+    } else {
+        let eq = f32_cmp_eq(a, b);
+        let lt = f32_cmp_lt(a, b);
+        (((cond & 2) != 0) && eq) || (((cond & 4) != 0) && lt)
+    }
+}
+
+/// MIPS III `CVT.S.W` returning `(bits, exc_flags)`.
+pub fn f32_cvt_s_w_ex(v: i32, rm: u32) -> (u32, u32) {
+    if v == 0 {
+        return (0, 0);
+    }
+    let bits = v as u32;
+    let sign = (bits >> 31) & 1;
+    let mag = if sign != 0 { 0u32.wrapping_sub(bits) } else { bits };
+    let lz = clz32(mag);
+    let msb = 31u32.wrapping_sub(lz);
+    let exp = 127u32.wrapping_add(msb);
+    if msb <= 23 {
+        let shift = 23u32.wrapping_sub(msb);
+        let frac = (mag << (shift & 31)) & 0x007F_FFFF;
+        return ((sign << 31) | (exp << 23) | frac, 0);
+    }
+    let shift = msb.wrapping_sub(23);
+    let sig = mag >> (shift & 31);
+    let sm1 = shift.wrapping_sub(1) & 31;
+    let guard = (mag >> sm1) & 1;
+    let sticky_mask = (1u32 << sm1).wrapping_sub(1);
+    let sticky = if (mag & sticky_mask) != 0 { 1u32 } else { 0u32 };
+    let exc = if (guard | sticky) != 0 { FP_EXC_I } else { 0 };
+    let rounded = sig.wrapping_add(round_inc(sign, sig & 1, guard, sticky, rm));
+    if (rounded >> 24) != 0 {
+        ((sign << 31) | (exp.wrapping_add(1) << 23), exc)
+    } else {
+        ((sign << 31) | (exp << 23) | (rounded & 0x007F_FFFF), exc)
+    }
+}
+
+/// MIPS III `CVT.S.W`: convert signed 32-bit integer to IEEE-754 single-precision float.
+pub fn f32_cvt_s_w(v: i32, rm: u32) -> u32 {
+    f32_cvt_s_w_ex(v, rm).0
+}
+
+/// MIPS III `TRUNC.W.S`: truncate IEEE-754 single-precision float toward zero to `i32`.
+/// Returns canonical MIPS III invalid-operation integer result `0x7FFF_FFFF` on NaN/Inf/overflow.
+pub fn f32_trunc_w_s(bits: u32) -> i32 {
+    let sign = f32_sign(bits);
+    let exp = f32_exp(bits);
+    let frac = f32_frac(bits);
+    if exp < 127 {
+        return 0;
+    }
+    if exp == 158 && frac == 0 && sign != 0 {
+        return 0x8000_0000u32 as i32;
+    }
+    if exp >= 158 {
+        return 0x7FFF_FFFFu32 as i32;
+    }
+    let sig = 0x0080_0000 | frac;
+    let e = exp.wrapping_sub(127);
+    let mag = if e <= 23 {
+        sig >> (23u32.wrapping_sub(e) & 31)
+    } else {
+        sig << (e.wrapping_sub(23) & 31)
+    };
+    if sign != 0 {
+        (0u32.wrapping_sub(mag)) as i32
+    } else {
+        mag as i32
+    }
+}
+
+/// MIPS III `CVT.W.S` / `ROUND`/`TRUNC`/`CEIL`/`FLOOR` returning `(i32, exc_flags)`.
+/// Per VR4300i silicon: subnormal, NaN, Inf, or out-of-`i32` range returns `FP_EXC_E`.
+pub fn f32_cvt_w_s_ex(bits: u32, rm: u32) -> (i32, u32) {
+    if f32_is_zero(bits) {
+        return (0, 0);
+    }
+    let sign = f32_sign(bits);
+    let exp = f32_exp(bits);
+    let frac = f32_frac(bits);
+    if exp == 0 || exp >= 159 {
+        return (0x7FFF_FFFFu32 as i32, FP_EXC_E);
+    }
+    if exp == 158 && (sign == 0 || frac != 0) {
+        return (0x7FFF_FFFFu32 as i32, FP_EXC_E);
+    }
+    let sig = 0x0080_0000 | frac;
+    if exp >= 150 {
+        let mag = (sig as u64) << (exp.wrapping_sub(150) & 63);
+        if sign == 0 && mag <= 0x7FFF_FFFF {
+            return (mag as i32, 0);
+        }
+        if sign != 0 && mag <= 0x8000_0000 {
+            return ((0u32.wrapping_sub(mag as u32)) as i32, 0);
+        }
+        return (0x7FFF_FFFFu32 as i32, FP_EXC_E);
+    }
+    let rshift = 150u32.wrapping_sub(exp);
+    let shifted = shr_sticky_u64((sig as u64) << 3, rshift);
+    let int_part = (shifted >> 3) as u32;
+    let guard = ((shifted >> 2) & 1) as u32;
+    let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
+    let exc = if (guard | sticky) != 0 { FP_EXC_I } else { 0 };
+    let mag = (int_part as u64).wrapping_add(round_inc(sign, int_part & 1, guard, sticky, rm) as u64);
+    if sign == 0 && mag <= 0x7FFF_FFFF {
+        (mag as i32, exc)
+    } else if sign != 0 && mag <= 0x8000_0000 {
+        ((0u32.wrapping_sub(mag as u32)) as i32, exc)
+    } else {
+        (0x7FFF_FFFFu32 as i32, FP_EXC_E)
+    }
+}
+
+/// MIPS III `CVT.W.S`: convert IEEE-754 single-precision float to `i32` under rounding mode `rm`.
+/// Returns canonical MIPS III invalid-operation integer result `0x7FFF_FFFF` on NaN/Inf/overflow.
+pub fn f32_cvt_w_s(bits: u32, rm: u32) -> i32 {
+    if f32_is_subnormal(bits) {
+        let sign = f32_sign(bits);
+        let inc = round_inc(sign, 0, 0, 1, rm);
+        return if sign != 0 { (0u32.wrapping_sub(inc)) as i32 } else { inc as i32 };
+    }
+    f32_cvt_w_s_ex(bits, rm).0
+}
+
+/// MIPS III `ROUND.W.S`: round single-precision float to nearest-even `i32`.
+pub fn f32_round_w_s(bits: u32) -> i32 {
+    f32_cvt_w_s(bits, 0)
+}
+
+/// MIPS III `CEIL.W.S`: round single-precision float toward +inf to `i32`.
+pub fn f32_ceil_w_s(bits: u32) -> i32 {
+    f32_cvt_w_s(bits, 2)
+}
+
+/// MIPS III `FLOOR.W.S`: round single-precision float toward -inf to `i32`.
+pub fn f32_floor_w_s(bits: u32) -> i32 {
+    f32_cvt_w_s(bits, 3)
+}

@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_rcp_dma"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Verified non-coherent N64 RCP DMA engines (PI, SI, SP), MI interrupt controller, VI line counter, and DMA write footprint tracking"

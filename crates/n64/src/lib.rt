@@ -1,0 +1,358 @@
+//! Verified top-level N64 console transition system (`N64::power_on` + `N64::step`)
+//! uniting `rattlen64_vr4300`, `rattlen64_cop0_tlb`, `rattlen64_cache`, `rattlen64_bus`,
+//! `rattlen64_rcp_dma`, `rattlen64_rsp`, `rattlen64_pif`, `rattlen64_vi_ai`, and
+//! `rattlen64_rdp` with explicit `PowerOn` parameters (`ratnes` discipline).
+//!
+//! Pure plain-data state (zero host IO, zero unsafe, `#![total]`, zero axioms).
+//! Strictly game-independent.
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapters 4, 5, 6, 11, 16
+//! - https://n64brew.dev/wiki/Memory_map
+//! - https://github.com/MiSTer-devel/N64_MiSTer
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod cop0_ops;
+pub mod mem;
+pub mod power_on;
+pub mod rdp_ops;
+pub mod rsp_ops;
+
+pub use power_on::PowerOn;
+
+use cop0_ops::{exec_cop0_n64, exec_cop2_n64};
+use mem::{exec_cache_n64, exec_cop1_mem_n64, exec_load_n64, exec_store_n64, translate_err_to_exc};
+use rattlen64_bits::{mips_funct, mips_opcode};
+use rattlen64_bus::regs::MiRegs;
+use rattlen64_bus::{kseg_to_phys, Bus, RDRAM_REGION_END};
+use rattlen64_cache::{icache_fetch_u32_vi, Cache};
+use rattlen64_cop0_tlb::{
+    fault_vaddr, raise_exception, translate_vaddr, Cop0, ExcCode, Tlb, TranslateResult,
+    MODE_KERNEL,
+};
+use rattlen64_pif::Pif;
+use rattlen64_rcp_dma::{mi_irq_pending, mi_raise_intr, DmaLog, MI_INTR_AI, MI_INTR_VI};
+use rattlen64_rdp::Rdp;
+use rattlen64_rsp::Rsp;
+use rattlen64_vi_ai::{Ai, Vi, VI_NTSC_CYCLES_PER_HALFLINE};
+use rattlen64_vr4300::cop0::COP0_STATUS;
+use rattlen64_vr4300::{exec_pure, Cpu};
+use rsp_ops::step_rsp_n64;
+
+ghost { from native.List use get_elem? };
+
+/// COP0 `Cause.IP2` bit (bit 10 = `0x0400`) driven by MI `(MI_INTR & MI_INTR_MASK) != 0`.
+pub const CAUSE_IP2: u32 = 0x0000_0400;
+
+/// Complete pure N64 console machine state.
+#[derive(Drop)]
+pub struct N64 {
+    pub cpu: Cpu,
+    pub cop0: Cop0,
+    pub tlb: Tlb,
+    pub cache: Cache,
+    pub bus: Bus,
+    pub rsp: Rsp,
+    pub pif: Pif,
+    pub vi: Vi,
+    pub ai: Ai,
+    pub rdp: Rdp,
+    pub dma_log: DmaLog,
+    pub power_on: PowerOn,
+    pub cycles: u64,
+    pub vi_ticks: u32,
+    pub pif_joybus_armed: bool,
+    pub vi_intr_count: u64,
+    pub pi_dma_count: u64,
+    pub si_dma_count: u64,
+    pub controller_poll_count: u64,
+    pub sp_task_count: u64,
+    pub dp_sync_count: u64,
+    pub emux_exit: bool,
+    pub emux_log: Vec<u8>,
+    pub cop2_latch: u64,
+}
+
+/// Synchronize COP0 `Cause.IP2` with live MI pending status (`MI_INTR & MI_INTR_MASK != 0`).
+pub fn sync_mi_irq(cop0: &mut Cop0, mi: &MiRegs) {
+    if mi_irq_pending(mi) {
+        cop0.cause |= CAUSE_IP2;
+    } else {
+        cop0.cause &= !CAUSE_IP2;
+    }
+}
+
+/// Raise an exact VR4300i exception via `cop0_tlb::raise_exception` and redirect `cpu.pc`.
+/// In a delay-slot cascade, `EPC` points to `cpu.branch_pc` (the inner branch/jump).
+pub fn raise_n64_exc(n64: &mut N64, pc: u64, in_ds: bool, exc: ExcCode, bad_vaddr: u64) {
+    let epc_arg = if in_ds { n64.cpu.branch_pc.wrapping_add(4) } else { pc };
+    let vec = raise_exception(&mut n64.cop0, epc_arg, in_ds, exc, bad_vaddr);
+    n64.cpu.set_pc(vec);
+}
+
+/// Map a 5-bit `vr4300` synchronous `exc_raised` code to `cop0_tlb::ExcCode`.
+fn code_to_exc(code: u32) -> ExcCode {
+    match code {
+        8 => ExcCode::Syscall,
+        9 => ExcCode::Breakpoint,
+        11 => ExcCode::CoprocessorUnusable,
+        12 => ExcCode::ArithmeticOverflow,
+        13 => ExcCode::Trap,
+        15 => ExcCode::FloatingPoint,
+        _ => ExcCode::ReservedInstruction,
+    }
+}
+
+/// Emulate IPL3 CIC-6102 copy of 4 KiB header+bootcode into SP DMEM and ROM code into RDRAM.
+fn load_ipl3_image(bus: &mut Bus, boot_pc: u64, max_copy: usize) {
+    let hdr_len = if bus.rom.len() < 4096 { bus.rom.len() } else { 4096 };
+    for i in 0usize..hdr_len {
+        if i < bus.sp_dmem.len() && i < bus.rom.len() {
+            bus.sp_dmem[i] = bus.rom[i];
+        }
+    }
+    if bus.rom.len() >= 4 {
+        bus.pi.bsd_dom1_lat = bus.rom[3] as u32;
+        bus.pi.bsd_dom1_pwd = bus.rom[2] as u32;
+        bus.pi.bsd_dom1_pgs = (bus.rom[1] & 0x0F) as u32;
+        bus.pi.bsd_dom1_rls = ((bus.rom[1] >> 4) & 0x03) as u32;
+    }
+    let phys_base = kseg_to_phys(boot_pc) as usize;
+    let rom_start: usize = 4096;
+    if bus.rom.len() > rom_start && max_copy > 0 {
+        let avail = bus.rom.len().wrapping_sub(rom_start);
+        let copy_len = if avail < max_copy { avail } else { max_copy };
+        for j in 0usize..copy_len {
+            let src = rom_start.wrapping_add(j);
+            let dst = phys_base.wrapping_add(j);
+            if src < bus.rom.len() && dst < bus.rdram.len() {
+                bus.rdram[dst] = bus.rom[src];
+            }
+        }
+    }
+}
+
+/// Compute VI/AI CPU cycle increment per `N64::step` from `vi_line_period`.
+fn vi_step_cycles(vi_line_period: u32) -> u32 {
+    if vi_line_period == 0 {
+        0
+    } else if vi_line_period >= VI_NTSC_CYCLES_PER_HALFLINE {
+        1
+    } else {
+        VI_NTSC_CYCLES_PER_HALFLINE / vi_line_period
+    }
+}
+
+/// Advance VR4300i `Random`, `Count`/`Compare` (`IP7`), `VI` (`MI_INTR_VI`), and `AI` (`MI_INTR_AI`).
+fn tick_timers(n64: &mut N64) {
+    n64.cycles = n64.cycles.wrapping_add(1);
+    if n64.cop0.wired <= 31 {
+        let _ = n64.cop0.tick_random();
+    }
+    if n64.power_on.count_step == 0 {
+        let _ = n64.cop0.tick_pclock();
+    } else {
+        let _ = n64.cop0.tick_count_by(n64.power_on.count_step);
+    }
+    let step_cyc = vi_step_cycles(n64.power_on.vi_line_period);
+    if step_cyc > 0 {
+        if n64.vi.step_vi(step_cyc) {
+            mi_raise_intr(&mut n64.bus.mi, MI_INTR_VI);
+            n64.vi_intr_count = n64.vi_intr_count.wrapping_add(1);
+        }
+        n64.bus.vi.v_current = n64.vi.v_current;
+        if n64.ai.step_ai(step_cyc) {
+            mi_raise_intr(&mut n64.bus.mi, MI_INTR_AI);
+        }
+    }
+    if n64.bus.pi.io_busy_ticks > 0 {
+        n64.bus.pi.io_busy_ticks = n64.bus.pi.io_busy_ticks.wrapping_sub(1);
+        if n64.bus.pi.io_busy_ticks == 0 {
+            n64.bus.pi.status &= !0x02;
+        }
+    }
+    sync_mi_irq(&mut n64.cop0, &n64.bus.mi);
+}
+
+/// True iff `word` is a 64-bit integer/memory instruction reserved in 32-bit non-kernel mode.
+fn is_64bit_insn(word: u32) -> bool {
+    let op = mips_opcode(word);
+    match op {
+        0x00 => {
+            let f = mips_funct(word);
+            match f {
+                0x14 | 0x16 | 0x17 | 0x1C..=0x1F | 0x2C..=0x2F | 0x38 | 0x3A..=0x3C | 0x3E | 0x3F => true,
+                _ => false,
+            }
+        }
+        0x18 | 0x19 | 0x1A | 0x1B | 0x2C | 0x2D | 0x34 | 0x37 | 0x3C | 0x3F => true,
+        _ => false,
+    }
+}
+
+/// Dispatch one fetched 32-bit MIPS III instruction word across all N64 subsystems.
+fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+    if n64.cop0.effective_mode() != MODE_KERNEL
+        && !n64.cop0.is_64bit_mode()
+        && is_64bit_insn(word)
+    {
+        raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0);
+        return;
+    }
+    let op = mips_opcode(word);
+    match op {
+        0x10 => exec_cop0_n64(n64, word, cur_pc, was_ds),
+        0x12 | 0x32 | 0x36 | 0x3A | 0x3E => exec_cop2_n64(n64, word, cur_pc, was_ds),
+        0x13 | 0x1C | 0x1D | 0x1E | 0x1F | 0x33 | 0x3B => {
+            raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0);
+        }
+        0x2F => exec_cache_n64(n64, word, cur_pc, was_ds),
+        0x1A | 0x1B | 0x20..=0x27 | 0x30 | 0x34 | 0x37 => {
+            exec_load_n64(n64, word, cur_pc, was_ds);
+        }
+        0x28..=0x2E | 0x38 | 0x3C | 0x3F => {
+            exec_store_n64(n64, word, cur_pc, was_ds);
+        }
+        0x31 | 0x35 | 0x39 | 0x3D => {
+            exec_cop1_mem_n64(n64, word, cur_pc, was_ds);
+        }
+        _ => {
+            n64.cpu.cop0[COP0_STATUS] = n64.cop0.status as u64;
+            exec_pure(&mut n64.cpu, word, cur_pc, was_ds);
+            if n64.cpu.exc_raised != 0 {
+                let code = n64.cpu.exc_raised;
+                raise_n64_exc(n64, cur_pc, was_ds, code_to_exc(code), 0);
+                if code == 11 {
+                    n64.cop0.cause = (n64.cop0.cause & !0x3000_0000) | 0x1000_0000;
+                }
+            }
+        }
+    }
+}
+
+/// Initialize `Cop0` from explicit `PowerOn` parameters.
+fn init_cop0(power_on: PowerOn) -> Cop0 {
+    let mut cop0 = Cop0::new();
+    cop0.status = power_on.status_init;
+    cop0.cause = power_on.cause_init;
+    cop0.epc = power_on.epc_init;
+    cop0.error_epc = power_on.error_epc_init;
+    cop0.bad_vaddr = power_on.bad_vaddr_init;
+    cop0.context = power_on.context_init;
+    cop0.xcontext = power_on.xcontext_init;
+    cop0.lladdr = power_on.lladdr_init;
+    cop0.watch_lo = power_on.watch_lo_init;
+    cop0.watch_hi = power_on.watch_hi_init;
+    cop0
+}
+
+impl N64 {
+    /// Construct a fully initialized N64 machine state from `rom` and explicit `power_on`.
+    pub fn power_on(rom: Vec<u8>, power_on: PowerOn) -> N64
+        ensures { get_elem? result.cpu.gpr 0 ≡ Some 0 }
+    {
+        let mut bus = Bus::new(power_on.rdram_size, rom);
+        load_ipl3_image(&mut bus, power_on.boot_pc, power_on.ipl3_copy_bytes);
+        bus.pi.dram_addr = power_on.pi_dram_init;
+        bus.pi.cart_addr = power_on.pi_cart_init;
+        bus.pi.rd_len = power_on.pi_rd_len_init;
+        bus.pi.wr_len = power_on.pi_wr_len_init;
+
+        let pif = Pif::with_cic_6102_boot();
+        bus.pif_ram = pif.ram;
+
+        let cop0 = init_cop0(power_on);
+        let mut cpu = Cpu::new(power_on.boot_pc);
+        cpu.gpr[11] = power_on.boot_pc;
+        cpu.gpr[19] = 0;
+        cpu.gpr[20] = power_on.tv_type;
+        cpu.gpr[21] = 0;
+        cpu.gpr[22] = power_on.cic_seed;
+        cpu.gpr[23] = 0;
+        cpu.gpr[29] = power_on.sp_init;
+        cpu.cop0[COP0_STATUS] = cop0.status as u64;
+        cpu.fcsr = power_on.fcsr_init;
+        cpu.gpr[0] = 0;
+
+        N64 {
+            cpu,
+            cop0,
+            tlb: Tlb::new(),
+            cache: Cache::new(),
+            bus,
+            rsp: Rsp::new(),
+            pif,
+            vi: Vi::new(),
+            ai: Ai::new(),
+            rdp: Rdp::new(),
+            dma_log: DmaLog::new(),
+            power_on,
+            cycles: 0,
+            vi_ticks: 0,
+            pif_joybus_armed: false,
+            vi_intr_count: 0,
+            pi_dma_count: 0,
+            si_dma_count: 0,
+            controller_poll_count: 0,
+            sp_task_count: 0,
+            dp_sync_count: 0,
+            emux_exit: false,
+            emux_log: Vec::new(),
+            cop2_latch: 0,
+        }
+    }
+
+    /// Set the 4-byte big-endian `OSContPad` wire word for controller channel `ch` (`0..=3`).
+    pub fn set_controller_pad(&mut self, ch: usize, pad_u32: u32) {
+        self.pif.set_controller_pad(ch, pad_u32);
+    }
+
+    /// Execute one architectural N64 step: interrupt check, TLB-translated instruction fetch
+    /// (via I-cache or Bus), instruction execution (via D-cache/Bus/DMA/COP0/COP1), RSP step,
+    /// and VI/AI/Count timer tick.
+    pub fn step(&mut self)
+        ensures { get_elem? self.new.cpu.gpr 0 ≡ Some 0 }
+    {
+        sync_mi_irq(&mut self.cop0, &self.bus.mi);
+        if self.cop0.has_pending_interrupt() {
+            let cur_pc = self.cpu.pc;
+            let was_ds = self.cpu.in_delay_slot;
+            raise_n64_exc(self, cur_pc, was_ds, ExcCode::Interrupt, 0);
+            tick_timers(self);
+            self.cpu.gpr[0] = 0;
+            return;
+        }
+
+        let cur_pc = self.cpu.pc;
+        let was_ds = self.cpu.in_delay_slot;
+        let word = match translate_vaddr(&self.cop0, &self.tlb, cur_pc, false, true) {
+            TranslateResult::Mapped(t) => {
+                let p = if self.cop0.is_reverse_endian() { t.phys ^ 4 } else { t.phys };
+                if t.cached && p < RDRAM_REGION_END {
+                    icache_fetch_u32_vi(&mut self.cache, &self.bus.rdram, cur_pc, p)
+                } else {
+                    self.bus.read_u32(p)
+                }
+            }
+            TranslateResult::Fault(err) => {
+                let fva = fault_vaddr(&self.cop0, cur_pc);
+                raise_n64_exc(self, cur_pc, was_ds, translate_err_to_exc(err, false), fva);
+                tick_timers(self);
+                self.cpu.gpr[0] = 0;
+                return;
+            }
+        };
+
+        let next = self.cpu.next_pc;
+        self.cpu.pc = next;
+        self.cpu.next_pc = next.wrapping_add(4);
+        self.cpu.in_delay_slot = false;
+
+        exec_word(self, word, cur_pc, was_ds);
+        step_rsp_n64(self);
+        tick_timers(self);
+        self.cpu.gpr[0] = 0;
+    }
+}

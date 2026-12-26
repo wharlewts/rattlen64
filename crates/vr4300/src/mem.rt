@@ -1,0 +1,214 @@
+//! VR4300i big-endian aligned and unaligned load/store instructions.
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 16 (Big-Endian)
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu.vhd
+//! - https://github.com/CTSRD-CHERI/sail-cheri-mips/blob/master/mips/mips_insts.sail
+#![dialect(Rust)]
+
+use crate::Cpu;
+use rattlen64_bits::{mips_imm16, mips_opcode, mips_rs, mips_rt, sign_ext16, sign_ext32};
+use rattlen64_bus::{kseg_to_phys, Bus};
+
+fn exec_lwl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
+    let old32 = cpu.read_gpr(rt) as u32;
+    let word = bus.read_u32(phys & !3);
+    let merged = match phys & 3 {
+        0 => word,
+        1 => (word << 8) | (old32 & 0x0000_00FF),
+        2 => (word << 16) | (old32 & 0x0000_FFFF),
+        _ => (word << 24) | (old32 & 0x00FF_FFFF),
+    };
+    cpu.write_gpr(rt, sign_ext32(merged));
+}
+
+fn exec_lwr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
+    let old = cpu.read_gpr(rt);
+    let word = bus.read_u32(phys & !3);
+    let res = match phys & 3 {
+        0 => (old & 0xFFFF_FFFF_FFFF_FF00) | ((word >> 24) as u64),
+        1 => (old & 0xFFFF_FFFF_FFFF_0000) | ((word >> 16) as u64),
+        2 => (old & 0xFFFF_FFFF_FF00_0000) | ((word >> 8) as u64),
+        _ => sign_ext32(word),
+    };
+    cpu.write_gpr(rt, res);
+}
+
+fn exec_ldl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
+    let old = cpu.read_gpr(rt);
+    let dword = bus.read_u64(phys & !7);
+    let n = phys & 7;
+    let shift = n << 3;
+    let merged = if n == 0 {
+        dword
+    } else {
+        let keep_mask = (1u64 << shift).wrapping_sub(1);
+        (dword << shift) | (old & keep_mask)
+    };
+    cpu.write_gpr(rt, merged);
+}
+
+fn exec_ldr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
+    let old = cpu.read_gpr(rt);
+    let dword = bus.read_u64(phys & !7);
+    let n = phys & 7;
+    let shift = (7u32.wrapping_sub(n)) << 3;
+    let merged = if n == 7 {
+        dword
+    } else {
+        let keep_bits = (n + 1) << 3;
+        let keep_mask = !((1u64 << keep_bits).wrapping_sub(1));
+        (old & keep_mask) | (dword >> shift)
+    };
+    cpu.write_gpr(rt, merged);
+}
+
+/// Execute MIPS III load instructions (LB/LBU/LH/LHU/LW/LWU/LD/LWL/LWR/LDL/LDR/LL/LLD).
+pub fn exec_load(cpu: &mut Cpu, bus: &Bus, word: u32) {
+    let op = mips_opcode(word);
+    let base = cpu.read_gpr(mips_rs(word));
+    let rt = mips_rt(word);
+    let vaddr = base.wrapping_add(sign_ext16(mips_imm16(word) as u16));
+    let phys = kseg_to_phys(vaddr);
+    match op {
+        0x1A => exec_ldl(cpu, bus, phys, rt),
+        0x1B => exec_ldr(cpu, bus, phys, rt),
+        0x20 => cpu.write_gpr(rt, ((bus.read_u8(phys) as i8) as i64) as u64),
+        0x21 => cpu.write_gpr(rt, ((bus.read_u16(phys) as i16) as i64) as u64),
+        0x22 => exec_lwl(cpu, bus, phys, rt),
+        0x23 => cpu.write_gpr(rt, sign_ext32(bus.read_u32(phys))),
+        0x24 => cpu.write_gpr(rt, bus.read_u8(phys) as u64),
+        0x25 => cpu.write_gpr(rt, bus.read_u16(phys) as u64),
+        0x26 => exec_lwr(cpu, bus, phys, rt),
+        0x27 => cpu.write_gpr(rt, bus.read_u32(phys) as u64),
+        0x30 => {
+            cpu.ll_bit = true;
+            cpu.cop0[crate::cop0::COP0_LLADDR] = (phys >> 4) as u64;
+            cpu.write_gpr(rt, sign_ext32(bus.read_u32(phys)));
+        }
+        0x34 => {
+            cpu.ll_bit = true;
+            cpu.cop0[crate::cop0::COP0_LLADDR] = (phys >> 4) as u64;
+            cpu.write_gpr(rt, bus.read_u64(phys));
+        }
+        0x37 => cpu.write_gpr(rt, bus.read_u64(phys)),
+        _ => {}
+    }
+}
+
+fn exec_swl(bus: &mut Bus, phys: u32, val: u32) {
+    let base = phys & !3;
+    let b0 = ((val >> 24) & 0xFF) as u8;
+    let b1 = ((val >> 16) & 0xFF) as u8;
+    let b2 = ((val >> 8) & 0xFF) as u8;
+    let b3 = (val & 0xFF) as u8;
+    match phys & 3 {
+        0 => {
+            bus.write_u8(base, b0);
+            bus.write_u8(base.wrapping_add(1), b1);
+            bus.write_u8(base.wrapping_add(2), b2);
+            bus.write_u8(base.wrapping_add(3), b3);
+        }
+        1 => {
+            bus.write_u8(base.wrapping_add(1), b0);
+            bus.write_u8(base.wrapping_add(2), b1);
+            bus.write_u8(base.wrapping_add(3), b2);
+        }
+        2 => {
+            bus.write_u8(base.wrapping_add(2), b0);
+            bus.write_u8(base.wrapping_add(3), b1);
+        }
+        _ => bus.write_u8(base.wrapping_add(3), b0),
+    }
+}
+
+fn exec_swr(bus: &mut Bus, phys: u32, val: u32) {
+    let base = phys & !3;
+    let b0 = ((val >> 24) & 0xFF) as u8;
+    let b1 = ((val >> 16) & 0xFF) as u8;
+    let b2 = ((val >> 8) & 0xFF) as u8;
+    let b3 = (val & 0xFF) as u8;
+    match phys & 3 {
+        0 => bus.write_u8(base, b3),
+        1 => {
+            bus.write_u8(base, b2);
+            bus.write_u8(base.wrapping_add(1), b3);
+        }
+        2 => {
+            bus.write_u8(base, b1);
+            bus.write_u8(base.wrapping_add(1), b2);
+            bus.write_u8(base.wrapping_add(2), b3);
+        }
+        _ => {
+            bus.write_u8(base, b0);
+            bus.write_u8(base.wrapping_add(1), b1);
+            bus.write_u8(base.wrapping_add(2), b2);
+            bus.write_u8(base.wrapping_add(3), b3);
+        }
+    }
+}
+
+fn exec_sdl(bus: &mut Bus, phys: u32, val: u64) {
+    let aligned = phys & !7;
+    let n = phys & 7;
+    let old = bus.read_u64(aligned);
+    let shift = n << 3;
+    let merged = if n == 0 {
+        val
+    } else {
+        let keep_mask = !((1u64 << (64u32.wrapping_sub(shift))).wrapping_sub(1));
+        (old & keep_mask) | (val >> shift)
+    };
+    bus.write_u64(aligned, merged);
+}
+
+fn exec_sdr(bus: &mut Bus, phys: u32, val: u64) {
+    let aligned = phys & !7;
+    let n = phys & 7;
+    let old = bus.read_u64(aligned);
+    let shift = (7u32.wrapping_sub(n)) << 3;
+    let merged = if n == 7 {
+        val
+    } else {
+        let keep_mask = (1u64 << shift).wrapping_sub(1);
+        (val << shift) | (old & keep_mask)
+    };
+    bus.write_u64(aligned, merged);
+}
+
+/// Execute MIPS III store instructions (SB/SH/SW/SD/SWL/SWR/SDL/SDR/SC/SCD).
+pub fn exec_store(cpu: &mut Cpu, bus: &mut Bus, word: u32) {
+    let op = mips_opcode(word);
+    let base = cpu.read_gpr(mips_rs(word));
+    let rt = mips_rt(word);
+    let val = cpu.read_gpr(rt);
+    let vaddr = base.wrapping_add(sign_ext16(mips_imm16(word) as u16));
+    let phys = kseg_to_phys(vaddr);
+    match op {
+        0x28 => bus.write_u8(phys, (val & 0xFF) as u8),
+        0x29 => bus.write_u16(phys, (val & 0xFFFF) as u16),
+        0x2A => exec_swl(bus, phys, val as u32),
+        0x2B => bus.write_u32(phys, val as u32),
+        0x2C => exec_sdl(bus, phys, val),
+        0x2D => exec_sdr(bus, phys, val),
+        0x2E => exec_swr(bus, phys, val as u32),
+        0x38 => {
+            if cpu.ll_bit {
+                bus.write_u32(phys, val as u32);
+                cpu.write_gpr(rt, 1);
+            } else {
+                cpu.write_gpr(rt, 0);
+            }
+        }
+        0x3C => {
+            if cpu.ll_bit {
+                bus.write_u64(phys, val);
+                cpu.write_gpr(rt, 1);
+            } else {
+                cpu.write_gpr(rt, 0);
+            }
+        }
+        0x3F => bus.write_u64(phys, val),
+        _ => {}
+    }
+}

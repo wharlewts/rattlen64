@@ -1,0 +1,29 @@
+{
+  "name": "cpu_smoke",
+  "version": "0.1.0",
+  "crates": {
+    "cpu_smoke": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_bits",
+        "rattlen64_bus",
+        "rattlen64_vr4300"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_bits": {
+      "version": "0.1.0",
+      "path": "../../crates/bits"
+    },
+    "rattlen64_bus": {
+      "version": "0.1.0",
+      "path": "../../crates/bus"
+    },
+    "rattlen64_vr4300": {
+      "version": "0.1.0",
+      "path": "../../crates/vr4300"
+    }
+  }
+}

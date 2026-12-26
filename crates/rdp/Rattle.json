@@ -1,0 +1,12 @@
+{
+  "name": "rattlen64_rdp",
+  "version": "0.1.0",
+  "crates": {
+    "rattlen64_rdp": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

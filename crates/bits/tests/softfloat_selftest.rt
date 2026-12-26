@@ -1,0 +1,140 @@
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use std::io::Read;
+use rattlen64_bits::{
+    f32_abs, f32_add, f32_cmp_eq, f32_cmp_le, f32_cmp_lt, f32_cvt_s_w, f32_cvt_w_s,
+    f32_flush_subnormal, f32_is_inf, f32_is_nan, f32_is_subnormal, f32_is_zero, f32_mul,
+    f32_neg, f32_sub, f32_trunc_w_s,
+};
+
+fn parse_hex_u32(s: &str) -> u32 {
+    let mut val: u32 = 0;
+    for b in s.as_bytes() {
+        let c = *b;
+        let d = if c >= b'0' && c <= b'9' {
+            (c - b'0') as u32
+        } else if c >= b'a' && c <= b'f' {
+            (c - b'a' + 10) as u32
+        } else if c >= b'A' && c <= b'F' {
+            (c - b'A' + 10) as u32
+        } else {
+            0
+        };
+        val = (val << 4) | d;
+    }
+    val
+}
+
+fn parse_dec_u32(s: &str) -> u32 {
+    let mut val: u32 = 0;
+    for b in s.as_bytes() {
+        let c = *b;
+        if c >= b'0' && c <= b'9' {
+            val = val.wrapping_mul(10).wrapping_add((c - b'0') as u32);
+        }
+    }
+    val
+}
+
+fn run_builtin_arithmetic_checks() -> bool {
+    // Representative floating-point test values:
+    // -4099.0 = 0xC5801800, -1024.75 = 0xC4801800, -2051.0 = 0xC5003000, -20.0 = 0xC1A00000
+    let m4099: u32 = 0xC580_1800;
+    let m1024_75: u32 = 0xC480_1800;
+    let m2051: u32 = 0xC500_3000;
+    let m20: u32 = 0xC1A0_0000;
+    let quarter: u32 = 0x3E80_0000; // 0.25
+    let ok1 = f32_mul(m4099, quarter, 0, true) == m1024_75;
+    let ok2 = f32_trunc_w_s(m4099) == -4099;
+    let ok3 = f32_trunc_w_s(m1024_75) == -1024;
+    let ok4 = f32_trunc_w_s(m2051) == -2051;
+    let ok5 = f32_trunc_w_s(m20) == -20;
+    let ok6 = f32_cvt_s_w(-4099, 0) == m4099;
+    let ok7 = f32_cvt_s_w(-2051, 0) == m2051;
+    let ok8 = f32_cvt_s_w(-20, 0) == m20;
+    let ok9 = f32_add(m2051, m20, 0, true) == 0xC501_7000; // -2071.0
+    let ok10 = f32_sub(m2051, m20, 0, true) == 0xC4FD_E000; // -2031.0
+    let ok11 = f32_cmp_lt(m4099, m2051) && f32_cmp_le(m2051, m1024_75) && f32_cmp_eq(0x0000_0000, 0x8000_0000);
+    let ok12 = f32_flush_subnormal(0x0000_0001, true) == 0 && f32_flush_subnormal(0x8000_0001, true) == 0x8000_0000;
+    ok1 && ok2 && ok3 && ok4 && ok5 && ok6 && ok7 && ok8 && ok9 && ok10 && ok11 && ok12
+}
+
+fn handle_line(line: &str) {
+    let mut parts: Vec<&str> = Vec::new();
+    for tok in line.split_whitespace() {
+        parts.push(tok);
+    }
+    if parts.is_empty() {
+        return;
+    }
+    let op = parts[0];
+    if op == "add" && parts.len() >= 5 {
+        let a = parse_hex_u32(parts[1]);
+        let b = parse_hex_u32(parts[2]);
+        let rm = parse_dec_u32(parts[3]);
+        let fs = parse_dec_u32(parts[4]) != 0;
+        println!("{:08x}", f32_add(a, b, rm, fs));
+    } else if op == "sub" && parts.len() >= 5 {
+        let a = parse_hex_u32(parts[1]);
+        let b = parse_hex_u32(parts[2]);
+        let rm = parse_dec_u32(parts[3]);
+        let fs = parse_dec_u32(parts[4]) != 0;
+        println!("{:08x}", f32_sub(a, b, rm, fs));
+    } else if op == "mul" && parts.len() >= 5 {
+        let a = parse_hex_u32(parts[1]);
+        let b = parse_hex_u32(parts[2]);
+        let rm = parse_dec_u32(parts[3]);
+        let fs = parse_dec_u32(parts[4]) != 0;
+        println!("{:08x}", f32_mul(a, b, rm, fs));
+    } else if op == "cmp" && parts.len() >= 3 {
+        let a = parse_hex_u32(parts[1]);
+        let b = parse_hex_u32(parts[2]);
+        let eq = if f32_cmp_eq(a, b) { 1u32 } else { 0u32 };
+        let lt = if f32_cmp_lt(a, b) { 1u32 } else { 0u32 };
+        let le = if f32_cmp_le(a, b) { 1u32 } else { 0u32 };
+        println!("{}{}{}", eq, lt, le);
+    } else if op == "cvtsw" && parts.len() >= 3 {
+        let v = parse_hex_u32(parts[1]) as i32;
+        let rm = parse_dec_u32(parts[2]);
+        println!("{:08x}", f32_cvt_s_w(v, rm));
+    } else if op == "truncws" && parts.len() >= 2 {
+        let b = parse_hex_u32(parts[1]);
+        println!("{:08x}", f32_trunc_w_s(b) as u32);
+    } else if op == "cvtws" && parts.len() >= 3 {
+        let b = parse_hex_u32(parts[1]);
+        let rm = parse_dec_u32(parts[2]);
+        println!("{:08x}", f32_cvt_w_s(b, rm) as u32);
+    } else if op == "pred" && parts.len() >= 2 {
+        let b = parse_hex_u32(parts[1]);
+        let n = if f32_is_nan(b) { 1u32 } else { 0u32 };
+        let i = if f32_is_inf(b) { 1u32 } else { 0u32 };
+        let z = if f32_is_zero(b) { 1u32 } else { 0u32 };
+        let s = if f32_is_subnormal(b) { 1u32 } else { 0u32 };
+        println!(
+            "{}{}{}{} {:08x} {:08x} {:08x} {:08x}",
+            n, i, z, s,
+            f32_abs(b),
+            f32_neg(b),
+            f32_flush_subnormal(b, false),
+            f32_flush_subnormal(b, true),
+        );
+    }
+}
+
+fn main() {
+    let mut input = String::new();
+    let _ = std::io::stdin().read_to_string(&mut input);
+    if input.trim().is_empty() {
+        if run_builtin_arithmetic_checks() {
+            println!("SELFTEST_OK");
+        } else {
+            println!("SELFTEST_FAIL");
+            std::process::exit(1);
+        }
+        return;
+    }
+    for line in input.lines() {
+        handle_line(line);
+    }
+}

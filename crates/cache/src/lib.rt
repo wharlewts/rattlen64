@@ -1,0 +1,283 @@
+//! Verified NEC VR4300i 8 KiB direct-mapped writeback D-cache and 16 KiB direct-mapped I-cache.
+//!
+//! Pure plain-data state (zero IO, zero unsafe, `#![total]`, zero axioms).
+//! Strictly game-independent.
+//!
+//! Hardware References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Ch. 11 (Cache Organization) & CACHE instruction
+//! - https://n64brew.dev/wiki/VR4300
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_datacache.vhd
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_instrcache.vhd
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod dcache;
+pub mod icache;
+pub mod ops;
+
+pub use dcache::{
+    dcache_read_u16, dcache_read_u16_vi, dcache_read_u32, dcache_read_u32_vi, dcache_read_u64,
+    dcache_read_u64_vi, dcache_read_u8, dcache_read_u8_vi, dcache_write_u16, dcache_write_u16_vi,
+    dcache_write_u32, dcache_write_u32_vi, dcache_write_u64, dcache_write_u64_vi, dcache_write_u8,
+    dcache_write_u8_vi,
+};
+pub use icache::{icache_fetch_u32, icache_fetch_u32_vi, peek_icache_u32};
+pub use ops::{
+    cache_op, cache_op_vi, CACHE_OP_CREATE_DIRTY_EXCL_D, CACHE_OP_FILL_I,
+    CACHE_OP_HIT_INVALIDATE_D, CACHE_OP_HIT_INVALIDATE_I, CACHE_OP_HIT_WB_D, CACHE_OP_HIT_WB_I,
+    CACHE_OP_HIT_WB_INVALIDATE_D, CACHE_OP_INDEX_INVALIDATE_I, CACHE_OP_INDEX_LOAD_TAG_D,
+    CACHE_OP_INDEX_LOAD_TAG_I, CACHE_OP_INDEX_STORE_TAG_D, CACHE_OP_INDEX_STORE_TAG_I,
+    CACHE_OP_INDEX_WB_INVALIDATE_D,
+};
+
+/// Number of D-cache lines (8 KiB / 16 B = 512 lines, direct-mapped).
+pub const DCACHE_LINES: usize = 512;
+/// Bytes per D-cache line (16 B).
+pub const DCACHE_LINE_BYTES: usize = 16;
+/// Number of I-cache lines (16 KiB / 32 B = 512 lines, direct-mapped).
+pub const ICACHE_LINES: usize = 512;
+/// Bytes per I-cache line (32 B).
+pub const ICACHE_LINE_BYTES: usize = 32;
+
+/// Provenance of a single physical byte as observed by the CPU via a cached read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ByteProvenance {
+    /// Miss in D-cache: byte would be fetched from backing RDRAM.
+    Rdram,
+    /// Hit in a clean D-cache line: CPU observes cached copy (may be stale if DMA wrote RDRAM).
+    CacheClean,
+    /// Hit in a dirty D-cache line where this specific byte was modified by a CPU store.
+    CacheDirtyWritten,
+    /// Hit in a dirty D-cache line where a neighboring byte (not this byte) was modified.
+    /// Hardware writeback still flushes all 16 bytes, clobbering any DMA to this neighbor.
+    CacheDirtyNeighbor,
+}
+
+/// One 16-byte direct-mapped VR4300i D-cache line (`cpu_datacache.vhd`: 20-bit tag + V + D).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DCacheLine {
+    pub valid: bool,
+    pub dirty: bool,
+    /// 20-bit physical address tag `paddr[31:12]`.
+    pub tag: u32,
+    pub data: [u8; 16],
+    /// Per-byte CPU-write mask (bit `off` set iff byte `off` was written since fill/writeback).
+    pub written_mask: u16,
+}
+
+impl DCacheLine {
+    pub fn empty() -> DCacheLine {
+        DCacheLine {
+            valid: false,
+            dirty: false,
+            tag: 0,
+            data: [0u8; 16],
+            written_mask: 0,
+        }
+    }
+}
+
+/// One 32-byte direct-mapped VR4300i I-cache line (`cpu_instrcache.vhd`: 20-bit tag + V).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ICacheLine {
+    pub valid: bool,
+    /// 20-bit physical address tag `paddr[31:12]`.
+    pub tag: u32,
+    pub data: [u8; 32],
+}
+
+impl ICacheLine {
+    pub fn empty() -> ICacheLine {
+        ICacheLine {
+            valid: false,
+            tag: 0,
+            data: [0u8; 32],
+        }
+    }
+}
+
+/// Pure VR4300i primary cache state (8 KiB D-cache + 16 KiB I-cache + diagnostic counters).
+#[derive(Drop)]
+pub struct Cache {
+    pub dcache: Vec<DCacheLine>,
+    pub icache: Vec<ICacheLine>,
+    pub wb_count: u64,
+    pub fill_count: u64,
+    pub inval_count: u64,
+    pub last_wb_valid: bool,
+    pub last_wb_addr: u32,
+}
+
+impl Cache {
+    /// Create a freshly cleared VR4300i cache (all 512 D-cache and 512 I-cache lines invalid).
+    pub fn new() -> Cache {
+        Cache {
+            dcache: vec![DCacheLine::empty(); DCACHE_LINES],
+            icache: vec![ICacheLine::empty(); ICACHE_LINES],
+            wb_count: 0,
+            fill_count: 0,
+            inval_count: 0,
+            last_wb_valid: false,
+            last_wb_addr: 0,
+        }
+    }
+}
+
+/// D-cache index `paddr[12:4]` (`0..512`). Matches `cpu_datacache.vhd` (`tag_addr(12 downto 4)`).
+pub fn dcache_index(paddr: u32) -> usize
+    ensures { result < 512 }
+{
+    ((paddr >> 4) & 0x1FF) as usize
+}
+
+/// D-cache byte offset within 16-byte line `paddr[3:0]` (`0..16`).
+pub fn dcache_offset(paddr: u32) -> usize
+    ensures { result < 16 }
+{
+    (paddr & 0x0F) as usize
+}
+
+/// D-cache 20-bit physical tag `paddr[31:12]`. Matches `cpu_datacache.vhd` (`RW_addr(31 downto 12)`).
+pub fn dcache_tag(paddr: u32) -> u32
+    ensures { result < 1048576 }
+{
+    (paddr >> 12) & 0x000F_FFFF
+}
+
+/// Reconstruct 16-byte-aligned writeback physical address from `(tag, index)`.
+/// Per `cpu_datacache.vhd:325` (`tag_compare(19 downto 0) & RW_addr(11 downto 4) & "0000"`),
+/// bit 12 comes from `tag[0]` and bits 11..4 come from `index[7:0]`.
+pub fn dcache_line_base(tag: u32, index: usize) -> u32 {
+    ((tag & 0x000F_FFFF) << 12) | (((index as u32) & 0xFF) << 4)
+}
+
+/// I-cache index `paddr[13:5]` (`0..512`). Matches `cpu_instrcache.vhd` (`read_addr(13 downto 5)`).
+pub fn icache_index(paddr: u32) -> usize
+    ensures { result < 512 }
+{
+    ((paddr >> 5) & 0x1FF) as usize
+}
+
+/// I-cache byte offset within 32-byte line `paddr[4:0]` (`0..32`).
+pub fn icache_offset(paddr: u32) -> usize
+    ensures { result < 32 }
+{
+    (paddr & 0x1F) as usize
+}
+
+/// Reconstruct 32-byte-aligned I-cache writeback physical address from `(tag, index)`.
+pub fn icache_line_base(tag: u32, index: usize) -> u32 {
+    ((tag & 0x000F_FFFF) << 12) | (((index as u32) & 0x7F) << 5)
+}
+
+/// I-cache 20-bit physical tag `paddr[31:12]`. Matches `cpu_instrcache.vhd` (`read_addr(31 downto 12)`).
+pub fn icache_tag(paddr: u32) -> u32
+    ensures { result < 1048576 }
+{
+    (paddr >> 12) & 0x000F_FFFF
+}
+
+/// Encode `(valid, dirty, tag)` into VR4300i COP0 `TagLo` (reg 28):
+/// `TagLo[27:8] = PTagLo[19:0]`, `TagLo[7] = Valid`, `TagLo[6] = Dirty` (`cpu_cop0.vhd:456-457`).
+pub fn taglo_encode(valid: bool, dirty: bool, tag: u32) -> u32 {
+    let v = if valid { 0x80u32 } else { 0u32 };
+    let d = if dirty { 0x40u32 } else { 0u32 };
+    ((tag & 0x000F_FFFF) << 8) | v | d
+}
+
+/// Extract Valid bit (`TagLo[7]`) from VR4300i COP0 `TagLo`.
+pub fn taglo_valid(tag_lo: u32) -> bool {
+    (tag_lo & 0x80) != 0
+}
+
+/// Extract Dirty bit (`TagLo[6]`) from VR4300i COP0 `TagLo`.
+pub fn taglo_dirty(tag_lo: u32) -> bool {
+    (tag_lo & 0x40) != 0
+}
+
+/// Extract 20-bit physical tag (`TagLo[27:8]`) from VR4300i COP0 `TagLo`.
+pub fn taglo_addr(tag_lo: u32) -> u32
+    ensures { result < 1048576 }
+{
+    (tag_lo >> 8) & 0x000F_FFFF
+}
+
+/// Side-effect-free backing RDRAM byte read (out-of-range returns 0, no mirroring).
+pub fn peek_rdram_u8(rdram: &[u8], paddr: u32) -> u8 {
+    let idx = paddr as usize;
+    if idx < rdram.len() {
+        rdram[idx]
+    } else {
+        0
+    }
+}
+
+/// Side-effect-free big-endian 32-bit read directly from backing RDRAM (`Y_ram(S)`).
+pub fn peek_rdram_u32(rdram: &[u8], paddr: u32) -> u32 {
+    let b0 = peek_rdram_u8(rdram, paddr) as u32;
+    let b1 = peek_rdram_u8(rdram, paddr.wrapping_add(1)) as u32;
+    let b2 = peek_rdram_u8(rdram, paddr.wrapping_add(2)) as u32;
+    let b3 = peek_rdram_u8(rdram, paddr.wrapping_add(3)) as u32;
+    (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+}
+
+/// Side-effect-free CPU-observable byte read: returns D-cache byte on hit, else RDRAM byte.
+pub fn peek_cpu_u8(cache: &Cache, rdram: &[u8], paddr: u32) -> u8 {
+    let idx = dcache_index(paddr);
+    let tag = dcache_tag(paddr);
+    let off = dcache_offset(paddr);
+    if idx < cache.dcache.len() {
+        let line = cache.dcache[idx];
+        if line.valid && line.tag == tag {
+            return line.data[off];
+        }
+    }
+    peek_rdram_u8(rdram, paddr)
+}
+
+/// Side-effect-free CPU-observable big-endian 32-bit word (`Y_cpu(S)` for provenance proofs).
+pub fn peek_cpu_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> u32 {
+    let b0 = peek_cpu_u8(cache, rdram, paddr) as u32;
+    let b1 = peek_cpu_u8(cache, rdram, paddr.wrapping_add(1)) as u32;
+    let b2 = peek_cpu_u8(cache, rdram, paddr.wrapping_add(2)) as u32;
+    let b3 = peek_cpu_u8(cache, rdram, paddr.wrapping_add(3)) as u32;
+    (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+}
+
+/// Returns `true` iff `Y_cpu(S) == Y_ram(S)` at physical word `paddr`.
+pub fn is_coherent_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> bool {
+    peek_cpu_u32(cache, rdram, paddr) == peek_rdram_u32(rdram, paddr)
+}
+
+/// Query exact byte provenance for physical address `paddr` without mutating cache state.
+pub fn byte_provenance(cache: &Cache, paddr: u32) -> ByteProvenance {
+    let idx = dcache_index(paddr);
+    let tag = dcache_tag(paddr);
+    let off = dcache_offset(paddr);
+    if idx < cache.dcache.len() {
+        let line = cache.dcache[idx];
+        if line.valid && line.tag == tag {
+            if !line.dirty {
+                return ByteProvenance::CacheClean;
+            }
+            let mask = 1u16 << (off as u32);
+            if (line.written_mask & mask) != 0 {
+                return ByteProvenance::CacheDirtyWritten;
+            }
+            return ByteProvenance::CacheDirtyNeighbor;
+        }
+    }
+    ByteProvenance::Rdram
+}
+
+/// Query per-byte provenance for all 4 big-endian bytes of word `paddr..paddr+4`.
+pub fn word_provenance(cache: &Cache, paddr: u32) -> [ByteProvenance; 4] {
+    [
+        byte_provenance(cache, paddr),
+        byte_provenance(cache, paddr.wrapping_add(1)),
+        byte_provenance(cache, paddr.wrapping_add(2)),
+        byte_provenance(cache, paddr.wrapping_add(3)),
+    ]
+}

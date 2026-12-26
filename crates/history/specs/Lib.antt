@@ -1,0 +1,97 @@
+-- Formal specifications for `rattlen64_history`:
+-- 4 KiB sparse page-diff snapshots and exponential-thinning rewind Tape.
+
+pub mod Lemmas
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use eqb
+from native.List use drop, get_elem?, length, take
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- ---- 4 KiB RDRAM Pages
+
+abbrev pub page_size : ℕ
+page_size = 4096
+
+abbrev pub page_count : ℕ → ℕ
+page_count n = (n + 4095) / 4096
+
+pub record DirtyPage : Type 0 where
+  pub page_index : ℕ
+  pub page_hash : ℕ
+  pub bytes : List ℕ
+
+abbrev pub dirty_page : (page_index page_hash : ℕ) (bytes : List ℕ) → DirtyPage
+dirty_page page_index page_hash bytes =
+    record { page_index = page_index; page_hash = page_hash; bytes = bytes }
+
+pub record SnapshotHeader : Type 0 where
+  pub magic : List ℕ
+  pub version : ℕ
+  pub flags : ℕ
+  pub frame : ℕ
+  pub rdram_len : ℕ
+  pub page_size : ℕ
+  pub dirty_page_count : ℕ
+  pub aux_len : ℕ
+  pub content_hash : ℕ
+  pub base_hash : ℕ
+  pub crc32 : ℕ
+  pub reserved : ℕ
+
+abbrev pub snapshot_header :
+    (magic : List ℕ) (version flags frame rdram_len page_size dirty_page_count aux_len
+      content_hash base_hash crc32 reserved : ℕ) → SnapshotHeader
+snapshot_header magic version flags frame rdram_len page_size dirty_page_count aux_len
+    content_hash base_hash crc32 reserved =
+    record {
+      magic = magic;
+      version = version;
+      flags = flags;
+      frame = frame;
+      rdram_len = rdram_len;
+      page_size = page_size;
+      dirty_page_count = dirty_page_count;
+      aux_len = aux_len;
+      content_hash = content_hash;
+      base_hash = base_hash;
+      crc32 = crc32;
+      reserved = reserved;
+    }
+
+pub record Snapshot : Type 0 where
+  pub header : SnapshotHeader
+  pub dirty_pages : List DirtyPage
+  pub aux : List ℕ
+
+abbrev pub snapshot : SnapshotHeader → List DirtyPage → List ℕ → Snapshot
+snapshot header dirty_pages aux =
+    record { header = header; dirty_pages = dirty_pages; aux = aux }
+
+-- Reconstruct full RDRAM by applying sparse `dirty_pages` over `rem` remaining 4 KiB pages
+-- starting at page index `idx`.
+abbrev pub restored_pages : (rem idx : ℕ) → List DirtyPage → (base : List ℕ) → List ℕ
+restored_pages zero _ _ base = base
+restored_pages (suc rem) idx [] base = base
+restored_pages (suc rem) idx (dp ∷ rest) base =
+    cond (eqb dp.page_index idx)
+      (dp.bytes ++ restored_pages rem (suc idx) rest (drop page_size base))
+      (take page_size base ++ restored_pages rem (suc idx) (dp ∷ rest) (drop page_size base))
+
+-- That sparse `pages` (starting from page index `idx` over `rem` remaining pages)
+-- exactly describe how `now` differs from `base`.
+abbrev pub Describes : (rem idx : ℕ) → List DirtyPage → (base now : List ℕ) → Type 0
+Describes zero _ [] base now = base ≡ now
+Describes zero _ (_ ∷ _) _ _ = zero ≡ suc zero
+Describes (suc rem) idx [] base now =
+    (take page_size base ≡ take page_size now)
+      × Describes rem (suc idx) [] (drop page_size base) (drop page_size now)
+Describes (suc rem) idx (dp ∷ rest) base now =
+    cond (eqb dp.page_index idx)
+      ((dp.bytes ≡ take page_size now)
+        × Describes rem (suc idx) rest (drop page_size base) (drop page_size now))
+      ((take page_size base ≡ take page_size now)
+        × Describes rem (suc idx) (dp ∷ rest) (drop page_size base) (drop page_size now))

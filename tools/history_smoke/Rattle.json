@@ -1,0 +1,19 @@
+{
+  "name": "history_smoke",
+  "version": "0.1.0",
+  "crates": {
+    "history_smoke": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_history"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_history": {
+      "version": "0.1.0",
+      "path": "../../crates/history"
+    }
+  }
+}

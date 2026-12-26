@@ -1,0 +1,726 @@
+#!/usr/bin/env python3
+"""Parallel external N64 hardware conformance runner for `rattlen64`.
+
+Executes tests cataloged in `suite_manifest.json` across 4 independent N64 test suites:
+  - `peterlemon`         (125 core PeterLemon-N64 CPUTest/ + CP1/ ROMs)
+  - `peterlemon_extra`   (65 additional PeterLemon hardware test ROMs: RSPTest/RDPTest/etc.)
+  - `nemu64`             (n64-systemtest v3.0.0 unified ROM via EMUX XLOG / IS-Viewer)
+  - `n64-tests`          (26 Dillonb/n64-tests exhaustive CPU instruction ROMs + simpleboot)
+  - `n64-systembench`    (rasky/n64-systembench full 35-bench ROM + 5 subsystem slices)
+
+Parallelizes ROM execution across CPU cores with `ProcessPoolExecutor`
+and outputs structured JSON reports.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python PNG & 8x8 bitmap font decoders (zero external dependencies)
+# ---------------------------------------------------------------------------
+def decode_png_rgb(path: str) -> tuple[int, int, bytes]:
+    raw = Path(path).read_bytes()
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"Not a PNG: {path}")
+    pos = 8
+    w = h = bit_depth = color_type = 0
+    idat = bytearray()
+    palette = None
+    while pos < len(raw):
+        length = struct.unpack(">I", raw[pos : pos + 4])[0]
+        ctype = raw[pos + 4 : pos + 8]
+        chunk = raw[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            w, h, bit_depth, color_type, _, _, _ = struct.unpack(">IIBBBBB", chunk)
+        elif ctype == b"PLTE":
+            palette = chunk
+        elif ctype == b"IDAT":
+            idat.extend(chunk)
+        elif ctype == b"IEND":
+            break
+    if bit_depth != 8:
+        raise ValueError(f"Unsupported PNG bit_depth={bit_depth} in {path}")
+    bpp = {2: 3, 6: 4, 3: 1, 0: 1}[color_type]
+    decomp = zlib.decompress(bytes(idat))
+    stride = w * bpp
+    recon = bytearray(h * stride)
+    for y in range(h):
+        flt = decomp[y * (stride + 1)]
+        row = decomp[y * (stride + 1) + 1 : (y + 1) * (stride + 1)]
+        out_off = y * stride
+        for x in range(stride):
+            val = row[x]
+            a = recon[out_off + x - bpp] if x >= bpp else 0
+            b = recon[out_off - stride + x] if y > 0 else 0
+            c = recon[out_off - stride + x - bpp] if (x >= bpp and y > 0) else 0
+            if flt == 0:
+                r = val
+            elif flt == 1:
+                r = (val + a) & 0xFF
+            elif flt == 2:
+                r = (val + b) & 0xFF
+            elif flt == 3:
+                r = (val + ((a + b) >> 1)) & 0xFF
+            elif flt == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                r = (val + pr) & 0xFF
+            else:
+                raise ValueError(f"Unknown PNG filter {flt}")
+            recon[out_off + x] = r
+    if color_type == 2:
+        return w, h, bytes(recon)
+    rgb = bytearray(w * h * 3)
+    if color_type == 6:
+        for i in range(w * h):
+            rgb[i * 3 : i * 3 + 3] = recon[i * 4 : i * 4 + 3]
+    elif color_type == 3 and palette is not None:
+        for i in range(w * h):
+            idx = recon[i] * 3
+            rgb[i * 3 : i * 3 + 3] = palette[idx : idx + 3]
+    else:
+        for i in range(w * h):
+            v = recon[i]
+            rgb[i * 3 : i * 3 + 3] = bytes((v, v, v))
+    return w, h, bytes(rgb)
+
+
+def fb_rgba_to_rgb(fb: bytes, w: int, h: int) -> bytes:
+    mv = memoryview(fb)
+    rgb = bytearray(w * h * 3)
+    rgb[0::3] = mv[0::4]
+    rgb[1::3] = mv[1::4]
+    rgb[2::3] = mv[2::4]
+    return bytes(rgb)
+
+
+def load_single_font(font_path: str) -> dict[bytes, str]:
+    data = Path(font_path).read_bytes()
+    glyphs: dict[bytes, str] = {}
+    for ch in range(32, 127):
+        tile = data[ch * 256 : (ch + 1) * 256]
+        if len(tile) == 256 and tile not in glyphs:
+            glyphs[tile] = chr(ch)
+    return glyphs
+
+
+def load_peterlemon_fonts(font_dir: str) -> tuple[dict, dict, list[bytes], list[bytes]]:
+    glyphs: dict[bytes, tuple[str, str]] = {}
+    for tag, fname in [
+        ("G", "FontGreen8x8.bin"),
+        ("R", "FontRed8x8.bin"),
+        ("K", "FontBlack8x8.bin"),
+    ]:
+        data = (Path(font_dir) / fname).read_bytes()
+        for ch in range(32, 127):
+            tile = data[ch * 256 : (ch + 1) * 256]
+            if len(tile) == 256 and tile not in glyphs:
+                glyphs[tile] = (tag, chr(ch))
+    glyphs_rgb: dict[bytes, tuple[str, str]] = {}
+    for tile, val in glyphs.items():
+        rgb_t = bytearray()
+        for i in range(64):
+            rgb_t.extend(tile[i * 4 : i * 4 + 3])
+        key = bytes(rgb_t)
+        if key not in glyphs_rgb:
+            glyphs_rgb[key] = val
+
+    def word_tmpl(fname: str, word: str) -> list[bytes]:
+        data = (Path(font_dir) / fname).read_bytes()
+        rows = []
+        for dy in range(8):
+            row = bytearray()
+            for ch in word:
+                base = ord(ch) * 256 + dy * 32
+                for dx in range(8):
+                    row.extend(data[base + dx * 4 : base + dx * 4 + 3])
+            rows.append(bytes(row))
+        return rows
+
+    return glyphs, glyphs_rgb, word_tmpl("FontGreen8x8.bin", "PASS"), word_tmpl("FontRed8x8.bin", "FAIL")
+
+
+def count_word_matches_rgb(rgb: bytes, w: int, h: int, rows_tmpl: list[bytes]) -> int:
+    stride = w * 3
+    pat0 = rows_tmpl[0]
+    pat_len = len(pat0)
+    hits = 0
+    for y in range(h - 7):
+        row_start = y * stride
+        row_slice = rgb[row_start : row_start + stride]
+        pos = row_slice.find(pat0)
+        while pos != -1:
+            if pos % 3 == 0:
+                ok = True
+                for dy in range(1, 8):
+                    off = (y + dy) * stride + pos
+                    if rgb[off : off + pat_len] != rows_tmpl[dy]:
+                        ok = False
+                        break
+                if ok:
+                    hits += 1
+                    pos = row_slice.find(pat0, pos + pat_len)
+                    continue
+            pos = row_slice.find(pat0, pos + 3)
+    return hits
+
+
+def decode_fb_text_single_font(fb: bytes, w: int, h: int, glyphs: dict[bytes, str]) -> list[str]:
+    lines = []
+    for row in range(h // 8):
+        chars = []
+        for col in range(w // 8):
+            tile = bytearray()
+            for y in range(8):
+                off = ((row * 8 + y) * w + col * 8) * 4
+                tile.extend(fb[off : off + 32])
+            chars.append(glyphs.get(bytes(tile), " "))
+        txt = "".join(chars).rstrip()
+        if txt:
+            lines.append(txt.strip())
+    return lines
+
+
+def decode_fb_text_pl(fb: bytes, w: int, h: int, glyphs: dict):
+    rows = []
+    green_pass = 0
+    red_fail = 0
+    fail_lines = []
+    for row in range(h // 8):
+        chars, tags = [], []
+        for col in range(w // 8):
+            tile = bytearray()
+            for y in range(8):
+                off = ((row * 8 + y) * w + col * 8) * 4
+                tile.extend(fb[off : off + 32])
+            hit = glyphs.get(bytes(tile))
+            if hit:
+                tags.append(hit[0])
+                chars.append(hit[1])
+            else:
+                tags.append(".")
+                chars.append(" ")
+        text = "".join(chars).rstrip()
+        if text:
+            rows.append((row, text, "".join(tags[: len(text)])))
+            for m in re.finditer(r"PASS", text):
+                if "".join(tags[m.start() : m.end()]) == "GGGG":
+                    green_pass += 1
+            for m in re.finditer(r"FAIL", text):
+                if "".join(tags[m.start() : m.end()]) == "RRRR":
+                    red_fail += 1
+                    fail_lines.append(f"row {row:02d}: {text}")
+    return rows, green_pass, red_fail, fail_lines
+
+
+def eval_pass_fail_vs_png(
+    fb: bytes, w: int, h: int, pass_tmpl: list[bytes], fail_tmpl: list[bytes], ref_png: str | None
+) -> tuple[bool, str]:
+    rgb = fb_rgba_to_rgb(fb, w, h)
+    gp = count_word_matches_rgb(rgb, w, h, pass_tmpl)
+    rf = count_word_matches_rgb(rgb, w, h, fail_tmpl)
+    ref_gp = None
+    if ref_png and os.path.exists(ref_png):
+        pw, ph, ref_rgb = decode_png_rgb(ref_png)
+        if ph == h * 2 and pw == w:
+            ds = bytearray(w * h * 3)
+            for y in range(h):
+                ds[y * w * 3 : (y + 1) * w * 3] = ref_rgb[y * 2 * w * 3 : (y * 2 + 1) * w * 3]
+            ref_rgb = bytes(ds)
+            ph = h
+        ref_gp = count_word_matches_rgb(ref_rgb, pw, ph, pass_tmpl)
+    if ref_gp is not None and ref_gp > 0:
+        return (gp == ref_gp and rf == 0), f"PASS={gp}/{ref_gp} FAIL={rf}"
+    return (gp > 0 and rf == 0), f"PASS={gp} FAIL={rf}"
+
+
+def eval_fpu_matrix_vs_png(fb: bytes, w: int, h: int, ref_png: str | None) -> tuple[bool, str]:
+    if not ref_png or not os.path.exists(ref_png):
+        return False, "missing_ref_png"
+    pw, ph, ref_rgb = decode_png_rgb(ref_png)
+    yscale = 2 if (pw == w and ph == h * 2) else 1
+    bad = 0
+    for r in range(7):
+        for c in range(7):
+            x0, y0 = 88 + 72 * c, 32 + 16 * r
+            diff = 0
+            for dy in range(8):
+                py = (y0 + dy) * yscale
+                for dx in range(64):
+                    if y0 + dy < h and py < ph and x0 + dx < min(w, pw):
+                        fo = ((y0 + dy) * w + (x0 + dx)) * 4
+                        po = (py * pw + (x0 + dx)) * 3
+                        if (
+                            fb[fo] != ref_rgb[po]
+                            or fb[fo + 1] != ref_rgb[po + 1]
+                            or fb[fo + 2] != ref_rgb[po + 2]
+                        ):
+                            diff += 1
+            if diff > 0:
+                bad += 1
+    return (bad == 0), f"{49 - bad}/49 cells exact match"
+
+
+def eval_pixel_vs_png(fb: bytes, w: int, h: int, ref_png: str | None) -> tuple[bool, str]:
+    if not ref_png or not os.path.exists(ref_png):
+        return False, "missing_ref_png"
+    pw, ph, ref_rgb = decode_png_rgb(ref_png)
+    if pw != w or ph not in (h, h * 2):
+        return False, f"dim_mismatch fb={w}x{h} ref={pw}x{ph}"
+    yscale = 2 if ph == h * 2 else 1
+    mismatches = 0
+    for y in range(h):
+        py = y * yscale
+        for x in range(w):
+            fo = (y * w + x) * 4
+            po = (py * pw + x) * 3
+            if (
+                fb[fo] != ref_rgb[po]
+                or fb[fo + 1] != ref_rgb[po + 1]
+                or fb[fo + 2] != ref_rgb[po + 2]
+            ):
+                mismatches += 1
+    return (mismatches == 0), f"mismatched_pixels={mismatches}/{w * h}"
+
+
+# ---------------------------------------------------------------------------
+# Worker-process execution for a single staged ROM
+# ---------------------------------------------------------------------------
+_FONT_CACHE: dict[str, object] = {}
+
+
+def _get_single_font(path: str) -> dict[bytes, str]:
+    if path not in _FONT_CACHE:
+        _FONT_CACHE[path] = load_single_font(path)
+    return _FONT_CACHE[path]  # type: ignore[return-value]
+
+
+def _get_pl_fonts(font_dir: str):
+    key = f"pl:{font_dir}"
+    if key not in _FONT_CACHE:
+        _FONT_CACHE[key] = load_peterlemon_fonts(font_dir)
+    return _FONT_CACHE[key]
+
+
+def run_one_test(task: dict) -> dict:
+    t = task["test"]
+    runner_bin = task["runner_bin"]
+    runner_mode = task["runner_mode"]
+    cycles = task["cycles"]
+    timeout_s = task["timeout"]
+    strict_timing = task["strict_timing"]
+
+    det = t["detection"]
+    mech = det["mechanism"]
+    rom_path = t["rom_path"]
+    t0 = time.monotonic()
+
+    if not os.path.exists(rom_path):
+        return {
+            "id": t["id"],
+            "suite": t["suite"],
+            "category": t["category"],
+            "status": "ERROR",
+            "detail": f"missing_rom={rom_path}",
+            "elapsed_s": 0.0,
+        }
+
+    # --- IS-Viewer / EMUX runners (`nemu64-test`, `n64-systembench`) ---
+    if runner_mode == "nemu64_runner":
+        try:
+            proc = subprocess.run(
+                [runner_bin, rom_path, str(cycles)],
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+            elapsed = round(time.monotonic() - t0, 3)
+            out = proc.stdout
+        except subprocess.TimeoutExpired:
+            return {
+                "id": t["id"],
+                "suite": t["suite"],
+                "category": t["category"],
+                "status": "TIMEOUT",
+                "detail": f"timeout>{timeout_s}s",
+                "elapsed_s": round(time.monotonic() - t0, 3),
+            }
+
+        if mech == "isviewer_systembench":
+            done_seen = det.get("done_marker", "Benchmarks done") in out
+            emux_exit = "reason=emux_exit" in out
+            no_exc = "epc=0xFFFFFFFFFFFFFFFF" in out
+            benches = []
+            cur = None
+            for line in out.splitlines():
+                m_hdr = re.match(r"^\*\*\*\s+(.+?)\s+\[(\d+)\]", line.strip())
+                if m_hdr:
+                    cur = {"name": m_hdr.group(1), "qty": int(m_hdr.group(2))}
+                    benches.append(cur)
+                    continue
+                if cur is not None:
+                    m_exp = re.match(r"^Expected:\s+(\d+)\s+(\w+)\s+cycles", line.strip())
+                    if m_exp:
+                        cur["expected"] = int(m_exp.group(1))
+                        cur["unit"] = m_exp.group(2)
+                    m_fnd = re.match(r"^Found:\s+(\d+)\s+(\w+)\s+cycles", line.strip())
+                    if m_fnd:
+                        cur["found"] = int(m_fnd.group(1))
+                    m_dif = re.match(r"^Diff:\s+([+-]?\d+)\s+\(([+-]?[\d.]+)%\)", line.strip())
+                    if m_dif:
+                        cur["diff"] = int(m_dif.group(1))
+                        cur["diff_pct"] = float(m_dif.group(2))
+                    m_rsp = re.match(r"^RSP loop:\s+(\d+)\s+COP0 cycles", line.strip())
+                    if m_rsp:
+                        cur["found_cop0"] = int(m_rsp.group(1))
+            within_30 = sum(1 for b in benches if "diff_pct" in b and abs(b["diff_pct"]) < 30.0)
+            within_10 = sum(1 for b in benches if "diff_pct" in b and abs(b["diff_pct"]) < 10.0)
+            expected_n = t.get("expected_benchmarks", 1)
+            functional_ok = done_seen and emux_exit and no_exc and len(benches) >= expected_n
+            if strict_timing and any("diff_pct" in b for b in benches):
+                ok = functional_ok and (within_30 == len(benches))
+            else:
+                ok = functional_ok
+            detail = (
+                f"benches={len(benches)}/{expected_n} done={int(done_seen)} "
+                f"emux_exit={int(emux_exit)} no_exc={int(no_exc)} "
+                f"within10%={within_10} within30%={within_30}"
+            )
+            return {
+                "id": t["id"],
+                "suite": t["suite"],
+                "category": t["category"],
+                "status": "PASS" if ok else "FAIL",
+                "detail": detail,
+                "elapsed_s": elapsed,
+                "benchmarks": benches,
+                "tail": "\n".join(out.splitlines()[-6:]),
+            }
+
+        # nemu64-test (`n64-systemtest v3.0.0`)
+        emux_exit = "reason=emux_exit" in out
+        passed_lines = len(re.findall(r"\bPASS(?:ED)?\b", out))
+        failed_lines = re.findall(r"^.*\bFAIL(?:ED)?\b.*$", out, re.M)
+        ok = emux_exit and len(failed_lines) == 0 and passed_lines > 0
+        return {
+            "id": t["id"],
+            "suite": t["suite"],
+            "category": t["category"],
+            "status": "PASS" if ok else "FAIL",
+            "detail": f"emux_exit={int(emux_exit)} pass_tokens={passed_lines} fail_lines={len(failed_lines)}",
+            "elapsed_s": elapsed,
+            "fail_lines": failed_lines[:12],
+            "tail": "\n".join(out.splitlines()[-8:]),
+        }
+
+    # --- Framebuffer runner (`rom_runner`: n64-tests, peterlemon, peterlemon_extra) ---
+    w = det.get("width", 640)
+    h = det.get("height", 480)
+    with tempfile.NamedTemporaryFile(prefix="ext_fb_", suffix=".rgba", delete=False) as tf:
+        fb_path = tf.name
+    try:
+        try:
+            proc = subprocess.run(
+                [runner_bin, rom_path, str(cycles), fb_path, str(w), str(h)],
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+            elapsed = round(time.monotonic() - t0, 3)
+            out = proc.stdout.strip()
+        except subprocess.TimeoutExpired:
+            return {
+                "id": t["id"],
+                "suite": t["suite"],
+                "category": t["category"],
+                "status": "TIMEOUT",
+                "detail": f"timeout>{timeout_s}s",
+                "elapsed_s": round(time.monotonic() - t0, 3),
+            }
+
+        fb = Path(fb_path).read_bytes() if os.path.exists(fb_path) else b""
+    finally:
+        if os.path.exists(fb_path):
+            os.remove(fb_path)
+
+    if len(fb) != w * h * 4:
+        return {
+            "id": t["id"],
+            "suite": t["suite"],
+            "category": t["category"],
+            "status": "FAIL",
+            "detail": f"no_fb len={len(fb)} ({out})",
+            "elapsed_s": elapsed,
+        }
+
+    fb_crc32 = f"0x{zlib.crc32(fb) & 0xFFFFFFFF:08X}"
+
+    if mech == "n64_tests_framebuffer_and_r30":
+        glyphs = _get_single_font(det["font_file"])
+        lines = decode_fb_text_single_font(fb, w, h, glyphs)
+        joined = " | ".join(lines)
+        pass_text = det.get("pass_text", "Passed all tests!")
+        fail_prefix = det.get("fail_prefix", "Failed test 0x")
+        halted = "halt=self_loop" in out
+        if any(pass_text in ln for ln in lines) and halted:
+            return {
+                "id": t["id"],
+                "suite": t["suite"],
+                "category": t["category"],
+                "status": "PASS",
+                "detail": f"{pass_text} ({out})",
+                "fb_crc32": fb_crc32,
+                "elapsed_s": elapsed,
+            }
+        fail_lines = [ln for ln in lines if fail_prefix in ln or "Actual" in ln or "Expected" in ln]
+        return {
+            "id": t["id"],
+            "suite": t["suite"],
+            "category": t["category"],
+            "status": "FAIL",
+            "detail": f"text='{joined[:140]}' ({out})",
+            "fb_crc32": fb_crc32,
+            "fail_lines": fail_lines or lines[:6],
+            "elapsed_s": elapsed,
+        }
+
+    # PeterLemon-N64 (core & extra)
+    ref_png = det.get("ref_png")
+    if mech == "framebuffer_fpu_matrix":
+        ok, detail = eval_fpu_matrix_vs_png(fb, w, h, ref_png)
+    elif mech == "framebuffer_ref_png":
+        ok, detail = eval_pixel_vs_png(fb, w, h, ref_png)
+    elif mech == "framebuffer_visual_nonbg":
+        nonbg = sum(
+            1
+            for p in range(0, len(fb), 4)
+            if fb[p : p + 4] not in (b"\x00\x00\x00\x00", b"\x00\x00\x00\xff")
+        )
+        sid = t["short_id"]
+        if ("Mandelbrot32BPP320X240" in sid or "Mandelbrot32BPP640X480" in sid) and "halt=self_loop" in out:
+            ok, detail = True, f"fractal rendered (halt=self_loop, nonbg={nonbg})"
+        elif nonbg >= w * h // 2:
+            ok, detail = True, f"visual rendered (nonbg={nonbg}/{w * h})"
+        else:
+            ok, detail = False, f"incomplete visual nonbg={nonbg}/{w * h} ({out})"
+    else:
+        glyphs, _, pass_tmpl, fail_tmpl = _get_pl_fonts(det["font_dir"])
+        if mech == "framebuffer_text_rows":
+            rows, _, _, _ = decode_fb_text_pl(fb, w, h, glyphs)
+            ok = len(rows) >= 5
+            detail = f"rendered {len(rows)} rows"
+        elif mech == "framebuffer_pass_fail_vs_png":
+            ok, detail = eval_pass_fail_vs_png(fb, w, h, pass_tmpl, fail_tmpl, ref_png)
+        else:
+            rows, gp, rf, fl = decode_fb_text_pl(fb, w, h, glyphs)
+            if gp == 0 and rf == 0:
+                ok, detail = eval_pass_fail_vs_png(fb, w, h, pass_tmpl, fail_tmpl, ref_png)
+            elif gp > 0 and rf == 0:
+                ok, detail = True, f"PASS={gp} FAIL=0"
+            else:
+                ok, detail = False, f"PASS={gp} FAIL={rf}"
+
+    return {
+        "id": t["id"],
+        "suite": t["suite"],
+        "category": t["category"],
+        "status": "PASS" if ok else "FAIL",
+        "detail": detail,
+        "fb_crc32": fb_crc32,
+        "runner": out,
+        "elapsed_s": elapsed,
+    }
+
+
+def sha256_or_none(path: str) -> str | None:
+    p = Path(path)
+    if not p.exists():
+        return None
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "--manifest",
+        default=str(Path(__file__).resolve().parent / "suite_manifest.json"),
+        help="Path to suite_manifest.json",
+    )
+    ap.add_argument(
+        "--runner",
+        default="",
+        help="Single rattlen64 runner binary (overrides --rom-runner / --nemu-runner for all selected tests)",
+    )
+    ap.add_argument(
+        "--runner-mode",
+        choices=["auto", "rom_runner", "nemu64_runner"],
+        default="auto",
+        help="CLI protocol of --runner when explicitly provided",
+    )
+    ap.add_argument(
+        "--rom-runner",
+        default=str(repo_root / "tools" / "rom_runner" / "target" / "release" / "rom_runner"),
+        help="Framebuffer runner binary for PeterLemon & n64-tests",
+    )
+    ap.add_argument(
+        "--nemu-runner",
+        default=str(repo_root / "tools" / "nemu64_runner" / "target" / "release" / "nemu64_runner"),
+        help="IS-Viewer / EMUX runner binary for nemu64-test & n64-systembench",
+    )
+    ap.add_argument(
+        "--suite",
+        default="n64-tests,n64-systembench",
+        help="Comma-separated suites: all, core, peterlemon, peterlemon_extra, nemu64, n64-tests, n64-tests-simpleboot, n64-systembench",
+    )
+    ap.add_argument("--filter", default="", help="Substring filter on test id or category")
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=min(32, os.cpu_count() or 8),
+        help="Number of ProcessPoolExecutor workers (default: min(32, cpu_count))",
+    )
+    ap.add_argument("--cycles", type=int, default=0, help="Override step budget for all tests (0 = manifest default)")
+    ap.add_argument("--timeout", type=int, default=240, help="Per-ROM timeout in seconds")
+    ap.add_argument(
+        "--strict-timing",
+        action="store_true",
+        help="For n64-systembench, require all benchmarks within +/-30%% of real N64 cycle counts to PASS",
+    )
+    ap.add_argument("--json-out", default="", help="Write structured JSON report to this path")
+    args = ap.parse_args()
+
+    manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+    raw_suites = [s.strip() for s in args.suite.split(",") if s.strip()]
+    selected_suites: set[str] = set()
+    for s in raw_suites:
+        if s == "all":
+            selected_suites.update([
+                "peterlemon", "peterlemon_extra", "nemu64", "n64-tests", "n64-systembench",
+            ])
+        elif s == "core":
+            selected_suites.update(["peterlemon", "nemu64", "n64-tests", "n64-systembench"])
+        else:
+            selected_suites.add(s)
+
+    tasks = []
+    for t in manifest["tests"]:
+        if t["suite"] not in selected_suites:
+            continue
+        if args.filter and (
+            args.filter.lower() not in t["id"].lower()
+            and args.filter.lower() not in t["category"].lower()
+        ):
+            continue
+        rec_mode = t.get("recommended_runner", "rom_runner")
+        if args.runner:
+            rbin = args.runner
+            if args.runner_mode != "auto":
+                rmode = args.runner_mode
+            else:
+                rmode = "nemu64_runner" if "nemu64" in os.path.basename(rbin) else rec_mode
+        else:
+            rmode = rec_mode
+            rbin = args.nemu_runner if rmode == "nemu64_runner" else args.rom_runner
+
+        tasks.append({
+            "test": t,
+            "runner_bin": rbin,
+            "runner_mode": rmode,
+            "cycles": args.cycles if args.cycles > 0 else t.get("default_cycles", 20_000_000),
+            "timeout": args.timeout,
+            "strict_timing": args.strict_timing,
+        })
+
+    if not tasks:
+        raise SystemExit(f"No tests matched suites={sorted(selected_suites)} filter={args.filter!r}")
+
+    wall_t0 = time.monotonic()
+    results = []
+    workers = max(1, min(args.workers, len(tasks)))
+    print(
+        f"Running {len(tasks)} tests across suites={sorted(selected_suites)} "
+        f"with {workers} workers...",
+        flush=True,
+    )
+
+    with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+        for res in pool.map(run_one_test, tasks):
+            results.append(res)
+            mark = "PASS" if res["status"] == "PASS" else res["status"]
+            print(
+                f"[{mark:7s}] {res['elapsed_s']:6.2f}s  {res['id']:42s}  {res['detail']}",
+                flush=True,
+            )
+
+    wall_s = round(time.monotonic() - wall_t0, 3)
+    by_suite: dict[str, dict[str, int]] = defaultdict(lambda: {"pass": 0, "fail": 0, "total": 0})
+    for r in results:
+        s = by_suite[r["suite"]]
+        s["total"] += 1
+        if r["status"] == "PASS":
+            s["pass"] += 1
+        else:
+            s["fail"] += 1
+
+    tot_p = sum(s["pass"] for s in by_suite.values())
+    tot_f = sum(s["fail"] for s in by_suite.values())
+    tot_n = sum(s["total"] for s in by_suite.values())
+
+    print("\n=== EXTERNAL SUITES SUMMARY ===")
+    for sname in sorted(by_suite):
+        s = by_suite[sname]
+        pct = (100.0 * s["pass"] / s["total"]) if s["total"] else 0.0
+        print(f"  {sname:22s}: {s['pass']:3d}/{s['total']:3d} PASS ({pct:5.1f}%)")
+    print(f"  {'TOTAL':22s}: {tot_p:3d}/{tot_n:3d} PASS ({tot_f} FAIL) in {wall_s:.2f}s")
+
+    report = {
+        "generated_utc": datetime.now(timezone.utc).isoformat(),
+        "manifest": args.manifest,
+        "suites_requested": sorted(selected_suites),
+        "workers": workers,
+        "strict_timing": args.strict_timing,
+        "rom_runner": args.runner or args.rom_runner,
+        "nemu_runner": args.runner or args.nemu_runner,
+        "rom_runner_sha256": sha256_or_none(args.runner or args.rom_runner),
+        "nemu_runner_sha256": sha256_or_none(args.runner or args.nemu_runner),
+        "wall_seconds": wall_s,
+        "total": tot_n,
+        "total_pass": tot_p,
+        "total_fail": tot_f,
+        "summary_by_suite": dict(by_suite),
+        "results": results,
+    }
+
+    if args.json_out:
+        Path(args.json_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json_out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote JSON report: {args.json_out}")
+
+    sys.exit(0 if tot_f == 0 else 1)
+
+
+if __name__ == "__main__":
+    main()

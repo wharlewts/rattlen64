@@ -1,0 +1,113 @@
+//! Rattle differential fuzzing harness for Track 1: RSP Vector Unit (`rattlen64_rsp`).
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use std::io::Read;
+use rattlen64_rsp::Rsp;
+
+fn parse_hex_u32(s: &str) -> u32 {
+    let mut val: u32 = 0;
+    for b in s.as_bytes() {
+        let c = *b;
+        let d = if c >= b'0' && c <= b'9' {
+            (c - b'0') as u32
+        } else if c >= b'a' && c <= b'f' {
+            (c - b'a' + 10) as u32
+        } else if c >= b'A' && c <= b'F' {
+            (c - b'A' + 10) as u32
+        } else {
+            0
+        };
+        val = (val << 4) | d;
+    }
+    val
+}
+
+fn enc_vc(e: u32, vt: u32, vs: u32, vd: u32, funct: u32) -> u32 {
+    (0x12u32 << 26)
+        | (1u32 << 25)
+        | ((e & 15) << 21)
+        | ((vt & 31) << 16)
+        | ((vs & 31) << 11)
+        | ((vd & 31) << 6)
+        | (funct & 63)
+}
+
+fn handle_line(rsp: &mut Rsp, line: &str) {
+    let mut toks: Vec<&str> = Vec::new();
+    for t in line.split_whitespace() {
+        toks.push(t);
+    }
+    if toks.len() < 59 {
+        return;
+    }
+
+    let funct = parse_hex_u32(toks[0]) & 63;
+    let e = parse_hex_u32(toks[1]) & 15;
+    let vd_reg = (parse_hex_u32(toks[2]) & 31) as usize;
+    let vs_reg = (parse_hex_u32(toks[3]) & 31) as usize;
+    let vt_reg = (parse_hex_u32(toks[4]) & 31) as usize;
+
+    // Reset relevant VU registers cleanly
+    rsp.vpr[vd_reg] = [0u16; 8];
+    rsp.vpr[vt_reg] = [0u16; 8];
+    rsp.vpr[vs_reg] = [0u16; 8];
+
+    // Deterministic initialization order (matches rsp_oracle.cpp exactly)
+    for i in 0usize..8 {
+        rsp.vpr[vd_reg][i] = parse_hex_u32(toks[21 + i]) as u16;
+    }
+    for i in 0usize..8 {
+        rsp.vpr[vt_reg][i] = parse_hex_u32(toks[13 + i]) as u16;
+    }
+    if vs_reg != vd_reg && vs_reg != vt_reg {
+        for i in 0usize..8 {
+            rsp.vpr[vs_reg][i] = parse_hex_u32(toks[5 + i]) as u16;
+        }
+    } else if funct < 0x30 && funct != 0x1D && funct != 0x02 && funct != 0x0A {
+        for i in 0usize..8 {
+            rsp.vpr[vs_reg][i] = parse_hex_u32(toks[5 + i]) as u16;
+        }
+    }
+
+    for i in 0usize..8 {
+        rsp.acc_hi[i] = parse_hex_u32(toks[29 + i]) as u16;
+        rsp.acc_mid[i] = parse_hex_u32(toks[37 + i]) as u16;
+        rsp.acc_lo[i] = parse_hex_u32(toks[45 + i]) as u16;
+    }
+
+    rsp.vco = parse_hex_u32(toks[53]) as u16;
+    rsp.vcc = parse_hex_u32(toks[54]) as u16;
+    rsp.vce = (parse_hex_u32(toks[55]) & 0xFF) as u8;
+    rsp.div_in = parse_hex_u32(toks[56]) as u16;
+    rsp.div_out = parse_hex_u32(toks[57]) as u16;
+    rsp.div_dp = parse_hex_u32(toks[58]) != 0;
+
+    let word = enc_vc(e, vt_reg as u32, vs_reg as u32, vd_reg as u32, funct);
+    rsp.write_imem_u32(0, word);
+    rsp.set_pc(0);
+    rsp.unhalt();
+    let _ = rsp.step();
+
+    let vd = rsp.vpr[vd_reg];
+    let dp: u32 = if rsp.div_dp { 1 } else { 0 };
+    println!(
+        "{:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:04x} {:02x} {:04x} {:04x} {}",
+        vd[0], vd[1], vd[2], vd[3], vd[4], vd[5], vd[6], vd[7],
+        rsp.acc_hi[0], rsp.acc_hi[1], rsp.acc_hi[2], rsp.acc_hi[3], rsp.acc_hi[4], rsp.acc_hi[5], rsp.acc_hi[6], rsp.acc_hi[7],
+        rsp.acc_mid[0], rsp.acc_mid[1], rsp.acc_mid[2], rsp.acc_mid[3], rsp.acc_mid[4], rsp.acc_mid[5], rsp.acc_mid[6], rsp.acc_mid[7],
+        rsp.acc_lo[0], rsp.acc_lo[1], rsp.acc_lo[2], rsp.acc_lo[3], rsp.acc_lo[4], rsp.acc_lo[5], rsp.acc_lo[6], rsp.acc_lo[7],
+        rsp.vco, rsp.vcc, rsp.vce, rsp.div_in, rsp.div_out, dp
+    );
+}
+
+fn main() {
+    let mut input = String::new();
+    let _ = std::io::stdin().read_to_string(&mut input);
+    let mut rsp = Rsp::new();
+    for line in input.lines() {
+        if !line.trim().is_empty() {
+            handle_line(&mut rsp, line);
+        }
+    }
+}

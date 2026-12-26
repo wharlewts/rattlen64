@@ -1,0 +1,18 @@
+[workspace]
+members = [
+  "crates/bits",
+  "crates/bus",
+  "crates/cop0_tlb",
+  "crates/cache",
+  "crates/rcp_dma",
+  "crates/rsp",
+  "crates/rdp",
+  "crates/pif",
+  "crates/vi_ai",
+  "crates/vr4300",
+  "crates/n64",
+  "crates/history",
+]
+
+[policy]
+mode = "strict"

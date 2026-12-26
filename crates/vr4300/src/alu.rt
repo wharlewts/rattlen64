@@ -1,0 +1,160 @@
+//! VR4300i integer ALU, immediate ALU, shift, and register-trap instructions.
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 16
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu.vhd
+#![dialect(Rust)]
+
+use crate::Cpu;
+use rattlen64_bits::{
+    mips_funct, mips_imm16, mips_opcode, mips_rd, mips_rs, mips_rt, mips_sa, sign_ext16, sign_ext32,
+};
+
+/// Execute I-type integer ALU instructions (ADDI/ADDIU/SLTI/SLTIU/ANDI/ORI/XORI/LUI/DADDI/DADDIU).
+pub fn exec_imm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+    let op = mips_opcode(word);
+    let rs_val = cpu.read_gpr(mips_rs(word));
+    let rt = mips_rt(word);
+    let imm_u16 = mips_imm16(word) as u16;
+    let imm_se = sign_ext16(imm_u16);
+    match op {
+        0x08 => {
+            // ADDI: 32-bit signed add with integer overflow trap (ExcCode 12)
+            let a = rs_val as u32;
+            let b = imm_se as u32;
+            let sum = a.wrapping_add(b);
+            if ((a ^ sum) & (b ^ sum) & 0x8000_0000) != 0 {
+                cpu.raise_exception(12, cur_pc, was_delay_slot);
+            } else {
+                cpu.write_gpr(rt, sign_ext32(sum));
+            }
+        }
+        0x09 => {
+            let sum = (rs_val as u32).wrapping_add(imm_se as u32);
+            cpu.write_gpr(rt, sign_ext32(sum));
+        }
+        0x0A => cpu.write_gpr(rt, if (rs_val as i64) < (imm_se as i64) { 1 } else { 0 }),
+        0x0B => cpu.write_gpr(rt, if rs_val < imm_se { 1 } else { 0 }),
+        0x0C => cpu.write_gpr(rt, rs_val & (imm_u16 as u64)),
+        0x0D => cpu.write_gpr(rt, rs_val | (imm_u16 as u64)),
+        0x0E => cpu.write_gpr(rt, rs_val ^ (imm_u16 as u64)),
+        0x0F => cpu.write_gpr(rt, sign_ext32((imm_u16 as u32) << 16)),
+        0x18 => {
+            // DADDI: 64-bit signed add with integer overflow trap (ExcCode 12)
+            let sum = rs_val.wrapping_add(imm_se);
+            if ((rs_val ^ sum) & (imm_se ^ sum) & 0x8000_0000_0000_0000) != 0 {
+                cpu.raise_exception(12, cur_pc, was_delay_slot);
+            } else {
+                cpu.write_gpr(rt, sum);
+            }
+        }
+        0x19 => cpu.write_gpr(rt, rs_val.wrapping_add(imm_se)),
+        _ => {}
+    }
+}
+
+/// Execute 32-bit and 64-bit SPECIAL shift instructions.
+pub fn exec_special_shift(cpu: &mut Cpu, word: u32) {
+    let funct = mips_funct(word);
+    let rs_val = cpu.read_gpr(mips_rs(word));
+    let rt_val = cpu.read_gpr(mips_rt(word));
+    let rd = mips_rd(word);
+    let sa5 = mips_sa(word) & 0x1F;
+    let v5 = (rs_val & 0x1F) as u32;
+    let v6 = (rs_val & 0x3F) as u32;
+    let sa32 = sa5 + 32;
+    let res = match funct {
+        0x00 => sign_ext32((rt_val as u32) << sa5),
+        0x02 => sign_ext32((rt_val as u32) >> sa5),
+        // VR4300i hardware SRA/SRAV shift the full 64-bit rt arithmetically, then sign-extend low 32 bits.
+        0x03 => sign_ext32(((rt_val as i64) >> sa5) as u32),
+        0x04 => sign_ext32((rt_val as u32) << v5),
+        0x06 => sign_ext32((rt_val as u32) >> v5),
+        0x07 => sign_ext32(((rt_val as i64) >> v5) as u32),
+        0x14 => rt_val << v6,
+        0x16 => rt_val >> v6,
+        0x17 => ((rt_val as i64) >> v6) as u64,
+        0x38 => rt_val << sa5,
+        0x3A => rt_val >> sa5,
+        0x3B => ((rt_val as i64) >> sa5) as u64,
+        0x3C => rt_val << sa32,
+        0x3E => rt_val >> sa32,
+        0x3F => ((rt_val as i64) >> sa32) as u64,
+        _ => return,
+    };
+    cpu.write_gpr(rd, res);
+}
+
+/// Execute SPECIAL register-trap instructions (TGE/TGEU/TLT/TLTU/TEQ/TNE).
+fn exec_special_trap(cpu: &mut Cpu, funct: u32, rs: u64, rt: u64, cur_pc: u64, was_ds: bool) {
+    let trap = match funct {
+        0x30 => (rs as i64) >= (rt as i64),
+        0x31 => rs >= rt,
+        0x32 => (rs as i64) < (rt as i64),
+        0x33 => rs < rt,
+        0x34 => rs == rt,
+        0x36 => rs != rt,
+        _ => false,
+    };
+    if trap {
+        cpu.raise_exception(13, cur_pc, was_ds);
+    }
+}
+
+/// Execute SPECIAL integer arithmetic and logical instructions.
+pub fn exec_special_alu(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+    let funct = mips_funct(word);
+    let rs = cpu.read_gpr(mips_rs(word));
+    let rt = cpu.read_gpr(mips_rt(word));
+    let rd = mips_rd(word);
+    match funct {
+        0x20 => {
+            let a = rs as u32;
+            let b = rt as u32;
+            let sum = a.wrapping_add(b);
+            if ((a ^ sum) & (b ^ sum) & 0x8000_0000) != 0 {
+                cpu.raise_exception(12, cur_pc, was_delay_slot);
+            } else {
+                cpu.write_gpr(rd, sign_ext32(sum));
+            }
+        }
+        0x21 => cpu.write_gpr(rd, sign_ext32((rs as u32).wrapping_add(rt as u32))),
+        0x22 => {
+            let a = rs as u32;
+            let b = rt as u32;
+            let diff = a.wrapping_sub(b);
+            if ((a ^ b) & (a ^ diff) & 0x8000_0000) != 0 {
+                cpu.raise_exception(12, cur_pc, was_delay_slot);
+            } else {
+                cpu.write_gpr(rd, sign_ext32(diff));
+            }
+        }
+        0x23 => cpu.write_gpr(rd, sign_ext32((rs as u32).wrapping_sub(rt as u32))),
+        0x24 => cpu.write_gpr(rd, rs & rt),
+        0x25 => cpu.write_gpr(rd, rs | rt),
+        0x26 => cpu.write_gpr(rd, rs ^ rt),
+        0x27 => cpu.write_gpr(rd, !(rs | rt)),
+        0x2A => cpu.write_gpr(rd, if (rs as i64) < (rt as i64) { 1 } else { 0 }),
+        0x2B => cpu.write_gpr(rd, if rs < rt { 1 } else { 0 }),
+        0x2C => {
+            let sum = rs.wrapping_add(rt);
+            if ((rs ^ sum) & (rt ^ sum) & 0x8000_0000_0000_0000) != 0 {
+                cpu.raise_exception(12, cur_pc, was_delay_slot);
+            } else {
+                cpu.write_gpr(rd, sum);
+            }
+        }
+        0x2D => cpu.write_gpr(rd, rs.wrapping_add(rt)),
+        0x2E => {
+            let diff = rs.wrapping_sub(rt);
+            if ((rs ^ rt) & (rs ^ diff) & 0x8000_0000_0000_0000) != 0 {
+                cpu.raise_exception(12, cur_pc, was_delay_slot);
+            } else {
+                cpu.write_gpr(rd, diff);
+            }
+        }
+        0x2F => cpu.write_gpr(rd, rs.wrapping_sub(rt)),
+        0x30..=0x36 => exec_special_trap(cpu, funct, rs, rt, cur_pc, was_delay_slot),
+        _ => {}
+    }
+}

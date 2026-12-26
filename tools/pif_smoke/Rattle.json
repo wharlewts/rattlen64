@@ -1,0 +1,24 @@
+{
+  "name": "pif_smoke",
+  "version": "0.1.0",
+  "crates": {
+    "pif_smoke": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_pif",
+        "rattlen64_history"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_pif": {
+      "version": "0.1.0",
+      "path": "../../crates/pif"
+    },
+    "rattlen64_history": {
+      "version": "0.1.0",
+      "path": "../../crates/history"
+    }
+  }
+}

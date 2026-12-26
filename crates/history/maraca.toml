@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_history"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Verified N64 content-addressed 4 KiB page-diff snapshot container (N64S/v1), exponential-thinning rewind Tape, and .m64 input stream parser"

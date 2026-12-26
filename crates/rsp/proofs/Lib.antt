@@ -1,0 +1,6 @@
+-- Default proof tactic for rattlen64_rsp.
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+from native.List use elements, get_elem?, lengths
+
+pub ruleset default_tactic = (auto, at_set_same, at_set_other, elements, lengths)

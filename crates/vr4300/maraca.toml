@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_vr4300"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Verified NEC VR4300i (MIPS III) CPU state and integer/branch/memory/COP0 interpreter for rattlen64"

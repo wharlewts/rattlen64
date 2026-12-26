@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_vi_ai"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Formally verified N64 Video Interface (VI) scanline/interrupt timing and Audio Interface (AI) 2-entry DMA FIFO crate"

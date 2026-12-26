@@ -1,0 +1,44 @@
+//! Verified NEC VR4300i COP0 system control, 32-entry joint TLB, address
+//! translation, Count/Compare timer, and exception entry.
+//!
+//! Pure plain-data state (zero IO, zero unsafe, `#![total]`, zero axioms).
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapters 4, 5, 6
+//! - https://n64brew.dev/wiki/VR4300
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_TLB_instr.vhd
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_TLB_data.vhd
+//! - https://github.com/CTSRD-CHERI/sail-cheri-mips/blob/master/mips/mips_tlb.sail
+//! - US5263140A (Variable page size per entry TLB)
+//! - US5774709A (Branch delay slot handling with single EPC)
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod cop0;
+pub mod exception;
+pub mod tlb;
+pub mod translate;
+
+pub use cop0::{
+    next_random, Cop0, CAUSE_BD, CAUSE_EXCCODE_MASK, CAUSE_IP_MASK, CAUSE_IP7, COP0_BADVADDR,
+    COP0_CAUSE, COP0_COMPARE, COP0_CONFIG, COP0_CONTEXT, COP0_COUNT, COP0_ENTRYHI, COP0_ENTRYLO0,
+    COP0_ENTRYLO1, COP0_EPC, COP0_ERROREPC, COP0_INDEX, COP0_LLADDR, COP0_PAGEMASK, COP0_PRID,
+    COP0_RANDOM, COP0_STATUS, COP0_TAGHI, COP0_TAGLO, COP0_WATCHHI, COP0_WATCHLO, COP0_WIRED,
+    COP0_XCONTEXT, MODE_KERNEL, MODE_SUPERVISOR, MODE_USER, STATUS_BEV, STATUS_ERL, STATUS_EXL,
+    STATUS_IE, STATUS_IM_MASK, STATUS_KSU_MASK, STATUS_KX, STATUS_SX, STATUS_UX,
+};
+pub use exception::{
+    eret, exc_vector, next_epc_on_exception, raise_exception, ExcCode, VEC_BEV_GENERAL,
+    VEC_BEV_TLB_REFILL, VEC_BEV_XTLB_REFILL, VEC_GENERAL, VEC_TLB_REFILL, VEC_XTLB_REFILL,
+};
+pub use tlb::{
+    entry_matches, normalize_page_mask, tlb_lookup, tlb_probe, tlb_read, tlb_write_index,
+    tlb_write_random, Tlb, TlbEntry, TlbLookup, PAGEMASK_16KB, PAGEMASK_16MB, PAGEMASK_1MB,
+    PAGEMASK_256KB, PAGEMASK_4KB, PAGEMASK_4MB, PAGEMASK_64KB, TLB_ENTRIES,
+};
+pub use translate::{
+    fault_vaddr, kseg0_phys, kseg1_phys, translate_kseg0, translate_kseg1, translate_vaddr,
+    TranslateError, TranslateResult, Translation, KSEG0_BASE, KSEG0_END, KSEG1_BASE, KSEG1_END,
+};

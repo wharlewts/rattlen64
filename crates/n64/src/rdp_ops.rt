@@ -1,0 +1,133 @@
+//! Verified RDP (`rattlen64_rdp`) command processor, DP MMIO bank, `SyncFull -> MI_INTR_DP`,
+//! and `FillRectangle` pixel-fill integration for `rattlen64_n64`.
+//!
+//! Hardware Reference:
+//! - https://n64brew.dev/wiki/Reality_Display_Processor
+//! - `ares/ares/n64/rdp/{io.cpp, render.cpp}`
+//! - `N64_MiSTer/rtl/{RDP.vhd, RDP_command.vhd}`
+#![dialect(Rust)]
+
+use crate::N64;
+use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
+use rattlen64_rdp::{
+    align_dp_addr, fetch_cmd_word, DPC_CLR_FREEZE, OP_FILL_RECT, STEP_EXECUTED,
+};
+
+/// Mirror `n64.rdp` DP MMIO state into `n64.bus.dp` and `n64.rsp.cop0[8..16]`.
+pub fn sync_rdp_mirrors(n64: &mut N64) {
+    let st = n64.rdp.read_status();
+    n64.bus.dp.start = n64.rdp.start;
+    n64.bus.dp.end = n64.rdp.end;
+    n64.bus.dp.current = n64.rdp.current;
+    n64.bus.dp.status = st;
+    n64.bus.dp.clock = n64.rdp.clock;
+    n64.bus.dp.bufbusy = n64.rdp.bufbusy;
+    n64.bus.dp.pipebusy = n64.rdp.pipebusy;
+    n64.bus.dp.tmem = n64.rdp.tmem;
+    n64.bus.dp.fb_addr = n64.rdp.color_image_addr;
+    n64.bus.dp.fb_width = (n64.rdp.color_image_width as u32).wrapping_add(1);
+    n64.bus.dp.fb_size = n64.rdp.color_image_size as u32;
+    n64.bus.dp.fill_color = n64.rdp.fill_color;
+    n64.rsp.cop0[8] = n64.rdp.start;
+    n64.rsp.cop0[9] = n64.rdp.end;
+    n64.rsp.cop0[10] = n64.rdp.current;
+    n64.rsp.cop0[11] = st;
+    n64.rsp.cop0[12] = n64.rdp.clock;
+    n64.rsp.cop0[13] = n64.rdp.bufbusy;
+    n64.rsp.cop0[14] = n64.rdp.pipebusy;
+    n64.rsp.cop0[15] = n64.rdp.tmem;
+}
+
+/// Read a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) from `n64.rdp`.
+pub fn rdp_read_mmio_n64(n64: &N64, offset: u32) -> u32 {
+    n64.rdp.read_mmio(offset)
+}
+
+/// Write a single pixel inside `FillRectangle` to `bus.rdram` (16-bit RGBA5551 or 32-bit RGBA8888).
+fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32) {
+    let fb_addr = n64.rdp.color_image_addr;
+    let fb_w = (n64.rdp.color_image_width as u32).wrapping_add(1);
+    let fb_size = n64.rdp.color_image_size;
+    let color = n64.rdp.fill_color;
+    let idx = y.wrapping_mul(fb_w).wrapping_add(x);
+    if fb_size == 2 {
+        let px = if (x & 1) == 0 { (color >> 16) & 0xFFFF } else { color & 0xFFFF };
+        let dst = fb_addr.wrapping_add(idx << 1) as usize;
+        if dst.wrapping_add(1) < n64.bus.rdram.len() {
+            n64.bus.rdram[dst] = ((px >> 8) & 0xFF) as u8;
+            n64.bus.rdram[dst.wrapping_add(1)] = (px & 0xFF) as u8;
+        }
+    } else if fb_size == 3 {
+        let dst = fb_addr.wrapping_add(idx << 2) as usize;
+        if dst.wrapping_add(3) < n64.bus.rdram.len() {
+            n64.bus.rdram[dst] = ((color >> 24) & 0xFF) as u8;
+            n64.bus.rdram[dst.wrapping_add(1)] = ((color >> 16) & 0xFF) as u8;
+            n64.bus.rdram[dst.wrapping_add(2)] = ((color >> 8) & 0xFF) as u8;
+            n64.bus.rdram[dst.wrapping_add(3)] = (color & 0xFF) as u8;
+        }
+    }
+}
+
+/// Execute RDP `FillRectangle` (`0x36`) pixel fills into `bus.rdram`.
+fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64) {
+    let xh = (((cmd >> 44) & 0x0FFF) as u32) >> 2;
+    let yh = (((cmd >> 32) & 0x0FFF) as u32) >> 2;
+    let xl = (((cmd >> 12) & 0x0FFF) as u32) >> 2;
+    let yl = ((cmd & 0x0FFF) as u32) >> 2;
+    let y_end = if yh >= yl { yh.wrapping_sub(yl).wrapping_add(1) } else { 0 };
+    let x_end = if xh >= xl { xh.wrapping_sub(xl).wrapping_add(1) } else { 0 };
+    let y_cap = if y_end > 512 { 512 } else { y_end };
+    let x_cap = if x_end > 640 { 640 } else { x_end };
+    for dy in 0u32..y_cap {
+        let y = yl.wrapping_add(dy);
+        for dx in 0u32..x_cap {
+            rdp_write_fill_pixel(n64, xl.wrapping_add(dx), y);
+        }
+    }
+}
+
+/// Drain all complete queued RDP commands from `[rdp.current, rdp.end)` (bounded for totality),
+/// executing `FillRectangle` pixel fills and raising `MI_INTR_DP` on `SyncFull` (`0x29`).
+pub fn rdp_run_commands(n64: &mut N64) {
+    if n64.rdp.freeze {
+        sync_rdp_mirrors(n64);
+        return;
+    }
+    let cur = align_dp_addr(n64.rdp.current);
+    let end = align_dp_addr(n64.rdp.end);
+    if cur >= end {
+        let _ = n64.rdp.step_one_cmd(&n64.bus.rdram, &n64.bus.sp_dmem);
+        sync_rdp_mirrors(n64);
+        return;
+    }
+    let max_cmds = end.wrapping_sub(cur) >> 3;
+    for _step in 0u32..max_cmds {
+        let cmd_addr = n64.rdp.current;
+        let xbus = n64.rdp.xbus_dmem_dma;
+        let w0 = fetch_cmd_word(xbus, cmd_addr, &n64.bus.rdram, &n64.bus.sp_dmem);
+        let op = ((w0 >> 56) & 0x3F) as u8;
+        let st = n64.rdp.step_one_cmd(&n64.bus.rdram, &n64.bus.sp_dmem);
+        if st != STEP_EXECUTED {
+            break;
+        }
+        if op == OP_FILL_RECT {
+            rdp_exec_fill_rect(n64, w0);
+        }
+        if n64.rdp.take_sync_full_irq() {
+            mi_raise_intr(&mut n64.bus.mi, MI_INTR_DP);
+            n64.dp_sync_count = n64.dp_sync_count.wrapping_add(1);
+        }
+    }
+    sync_rdp_mirrors(n64);
+}
+
+/// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
+pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
+    n64.rdp.write_mmio(offset, val);
+    let reg = (offset & 0x1F) >> 2;
+    if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !n64.rdp.freeze {
+        rdp_run_commands(n64);
+    } else {
+        sync_rdp_mirrors(n64);
+    }
+}

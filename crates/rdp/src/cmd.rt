@@ -1,0 +1,257 @@
+//! Headless N64 RDP command FIFO fetch (RDRAM 24-bit & XBUS DMEM 4 KiB wrap)
+//! and architectural state update / `SyncFull` IRQ engine.
+//!
+//! Strictly read-only on `rdram: &[u8]` and `dmem: &[u8]` (Memory Noninterference:
+//! headless RDP never mutates RDRAM or DMEM).
+//!
+//! Hardware References:
+//! - `ares/ares/n64/rdp/render.cpp`
+//! - `N64_MiSTer/rtl/RDP.vhd` & `RDP_command.vhd`
+//! - `parallel-rdp/interface.cpp`
+//! - `docs/extracted/rdp_command_spec.md` §2–§4
+#![dialect(Rust)]
+
+use crate::opcodes::{
+    cmd_word_len, OP_FILL_RECT, OP_SET_BLEND_COLOR, OP_SET_COLOR_IMAGE, OP_SET_COMBINE,
+    OP_SET_DEPTH_IMAGE, OP_SET_ENV_COLOR, OP_SET_FILL_COLOR, OP_SET_FOG_COLOR,
+    OP_SET_OTHER_MODES, OP_SET_PRIM_COLOR, OP_SET_PRIM_DEPTH, OP_SET_SCISSOR,
+    OP_SET_TEXTURE_IMAGE, OP_SYNC_FULL, OP_SYNC_LOAD, OP_SYNC_PIPE, OP_SYNC_TILE, OP_TEX_RECT,
+    OP_TEX_RECT_FLIP, OP_TRI_SHADED, OP_TRI_SHADED_TEXTURE, OP_TRI_SHADED_TEXTURE_Z,
+    OP_TRI_SHADED_Z, OP_TRI_TEXTURE, OP_TRI_TEXTURE_Z, OP_TRI_UNSHADED, OP_TRI_UNSHADED_Z,
+};
+use crate::{align_dp_addr, Rdp, DPC_CTR_MASK, DPC_XBUS_MASK};
+
+/// Command step status: idle or frozen (no command executed).
+pub const STEP_IDLE: u8 = 0;
+/// Command step status: executed one complete RDP command.
+pub const STEP_EXECUTED: u8 = 1;
+/// Command step status: halted on an incomplete multi-word command (`CMD_BUSY` remains set).
+pub const STEP_PARTIAL: u8 = 2;
+
+/// Read one byte from backing RDRAM (24-bit address; out-of-range reads return 0).
+fn fetch_rdram_u8(rdram: &[u8], addr: u32) -> u8 {
+    let idx = (addr & 0x00FF_FFFF) as usize;
+    if idx < rdram.len() {
+        rdram[idx]
+    } else {
+        0
+    }
+}
+
+/// Read one byte from 4 KiB SP DMEM (address wrapped modulo 4096 via `& 0x0FFF`).
+fn fetch_dmem_u8(dmem: &[u8], addr: u32) -> u8 {
+    let idx = (addr & DPC_XBUS_MASK) as usize;
+    if idx < dmem.len() {
+        dmem[idx]
+    } else {
+        0
+    }
+}
+
+/// Read one big-endian 32-bit word from XBUS DMEM (4 KiB wrap) or RDRAM (24-bit).
+fn fetch_be_u32(xbus: bool, addr: u32, rdram: &[u8], dmem: &[u8]) -> u32 {
+    if xbus {
+        let b0 = fetch_dmem_u8(dmem, addr) as u32;
+        let b1 = fetch_dmem_u8(dmem, addr.wrapping_add(1)) as u32;
+        let b2 = fetch_dmem_u8(dmem, addr.wrapping_add(2)) as u32;
+        let b3 = fetch_dmem_u8(dmem, addr.wrapping_add(3)) as u32;
+        (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+    } else {
+        let b0 = fetch_rdram_u8(rdram, addr) as u32;
+        let b1 = fetch_rdram_u8(rdram, addr.wrapping_add(1)) as u32;
+        let b2 = fetch_rdram_u8(rdram, addr.wrapping_add(2)) as u32;
+        let b3 = fetch_rdram_u8(rdram, addr.wrapping_add(3)) as u32;
+        (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+    }
+}
+
+/// Fetch one big-endian 64-bit RDP command word from XBUS DMEM or RDRAM.
+pub fn fetch_cmd_word(xbus: bool, addr: u32, rdram: &[u8], dmem: &[u8]) -> u64 {
+    let base = align_dp_addr(addr);
+    let hi = fetch_be_u32(xbus, base, rdram, dmem) as u64;
+    let lo = fetch_be_u32(xbus, base.wrapping_add(4), rdram, dmem) as u64;
+    (hi << 32) | lo
+}
+
+/// Execute `SyncFull (0x29)`: clears `PIPE_BUSY` / `CMD_BUSY` / `START_GCLK`,
+/// raises `sync_full_irq` (for `MI_INTR_DP`), and increments `sync_full_count`.
+pub fn exec_sync_full(rdp: &mut Rdp)
+    ensures { rdp.new.sync_full_irq ≡ true }
+    ensures { rdp.new.pipe_busy ≡ false }
+    ensures { rdp.new.cmd_busy ≡ false }
+    ensures { rdp.new.start_gclk ≡ false }
+    ensures { rdp.new.pipebusy ≡ 0 }
+    ensures { rdp.new.bufbusy ≡ 0 }
+    ensures { rdp.new.current ≡ rdp.old.current }
+{
+    rdp.pipe_busy = false;
+    rdp.pipebusy = 0;
+    rdp.cmd_busy = false;
+    rdp.bufbusy = 0;
+    rdp.start_gclk = false;
+    rdp.sync_full_irq = true;
+    rdp.sync_full_count = rdp.sync_full_count.wrapping_add(1);
+}
+
+/// Execute `SetColorImage (0x3F)` architectural register update.
+fn exec_set_color_image(rdp: &mut Rdp, w0: u64)
+    ensures { rdp.new.current ≡ rdp.old.current }
+{
+    rdp.color_image_format = ((w0 >> 53) & 0x07) as u8;
+    rdp.color_image_size = ((w0 >> 51) & 0x03) as u8;
+    rdp.color_image_width = ((w0 >> 32) & 0x03FF) as u16;
+    rdp.color_image_addr = (w0 & 0x03FF_FFFF) as u32;
+}
+
+/// Execute `SetTextureImage (0x3D)` architectural register update.
+fn exec_set_texture_image(rdp: &mut Rdp, w0: u64)
+    ensures { rdp.new.current ≡ rdp.old.current }
+{
+    rdp.tex_image_format = ((w0 >> 53) & 0x07) as u8;
+    rdp.tex_image_size = ((w0 >> 51) & 0x03) as u8;
+    rdp.tex_image_width = ((w0 >> 32) & 0x03FF) as u16;
+    rdp.tex_image_addr = (w0 & 0x03FF_FFFF) as u32;
+}
+
+/// Execute `SetScissor (0x2D)` architectural register update.
+fn exec_set_scissor(rdp: &mut Rdp, w0: u64)
+    ensures { rdp.new.current ≡ rdp.old.current }
+{
+    rdp.scissor_xh = ((w0 >> 44) & 0x0FFF) as u16;
+    rdp.scissor_yh = ((w0 >> 32) & 0x0FFF) as u16;
+    rdp.scissor_field = ((w0 >> 25) & 1) != 0;
+    rdp.scissor_odd = ((w0 >> 24) & 1) != 0;
+    rdp.scissor_xl = ((w0 >> 12) & 0x0FFF) as u16;
+    rdp.scissor_yl = (w0 & 0x0FFF) as u16;
+}
+
+/// Dispatch one decoded RDP command (`op` in `0x00..=0x3F`) to update architectural state.
+pub fn exec_command(rdp: &mut Rdp, op: u8, w0: u64)
+    ensures { rdp.new.current ≡ rdp.old.current }
+{
+    match op & 0x3F {
+        OP_TRI_UNSHADED | OP_TRI_UNSHADED_Z | OP_TRI_TEXTURE | OP_TRI_TEXTURE_Z
+        | OP_TRI_SHADED | OP_TRI_SHADED_Z | OP_TRI_SHADED_TEXTURE | OP_TRI_SHADED_TEXTURE_Z => {
+            rdp.triangles_count = rdp.triangles_count.wrapping_add(1);
+        }
+        OP_TEX_RECT | OP_TEX_RECT_FLIP | OP_FILL_RECT => {
+            rdp.rects_count = rdp.rects_count.wrapping_add(1);
+        }
+        OP_SYNC_LOAD => rdp.sync_load_count = rdp.sync_load_count.wrapping_add(1),
+        OP_SYNC_PIPE => rdp.sync_pipe_count = rdp.sync_pipe_count.wrapping_add(1),
+        OP_SYNC_TILE => rdp.sync_tile_count = rdp.sync_tile_count.wrapping_add(1),
+        OP_SYNC_FULL => exec_sync_full(rdp),
+        OP_SET_SCISSOR => exec_set_scissor(rdp, w0),
+        OP_SET_PRIM_DEPTH => {
+            rdp.prim_depth_z = ((w0 >> 16) & 0xFFFF) as u16;
+            rdp.prim_depth_dz = (w0 & 0xFFFF) as u16;
+        }
+        OP_SET_OTHER_MODES => rdp.other_modes = w0 & 0x00FF_FFFF_FFFF_FFFF,
+        OP_SET_FILL_COLOR => rdp.fill_color = (w0 & 0xFFFF_FFFF) as u32,
+        OP_SET_FOG_COLOR => rdp.fog_color = (w0 & 0xFFFF_FFFF) as u32,
+        OP_SET_BLEND_COLOR => rdp.blend_color = (w0 & 0xFFFF_FFFF) as u32,
+        OP_SET_PRIM_COLOR => rdp.prim_color = (w0 & 0xFFFF_FFFF) as u32,
+        OP_SET_ENV_COLOR => rdp.env_color = (w0 & 0xFFFF_FFFF) as u32,
+        OP_SET_COMBINE => rdp.combine_mode = w0 & 0x00FF_FFFF_FFFF_FFFF,
+        OP_SET_TEXTURE_IMAGE => exec_set_texture_image(rdp, w0),
+        OP_SET_DEPTH_IMAGE => rdp.depth_image_addr = (w0 & 0x03FF_FFFF) as u32,
+        OP_SET_COLOR_IMAGE => exec_set_color_image(rdp, w0),
+        _ => {}
+    }
+}
+
+/// Mark command buffer drained (no pending complete or partial words).
+fn finish_buffer(rdp: &mut Rdp)
+    ensures { rdp.new.current ≡ rdp.old.current }
+{
+    rdp.dma_busy = false;
+    rdp.end_valid = false;
+    rdp.cmd_busy = false;
+    rdp.bufbusy = 0;
+    rdp.cbuf_ready = true;
+}
+
+/// Execute at most one complete RDP command from the active FIFO (`[current, end)`).
+///
+/// Returns `STEP_IDLE` (`0`) if frozen or empty, `STEP_EXECUTED` (`1`) if one complete
+/// command was decoded and executed, or `STEP_PARTIAL` (`2`) if fewer words than
+/// `cmd_word_len(op)` are available before `end` (leaving `current` unadvanced and
+/// `CMD_BUSY` set until `DPC_END` advances).
+pub fn step_one_cmd(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u8
+    ensures { (rdp.new.current % 8) ≡ 0 }
+    ensures { result ≤ 2 }
+{
+    let cur = align_dp_addr(rdp.current);
+    let end = align_dp_addr(rdp.end);
+    rdp.current = cur;
+    if rdp.freeze {
+        return STEP_IDLE;
+    }
+    if cur >= end {
+        finish_buffer(rdp);
+        return STEP_IDLE;
+    }
+    let avail_words = end.wrapping_sub(cur) >> 3;
+    let w0 = fetch_cmd_word(rdp.xbus_dmem_dma, cur, rdram, dmem);
+    let op = ((w0 >> 56) & 0x3F) as u8;
+    let need_words = cmd_word_len(op);
+    if avail_words < need_words {
+        rdp.cmd_busy = true;
+        if rdp.bufbusy == 0 { rdp.bufbusy = 1; }
+        rdp.pipe_busy = true;
+        if rdp.pipebusy == 0 { rdp.pipebusy = 1; }
+        rdp.start_gclk = true;
+        rdp.dma_busy = false;
+        rdp.end_valid = false;
+        rdp.cbuf_ready = true;
+        return STEP_PARTIAL;
+    }
+    let need_bytes = need_words * 8;
+    rdp.current = align_dp_addr(cur.wrapping_add(need_bytes));
+    rdp.clock = rdp.clock.wrapping_add(need_words) & DPC_CTR_MASK;
+    rdp.commands_executed = rdp.commands_executed.wrapping_add(1);
+    exec_command(rdp, op, w0);
+    if rdp.current >= end {
+        finish_buffer(rdp);
+    }
+    STEP_EXECUTED
+}
+
+/// Process up to `max_cmds` complete RDP commands from `[current, end)`.
+/// Returns the number of complete commands executed.
+pub fn step_dp_bounded(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8], max_cmds: u32) -> u32
+    ensures { (rdp.new.current % 8) ≡ 0 }
+{
+    rdp.current = align_dp_addr(rdp.current);
+    let mut executed: u32 = 0;
+    for _i in 0u32..max_cmds {
+        let st = step_one_cmd(rdp, rdram, dmem);
+        if st != STEP_EXECUTED {
+            break;
+        }
+        executed = executed.wrapping_add(1);
+    }
+    rdp.current = align_dp_addr(rdp.current);
+    executed
+}
+
+/// Drain all complete RDP commands currently available in `[current, end)`.
+///
+/// Terminates statically (`#![total]`) because every command consumes at least 1 word
+/// (`8` bytes), so at most `(end - current) >> 3` commands can execute.
+pub fn step_dp(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u32
+    ensures { (rdp.new.current % 8) ≡ 0 }
+{
+    let cur = align_dp_addr(rdp.current);
+    let end = align_dp_addr(rdp.end);
+    rdp.current = cur;
+    if rdp.freeze {
+        return 0;
+    }
+    if cur >= end {
+        finish_buffer(rdp);
+        return 0;
+    }
+    let max_cmds = end.wrapping_sub(cur) >> 3;
+    step_dp_bounded(rdp, rdram, dmem, max_cmds)
+}

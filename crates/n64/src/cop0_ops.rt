@@ -1,0 +1,141 @@
+//! COP0 instructions (`MFC0`, `DMFC0`, `MTC0`, `DMTC0`, `TLBP`, `TLBR`, `TLBWI`,
+//! `TLBWR`, `ERET`) wired directly to `rattlen64_cop0_tlb`.
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapters 5 & 16
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
+#![dialect(Rust)]
+
+use crate::mem::phys_read_u8;
+use crate::{raise_n64_exc, N64};
+use rattlen64_bits::{mips_funct, mips_opcode, mips_rd, mips_rs, mips_rt, sign_ext32};
+use rattlen64_cop0_tlb::{
+    eret, tlb_probe, tlb_read, tlb_write_index, tlb_write_random, translate_vaddr, ExcCode,
+    TranslateResult, MODE_KERNEL,
+};
+
+/// EMUX `XDETECT` instruction (`encode_xdetect(8, 0, 1)` -> returns supported ext mask in `$8`).
+const EMUX_XDETECT: u32 = 0x4280_0060;
+/// EMUX `XLOG` instruction (`encode_xlog(8, 9, 1)` -> logs `$9` bytes from vaddr `$8`).
+const EMUX_XLOG: u32 = 0x4284_8065;
+/// EMUX `XIOCTL_EXIT` instruction (`encode_xioctl(1)` -> clean headless exit).
+const EMUX_XIOCTL_EXIT: u32 = 0x4200_006C;
+/// EMUX `XIOCTL_FAST` instruction (`encode_xioctl(2)` -> no-op speed hint).
+const EMUX_XIOCTL_FAST: u32 = 0x4200_00AC;
+
+/// Copy up to 4096 bytes of an EMUX `XLOG` string from virtual address `$8` into `n64.emux_log`.
+fn exec_emux_xlog(n64: &mut N64) {
+    let ptr = n64.cpu.read_gpr(8);
+    let raw_len = n64.cpu.read_gpr(9);
+    let len: u64 = if raw_len > 4096 { 4096 } else { raw_len };
+    for i in 0u64..len {
+        let va = ptr.wrapping_add(i);
+        let b = match translate_vaddr(&n64.cop0, &n64.tlb, va, false, false) {
+            TranslateResult::Mapped(t) => phys_read_u8(n64, t.phys, t.cached),
+            TranslateResult::Fault(_) => 0,
+        };
+        n64.emux_log.push(b);
+    }
+}
+
+/// Execute COP0 TLB/ERET sub-instructions (`rs >= 0x10`).
+/// Per VR4300i silicon (`nemu64-test` `reserved.rs`), `funct = 0x10` (old R3000 RFE)
+/// raises `ReservedInstruction`, while all other undefined CO functs are silent no-ops.
+fn exec_cop0_co(n64: &mut N64, funct: u32, cur_pc: u64, was_ds: bool) {
+    match funct {
+        0x01 => tlb_read(&mut n64.cop0, &n64.tlb),
+        0x02 => tlb_write_index(&n64.cop0, &mut n64.tlb),
+        0x06 => {
+            if n64.cop0.wired <= 31
+                && n64.cop0.wired <= n64.cop0.random
+                && n64.cop0.random <= 31
+            {
+                let _ = tlb_write_random(&n64.cop0, &mut n64.tlb);
+            }
+        }
+        0x08 => tlb_probe(&mut n64.cop0, &n64.tlb),
+        0x10 => raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0),
+        0x18 => {
+            let target = eret(&mut n64.cop0);
+            n64.cpu.set_pc(target);
+            n64.cpu.ll_bit = false;
+        }
+        _ => {}
+    }
+}
+
+/// Write a COP0 register preserving the `wired <= random <= 31` invariant.
+fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64) {
+    if n64.cop0.wired <= 31
+        && n64.cop0.wired <= n64.cop0.random
+        && n64.cop0.random <= 31
+    {
+        n64.cop0.write_reg(rd, val);
+    }
+}
+
+/// Dispatch primary opcode `0x10` (COP0) against `n64.cop0` and `n64.tlb`.
+pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+    if word == EMUX_XDETECT {
+        n64.cpu.write_gpr(8, 0x20);
+        return;
+    }
+    if word == EMUX_XLOG {
+        exec_emux_xlog(n64);
+        return;
+    }
+    if word == EMUX_XIOCTL_EXIT {
+        n64.emux_exit = true;
+        return;
+    }
+    if word == EMUX_XIOCTL_FAST {
+        return;
+    }
+    if n64.cop0.effective_mode() != MODE_KERNEL && (n64.cop0.status & 0x1000_0000) == 0 {
+        raise_n64_exc(n64, cur_pc, was_ds, ExcCode::CoprocessorUnusable, 0);
+        return;
+    }
+    let rs = mips_rs(word);
+    let rt = mips_rt(word);
+    let rd = mips_rd(word);
+    if rs >= 0x10 {
+        exec_cop0_co(n64, mips_funct(word), cur_pc, was_ds);
+        return;
+    }
+    match rs {
+        0x00 => n64.cpu.write_gpr(rt, sign_ext32(n64.cop0.read_reg(rd) as u32)),
+        0x01 => n64.cpu.write_gpr(rt, n64.cop0.read_reg(rd)),
+        0x02 | 0x06 | 0x08 => {} // CFC0 / CTC0 / BC0: recognised inert no-ops on VR4300i
+        // VR4300i hardware MTC0 transfers the full 64-bit GPR value (identical to DMTC0).
+        0x04 | 0x05 => write_cop0_checked(n64, rd, n64.cpu.read_gpr(rt)),
+        _ => raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0),
+    }
+}
+
+/// Dispatch COP2 (`0x12`, `0x32`, `0x36`, `0x3A`, `0x3E`): VR4300i has no COP2
+/// unit, only a single 64-bit internal latch for `MFC2`/`DMFC2`/`CFC2`/`MTC2`/`DMTC2`/`CTC2`.
+/// Reference: `nemu64-test/src/tests/cop_unusable/mod.rs`.
+pub fn exec_cop2_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+    if (n64.cop0.status & 0x4000_0000) == 0 {
+        raise_n64_exc(n64, cur_pc, was_ds, ExcCode::CoprocessorUnusable, 0);
+        n64.cop0.cause = (n64.cop0.cause & !0x3000_0000) | 0x2000_0000;
+        return;
+    }
+    let op = mips_opcode(word);
+    if op != 0x12 {
+        raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0);
+        n64.cop0.cause = (n64.cop0.cause & !0x3000_0000) | 0x2000_0000;
+        return;
+    }
+    let rs = mips_rs(word);
+    let rt = mips_rt(word);
+    match rs {
+        0x00 | 0x02 => n64.cpu.write_gpr(rt, sign_ext32(n64.cop2_latch as u32)),
+        0x01 => n64.cpu.write_gpr(rt, n64.cop2_latch),
+        0x04 | 0x05 | 0x06 => n64.cop2_latch = n64.cpu.read_gpr(rt),
+        _ => {
+            raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0);
+            n64.cop0.cause = (n64.cop0.cause & !0x3000_0000) | 0x2000_0000;
+        }
+    }
+}

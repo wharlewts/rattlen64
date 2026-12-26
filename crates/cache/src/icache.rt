@@ -1,0 +1,96 @@
+//! NEC VR4300i 16 KiB direct-mapped I-cache (512 × 32 B lines), VIPT.
+//!
+//! Reference: `N64_MiSTer/rtl/cpu_instrcache.vhd`, NEC VR4300 User's Manual §11.2.
+#![dialect(Rust)]
+
+use crate::{
+    icache_index, icache_line_base, icache_offset, icache_tag, peek_rdram_u32, peek_rdram_u8, Cache,
+};
+
+/// Fill the 32-byte I-cache line indexed by `vaddr` with tag+data from `paddr`.
+pub fn icache_fill_line_vi(cache: &mut Cache, rdram: &[u8], vaddr: u64, paddr: u32) {
+    let idx = icache_index(vaddr as u32);
+    let tag = icache_tag(paddr);
+    if idx >= cache.icache.len() {
+        return;
+    }
+    let line_base = paddr & !0x1Fu32;
+    let mut data = [0u8; 32];
+    for off in 0usize..32 {
+        data[off] = peek_rdram_u8(rdram, line_base.wrapping_add(off as u32));
+    }
+    let mut line = cache.icache[idx];
+    line.valid = true;
+    line.tag = tag;
+    line.data = data;
+    cache.icache[idx] = line;
+    cache.fill_count = cache.fill_count.wrapping_add(1);
+}
+
+/// Write back a 32-byte I-cache line `idx` to backing RDRAM (`CACHE 0x18` HitWriteBack_I).
+pub fn icache_writeback_index(cache: &mut Cache, rdram: &mut [u8], idx: usize) {
+    if idx >= cache.icache.len() {
+        return;
+    }
+    let line = cache.icache[idx];
+    let base = icache_line_base(line.tag, idx);
+    for off in 0usize..32 {
+        let dst = base.wrapping_add(off as u32) as usize;
+        if dst < rdram.len() {
+            rdram[dst] = line.data[off];
+        }
+    }
+    cache.wb_count = cache.wb_count.wrapping_add(1);
+}
+
+/// Fetch a big-endian 32-bit instruction word through the 16 KiB I-cache (VIPT).
+pub fn icache_fetch_u32_vi(cache: &mut Cache, rdram: &[u8], vaddr: u64, paddr: u32) -> u32 {
+    let aligned_p = paddr & !3u32;
+    let idx = icache_index(vaddr as u32);
+    let tag = icache_tag(aligned_p);
+    if idx >= cache.icache.len() {
+        return 0;
+    }
+    let existing = cache.icache[idx];
+    if !existing.valid || existing.tag != tag {
+        icache_fill_line_vi(cache, rdram, vaddr, aligned_p);
+    }
+    if idx >= cache.icache.len() {
+        return 0;
+    }
+    let line = cache.icache[idx];
+    let off = icache_offset(aligned_p) & 0x1C;
+    let b0 = line.data[off] as u32;
+    let b1 = line.data[off + 1] as u32;
+    let b2 = line.data[off + 2] as u32;
+    let b3 = line.data[off + 3] as u32;
+    (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+}
+
+/// Identity-indexed wrappers (KSEG0 / physical callers).
+pub fn icache_fill_line(cache: &mut Cache, rdram: &[u8], paddr: u32) {
+    icache_fill_line_vi(cache, rdram, paddr as u64, paddr);
+}
+
+pub fn icache_fetch_u32(cache: &mut Cache, rdram: &[u8], paddr: u32) -> u32 {
+    icache_fetch_u32_vi(cache, rdram, paddr as u64, paddr)
+}
+
+/// Side-effect-free I-cache peek: returns cached instruction on hit, else backing RDRAM word.
+pub fn peek_icache_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> u32 {
+    let aligned = paddr & !3u32;
+    let idx = icache_index(aligned);
+    let tag = icache_tag(aligned);
+    if idx < cache.icache.len() {
+        let line = cache.icache[idx];
+        if line.valid && line.tag == tag {
+            let off = icache_offset(aligned) & 0x1C;
+            let b0 = line.data[off] as u32;
+            let b1 = line.data[off + 1] as u32;
+            let b2 = line.data[off + 2] as u32;
+            let b3 = line.data[off + 3] as u32;
+            return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
+        }
+    }
+    peek_rdram_u32(rdram, aligned)
+}

@@ -1,0 +1,512 @@
+//! RSP COP2 Vector ALU (VU): 8-lane 16-bit SIMD multiply/MAC, add/sub/abs,
+//! logic, compare/clip/merge, and accumulator readout (`VSAR`).
+//!
+//! Hardware References:
+//! - `N64_MiSTer/rtl/RSP_vector.vhd` & `RSP_core.vhd`
+//! - `ares/ares/n64/rsp/interpreter-vpu.cpp`
+//! - `parallel-rsp/rsp/vfunctions.cpp` & `r64emu/doc/rsp.md`
+#![dialect(Rust)]
+
+use crate::{vtable, Rsp};
+
+fn clamp_i32_to_i16(x: i32) -> u16 {
+    if x > 32767 {
+        0x7FFF
+    } else if x < -32768 {
+        0x8000
+    } else {
+        (x as i16) as u16
+    }
+}
+
+fn bit_is_set(mask: u16, bit: u32) -> bool {
+    ((mask >> (bit & 15)) & 1) != 0
+}
+
+fn set_bit(mask: u16, bit: u32, val: bool) -> u16 {
+    let b = 1u16 << (bit & 15);
+    if val { mask | b } else { mask & !b }
+}
+
+fn set_bit_u8(mask: u8, bit: u32, val: bool) -> u8 {
+    let b = 1u8 << (bit & 7);
+    if val { mask | b } else { mask & !b }
+}
+
+fn exec_vmac_lane(
+    rsp: &mut Rsp,
+    funct: u32,
+    n: usize,
+    a_u: u64,
+    b_u: u64,
+    a_s: i64,
+    b_s: i64,
+    acc_prev: i64,
+) -> u16 {
+    if n >= 8 {
+        return 0;
+    }
+    match funct {
+        0x08 => {
+            let p = acc_prev.wrapping_add(a_s.wrapping_mul(b_s).wrapping_mul(2));
+            rsp.acc_set_u64(n, p as u64);
+            rsp.clamp_signed(n)
+        }
+        0x09 => {
+            let p = acc_prev.wrapping_add(a_s.wrapping_mul(b_s).wrapping_mul(2));
+            rsp.acc_set_u64(n, p as u64);
+            rsp.clamp_vmacu(n)
+        }
+        0x0C => {
+            let p = acc_prev.wrapping_add(((a_u.wrapping_mul(b_u)) >> 16) as i64);
+            rsp.acc_set_u64(n, p as u64);
+            rsp.clamp_unsigned_lo(n)
+        }
+        0x0D => {
+            let p = acc_prev.wrapping_add(a_s.wrapping_mul(b_u as i64));
+            rsp.acc_set_u64(n, p as u64);
+            rsp.clamp_signed(n)
+        }
+        0x0E => {
+            let p = acc_prev.wrapping_add((a_u as i64).wrapping_mul(b_s));
+            rsp.acc_set_u64(n, p as u64);
+            rsp.clamp_unsigned_lo(n)
+        }
+        0x0F => {
+            let hi_mid = (((rsp.acc_hi[n] as u32) << 16) | (rsp.acc_mid[n] as u32)) as i32;
+            let sum = hi_mid.wrapping_add((a_s.wrapping_mul(b_s)) as i32) as u32;
+            rsp.acc_hi[n] = ((sum >> 16) & 0xFFFF) as u16;
+            rsp.acc_mid[n] = (sum & 0xFFFF) as u16;
+            rsp.clamp_signed(n)
+        }
+        _ => 0,
+    }
+}
+
+fn exec_vmul(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    let mut out = [0u16; 8];
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let a_u = vs_v[n] as u64;
+            let b_u = vt_v[n] as u64;
+            let a_s = (vs_v[n] as i16) as i64;
+            let b_s = (vt_v[n] as i16) as i64;
+            let acc_prev = rsp.acc_get_i64(n);
+            let res: u16 = match funct {
+                0x00 => {
+                    let p = a_s.wrapping_mul(b_s).wrapping_mul(2).wrapping_add(0x8000);
+                    rsp.acc_set_u64(n, p as u64);
+                    rsp.clamp_signed(n)
+                }
+                0x01 => {
+                    let p = a_s.wrapping_mul(b_s).wrapping_mul(2).wrapping_add(0x8000);
+                    rsp.acc_set_u64(n, p as u64);
+                    rsp.clamp_vmacu(n)
+                }
+                0x04 => {
+                    let p = (a_u.wrapping_mul(b_u)) >> 16;
+                    rsp.acc_set_u64(n, p);
+                    rsp.acc_lo[n]
+                }
+                0x05 => {
+                    let p = a_s.wrapping_mul(b_u as i64);
+                    rsp.acc_set_u64(n, p as u64);
+                    rsp.acc_mid[n]
+                }
+                0x06 => {
+                    let p = (a_u as i64).wrapping_mul(b_s);
+                    rsp.acc_set_u64(n, p as u64);
+                    rsp.acc_lo[n]
+                }
+                0x07 => {
+                    let p = a_s.wrapping_mul(b_s) << 16;
+                    rsp.acc_set_u64(n, p as u64);
+                    rsp.clamp_signed(n)
+                }
+                _ => exec_vmac_lane(rsp, funct, n, a_u, b_u, a_s, b_s, acc_prev),
+            };
+            out[n] = res;
+        }
+    }
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vabs(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    let mut out = [0u16; 8];
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let sa = vs_v[n] as i16;
+            let b = vt_v[n];
+            if sa < 0 {
+                if (b as i16) == -32768 {
+                    rsp.acc_lo[n] = 0x8000;
+                    out[n] = 0x7FFF;
+                } else {
+                    let neg = 0u16.wrapping_sub(b);
+                    rsp.acc_lo[n] = neg;
+                    out[n] = neg;
+                }
+            } else if sa > 0 {
+                rsp.acc_lo[n] = b;
+                out[n] = b;
+            } else {
+                rsp.acc_lo[n] = 0;
+                out[n] = 0;
+            }
+        }
+    }
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vadd_sub(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    let mut out = [0u16; 8];
+    let old_vco = rsp.vco;
+    let mut new_vco: u16 = 0;
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let a = vs_v[n];
+            let b = vt_v[n];
+            let carry = if bit_is_set(old_vco, i) { 1i32 } else { 0i32 };
+            match funct {
+                0x10 => {
+                    let s = ((a as i16) as i32).wrapping_add((b as i16) as i32).wrapping_add(carry);
+                    rsp.acc_lo[n] = (s & 0xFFFF) as u16;
+                    out[n] = clamp_i32_to_i16(s);
+                }
+                0x11 => {
+                    let s = ((a as i16) as i32).wrapping_sub((b as i16) as i32).wrapping_sub(carry);
+                    rsp.acc_lo[n] = (s & 0xFFFF) as u16;
+                    out[n] = clamp_i32_to_i16(s);
+                }
+                0x14 => {
+                    let s = (a as u32).wrapping_add(b as u32);
+                    rsp.acc_lo[n] = (s & 0xFFFF) as u16;
+                    out[n] = (s & 0xFFFF) as u16;
+                    new_vco = set_bit(new_vco, i, (s >> 16) != 0);
+                }
+                0x15 => {
+                    let s = (a as u32).wrapping_sub(b as u32);
+                    rsp.acc_lo[n] = (s & 0xFFFF) as u16;
+                    out[n] = (s & 0xFFFF) as u16;
+                    new_vco = set_bit(new_vco, i, (s >> 16) != 0);
+                    new_vco = set_bit(new_vco, i.wrapping_add(8), s != 0);
+                }
+                _ => {}
+            }
+        }
+    }
+    rsp.vco = new_vco;
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vlogic(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    let mut out = [0u16; 8];
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let a = vs_v[n];
+            let b = vt_v[n];
+            let r = match funct {
+                0x28 => a & b,
+                0x29 => !(a & b),
+                0x2A => a | b,
+                0x2B => !(a | b),
+                0x2C => a ^ b,
+                0x2D => !(a ^ b),
+                _ => 0,
+            };
+            rsp.acc_lo[n] = r;
+            out[n] = r;
+        }
+    }
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vcmp_vmrg(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    let mut out = [0u16; 8];
+    let old_vco = rsp.vco;
+    let old_vcc = rsp.vcc;
+    let mut new_vcc: u16 = 0;
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let a = vs_v[n];
+            let b = vt_v[n];
+            let sa = a as i16;
+            let sb = b as i16;
+            let lo = bit_is_set(old_vco, i);
+            let hi = bit_is_set(old_vco, i.wrapping_add(8));
+            let cond = match funct {
+                0x20 => sa < sb || (sa == sb && lo && hi),
+                0x21 => !hi && a == b,
+                0x22 => hi || a != b,
+                0x23 => sa > sb || (sa == sb && (!lo || !hi)),
+                0x27 => bit_is_set(old_vcc, i),
+                _ => false,
+            };
+            let sel = if cond { a } else { b };
+            rsp.acc_lo[n] = sel;
+            out[n] = sel;
+            if funct != 0x27 {
+                new_vcc = set_bit(new_vcc, i, cond);
+            }
+        }
+    }
+    rsp.vco = 0;
+    if funct != 0x27 {
+        rsp.vcc = new_vcc;
+    }
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vcl(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    let mut out = [0u16; 8];
+    let old_vco = rsp.vco;
+    let mut new_vcc = rsp.vcc;
+    let old_vce = rsp.vce;
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let a = vs_v[n];
+            let b = vt_v[n];
+            let sign = bit_is_set(old_vco, i);
+            let ne = bit_is_set(old_vco, i.wrapping_add(8));
+            let sel = if sign {
+                let mut le = bit_is_set(new_vcc, i);
+                if !ne {
+                    let sum32 = (a as u32).wrapping_add(b as u32);
+                    let sum16 = (sum32 & 0xFFFF) as u16;
+                    let carry = (sum32 >> 16) != 0;
+                    let vce_i = ((old_vce >> (i & 7)) & 1) != 0;
+                    le = if vce_i { sum16 == 0 || !carry } else { sum16 == 0 && !carry };
+                    new_vcc = set_bit(new_vcc, i, le);
+                }
+                if le { 0u16.wrapping_sub(b) } else { a }
+            } else {
+                let mut ge = bit_is_set(new_vcc, i.wrapping_add(8));
+                if !ne {
+                    ge = a >= b;
+                    new_vcc = set_bit(new_vcc, i.wrapping_add(8), ge);
+                }
+                if ge { b } else { a }
+            };
+            rsp.acc_lo[n] = sel;
+            out[n] = sel;
+        }
+    }
+    rsp.vcc = new_vcc;
+    rsp.vco = 0;
+    rsp.vce = 0;
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vch(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    let mut out = [0u16; 8];
+    let mut new_vco: u16 = 0;
+    let mut new_vcc: u16 = 0;
+    let mut new_vce: u8 = 0;
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let a = vs_v[n];
+            let b = vt_v[n];
+            let sb = b as i16;
+            let sel = if ((a ^ b) & 0x8000) != 0 {
+                let r = (a.wrapping_add(b)) as i16;
+                let le = r <= 0;
+                new_vcc = set_bit(new_vcc, i, le);
+                new_vcc = set_bit(new_vcc, i.wrapping_add(8), sb < 0);
+                new_vco = set_bit(new_vco, i, true);
+                new_vco = set_bit(new_vco, i.wrapping_add(8), r != 0 && a != !b);
+                new_vce = set_bit_u8(new_vce, i, r == -1);
+                if le { 0u16.wrapping_sub(b) } else { a }
+            } else {
+                let r = (a.wrapping_sub(b)) as i16;
+                let ge = r >= 0;
+                new_vcc = set_bit(new_vcc, i, sb < 0);
+                new_vcc = set_bit(new_vcc, i.wrapping_add(8), ge);
+                new_vco = set_bit(new_vco, i.wrapping_add(8), r != 0 && a != !b);
+                if ge { b } else { a }
+            };
+            rsp.acc_lo[n] = sel;
+            out[n] = sel;
+        }
+    }
+    rsp.vcc = new_vcc;
+    rsp.vco = new_vco;
+    rsp.vce = new_vce;
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vcr(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    let mut out = [0u16; 8];
+    let mut new_vcc: u16 = 0;
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let a = vs_v[n];
+            let b = vt_v[n];
+            let sa = a as i16;
+            let sb = b as i16;
+            let sel = if ((a ^ b) & 0x8000) != 0 {
+                let le = ((sa as i32).wrapping_add(sb as i32).wrapping_add(1)) <= 0;
+                new_vcc = set_bit(new_vcc, i, le);
+                new_vcc = set_bit(new_vcc, i.wrapping_add(8), sb < 0);
+                if le { !b } else { a }
+            } else {
+                let ge = (sa as i32).wrapping_sub(sb as i32) >= 0;
+                new_vcc = set_bit(new_vcc, i, sb < 0);
+                new_vcc = set_bit(new_vcc, i.wrapping_add(8), ge);
+                if ge { b } else { a }
+            };
+            rsp.acc_lo[n] = sel;
+            out[n] = sel;
+        }
+    }
+    rsp.vcc = new_vcc;
+    rsp.vco = 0;
+    rsp.vce = 0;
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vsar(rsp: &mut Rsp, vd: usize, e: u32) {
+    let out = match e {
+        8 => rsp.acc_hi,
+        9 => rsp.acc_mid,
+        10 => rsp.acc_lo,
+        _ => [0u16; 8],
+    };
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vrnd(rsp: &mut Rsp, vd: usize, vs: u32, vt_v: [u16; 8], is_pos: bool) {
+    let mut out = [0u16; 8];
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let mut prod: i64 = (vt_v[n] as i16) as i64;
+            if (vs & 1) != 0 {
+                prod = prod << 16;
+            }
+            let mut acc = rsp.acc_get_i64(n);
+            if (!is_pos && acc < 0) || (is_pos && acc >= 0) {
+                acc = acc.wrapping_add(prod);
+            }
+            rsp.acc_set_u64(n, acc as u64);
+            out[n] = rsp.clamp_signed(n);
+        }
+    }
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vmulq(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    let mut out = [0u16; 8];
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let mut p = ((vs_v[n] as i16) as i32).wrapping_mul((vt_v[n] as i16) as i32);
+            if p < 0 {
+                p = p.wrapping_add(31);
+            }
+            rsp.acc_hi[n] = ((p >> 16) & 0xFFFF) as u16;
+            rsp.acc_mid[n] = (p & 0xFFFF) as u16;
+            rsp.acc_lo[n] = 0;
+            out[n] = clamp_i32_to_i16(p >> 1) & 0xFFF0;
+        }
+    }
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+fn exec_vmacq(rsp: &mut Rsp, vd: usize) {
+    let mut out = [0u16; 8];
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            let mut p = (((rsp.acc_hi[n] as u32) << 16) | (rsp.acc_mid[n] as u32)) as i32;
+            if p < 0 && (p & 32) == 0 {
+                p = p.wrapping_add(32);
+            } else if p >= 32 && (p & 32) == 0 {
+                p = p.wrapping_sub(32);
+            }
+            rsp.acc_hi[n] = ((p >> 16) & 0xFFFF) as u16;
+            rsp.acc_mid[n] = (p & 0xFFFF) as u16;
+            out[n] = clamp_i32_to_i16(p >> 1) & 0xFFF0;
+        }
+    }
+    if vd < 32 {
+        rsp.vpr[vd] = out;
+    }
+}
+
+/// Undocumented RSP VU opcodes (`VSUT`, `VADDB`, ..., `V59`): hardware `VZERO` behavior
+/// (`ares` `interpreter-vpu.cpp:1501`: sets `ACCL = vs + vt`, `vd = 0`).
+fn exec_vzero(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+    for i in 0u32..8 {
+        let n = i as usize;
+        if n < 8 {
+            rsp.acc_lo[n] = vs_v[n].wrapping_add(vt_v[n]);
+        }
+    }
+    if vd < 32 {
+        rsp.vpr[vd] = [0u16; 8];
+    }
+}
+
+/// Top-level COP2 Vector ALU dispatcher (`op = 0x12`, bit 25 = 1).
+pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32) {
+    let e = (word >> 21) & 0x0F;
+    let vt = (word >> 16) & 0x1F;
+    let vs = (word >> 11) & 0x1F;
+    let vd = ((word >> 6) & 0x1F) as usize;
+    let funct = word & 0x3F;
+    let vs_idx = (vs & 0x1F) as usize;
+    let vs_v = if vs_idx < 32 { rsp.vpr[vs_idx] } else { [0u16; 8] };
+    let vt_v = rsp.vpr_broadcast(vt, e);
+    match funct {
+        0x00 | 0x01 | 0x04 | 0x05 | 0x06 | 0x07 | 0x08 | 0x09 | 0x0C | 0x0D | 0x0E | 0x0F => {
+            exec_vmul(rsp, funct, vd, vs_v, vt_v)
+        }
+        0x02 => exec_vrnd(rsp, vd, vs, vt_v, true),
+        0x03 => exec_vmulq(rsp, vd, vs_v, vt_v),
+        0x0A => exec_vrnd(rsp, vd, vs, vt_v, false),
+        0x0B => exec_vmacq(rsp, vd),
+        0x10 | 0x11 | 0x14 | 0x15 => exec_vadd_sub(rsp, funct, vd, vs_v, vt_v),
+        0x13 => exec_vabs(rsp, vd, vs_v, vt_v),
+        0x1D => exec_vsar(rsp, vd, e),
+        0x20 | 0x21 | 0x22 | 0x23 | 0x27 => exec_vcmp_vmrg(rsp, funct, vd, vs_v, vt_v),
+        0x24 => exec_vcl(rsp, vd, vs_v, vt_v),
+        0x25 => exec_vch(rsp, vd, vs_v, vt_v),
+        0x26 => exec_vcr(rsp, vd, vs_v, vt_v),
+        0x28 | 0x29 | 0x2A | 0x2B | 0x2C | 0x2D => exec_vlogic(rsp, funct, vd, vs_v, vt_v),
+        0x30 | 0x31 | 0x32 | 0x33 | 0x34 | 0x35 | 0x36 => {
+            vtable::exec_vdiv(rsp, funct, vd, (vs & 7) as usize, vt, e, vt_v)
+        }
+        0x37 | 0x3F => {} // VNOP / VNULL
+        _ => exec_vzero(rsp, vd, vs_v, vt_v),
+    }
+}

@@ -1,0 +1,107 @@
+//! Explicit N64 power-on / post-IPL3 initial state configuration (`ratnes` discipline:
+//! zero hidden hardware constants inside the transition system).
+//!
+//! Hardware References:
+//! - https://n64brew.dev/wiki/IPL3
+//! - https://n64brew.dev/wiki/VR4300
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) §5.3
+//! - PeterLemon-N64 `CPUTest/CP0/COP0Register` & `CPUTest/DMAAlignment-PI-cart`
+#![dialect(Rust)]
+
+use rattlen64_bits::sign_ext32;
+use rattlen64_bus::{RDRAM_4MB, RDRAM_8MB};
+
+/// Explicit power-on / post-IPL3 hardware parameters for `N64::power_on`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PowerOn {
+    pub rdram_size: usize,
+    pub boot_pc: u64,
+    pub sp_init: u64,
+    pub tv_type: u64,
+    pub cic_seed: u64,
+    pub status_init: u32,
+    pub cause_init: u32,
+    pub epc_init: u64,
+    pub error_epc_init: u64,
+    pub bad_vaddr_init: u64,
+    pub context_init: u64,
+    pub xcontext_init: u64,
+    pub lladdr_init: u32,
+    pub watch_lo_init: u32,
+    pub watch_hi_init: u32,
+    pub fcsr_init: u32,
+    pub pi_dram_init: u32,
+    pub pi_cart_init: u32,
+    pub pi_rd_len_init: u32,
+    pub pi_wr_len_init: u32,
+    /// `Count` ticks per `N64::step` (`0` = PClock/2 half-rate; `1` = 1 tick/step). UNPINNED.
+    pub count_step: u32,
+    /// Steps between `VI_CURRENT` scanline advances (`0` = disabled). UNPINNED.
+    pub vi_line_period: u32,
+    /// Bytes copied by IPL3 from ROM offset `0x1000` into RDRAM at `boot_pc`.
+    pub ipl3_copy_bytes: usize,
+}
+
+impl PowerOn {
+    /// Canonical NTSC CIC-6102 post-IPL3 state with configurable RDRAM size.
+    pub fn ntsc_cic6102(rdram_size: usize, boot_pc_32: u32) -> PowerOn {
+        PowerOn {
+            rdram_size,
+            boot_pc: sign_ext32(boot_pc_32),
+            sp_init: 0xFFFF_FFFF_A400_1FF0,
+            tv_type: 1,
+            cic_seed: 0x3F,
+            // Post-IPL3 VR4300i COP0 state (CU1=1, FR=1, SR=1, KX=SX=UX=1).
+            status_init: 0x2410_00E0,
+            cause_init: 0x3000_0000,
+            epc_init: 0xFFFF_FFFF_FFFF_FFFF,
+            error_epc_init: 0xFFFF_FFFF_FFFF_FFFF,
+            bad_vaddr_init: 0xFFFF_FFFF_FFFF_FFFF,
+            context_init: 0x007F_FFF0,
+            xcontext_init: 0xFFFF_FFFF_FFFF_FFF0,
+            lladdr_init: 0xFFFF_FFFF,
+            watch_lo_init: 0xFFFF_FFFB,
+            watch_hi_init: 0x0000_000F,
+            // Soft-reset (SR=1) FCSR with FS=1 (flush subnormals, standard N64 OS / EverDrive64 init).
+            fcsr_init: 0x0100_0000,
+            // Post-IPL3 PI register state after 1 MiB ROM DMA.
+            pi_dram_init: 0x0010_1000,
+            pi_cart_init: 0x1000_000C,
+            pi_rd_len_init: 0x7F,
+            pi_wr_len_init: 0x7F,
+            count_step: 1,
+            vi_line_period: 512,
+            ipl3_copy_bytes: 0x0010_0000,
+        }
+    }
+
+    /// Canonical NTSC CIC-6102 8 MiB Expansion Pak post-IPL3 configuration.
+    pub fn ntsc_8mb(boot_pc_32: u32) -> PowerOn {
+        PowerOn::ntsc_cic6102(RDRAM_8MB, boot_pc_32)
+    }
+
+    /// Canonical NTSC CIC-6102 4 MiB base console post-IPL3 configuration.
+    pub fn ntsc_4mb(boot_pc_32: u32) -> PowerOn {
+        PowerOn::ntsc_cic6102(RDRAM_4MB, boot_pc_32)
+    }
+
+    /// Cold-boot directly at IPL3 (`0xA400_0040`) with 8 MiB Expansion Pak, CIC-6102 (`0x3F`),
+    /// and `RI_SELECT=0x14`. Suitable for both commercial CIC-6102 ROMs and open-source
+    /// libdragon IPL3 ROMs (such as `nemu64-test.z64`).
+    pub fn ipl3_8mb() -> PowerOn {
+        let mut p = PowerOn::ntsc_cic6102(RDRAM_8MB, 0xA400_0040);
+        p.status_init = 0x3400_0000;
+        p.fcsr_init = 0x0000_0000;
+        p.ipl3_copy_bytes = 0;
+        p
+    }
+
+    /// Cold-boot directly at IPL3 (`0xA400_0040`) with 4 MiB base console RDRAM and CIC-6102 (`0x3F`).
+    pub fn ipl3_4mb() -> PowerOn {
+        let mut p = PowerOn::ntsc_cic6102(RDRAM_4MB, 0xA400_0040);
+        p.status_init = 0x3400_0000;
+        p.fcsr_init = 0x0000_0000;
+        p.ipl3_copy_bytes = 0;
+        p
+    }
+}

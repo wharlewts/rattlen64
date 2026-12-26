@@ -1,0 +1,71 @@
+//! Serial Interface (SI) non-coherent 64-byte DMA engine (PIF RAM <-> RDRAM).
+//!
+//! Hardware Reference:
+//! - `N64_MiSTer/rtl/SI.vhd`
+//! - https://n64brew.dev/wiki/Serial_Interface
+#![dialect(Rust)]
+
+use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_SI};
+use crate::{DmaFootprint, DmaLog, DmaSource};
+use rattlen64_bus::Bus;
+
+/// SI DMA always transfers exactly 64 bytes (`SI.vhd:227-295`).
+pub const SI_DMA_BYTES: u32 = 64;
+/// `SI_STATUS` interrupt bit (bit 12 = `0x1000`).
+pub const SI_STATUS_IRQ: u32 = 0x1000;
+
+/// Clear `SI_STATUS_IRQ` and `MI_INTR_SI` (triggered by any write to `SI_STATUS` `0x0480_0018`).
+pub fn si_clear_irq(bus: &mut Bus) {
+    bus.si.status = bus.si.status & !SI_STATUS_IRQ;
+    mi_clear_intr(&mut bus.mi, MI_INTR_SI);
+}
+
+/// Execute non-coherent 64-byte SI DMA from PIF RAM -> RDRAM (`SI_PIF_AD_RD64B`, `0x0480_0004`).
+///
+/// Writes directly to `bus.rdram` (bypassing VR4300i D-cache!), raises `SI_STATUS_IRQ` +
+/// `MI_INTR_SI`, and records the exact `[dram, dram + 64)` footprint in `log`.
+pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> DmaFootprint {
+    bus.si.pif_ad_rd64b = pif_addr;
+    let dram = bus.si.dram_addr & 0x00FF_FFF8;
+    let mut pif_check = pif_addr & 0x07FF;
+    for i in 0usize..64 {
+        let b = if pif_check < 0x07C0 {
+            0u8
+        } else {
+            bus.pif_ram[i]
+        };
+        let dst = dram.wrapping_add(i as u32) as usize;
+        if dst < bus.rdram.len() {
+            bus.rdram[dst] = b;
+        }
+        pif_check = pif_check.wrapping_add(1) & 0x07FF;
+    }
+    bus.si.status = bus.si.status | SI_STATUS_IRQ;
+    mi_raise_intr(&mut bus.mi, MI_INTR_SI);
+    let fp = DmaFootprint::from_range(DmaSource::SiPifToRdram, dram, dram.wrapping_add(SI_DMA_BYTES));
+    log.record(fp);
+    fp
+}
+
+/// Execute non-coherent 64-byte SI DMA from RDRAM -> PIF RAM (`SI_PIF_AD_WR64B`, `0x0480_0010`).
+///
+/// Reads directly from `bus.rdram` (bypassing VR4300i D-cache!). Zero RDRAM write footprint.
+pub fn si_dma_rdram_to_pif(bus: &mut Bus, pif_addr: u32) {
+    bus.si.pif_ad_wr64b = pif_addr;
+    let dram = bus.si.dram_addr & 0x00FF_FFF8;
+    let mut pif_check = pif_addr & 0x07FF;
+    for i in 0usize..64 {
+        let src = dram.wrapping_add(i as u32) as usize;
+        let b = if src < bus.rdram.len() {
+            bus.rdram[src]
+        } else {
+            0u8
+        };
+        if pif_check >= 0x07C0 {
+            bus.pif_ram[i] = b;
+        }
+        pif_check = pif_check.wrapping_add(1) & 0x07FF;
+    }
+    bus.si.status = bus.si.status | SI_STATUS_IRQ;
+    mi_raise_intr(&mut bus.mi, MI_INTR_SI);
+}

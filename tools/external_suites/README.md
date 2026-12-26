@@ -1,0 +1,60 @@
+# External N64 Hardware Conformance Suites (`tools/external_suites/`)
+
+Unified staging catalog, ROM builders, and parallel `ProcessPoolExecutor` conformance runner for 4 independent open-source N64 hardware test suites.
+
+---
+
+## Supported Suites Summary
+
+No ROM binaries are committed to this repository (ignored by `.gitignore` via `*.z64`, `*.n64`, `*.v64`). Clone or build the upstream open-source test suites locally, generate `suite_manifest.json` with `generate_manifest.py`, and run `run_external_suites.py`.
+
+| # | Suite | Upstream Repo | Staged ROMs | Subtests / Vectors | Pass/Fail Detection | Default Runner |
+| --- | --- | --- | ---: | --- | --- | --- |
+| 1a | `peterlemon` (core) | `PeterLemon/N64` | **125** | 125 ROMs (`CPUTest/` + `CP1/`) | 8×8 Green `PASS` / Red `FAIL` framebuffer decode + ref PNG | `rom_runner` |
+| 1b | `peterlemon_extra` | `PeterLemon/N64` | **65** | `COP1FullMode` (1), `RSPTest` (56), `RDPTest` (2), `RDRAMTest` (1), `Interrupt` (3), `RCP` (2) | Green `PASS` / Red `FAIL` + ref PNG pixel match | `rom_runner` |
+| 2 | `nemu64` | `thelemmy/nemu64-test` | **1** | 118+ subtests (`n64-systemtest v3.0.0`) | EMUX `XLOG` / IS-Viewer + `XIOCTL_EXIT` (`emux_exit`) | `nemu64_runner` |
+| 3 | `n64-tests` (+ `simpleboot`) | `Dillonb/n64-tests` (built with `ARM9/bass` + `chksum64`) | **26** (+ **26** simpleboot = **52**) | **722,800** base case vectors (**3,196,000** instruction executions) across `basic` + 25 exhaustive ALU/shift ROMs | `320×240` RGBA32 framebuffer (`"Passed all tests!"`) + `$r30 == -1` + `halt=self_loop` | `rom_runner` |
+| 4 | `n64-systembench` | `rasky/n64-systembench` (built with `mips-linux-gnu-gcc -mabi=n32`) | **6** (1 full + 5 slices) | **34** `main.c` hardware timing benchmarks + **1** `rsp_bench.S` RSP benchmark (**35 active**) | IS-Viewer (`0xB3FF_0020` / `0xB3FF_0014`) + RDRAM sentinel `0x53595342` at `0xA03F_FF00` + `emux_exit` | `nemu64_runner` |
+
+---
+
+## Files in `tools/external_suites/`
+
+- [`run_external_suites.py`](run_external_suites.py) — Parallel conformance runner (`concurrent.futures.ProcessPoolExecutor`) with structured JSON report output.
+- [`build_systembench.py`](build_systembench.py) — Reproducible freestanding VR4300i (`-mabi=n32`) builder compiling unmodified upstream `rasky/n64-systembench/src/main.c` + 5 subsystem slices (`rdram`, `rcp_io`, `pi`, `si_joybus`, `rsp`) into `.z64` ROMs with IPL3 loader and CIC-6102 checksum.
+- [`generate_manifest.py`](generate_manifest.py) — Generates `suite_manifest.json` with SHA-256 digests from your local test-suite checkouts.
+- [`timing_roms_analysis.md`](timing_roms_analysis.md) — Cycle-accurate VR4300i pipeline notes on `CPUTIMINGNTSC.N64` and `CP1TIMINGNTSC.N64`.
+
+---
+
+## Running the Conformance Suites
+
+```bash
+# 1. Generate suite_manifest.json from your local checkouts
+python3 tools/external_suites/generate_manifest.py \
+  --refs-root /path/to/refs \
+  --rattlen64-root . \
+  --out tools/external_suites/suite_manifest.json
+
+# 2. Run n64-tests + n64-systembench in parallel
+python3 tools/external_suites/run_external_suites.py \
+  --suite n64-tests,n64-systembench \
+  --workers 16 \
+  --json-out /tmp/external_suites_report.json
+
+# 3. Run all 4 core suites (peterlemon + nemu64 + n64-tests + n64-systembench)
+python3 tools/external_suites/run_external_suites.py \
+  --suite core \
+  --workers 16 \
+  --json-out /tmp/core_suites_report.json
+
+# 4. Run the 65 additional PeterLemon RSP/RDP/RDRAM/Interrupt hardware test ROMs
+python3 tools/external_suites/run_external_suites.py \
+  --suite peterlemon_extra \
+  --workers 16
+
+# 5. Enforce strict +/-30% hardware timing accuracy on n64-systembench
+python3 tools/external_suites/run_external_suites.py \
+  --suite n64-systembench \
+  --strict-timing
+```

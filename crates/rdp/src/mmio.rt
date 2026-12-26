@@ -1,0 +1,162 @@
+//! DP MMIO register bank (`0x0410_0000..=0x0410_001F`) read/write semantics.
+//!
+//! Hardware References:
+//! - `ares/ares/n64/rdp/io.cpp`
+//! - `N64_MiSTer/rtl/RDP.vhd` (lines 496-590)
+//! - `gopher64/src/device/rdp.rs`
+//! - `docs/extracted/rdp_command_spec.md` §1
+#![dialect(Rust)]
+
+use crate::{
+    align_dp_addr, Rdp, DPC_ADDR_MASK, DPC_CLR_CLOCK_CTR, DPC_CLR_CMD_CTR, DPC_CLR_FLUSH,
+    DPC_CLR_FREEZE, DPC_CLR_PIPE_CTR, DPC_CLR_TMEM_CTR, DPC_CLR_XBUS_DMEM_DMA, DPC_CTR_MASK,
+    DPC_SET_FLUSH, DPC_SET_FREEZE, DPC_SET_XBUS_DMEM_DMA, DPC_STATUS_CBUF_READY,
+    DPC_STATUS_CMD_BUSY, DPC_STATUS_DMA_BUSY, DPC_STATUS_END_VALID, DPC_STATUS_FLUSH,
+    DPC_STATUS_FREEZE, DPC_STATUS_PIPE_BUSY, DPC_STATUS_START_GCLK, DPC_STATUS_START_VALID,
+    DPC_STATUS_TMEM_BUSY, DPC_STATUS_XBUS_DMEM_DMA,
+};
+
+/// Assemble the 11-bit `DPC_STATUS` (`0x0410_000C`) read value.
+pub fn read_status_word(rdp: &Rdp) -> u32 {
+    let mut s: u32 = 0;
+    if rdp.xbus_dmem_dma { s |= DPC_STATUS_XBUS_DMEM_DMA; }
+    if rdp.freeze { s |= DPC_STATUS_FREEZE; }
+    if rdp.flush { s |= DPC_STATUS_FLUSH; }
+    if rdp.start_gclk { s |= DPC_STATUS_START_GCLK; }
+    if rdp.tmem_busy || rdp.tmem != 0 { s |= DPC_STATUS_TMEM_BUSY; }
+    if rdp.pipe_busy || rdp.pipebusy != 0 { s |= DPC_STATUS_PIPE_BUSY; }
+    if rdp.cmd_busy || rdp.bufbusy != 0 { s |= DPC_STATUS_CMD_BUSY; }
+    if rdp.cbuf_ready { s |= DPC_STATUS_CBUF_READY; }
+    if rdp.dma_busy { s |= DPC_STATUS_DMA_BUSY; }
+    if rdp.end_valid { s |= DPC_STATUS_END_VALID; }
+    if rdp.start_valid { s |= DPC_STATUS_START_VALID; }
+    s
+}
+
+/// Read one 32-bit word from the DP MMIO register bank (`0x0410_0000..=0x0410_001F`).
+pub fn read_mmio_word(rdp: &Rdp, offset: u32) -> u32 {
+    match (offset & 0x1F) >> 2 {
+        0 => rdp.start & DPC_ADDR_MASK,
+        1 => rdp.end & DPC_ADDR_MASK,
+        2 => rdp.current & DPC_ADDR_MASK,
+        3 => read_status_word(rdp),
+        4 => rdp.clock & DPC_CTR_MASK,
+        5 => rdp.bufbusy & DPC_CTR_MASK,
+        6 => rdp.pipebusy & DPC_CTR_MASK,
+        7 => rdp.tmem & DPC_CTR_MASK,
+        _ => 0,
+    }
+}
+
+/// Write `DPC_START` (`0x0410_0000`).
+///
+/// Latches the 8-byte-aligned 24-bit start address only when `start_valid` is clear,
+/// and sets `start_valid = true` (matching `ares`, `N64_MiSTer`, and `gopher64`).
+pub fn write_dpc_start(rdp: &mut Rdp, val: u32)
+    ensures { rdp.new.start_valid ≡ true }
+    ensures { (rdp.new.start % 8) ≡ 0 }
+    ensures { rdp.new.current ≡ rdp.old.current }
+{
+    if !rdp.start_valid {
+        rdp.start = align_dp_addr(val);
+    } else {
+        rdp.start = align_dp_addr(rdp.start);
+    }
+    rdp.start_valid = true;
+}
+
+/// Arm busy/GCLK flags when a command buffer is active and not frozen.
+fn arm_active_flags(rdp: &mut Rdp)
+    ensures { rdp.new.start_valid ≡ rdp.old.start_valid }
+    ensures { rdp.new.end_valid ≡ rdp.old.end_valid }
+    ensures { rdp.new.end ≡ rdp.old.end }
+    ensures { rdp.new.current ≡ rdp.old.current }
+{
+    rdp.start_gclk = true;
+    rdp.dma_busy = true;
+    rdp.pipe_busy = true;
+    if rdp.pipebusy == 0 {
+        rdp.pipebusy = 1;
+    }
+    rdp.cmd_busy = true;
+    if rdp.bufbusy == 0 {
+        rdp.bufbusy = 1;
+    }
+}
+
+/// Write `DPC_END` (`0x0410_0004`).
+///
+/// Updates `end = val & 0x00FF_FFF8`. If `start_valid` was set, transfers `start`
+/// into `current` and clears `start_valid`. Sets `end_valid = true` and arms
+/// command processing flags only when not frozen (real N64 silicon / `nemu64-test`).
+pub fn write_dpc_end(rdp: &mut Rdp, val: u32)
+    ensures { rdp.new.start_valid ≡ false }
+    ensures { rdp.old.freeze ≡ false → rdp.new.end_valid ≡ true }
+    ensures { rdp.old.freeze ≡ true → rdp.new.end_valid ≡ false }
+    ensures { (rdp.new.end % 8) ≡ 0 }
+    ensures { (rdp.new.current % 8) ≡ 0 }
+{
+    rdp.end = align_dp_addr(val);
+    if rdp.start_valid {
+        rdp.current = align_dp_addr(rdp.start);
+        rdp.start_valid = false;
+    } else {
+        rdp.current = align_dp_addr(rdp.current);
+    }
+    if !rdp.freeze {
+        rdp.end_valid = true;
+        arm_active_flags(rdp);
+    } else {
+        rdp.end_valid = false;
+    }
+}
+
+/// Write `DPC_STATUS` (`0x0410_000C`) with exact paired clear/set & counter-clear bits.
+pub fn write_dpc_status(rdp: &mut Rdp, val: u32)
+    ensures { rdp.new.current ≡ rdp.old.current }
+{
+    if (val & DPC_CLR_XBUS_DMEM_DMA) != 0 && (val & DPC_SET_XBUS_DMEM_DMA) == 0 {
+        rdp.xbus_dmem_dma = false;
+    }
+    if (val & DPC_SET_XBUS_DMEM_DMA) != 0 && (val & DPC_CLR_XBUS_DMEM_DMA) == 0 {
+        rdp.xbus_dmem_dma = true;
+    }
+    if (val & DPC_CLR_FREEZE) != 0 && (val & DPC_SET_FREEZE) == 0 {
+        rdp.freeze = false;
+        if rdp.end_valid || rdp.has_pending_words() {
+            arm_active_flags(rdp);
+        }
+    }
+    if (val & DPC_SET_FREEZE) != 0 && (val & DPC_CLR_FREEZE) == 0 { rdp.freeze = true; }
+    if (val & DPC_CLR_FLUSH) != 0 && (val & DPC_SET_FLUSH) == 0 { rdp.flush = false; }
+    if (val & DPC_SET_FLUSH) != 0 && (val & DPC_CLR_FLUSH) == 0 { rdp.flush = true; }
+    if (val & DPC_CLR_TMEM_CTR) != 0 {
+        rdp.tmem = 0;
+        rdp.tmem_busy = false;
+    }
+    if (val & DPC_CLR_PIPE_CTR) != 0 {
+        rdp.pipebusy = 0;
+        rdp.pipe_busy = false;
+    }
+    if (val & DPC_CLR_CMD_CTR) != 0 {
+        rdp.bufbusy = 0;
+        rdp.cmd_busy = false;
+    }
+    if (val & DPC_CLR_CLOCK_CTR) != 0 {
+        rdp.clock = 0;
+    }
+}
+
+/// Write one 32-bit word to the DP MMIO register bank (`0x0410_0000..=0x0410_001F`).
+/// Writes to read-only registers (`0x08`, `0x10`, `0x14`, `0x18`, `0x1C`) are ignored.
+pub fn write_mmio_word(rdp: &mut Rdp, offset: u32, val: u32)
+    ensures { (rdp.new.current % 8) ≡ 0 }
+{
+    rdp.current = align_dp_addr(rdp.current);
+    match (offset & 0x1F) >> 2 {
+        0 => write_dpc_start(rdp, val),
+        1 => write_dpc_end(rdp, val),
+        3 => write_dpc_status(rdp, val),
+        _ => {}
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "rattlen64_bus",
+  "version": "0.1.0",
+  "crates": {
+    "rattlen64_bus": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

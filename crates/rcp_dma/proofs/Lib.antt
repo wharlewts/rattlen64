@@ -1,0 +1,2 @@
+-- Default proof tactic for rattlen64_rcp_dma.
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

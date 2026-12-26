@@ -1,0 +1,258 @@
+//! Formally verified headless N64 Reality Display Processor (RDP) command
+//! processor & DP MMIO register bank (`0x0410_0000..=0x0410_001F`).
+//!
+//! Pure plain-data state (zero host IO, zero unsafe, `#![total]`, zero axioms).
+//! Strictly read-only on `rdram: &[u8]` and `dmem: &[u8]` (Memory Noninterference)
+//! and strictly game-independent.
+//!
+//! Hardware References:
+//! - `ares/ares/n64/rdp/{io.cpp, render.cpp, rdp.hpp}`
+//! - `N64_MiSTer/rtl/{RDP.vhd, RDP_command.vhd}`
+//! - `gopher64/src/device/rdp.rs` & `parallel-rdp/interface.cpp`
+//! - `docs/extracted/rdp_command_spec.md`
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod cmd;
+pub mod mmio;
+pub mod opcodes;
+
+pub use cmd::{
+    exec_command, exec_sync_full, fetch_cmd_word, step_dp, step_dp_bounded, step_one_cmd,
+    STEP_EXECUTED, STEP_IDLE, STEP_PARTIAL,
+};
+pub use mmio::{
+    read_mmio_word, read_status_word, write_dpc_end, write_dpc_start, write_dpc_status,
+    write_mmio_word,
+};
+pub use opcodes::{
+    cmd_byte_len, cmd_word_len, OP_FILL_RECT, OP_LOAD_BLOCK, OP_LOAD_TILE, OP_LOAD_TLUT, OP_NOP,
+    OP_SET_BLEND_COLOR, OP_SET_COLOR_IMAGE, OP_SET_COMBINE, OP_SET_CONVERT, OP_SET_DEPTH_IMAGE,
+    OP_SET_ENV_COLOR, OP_SET_FILL_COLOR, OP_SET_FOG_COLOR, OP_SET_KEY_GB, OP_SET_KEY_R,
+    OP_SET_OTHER_MODES, OP_SET_PRIM_COLOR, OP_SET_PRIM_DEPTH, OP_SET_SCISSOR, OP_SET_TEXTURE_IMAGE,
+    OP_SET_TILE, OP_SET_TILE_SIZE, OP_SYNC_FULL, OP_SYNC_LOAD, OP_SYNC_PIPE, OP_SYNC_TILE,
+    OP_TEX_RECT, OP_TEX_RECT_FLIP, OP_TRI_SHADED, OP_TRI_SHADED_TEXTURE, OP_TRI_SHADED_TEXTURE_Z,
+    OP_TRI_SHADED_Z, OP_TRI_TEXTURE, OP_TRI_TEXTURE_Z, OP_TRI_UNSHADED, OP_TRI_UNSHADED_Z,
+};
+
+/// DP MMIO register byte offsets within `0x0410_0000..=0x0410_001F`.
+pub const DPC_START_OFF: u32 = 0x00;
+pub const DPC_END_OFF: u32 = 0x04;
+pub const DPC_CURRENT_OFF: u32 = 0x08;
+pub const DPC_STATUS_OFF: u32 = 0x0C;
+pub const DPC_CLOCK_OFF: u32 = 0x10;
+pub const DPC_BUFBUSY_OFF: u32 = 0x14;
+pub const DPC_PIPEBUSY_OFF: u32 = 0x18;
+pub const DPC_TMEM_OFF: u32 = 0x1C;
+
+/// Mask for 24-bit 8-byte-aligned DP command addresses (`DPC_START`/`END`/`CURRENT`).
+pub const DPC_ADDR_MASK: u32 = 0x00FF_FFF8;
+/// Mask for 24-bit DP hardware counters (`CLOCK`/`BUFBUSY`/`PIPEBUSY`/`TMEM`).
+pub const DPC_CTR_MASK: u32 = 0x00FF_FFFF;
+/// Mask for 4 KiB SP DMEM XBUS command fetch wraparound.
+pub const DPC_XBUS_MASK: u32 = 0x0FFF;
+
+/// `DPC_STATUS` read bitmasks (bits 0..=10).
+pub const DPC_STATUS_XBUS_DMEM_DMA: u32 = 1 << 0;
+pub const DPC_STATUS_FREEZE: u32 = 1 << 1;
+pub const DPC_STATUS_FLUSH: u32 = 1 << 2;
+pub const DPC_STATUS_START_GCLK: u32 = 1 << 3;
+pub const DPC_STATUS_TMEM_BUSY: u32 = 1 << 4;
+pub const DPC_STATUS_PIPE_BUSY: u32 = 1 << 5;
+pub const DPC_STATUS_CMD_BUSY: u32 = 1 << 6;
+pub const DPC_STATUS_CBUF_READY: u32 = 1 << 7;
+pub const DPC_STATUS_DMA_BUSY: u32 = 1 << 8;
+pub const DPC_STATUS_END_VALID: u32 = 1 << 9;
+pub const DPC_STATUS_START_VALID: u32 = 1 << 10;
+
+/// `DPC_STATUS` write bitmasks (bits 0..=9).
+pub const DPC_CLR_XBUS_DMEM_DMA: u32 = 1 << 0;
+pub const DPC_SET_XBUS_DMEM_DMA: u32 = 1 << 1;
+pub const DPC_CLR_FREEZE: u32 = 1 << 2;
+pub const DPC_SET_FREEZE: u32 = 1 << 3;
+pub const DPC_CLR_FLUSH: u32 = 1 << 4;
+pub const DPC_SET_FLUSH: u32 = 1 << 5;
+pub const DPC_CLR_TMEM_CTR: u32 = 1 << 6;
+pub const DPC_CLR_PIPE_CTR: u32 = 1 << 7;
+pub const DPC_CLR_CMD_CTR: u32 = 1 << 8;
+pub const DPC_CLR_CLOCK_CTR: u32 = 1 << 9;
+
+/// Mask `addr` to a 24-bit 8-byte-aligned DP command buffer address.
+pub fn align_dp_addr(addr: u32) -> u32
+    ensures { (result % 8) ≡ 0 }
+    ensures { result ≤ 0x00FF_FFF8 }
+{
+    ((addr >> 3) & 0x001F_FFFF) * 8
+}
+
+/// Pure architectural state of the headless N64 Reality Display Processor (RDP).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Rdp {
+    // DP MMIO command FIFO registers (24-bit, 8-byte aligned)
+    pub start: u32,
+    pub end: u32,
+    pub current: u32,
+    // DP MMIO 24-bit counters
+    pub clock: u32,
+    pub bufbusy: u32,
+    pub pipebusy: u32,
+    pub tmem: u32,
+    // DPC_STATUS flags
+    pub xbus_dmem_dma: bool,
+    pub freeze: bool,
+    pub flush: bool,
+    pub start_gclk: bool,
+    pub tmem_busy: bool,
+    pub pipe_busy: bool,
+    pub cmd_busy: bool,
+    pub cbuf_ready: bool,
+    pub dma_busy: bool,
+    pub end_valid: bool,
+    pub start_valid: bool,
+    // SyncFull -> MI_INTR_DP signaling & telemetry counters
+    pub sync_full_irq: bool,
+    pub sync_full_count: u64,
+    pub sync_pipe_count: u64,
+    pub sync_tile_count: u64,
+    pub sync_load_count: u64,
+    pub triangles_count: u64,
+    pub rects_count: u64,
+    pub commands_executed: u64,
+    // Architectural image / mode / color / scissor state
+    pub color_image_addr: u32,
+    pub color_image_format: u8,
+    pub color_image_size: u8,
+    pub color_image_width: u16,
+    pub depth_image_addr: u32,
+    pub tex_image_addr: u32,
+    pub tex_image_format: u8,
+    pub tex_image_size: u8,
+    pub tex_image_width: u16,
+    pub scissor_xh: u16,
+    pub scissor_yh: u16,
+    pub scissor_xl: u16,
+    pub scissor_yl: u16,
+    pub scissor_field: bool,
+    pub scissor_odd: bool,
+    pub other_modes: u64,
+    pub fill_color: u32,
+    pub fog_color: u32,
+    pub blend_color: u32,
+    pub prim_color: u32,
+    pub env_color: u32,
+    pub prim_depth_z: u16,
+    pub prim_depth_dz: u16,
+    pub combine_mode: u64,
+}
+
+impl Rdp {
+    /// Create a freshly reset headless N64 RDP (`cbuf_ready = true`, all addresses 0, no IRQ).
+    pub fn new() -> Rdp
+        ensures { result.start ≡ 0 }
+        ensures { result.end ≡ 0 }
+        ensures { result.current ≡ 0 }
+        ensures { result.cbuf_ready ≡ true }
+        ensures { result.sync_full_irq ≡ false }
+        ensures { result.sync_full_count ≡ 0 }
+    {
+        Rdp {
+            start: 0, end: 0, current: 0,
+            clock: 0, bufbusy: 0, pipebusy: 0, tmem: 0,
+            xbus_dmem_dma: false, freeze: false, flush: false, start_gclk: false,
+            tmem_busy: false, pipe_busy: false, cmd_busy: false, cbuf_ready: true,
+            dma_busy: false, end_valid: false, start_valid: false,
+            sync_full_irq: false, sync_full_count: 0,
+            sync_pipe_count: 0, sync_tile_count: 0, sync_load_count: 0,
+            triangles_count: 0, rects_count: 0, commands_executed: 0,
+            color_image_addr: 0, color_image_format: 0, color_image_size: 0, color_image_width: 0,
+            depth_image_addr: 0,
+            tex_image_addr: 0, tex_image_format: 0, tex_image_size: 0, tex_image_width: 0,
+            scissor_xh: 0, scissor_yh: 0, scissor_xl: 0, scissor_yl: 0,
+            scissor_field: false, scissor_odd: false,
+            other_modes: 0, fill_color: 0, fog_color: 0, blend_color: 0,
+            prim_color: 0, env_color: 0, prim_depth_z: 0, prim_depth_dz: 0,
+            combine_mode: 0,
+        }
+    }
+
+    /// Returns `true` iff `current < end` (masked to 24-bit 8-byte boundaries).
+    pub fn has_pending_words(&self) -> bool {
+        align_dp_addr(self.current) < align_dp_addr(self.end)
+    }
+
+    /// Read a 32-bit word from DP MMIO offset `0x00..=0x1C` (masked `& 0x1F`).
+    pub fn read_mmio(&self, offset: u32) -> u32 {
+        read_mmio_word(self, offset)
+    }
+
+    /// Read the 11-bit `DPC_STATUS` register value.
+    pub fn read_status(&self) -> u32 {
+        read_status_word(self)
+    }
+
+    /// Write a 32-bit word to DP MMIO offset `0x00..=0x1C` (masked `& 0x1F`).
+    pub fn write_mmio(&mut self, offset: u32, val: u32)
+        ensures { (self.new.current % 8) ≡ 0 }
+    {
+        write_mmio_word(self, offset, val);
+    }
+
+    /// Execute at most one complete RDP command from `rdram` or `dmem` (read-only).
+    pub fn step_one_cmd(&mut self, rdram: &[u8], dmem: &[u8]) -> u8
+        ensures { (self.new.current % 8) ≡ 0 }
+        ensures { result ≤ 2 }
+    {
+        step_one_cmd(self, rdram, dmem)
+    }
+
+    /// Drain all complete RDP commands currently queued in `[current, end)` (read-only).
+    pub fn step_dp(&mut self, rdram: &[u8], dmem: &[u8]) -> u32
+        ensures { (self.new.current % 8) ≡ 0 }
+    {
+        step_dp(self, rdram, dmem)
+    }
+
+    /// Drain up to `max_cmds` complete RDP commands from `[current, end)` (read-only).
+    pub fn step_dp_bounded(&mut self, rdram: &[u8], dmem: &[u8], max_cmds: u32) -> u32
+        ensures { (self.new.current % 8) ≡ 0 }
+    {
+        step_dp_bounded(self, rdram, dmem, max_cmds)
+    }
+
+    /// Write a DP MMIO register and immediately step the command processor if
+    /// `DPC_END` or `DPC_STATUS.CLR_FREEZE` armed execution while unfrozen.
+    pub fn write_mmio_and_step(
+        &mut self,
+        offset: u32,
+        val: u32,
+        rdram: &[u8],
+        dmem: &[u8],
+    ) -> u32
+        ensures { (self.new.current % 8) ≡ 0 }
+    {
+        write_mmio_word(self, offset, val);
+        let reg = (offset & 0x1F) >> 2;
+        if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !self.freeze {
+            step_dp(self, rdram, dmem)
+        } else {
+            0
+        }
+    }
+
+    /// Atomically consume and clear the latched `SyncFull` IRQ flag (for raising `MI_INTR_DP`).
+    pub fn take_sync_full_irq(&mut self) -> bool
+        ensures { self.new.sync_full_irq ≡ false }
+    {
+        let pending = self.sync_full_irq;
+        self.sync_full_irq = false;
+        pending
+    }
+
+    /// Clear `sync_full_irq` without returning its prior state.
+    pub fn clear_sync_full_irq(&mut self)
+        ensures { self.new.sync_full_irq ≡ false }
+    {
+        self.sync_full_irq = false;
+    }
+}

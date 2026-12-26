@@ -1,0 +1,112 @@
+//! Exact 64-entry N64 RDP command opcode table (`0x00..=0x3F`) and word/byte lengths.
+//!
+//! Hardware References:
+//! - `ares/ares/n64/rdp/render.cpp` (`switch(opCode)` fetch counts)
+//! - `N64_MiSTer/rtl/RDP_command.vhd`
+//! - `parallel-rdp/interface.cpp` (`cmd_len_lut[64]`)
+//! - `docs/extracted/rdp_command_spec.md` §2
+#![dialect(Rust)]
+
+pub const OP_NOP: u8 = 0x00;
+pub const OP_TRI_UNSHADED: u8 = 0x08;
+pub const OP_TRI_UNSHADED_Z: u8 = 0x09;
+pub const OP_TRI_TEXTURE: u8 = 0x0A;
+pub const OP_TRI_TEXTURE_Z: u8 = 0x0B;
+pub const OP_TRI_SHADED: u8 = 0x0C;
+pub const OP_TRI_SHADED_Z: u8 = 0x0D;
+pub const OP_TRI_SHADED_TEXTURE: u8 = 0x0E;
+pub const OP_TRI_SHADED_TEXTURE_Z: u8 = 0x0F;
+
+pub const OP_TEX_RECT: u8 = 0x24;
+pub const OP_TEX_RECT_FLIP: u8 = 0x25;
+pub const OP_SYNC_LOAD: u8 = 0x26;
+pub const OP_SYNC_PIPE: u8 = 0x27;
+pub const OP_SYNC_TILE: u8 = 0x28;
+pub const OP_SYNC_FULL: u8 = 0x29;
+pub const OP_SET_KEY_GB: u8 = 0x2A;
+pub const OP_SET_KEY_R: u8 = 0x2B;
+pub const OP_SET_CONVERT: u8 = 0x2C;
+pub const OP_SET_SCISSOR: u8 = 0x2D;
+pub const OP_SET_PRIM_DEPTH: u8 = 0x2E;
+pub const OP_SET_OTHER_MODES: u8 = 0x2F;
+
+pub const OP_LOAD_TLUT: u8 = 0x30;
+pub const OP_SET_TILE_SIZE: u8 = 0x32;
+pub const OP_LOAD_BLOCK: u8 = 0x33;
+pub const OP_LOAD_TILE: u8 = 0x34;
+pub const OP_SET_TILE: u8 = 0x35;
+pub const OP_FILL_RECT: u8 = 0x36;
+pub const OP_SET_FILL_COLOR: u8 = 0x37;
+pub const OP_SET_FOG_COLOR: u8 = 0x38;
+pub const OP_SET_BLEND_COLOR: u8 = 0x39;
+pub const OP_SET_PRIM_COLOR: u8 = 0x3A;
+pub const OP_SET_ENV_COLOR: u8 = 0x3B;
+pub const OP_SET_COMBINE: u8 = 0x3C;
+pub const OP_SET_TEXTURE_IMAGE: u8 = 0x3D;
+pub const OP_SET_DEPTH_IMAGE: u8 = 0x3E;
+pub const OP_SET_COLOR_IMAGE: u8 = 0x3F;
+
+/// Command length in 64-bit words for opcodes `0x00..=0x0F`.
+fn cmd_word_len_0x0(low: u8) -> u32
+    ensures { 1 ≤ result }
+    ensures { result ≤ 22 }
+{
+    match low {
+        0x08 => 4,
+        0x09 => 6,
+        0x0A => 12,
+        0x0B => 14,
+        0x0C => 12,
+        0x0D => 14,
+        0x0E => 20,
+        0x0F => 22,
+        _ => 1,
+    }
+}
+
+/// Command length in 64-bit words for opcodes `0x20..=0x2F`.
+fn cmd_word_len_0x2(low: u8) -> u32
+    ensures { 1 ≤ result }
+    ensures { result ≤ 22 }
+{
+    match low {
+        0x04 => 2,
+        0x05 => 2,
+        _ => 1,
+    }
+}
+
+/// Exact number of 64-bit words (`1..=22`) consumed by RDP opcode `op & 0x3F`.
+///
+/// Matches `ares/ares/n64/rdp/render.cpp`, `N64_MiSTer/rtl/RDP_command.vhd`, and
+/// `parallel-rdp/interface.cpp`:
+/// - `0x08`: 4 words (32 B) — Unshaded Triangle
+/// - `0x09`: 6 words (48 B) — Unshaded Z-Buffer Triangle
+/// - `0x0A`, `0x0C`: 12 words (96 B) — Texture / Shaded Triangle
+/// - `0x0B`, `0x0D`: 14 words (112 B) — Texture+Z / Shaded+Z Triangle
+/// - `0x0E`: 20 words (160 B) — Shaded+Texture Triangle
+/// - `0x0F`: 22 words (176 B) — Shaded+Texture+Z Triangle
+/// - `0x24`, `0x25`: 2 words (16 B) — Texture Rectangle / Flip
+/// - All other opcodes in `0x00..=0x3F`: 1 word (8 B)
+pub fn cmd_word_len(op: u8) -> u32
+    ensures { 1 ≤ result }
+    ensures { result ≤ 22 }
+{
+    let code = op & 0x3F;
+    let hi = (code >> 4) & 0x03;
+    let lo = code & 0x0F;
+    match hi {
+        0 => cmd_word_len_0x0(lo),
+        2 => cmd_word_len_0x2(lo),
+        _ => 1,
+    }
+}
+
+/// Exact number of bytes (`8..=176`, 8-byte aligned) consumed by RDP opcode `op & 0x3F`.
+pub fn cmd_byte_len(op: u8) -> u32
+    ensures { 8 ≤ result }
+    ensures { result ≤ 176 }
+    ensures { (result % 8) ≡ 0 }
+{
+    cmd_word_len(op) * 8
+}

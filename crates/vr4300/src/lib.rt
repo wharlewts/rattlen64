@@ -1,0 +1,227 @@
+//! NEC VR4300i (MIPS III) pure CPU state and hierarchical single-step execution.
+//!
+//! Pure plain-data state (zero IO, zero unsafe, `#![total]`).
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1)
+//! - https://n64brew.dev/wiki/VR4300
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu.vhd
+//! - https://github.com/CTSRD-CHERI/sail-cheri-mips/blob/master/mips/mips_insts.sail
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+mod alu;
+mod branch;
+pub mod cop0;
+pub mod cop1;
+mod mem;
+mod muldiv;
+
+use rattlen64_bits::{mips_funct, mips_opcode};
+use rattlen64_bus::{kseg_to_phys, Bus};
+
+ghost { from native.List use get_elem? };
+
+/// Architectural state of the NEC VR4300i processor core.
+///
+/// Invariant: `gpr[0] == 0` is preserved by `Cpu::new`, `write_gpr`, and `step`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Cpu {
+    pub gpr: [u64; 32],
+    pub hi: u64,
+    pub lo: u64,
+    pub pc: u64,
+    pub next_pc: u64,
+    pub branch_pc: u64,
+    pub in_delay_slot: bool,
+    pub cop0: [u64; 32],
+    pub fpr: [u64; 32],
+    pub fcsr: u32,
+    pub ll_bit: bool,
+    pub exc_raised: u32,
+}
+
+impl Cpu {
+    /// Create a freshly initialized VR4300i CPU starting at virtual address `start_pc`.
+    pub fn new(start_pc: u64) -> Cpu
+        ensures { get_elem? result.gpr 0 ≡ Some 0 }
+    {
+        let mut gpr = [0u64; 32];
+        gpr[0] = 0;
+        let mut c0 = [0u64; 32];
+        // VR4300i PRId = 0x0000_0B22 (https://n64brew.dev/wiki/VR4300)
+        c0[cop0::COP0_RANDOM] = 31;
+        c0[cop0::COP0_STATUS] = 0x3400_0000;
+        c0[cop0::COP0_PRID] = 0x0000_0B22;
+        c0[cop0::COP0_CONFIG] = 0x7006_E463;
+        Cpu {
+            gpr,
+            hi: 0,
+            lo: 0,
+            pc: start_pc,
+            next_pc: start_pc.wrapping_add(4),
+            branch_pc: 0,
+            in_delay_slot: false,
+            cop0: c0,
+            fpr: [0u64; 32],
+            fcsr: 0,
+            ll_bit: false,
+            exc_raised: 0,
+        }
+    }
+
+    /// Read GPR `reg` (low 5 bits). Register 0 always reads as 0.
+    pub fn read_gpr(&self, reg: u32) -> u64 {
+        let idx = (reg & 0x1F) as usize;
+        if idx == 0 || idx >= 32 {
+            0
+        } else {
+            self.gpr[idx]
+        }
+    }
+
+    /// Write GPR `reg` (low 5 bits). Writes to register 0 are discarded.
+    pub fn write_gpr(&mut self, reg: u32, val: u64) {
+        let idx = (reg & 0x1F) as usize;
+        if idx != 0 && idx < 32 {
+            self.gpr[idx] = val;
+        }
+    }
+
+    /// Reset PC and delay-slot pipeline directly to `addr`.
+    pub fn set_pc(&mut self, addr: u64) {
+        self.pc = addr;
+        self.next_pc = addr.wrapping_add(4);
+        self.in_delay_slot = false;
+    }
+
+    /// Raise a synchronous VR4300i exception (NEC VR4300 Manual §6.3).
+    pub fn raise_exception(&mut self, exc_code: u32, cur_pc: u64, was_delay_slot: bool) {
+        let status = self.cop0[cop0::COP0_STATUS];
+        if (status & 0x02) == 0 {
+            if was_delay_slot {
+                self.cop0[cop0::COP0_EPC] = cur_pc.wrapping_sub(4);
+                self.cop0[cop0::COP0_CAUSE] |= 0x8000_0000;
+            } else {
+                self.cop0[cop0::COP0_EPC] = cur_pc;
+                self.cop0[cop0::COP0_CAUSE] &= !0x8000_0000;
+            }
+            self.cop0[cop0::COP0_STATUS] = status | 0x02;
+        }
+        let cause = self.cop0[cop0::COP0_CAUSE];
+        self.cop0[cop0::COP0_CAUSE] = (cause & !0x7C) | (((exc_code & 0x1F) as u64) << 2);
+        let vector = if (status & 0x0040_0000) != 0 {
+            0xFFFF_FFFF_BFC0_0380u64
+        } else {
+            0xFFFF_FFFF_8000_0180u64
+        };
+        self.pc = vector;
+        self.next_pc = vector.wrapping_add(4);
+        self.in_delay_slot = false;
+        self.exc_raised = exc_code & 0x1F;
+    }
+}
+
+/// Execute a non-memory, non-COP0 VR4300i instruction (SPECIAL, REGIMM, branches/jumps,
+/// immediate ALU, COP1 non-memory). Sets `cpu.exc_raised` to the 5-bit `ExcCode` (non-zero)
+/// if a synchronous exception was raised (Syscall/Break/CpU/Overflow/Trap/FPE).
+pub fn exec_pure(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures { get_elem? cpu.new.gpr 0 ≡ Some 0 }
+{
+    cpu.exc_raised = 0;
+    let op = mips_opcode(word);
+    match op {
+        0x00 => exec_special(cpu, word, cur_pc, was_delay_slot),
+        0x01 => branch::exec_regimm(cpu, word, cur_pc, was_delay_slot),
+        0x02 | 0x03 | 0x04 | 0x05 | 0x06 | 0x07 | 0x14 | 0x15 | 0x16 | 0x17 => {
+            branch::exec_primary_branch_jump(cpu, word, cur_pc);
+        }
+        0x08 | 0x09 | 0x0A | 0x0B | 0x0C | 0x0D | 0x0E | 0x0F | 0x18 | 0x19 => {
+            alu::exec_imm(cpu, word, cur_pc, was_delay_slot);
+        }
+        0x11 => cop1::exec_cop1(cpu, word, cur_pc, was_delay_slot),
+        0x13 | 0x1C | 0x1D | 0x1E | 0x1F | 0x33 | 0x3B => {
+            cpu.raise_exception(10, cur_pc, was_delay_slot);
+        }
+        _ => {}
+    }
+    cpu.gpr[0] = 0;
+}
+
+/// Dispatch a SPECIAL (opcode 0x00) instruction hierarchically by `funct`.
+fn exec_special(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+    let funct = mips_funct(word);
+    match funct {
+        0x00 | 0x02 | 0x03 | 0x04 | 0x06 | 0x07 | 0x14 | 0x16 | 0x17
+        | 0x38 | 0x3A | 0x3B | 0x3C | 0x3E | 0x3F => {
+            alu::exec_special_shift(cpu, word);
+        }
+        0x08 | 0x09 => branch::exec_jr_jalr(cpu, word, cur_pc),
+        0x0C => cpu.raise_exception(8, cur_pc, was_delay_slot),
+        0x0D => cpu.raise_exception(9, cur_pc, was_delay_slot),
+        0x0F => {} // SYNC
+        0x10..=0x13 | 0x18..=0x1F => muldiv::exec_special_hilo(cpu, word),
+        0x20..=0x27 | 0x2A..=0x2F | 0x30..=0x34 | 0x36 => {
+            alu::exec_special_alu(cpu, word, cur_pc, was_delay_slot);
+        }
+        _ => cpu.raise_exception(10, cur_pc, was_delay_slot),
+    }
+}
+
+/// Dispatch primary opcodes 0x00..=0x1F.
+fn exec_op_low(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_slot: bool) {
+    let op = mips_opcode(word);
+    match op {
+        0x00 => exec_special(cpu, word, cur_pc, was_delay_slot),
+        0x01 => branch::exec_regimm(cpu, word, cur_pc, was_delay_slot),
+        0x02 | 0x03 | 0x04 | 0x05 | 0x06 | 0x07 | 0x14 | 0x15 | 0x16 | 0x17 => {
+            branch::exec_primary_branch_jump(cpu, word, cur_pc);
+        }
+        0x08 | 0x09 | 0x0A | 0x0B | 0x0C | 0x0D | 0x0E | 0x0F | 0x18 | 0x19 => {
+            alu::exec_imm(cpu, word, cur_pc, was_delay_slot);
+        }
+        0x10 => cop0::exec_cop0(cpu, word),
+        0x11 => cop1::exec_cop1(cpu, word, cur_pc, was_delay_slot),
+        0x1A | 0x1B => mem::exec_load(cpu, bus, word),
+        _ => {}
+    }
+}
+
+/// Dispatch primary opcodes 0x20..=0x3F.
+fn exec_op_high(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_slot: bool) {
+    let op = mips_opcode(word);
+    match op {
+        0x20..=0x27 | 0x30 | 0x34 | 0x37 => mem::exec_load(cpu, bus, word),
+        0x28..=0x2E | 0x38 | 0x3C | 0x3F => mem::exec_store(cpu, bus, word),
+        0x2F => cop0::exec_cache(cpu, bus, word),
+        0x31 | 0x35 | 0x39 | 0x3D => cop1::exec_cop1_mem(cpu, bus, word, cur_pc, was_delay_slot),
+        _ => {}
+    }
+}
+
+/// Execute exactly one VR4300i instruction at `cpu.pc` with exact MIPS III delay-slot sequencing.
+pub fn step(cpu: &mut Cpu, bus: &mut Bus)
+    ensures { get_elem? cpu.new.gpr 0 ≡ Some 0 }
+{
+    cpu.exc_raised = 0;
+    let cur_pc = cpu.pc;
+    let was_delay_slot = cpu.in_delay_slot;
+    let word = bus.read_u32(kseg_to_phys(cur_pc));
+
+    let next = cpu.next_pc;
+    cpu.pc = next;
+    cpu.next_pc = next.wrapping_add(4);
+    cpu.in_delay_slot = false;
+
+    // UNPINNED: C0_COUNT ticks at CPU/2 on silicon; single-step placeholder increments by 1.
+    let count32 = (cpu.cop0[cop0::COP0_COUNT] as u32).wrapping_add(1);
+    cpu.cop0[cop0::COP0_COUNT] = count32 as u64;
+
+    if mips_opcode(word) < 0x20 {
+        exec_op_low(cpu, bus, word, cur_pc, was_delay_slot);
+    } else {
+        exec_op_high(cpu, bus, word, cur_pc, was_delay_slot);
+    }
+    cpu.gpr[0] = 0;
+}

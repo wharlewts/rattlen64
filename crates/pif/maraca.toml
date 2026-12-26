@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_pif"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Formally verified N64 PIF RAM, Joybus channel processor, standard controller (OSContPad), 4kbit/16kbit EEPROM, and CIC-6102 boot state crate"

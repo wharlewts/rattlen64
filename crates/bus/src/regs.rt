@@ -1,0 +1,540 @@
+//! N64 RCP / Bus MMIO register stubs (MI, PI, RI, SI, VI, AI, SP, DP).
+//!
+//! Reference:
+//! - https://n64brew.dev/wiki/Memory_map
+//! - https://n64brew.dev/wiki/MIPS_Interface
+//! - https://n64brew.dev/wiki/Peripheral_Interface
+//! - https://n64brew.dev/wiki/RDRAM_Interface
+//! - https://n64brew.dev/wiki/Serial_Interface
+//! - https://n64brew.dev/wiki/Video_Interface
+//! - https://n64brew.dev/wiki/Audio_Interface
+//! - https://n64brew.dev/wiki/Reality_Signal_Processor
+//! - https://n64brew.dev/wiki/Reality_Display_Processor
+#![dialect(Rust)]
+
+/// MIPS Interface (MI) registers at physical 0x0430_0000.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MiRegs {
+    pub mode: u32,
+    pub version: u32,
+    pub intr: u32,
+    pub mask: u32,
+}
+
+impl MiRegs {
+    pub fn new() -> MiRegs {
+        MiRegs {
+            mode: 0,
+            // Standard N64 RCP revision ID (https://n64brew.dev/wiki/MIPS_Interface)
+            version: 0x0202_0102,
+            intr: 0,
+            mask: 0,
+        }
+    }
+
+    pub fn read(&self, offset: u32) -> u32 {
+        match offset & 0x0F {
+            0x00 => self.mode,
+            0x04 => self.version,
+            0x08 => self.intr,
+            0x0C => self.mask,
+            _ => 0,
+        }
+    }
+
+    pub fn write(&mut self, offset: u32, val: u32) {
+        match offset & 0x0F {
+            0x00 => self.write_mode(val),
+            0x0C => self.write_mask(val),
+            _ => {}
+        }
+    }
+
+    fn write_mode(&mut self, val: u32) {
+        self.mode = (self.mode & !0x7F) | (val & 0x7F);
+        if (val & (1 << 7)) != 0 { self.mode &= !(1 << 7); }
+        if (val & (1 << 8)) != 0 { self.mode |= 1 << 7; }
+        if (val & (1 << 9)) != 0 { self.mode &= !(1 << 8); }
+        if (val & (1 << 10)) != 0 { self.mode |= 1 << 8; }
+        if (val & (1 << 11)) != 0 { self.intr &= !(1 << 5); }
+        if (val & (1 << 12)) != 0 { self.mode &= !(1 << 9); }
+        if (val & (1 << 13)) != 0 { self.mode |= 1 << 9; }
+    }
+
+    fn write_mask(&mut self, val: u32) {
+        if (val & (1 << 0)) != 0 { self.mask &= !(1 << 0); }
+        if (val & (1 << 1)) != 0 { self.mask |= 1 << 0; }
+        if (val & (1 << 2)) != 0 { self.mask &= !(1 << 1); }
+        if (val & (1 << 3)) != 0 { self.mask |= 1 << 1; }
+        if (val & (1 << 4)) != 0 { self.mask &= !(1 << 2); }
+        if (val & (1 << 5)) != 0 { self.mask |= 1 << 2; }
+        if (val & (1 << 6)) != 0 { self.mask &= !(1 << 3); }
+        if (val & (1 << 7)) != 0 { self.mask |= 1 << 3; }
+        if (val & (1 << 8)) != 0 { self.mask &= !(1 << 4); }
+        if (val & (1 << 9)) != 0 { self.mask |= 1 << 4; }
+        if (val & (1 << 10)) != 0 { self.mask &= !(1 << 5); }
+        if (val & (1 << 11)) != 0 { self.mask |= 1 << 5; }
+    }
+}
+
+/// Peripheral Interface (PI) registers at physical 0x0460_0000.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PiRegs {
+    pub dram_addr: u32,
+    pub cart_addr: u32,
+    pub rd_len: u32,
+    pub wr_len: u32,
+    pub status: u32,
+    pub io_latch: u32,
+    pub io_busy_ticks: u32,
+    pub bsd_dom1_lat: u32,
+    pub bsd_dom1_pwd: u32,
+    pub bsd_dom1_pgs: u32,
+    pub bsd_dom1_rls: u32,
+    pub bsd_dom2_lat: u32,
+    pub bsd_dom2_pwd: u32,
+    pub bsd_dom2_pgs: u32,
+    pub bsd_dom2_rls: u32,
+}
+
+impl PiRegs {
+    pub fn new() -> PiRegs {
+        PiRegs {
+            dram_addr: 0,
+            cart_addr: 0,
+            rd_len: 0,
+            wr_len: 0,
+            status: 0,
+            io_latch: 0,
+            io_busy_ticks: 0,
+            bsd_dom1_lat: 0,
+            bsd_dom1_pwd: 0,
+            bsd_dom1_pgs: 0,
+            bsd_dom1_rls: 0,
+            bsd_dom2_lat: 0,
+            bsd_dom2_pwd: 0,
+            bsd_dom2_pgs: 0,
+            bsd_dom2_rls: 0,
+        }
+    }
+
+    pub fn read(&self, offset: u32) -> u32 {
+        match offset & 0x3F {
+            0x00 => self.dram_addr,
+            0x04 => self.cart_addr,
+            0x08 => self.rd_len,
+            0x0C => self.wr_len,
+            0x10 => self.status,
+            0x14 => self.bsd_dom1_lat,
+            0x18 => self.bsd_dom1_pwd,
+            0x1C => self.bsd_dom1_pgs,
+            0x20 => self.bsd_dom1_rls,
+            0x24 => self.bsd_dom2_lat,
+            0x28 => self.bsd_dom2_pwd,
+            0x2C => self.bsd_dom2_pgs,
+            0x30 => self.bsd_dom2_rls,
+            _ => 0,
+        }
+    }
+
+    pub fn write(&mut self, offset: u32, val: u32) {
+        match offset & 0x3F {
+            0x00 => self.dram_addr = val & 0x00FF_FFFE,
+            0x04 => self.cart_addr = val & 0xFFFF_FFFE,
+            0x08 => self.rd_len = val & 0x00FF_FFFF,
+            0x0C => self.wr_len = val & 0x00FF_FFFF,
+            0x10 => {
+                if (val & 0x01) != 0 { self.status &= !0x03; }
+                if (val & 0x02) != 0 { self.status &= !0x08; }
+            }
+            0x14 => self.bsd_dom1_lat = val & 0xFF,
+            0x18 => self.bsd_dom1_pwd = val & 0xFF,
+            0x1C => self.bsd_dom1_pgs = val & 0x0F,
+            0x20 => self.bsd_dom1_rls = val & 0x03,
+            0x24 => self.bsd_dom2_lat = val & 0xFF,
+            0x28 => self.bsd_dom2_pwd = val & 0xFF,
+            0x2C => self.bsd_dom2_pgs = val & 0x0F,
+            0x30 => self.bsd_dom2_rls = val & 0x03,
+            _ => {}
+        }
+    }
+}
+
+/// RDRAM Interface (RI) registers at physical 0x0470_0000.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RiRegs {
+    pub mode: u32,
+    pub config: u32,
+    pub current_load: u32,
+    pub select: u32,
+    pub refresh: u32,
+    pub latency: u32,
+}
+
+impl RiRegs {
+    pub fn new() -> RiRegs {
+        RiRegs {
+            mode: 0x0E,
+            config: 0x40,
+            current_load: 0,
+            select: 0x14,
+            refresh: 0x0006_3634,
+            latency: 0,
+        }
+    }
+
+    pub fn read(&self, offset: u32) -> u32 {
+        match offset & 0x1F {
+            0x00 => self.mode,
+            0x04 => self.config,
+            0x08 => self.current_load,
+            0x0C => self.select,
+            0x10 => self.refresh,
+            0x14 => self.latency,
+            _ => 0,
+        }
+    }
+
+    pub fn write(&mut self, offset: u32, val: u32) {
+        match offset & 0x1F {
+            0x00 => self.mode = val & 0x0F,
+            0x04 => self.config = val & 0x7F,
+            0x08 => self.current_load = val,
+            0x0C => self.select = val & 0x7F,
+            0x10 => self.refresh = val & 0x0007_FFFF,
+            0x14 => self.latency = val & 0x0F,
+            _ => {}
+        }
+    }
+}
+
+/// Serial Interface (SI) registers at physical 0x0480_0000.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SiRegs {
+    pub dram_addr: u32,
+    pub pif_ad_rd64b: u32,
+    pub pif_ad_wr64b: u32,
+    pub status: u32,
+}
+
+impl SiRegs {
+    pub fn new() -> SiRegs {
+        SiRegs {
+            dram_addr: 0,
+            pif_ad_rd64b: 0,
+            pif_ad_wr64b: 0,
+            status: 0,
+        }
+    }
+
+    pub fn read(&self, offset: u32) -> u32 {
+        match offset & 0x1F {
+            0x00 => self.dram_addr,
+            0x04 => self.pif_ad_rd64b,
+            0x10 => self.pif_ad_wr64b,
+            0x18 => self.status,
+            _ => 0,
+        }
+    }
+
+    pub fn write(&mut self, offset: u32, val: u32) {
+        match offset & 0x1F {
+            0x00 => self.dram_addr = val & 0x00FF_FFFF,
+            0x04 => self.pif_ad_rd64b = val,
+            0x10 => self.pif_ad_wr64b = val,
+            0x18 => self.status &= !0x1000,
+            _ => {}
+        }
+    }
+}
+
+/// Video Interface (VI) registers at physical 0x0440_0000.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ViRegs {
+    pub ctrl: u32,
+    pub origin: u32,
+    pub width: u32,
+    pub v_intr: u32,
+    pub v_current: u32,
+    pub burst: u32,
+    pub v_sync: u32,
+    pub h_sync: u32,
+    pub h_sync_leap: u32,
+    pub h_video: u32,
+    pub v_video: u32,
+    pub v_burst: u32,
+    pub x_scale: u32,
+    pub y_scale: u32,
+}
+
+impl ViRegs {
+    pub fn new() -> ViRegs {
+        ViRegs {
+            ctrl: 0,
+            origin: 0,
+            width: 0,
+            v_intr: 0x03FF,
+            v_current: 0,
+            burst: 0,
+            v_sync: 0,
+            h_sync: 0,
+            h_sync_leap: 0,
+            h_video: 0,
+            v_video: 0,
+            v_burst: 0,
+            x_scale: 0,
+            y_scale: 0,
+        }
+    }
+
+    pub fn read(&self, offset: u32) -> u32 {
+        match offset & 0x3F {
+            0x00 => self.ctrl,
+            0x04 => self.origin,
+            0x08 => self.width,
+            0x0C => self.v_intr,
+            0x10 => self.v_current,
+            0x14 => self.burst,
+            0x18 => self.v_sync,
+            0x1C => self.h_sync,
+            0x20 => self.h_sync_leap,
+            0x24 => self.h_video,
+            0x28 => self.v_video,
+            0x2C => self.v_burst,
+            0x30 => self.x_scale,
+            0x34 => self.y_scale,
+            _ => 0,
+        }
+    }
+
+    pub fn write(&mut self, offset: u32, val: u32) {
+        match offset & 0x3F {
+            0x00 => self.ctrl = val,
+            0x04 => self.origin = val & 0x00FF_FFFF,
+            0x08 => self.width = val & 0x0FFF,
+            0x0C => self.v_intr = val & 0x03FF,
+            0x10 => self.v_current = 0,
+            0x14 => self.burst = val,
+            0x18 => self.v_sync = val & 0x03FF,
+            0x1C => self.h_sync = val,
+            0x20 => self.h_sync_leap = val,
+            0x24 => self.h_video = val,
+            0x28 => self.v_video = val,
+            0x2C => self.v_burst = val,
+            0x30 => self.x_scale = val,
+            0x34 => self.y_scale = val,
+            _ => {}
+        }
+    }
+}
+
+/// Audio Interface (AI) registers at physical 0x0450_0000.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct AiRegs {
+    pub dram_addr: u32,
+    pub len: u32,
+    pub control: u32,
+    pub status: u32,
+    pub dacrate: u32,
+    pub bitrate: u32,
+}
+
+impl AiRegs {
+    pub fn new() -> AiRegs {
+        AiRegs {
+            dram_addr: 0,
+            len: 0,
+            control: 0,
+            status: 0,
+            dacrate: 0,
+            bitrate: 0,
+        }
+    }
+
+    pub fn read(&self, offset: u32) -> u32 {
+        match offset & 0x1F {
+            0x04 => self.len,
+            0x0C => self.status,
+            _ => 0,
+        }
+    }
+
+    pub fn write(&mut self, offset: u32, val: u32) {
+        match offset & 0x1F {
+            0x00 => self.dram_addr = val & 0x00FF_FFF8,
+            0x04 => self.len = val & 0x0003_FFF8,
+            0x08 => self.control = val & 0x01,
+            0x0C => self.status &= !0x01,
+            0x10 => self.dacrate = val & 0x3FFF,
+            0x14 => self.bitrate = val & 0x0F,
+            _ => {}
+        }
+    }
+}
+
+/// Signal Processor (SP / RSP) registers at physical 0x0404_0000 and 0x0408_0000.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SpRegs {
+    pub mem_addr: u32,
+    pub dram_addr: u32,
+    pub rd_len: u32,
+    pub wr_len: u32,
+    pub status: u32,
+    pub dma_full: u32,
+    pub dma_busy: u32,
+    pub semaphore: u32,
+    pub pc: u32,
+}
+
+impl SpRegs {
+    pub fn new() -> SpRegs {
+        SpRegs {
+            mem_addr: 0,
+            dram_addr: 0,
+            rd_len: 0,
+            wr_len: 0,
+            // Power-on: RSP starts halted (bit 0 = 1)
+            status: 0x0000_0001,
+            dma_full: 0,
+            dma_busy: 0,
+            semaphore: 0,
+            pc: 0,
+        }
+    }
+
+    pub fn read(&self, phys: u32) -> u32 {
+        if (phys & 0x000C_0000) == 0x0008_0000 {
+            if (phys & 0x1F) == 0x00 {
+                return self.pc & 0x0FFC;
+            }
+            return 0;
+        }
+        match phys & 0x1F {
+            0x00 => self.mem_addr,
+            0x04 => self.dram_addr,
+            0x08 => self.rd_len,
+            0x0C => self.wr_len,
+            0x10 => self.status,
+            0x14 => self.dma_full,
+            0x18 => self.dma_busy,
+            0x1C => self.semaphore,
+            _ => 0,
+        }
+    }
+
+    pub fn write(&mut self, phys: u32, val: u32) {
+        if (phys & 0x000C_0000) == 0x0008_0000 {
+            if (phys & 0x1F) == 0x00 {
+                self.pc = val & 0x0FFC;
+            }
+            return;
+        }
+        match phys & 0x1F {
+            0x00 => self.mem_addr = val & 0x1FFF,
+            0x04 => self.dram_addr = val & 0x00FF_FFFF,
+            0x08 => self.rd_len = val,
+            0x0C => self.wr_len = val,
+            0x10 => self.write_status(val),
+            0x1C => self.semaphore = 0,
+            _ => {}
+        }
+    }
+
+    fn write_status(&mut self, val: u32) {
+        if (val & (1 << 0)) != 0 && (val & (1 << 1)) == 0 { self.status &= !(1 << 0); }
+        if (val & (1 << 1)) != 0 && (val & (1 << 0)) == 0 { self.status |= 1 << 0; }
+        if (val & (1 << 2)) != 0 { self.status &= !(1 << 1); }
+        if (val & (1 << 5)) != 0 && (val & (1 << 6)) == 0 { self.status &= !(1 << 5); }
+        if (val & (1 << 6)) != 0 && (val & (1 << 5)) == 0 { self.status |= 1 << 5; }
+        if (val & (1 << 7)) != 0 && (val & (1 << 8)) == 0 { self.status &= !(1 << 6); }
+        if (val & (1 << 8)) != 0 && (val & (1 << 7)) == 0 { self.status |= 1 << 6; }
+        for s in 0u32..8 {
+            let clr = (val & (1u32 << (9u32.wrapping_add(s << 1) & 31))) != 0;
+            let set = (val & (1u32 << (10u32.wrapping_add(s << 1) & 31))) != 0;
+            let bit = 1u32 << (7u32.wrapping_add(s) & 31);
+            if clr && !set { self.status &= !bit; }
+            if set && !clr { self.status |= bit; }
+        }
+    }
+}
+
+/// Display Processor (DP / RDP) command registers at physical 0x0410_0000.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DpRegs {
+    pub start: u32,
+    pub end: u32,
+    pub current: u32,
+    pub status: u32,
+    pub clock: u32,
+    pub bufbusy: u32,
+    pub pipebusy: u32,
+    pub tmem: u32,
+    pub fb_addr: u32,
+    pub fb_width: u32,
+    pub fb_size: u32,
+    pub fill_color: u32,
+}
+
+impl DpRegs {
+    pub fn new() -> DpRegs {
+        DpRegs {
+            start: 0,
+            end: 0,
+            current: 0,
+            status: 0x0080,
+            clock: 0,
+            bufbusy: 0,
+            pipebusy: 0,
+            tmem: 0,
+            fb_addr: 0,
+            fb_width: 0,
+            fb_size: 2,
+            fill_color: 0,
+        }
+    }
+
+    pub fn read(&self, offset: u32) -> u32 {
+        match offset & 0x1F {
+            0x00 => self.start,
+            0x04 => self.end,
+            0x08 => self.current,
+            0x0C => self.status,
+            0x10 => self.clock,
+            0x14 => self.bufbusy,
+            0x18 => self.pipebusy,
+            0x1C => self.tmem,
+            _ => 0,
+        }
+    }
+
+    pub fn write(&mut self, offset: u32, val: u32) {
+        match offset & 0x1F {
+            0x00 => {
+                if (self.status & 0x0400) == 0 {
+                    self.start = val & 0x00FF_FFF8;
+                    self.status |= 0x0400;
+                }
+            }
+            0x04 => {
+                self.end = val & 0x00FF_FFF8;
+                if (self.status & 0x0400) != 0 {
+                    self.current = self.start;
+                    self.status &= !0x0400;
+                }
+            }
+            0x0C => {
+                if (val & (1 << 0)) != 0 && (val & (1 << 1)) == 0 { self.status &= !(1 << 0); }
+                if (val & (1 << 1)) != 0 && (val & (1 << 0)) == 0 { self.status |= 1 << 0; }
+                if (val & (1 << 2)) != 0 && (val & (1 << 3)) == 0 { self.status &= !(1 << 1); }
+                if (val & (1 << 3)) != 0 && (val & (1 << 2)) == 0 { self.status |= 1 << 1; }
+                if (val & (1 << 4)) != 0 && (val & (1 << 5)) == 0 { self.status &= !(1 << 2); }
+                if (val & (1 << 5)) != 0 && (val & (1 << 4)) == 0 { self.status |= 1 << 2; }
+                if (val & (1 << 6)) != 0 { self.tmem = 0; }
+                if (val & (1 << 7)) != 0 { self.pipebusy = 0; }
+                if (val & (1 << 8)) != 0 { self.bufbusy = 0; }
+                if (val & (1 << 9)) != 0 { self.clock = 0; }
+            }
+            _ => {}
+        }
+    }
+}

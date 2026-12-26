@@ -1,0 +1,187 @@
+//! Rattle differential fuzzing harness for Track 3: VR4300i CPU (`rattlen64_vr4300` + `rattlen64_bus`).
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use std::io::Read;
+use rattlen64_bus::Bus;
+use rattlen64_vr4300::{step, Cpu};
+
+fn parse_hex_u64(s: &str) -> u64 {
+    let mut val: u64 = 0;
+    for b in s.as_bytes() {
+        let c = *b;
+        let d = if c >= b'0' && c <= b'9' {
+            (c - b'0') as u64
+        } else if c >= b'a' && c <= b'f' {
+            (c - b'a' + 10) as u64
+        } else if c >= b'A' && c <= b'F' {
+            (c - b'A' + 10) as u64
+        } else {
+            0
+        };
+        val = (val << 4) | d;
+    }
+    val
+}
+
+fn parse_dec_u32(s: &str) -> u32 {
+    let mut val: u32 = 0;
+    for b in s.as_bytes() {
+        let c = *b;
+        if c >= b'0' && c <= b'9' {
+            val = val.wrapping_mul(10).wrapping_add((c - b'0') as u32);
+        }
+    }
+    val
+}
+
+fn enc_r(rs: u32, rt: u32, rd: u32, sa: u32, funct: u32) -> u32 {
+    ((rs & 0x1F) << 21)
+        | ((rt & 0x1F) << 16)
+        | ((rd & 0x1F) << 11)
+        | ((sa & 0x1F) << 6)
+        | (funct & 0x3F)
+}
+
+fn enc_i(op: u32, rs: u32, rt: u32, imm: u16) -> u32 {
+    ((op & 0x3F) << 26) | ((rs & 0x1F) << 21) | ((rt & 0x1F) << 16) | (imm as u32)
+}
+
+fn run_one(bus: &mut Bus, cpu: &mut Cpu, word: u32) {
+    bus.write_u32(0x0000, word);
+    cpu.set_pc(0xFFFF_FFFF_8000_0000);
+    cpu.exc_raised = 0;
+    step(cpu, bus);
+}
+
+fn handle_mem(bus: &mut Bus, op: &str, parts: &[&str]) -> bool {
+    if (op == "lwl" || op == "lwr" || op == "ldl" || op == "ldr") && parts.len() >= 6 {
+        let align = parse_dec_u32(parts[1]) & 7;
+        let mem0 = parse_hex_u64(parts[2]);
+        let mem1 = parse_hex_u64(parts[3]);
+        let rt_init = parse_hex_u64(parts[4]);
+        let rt_reg = parse_dec_u32(parts[5]) & 31;
+        bus.write_u64(0x0100, mem0);
+        bus.write_u64(0x0108, mem1);
+        let mut cpu = Cpu::new(0xFFFF_FFFF_8000_0000);
+        cpu.write_gpr(4, 0xFFFF_FFFF_8000_0100);
+        cpu.write_gpr(rt_reg, rt_init);
+        let opc: u32 = if op == "lwl" { 0x22 } else if op == "lwr" { 0x26 } else if op == "ldl" { 0x1A } else { 0x1B };
+        run_one(bus, &mut cpu, enc_i(opc, 4, rt_reg, align as u16));
+        println!("{:016x}", cpu.read_gpr(rt_reg));
+        return true;
+    }
+    if (op == "swl" || op == "swr" || op == "sdl" || op == "sdr") && parts.len() >= 5 {
+        let align = parse_dec_u32(parts[1]) & 7;
+        let mem0 = parse_hex_u64(parts[2]);
+        let mem1 = parse_hex_u64(parts[3]);
+        let val = parse_hex_u64(parts[4]);
+        bus.write_u64(0x0100, mem0);
+        bus.write_u64(0x0108, mem1);
+        let mut cpu = Cpu::new(0xFFFF_FFFF_8000_0000);
+        cpu.write_gpr(4, 0xFFFF_FFFF_8000_0100);
+        cpu.write_gpr(5, val);
+        let opc: u32 = if op == "swl" { 0x2A } else if op == "swr" { 0x2E } else if op == "sdl" { 0x2C } else { 0x2D };
+        run_one(bus, &mut cpu, enc_i(opc, 4, 5, align as u16));
+        println!("{:016x} {:016x}", bus.read_u64(0x0100), bus.read_u64(0x0108));
+        return true;
+    }
+    false
+}
+
+fn handle_alu(bus: &mut Bus, op: &str, parts: &[&str]) -> bool {
+    if (op == "daddiu" || op == "daddi") && parts.len() >= 4 {
+        let rs = parse_hex_u64(parts[1]);
+        let imm = parse_hex_u64(parts[2]) as u16;
+        let rt_init = parse_hex_u64(parts[3]);
+        let mut cpu = Cpu::new(0xFFFF_FFFF_8000_0000);
+        cpu.write_gpr(4, rs);
+        cpu.write_gpr(5, rt_init);
+        let opc: u32 = if op == "daddiu" { 0x19 } else { 0x18 };
+        run_one(bus, &mut cpu, enc_i(opc, 4, 5, imm));
+        println!("{:016x} {}", cpu.read_gpr(5), cpu.exc_raised);
+        return true;
+    }
+    if (op == "dadd" || op == "daddu" || op == "dsub" || op == "dsubu") && parts.len() >= 4 {
+        let rs = parse_hex_u64(parts[1]);
+        let rt = parse_hex_u64(parts[2]);
+        let rd_init = parse_hex_u64(parts[3]);
+        let mut cpu = Cpu::new(0xFFFF_FFFF_8000_0000);
+        cpu.write_gpr(4, rs);
+        cpu.write_gpr(5, rt);
+        cpu.write_gpr(6, rd_init);
+        let funct: u32 = if op == "dadd" { 0x2C } else if op == "daddu" { 0x2D } else if op == "dsub" { 0x2E } else { 0x2F };
+        run_one(bus, &mut cpu, enc_r(4, 5, 6, 0, funct));
+        println!("{:016x} {}", cpu.read_gpr(6), cpu.exc_raised);
+        return true;
+    }
+    false
+}
+
+fn handle_shift_muldiv(bus: &mut Bus, op: &str, parts: &[&str]) {
+    if (op == "dsll" || op == "dsrl" || op == "dsra" || op == "dsll32" || op == "dsrl32" || op == "dsra32" || op == "sll" || op == "srl" || op == "sra") && parts.len() >= 3 {
+        let rt = parse_hex_u64(parts[1]);
+        let sa = parse_dec_u32(parts[2]) & 31;
+        let mut cpu = Cpu::new(0xFFFF_FFFF_8000_0000);
+        cpu.write_gpr(5, rt);
+        let funct: u32 = if op == "dsll" { 0x38 }
+            else if op == "dsrl" { 0x3A }
+            else if op == "dsra" { 0x3B }
+            else if op == "dsll32" { 0x3C }
+            else if op == "dsrl32" { 0x3E }
+            else if op == "dsra32" { 0x3F }
+            else if op == "sll" { 0x00 }
+            else if op == "srl" { 0x02 }
+            else { 0x03 };
+        run_one(bus, &mut cpu, enc_r(0, 5, 6, sa, funct));
+        println!("{:016x}", cpu.read_gpr(6));
+    } else if (op == "dsllv" || op == "dsrlv" || op == "dsrav" || op == "sllv" || op == "srlv" || op == "srav") && parts.len() >= 3 {
+        let rs = parse_hex_u64(parts[1]);
+        let rt = parse_hex_u64(parts[2]);
+        let mut cpu = Cpu::new(0xFFFF_FFFF_8000_0000);
+        cpu.write_gpr(4, rs);
+        cpu.write_gpr(5, rt);
+        let funct: u32 = if op == "dsllv" { 0x14 }
+            else if op == "dsrlv" { 0x16 }
+            else if op == "dsrav" { 0x17 }
+            else if op == "sllv" { 0x04 }
+            else if op == "srlv" { 0x06 }
+            else { 0x07 };
+        run_one(bus, &mut cpu, enc_r(4, 5, 6, 0, funct));
+        println!("{:016x}", cpu.read_gpr(6));
+    } else if (op == "dmult" || op == "dmultu" || op == "ddiv" || op == "ddivu" || op == "mult" || op == "multu" || op == "div" || op == "divu") && parts.len() >= 3 {
+        let rs = parse_hex_u64(parts[1]);
+        let rt = parse_hex_u64(parts[2]);
+        let mut cpu = Cpu::new(0xFFFF_FFFF_8000_0000);
+        cpu.write_gpr(4, rs);
+        cpu.write_gpr(5, rt);
+        let funct: u32 = if op == "dmult" { 0x1C }
+            else if op == "dmultu" { 0x1D }
+            else if op == "ddiv" { 0x1E }
+            else if op == "ddivu" { 0x1F }
+            else if op == "mult" { 0x18 }
+            else if op == "multu" { 0x19 }
+            else if op == "div" { 0x1A }
+            else { 0x1B };
+        run_one(bus, &mut cpu, enc_r(4, 5, 0, 0, funct));
+        println!("{:016x} {:016x}", cpu.hi, cpu.lo);
+    }
+}
+
+fn main() {
+    let mut input = String::new();
+    let _ = std::io::stdin().read_to_string(&mut input);
+    let mut bus = Bus::new(4096, Vec::new());
+    for line in input.lines() {
+        let mut parts: Vec<&str> = Vec::new();
+        for tok in line.split_whitespace() {
+            parts.push(tok);
+        }
+        if parts.is_empty() {
+            continue;
+        }
+        if !handle_mem(&mut bus, parts[0], &parts) && !handle_alu(&mut bus, parts[0], &parts) {
+            handle_shift_muldiv(&mut bus, parts[0], &parts);
+        }
+    }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "coherence_smoke",
+  "version": "0.1.0",
+  "crates": {
+    "coherence_smoke": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_bus",
+        "rattlen64_cache",
+        "rattlen64_rcp_dma"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_bus": {
+      "version": "0.1.0",
+      "path": "../../crates/bus"
+    },
+    "rattlen64_cache": {
+      "version": "0.1.0",
+      "path": "../../crates/cache"
+    },
+    "rattlen64_rcp_dma": {
+      "version": "0.1.0",
+      "path": "../../crates/rcp_dma"
+    }
+  }
+}

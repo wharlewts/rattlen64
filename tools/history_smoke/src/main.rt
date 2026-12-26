@@ -1,0 +1,379 @@
+//! Executable Smoke & Verification Suite for `crates/history` (`tools/history_smoke`).
+//!
+//! Tests:
+//! - T01: 8 MiB RDRAM 4 KiB page-diff snapshot round-trip (modifying physical
+//!        `0x0024D240` from `0x93579BDF` -> `0x92579BDF`, verifying ONLY 1 dirty 4 KiB
+//!        page is stored, exact N64S/v1 encode/decode, CRC-32 tamper detection, exact restore)
+//! - T02: `Tape` exponential thinning (`MOST_CHECKPOINTS = 64`) & `nearest_checkpoint`
+//!        invariants (`idx < len`, `frame <= target`, optimal latest match)
+//! - T03: `Tape` rewind/seek, branch truncation (`forget_later`), and `N64T/v1` round-trip
+//! - T04: `.m64` v3 header + `OSContPad` 4-byte record parsing (including S1.4 mismatch & 2P stride)
+//! - T05: IEEE CRC-32 (`"123456789"` == `0xCBF43926`) and FNV-1a 64-bit (`"foobar"`) test vectors
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_history::hash::{crc32, fnv1a_64, read_be_u32};
+use rattlen64_history::m64::{
+    encode_m64, parse_m64, M64Header, OSContPad, BTN_A, BTN_B, BTN_CDOWN, BTN_CRIGHT, BTN_CUP,
+    BTN_DDOWN, BTN_L, BTN_R, BTN_START, BTN_Z, M64_MAGIC, M64_START_POWER_ON,
+};
+use rattlen64_history::snapshot::{
+    decode_snapshot, encode_snapshot, restore_rdram, state_content_hash, take_diff,
+    FLAG_EXPANSION_PAK, FLAG_PAGE_DIFF, PAGE_SIZE, SNAPSHOT_HEADER_BYTES, SNAPSHOT_MAGIC,
+    SNAPSHOT_VERSION,
+};
+use rattlen64_history::tape::{Tape, MOST_CHECKPOINTS};
+
+/// Representative physical RDRAM offset used by the 8 MiB page-diff round-trip test.
+const TARGET_PHYS: usize = 0x0024_D240;
+const RDRAM_8MB: usize = 8 * 1024 * 1024;
+
+fn write_be32_at(buf: &mut [u8], off: usize, word: u32) {
+    buf[off] = ((word >> 24) & 0xFF) as u8;
+    buf[off + 1] = ((word >> 16) & 0xFF) as u8;
+    buf[off + 2] = ((word >> 8) & 0xFF) as u8;
+    buf[off + 3] = (word & 0xFF) as u8;
+}
+
+/// T01: 8 MiB RDRAM page-diff snapshot round-trip with word flip `0x93579BDF -> 0x92579BDF`.
+fn test_8mb_page_diff() -> bool {
+    let mut base_rdram = vec![0u8; RDRAM_8MB];
+    // Seed sparse markers across 8 MiB plus target word at 0x0024D240 = 0x93579BDF
+    write_be32_at(&mut base_rdram, 0x0000_0000, 0x3C08_8024);
+    write_be32_at(&mut base_rdram, TARGET_PHYS, 0x9357_9BDF);
+    write_be32_at(&mut base_rdram, 0x007F_FFFC, 0xA55A_5AA5);
+
+    let mut now_rdram = base_rdram.clone();
+    // Flip target word from 0x93579BDF to 0x92579BDF: single byte 0x93 -> 0x92
+    write_be32_at(&mut now_rdram, TARGET_PHYS, 0x9257_9BDF);
+
+    let mut aux = vec![0u8; 64];
+    aux[0] = 0xDE;
+    aux[1] = 0xAD;
+    aux[63] = 0x42;
+
+    let snap = take_diff(120, &base_rdram, &now_rdram, aux.clone());
+    let expected_page = (TARGET_PHYS / PAGE_SIZE) as u32; // 0x24D = 589
+    let expected_hash = state_content_hash(&now_rdram, &aux);
+
+    let meta_ok = snap.header.magic == SNAPSHOT_MAGIC
+        && snap.header.version == SNAPSHOT_VERSION
+        && snap.header.flags == (FLAG_PAGE_DIFF | FLAG_EXPANSION_PAK)
+        && snap.header.frame == 120
+        && snap.header.rdram_len == (RDRAM_8MB as u32)
+        && snap.header.page_size == (PAGE_SIZE as u32)
+        && snap.dirty_page_count() == 1
+        && snap.dirty_pages[0].page_index == expected_page
+        && snap.dirty_bytes() == PAGE_SIZE
+        && snap.header.content_hash == expected_hash
+        && snap.header.content_hash != snap.header.base_hash;
+
+    // Encode to N64S/v1 big-endian wire format and decode back
+    let wire = encode_snapshot(&snap);
+    let wire_len_ok = wire.len() == SNAPSHOT_HEADER_BYTES + 16 + PAGE_SIZE + 64;
+
+    let decoded = match decode_snapshot(&wire) {
+        Some(s) => s,
+        None => return false,
+    };
+
+    // Tamper check: flipping 1 bit in payload must fail CRC-32
+    let mut bad_wire = wire.clone();
+    bad_wire[SNAPSHOT_HEADER_BYTES + 20] ^= 0x01;
+    let tamper_rejected = match decode_snapshot(&bad_wire) {
+        None => true,
+        Some(_) => false,
+    };
+
+    // Exact 8 MiB RDRAM reconstruction
+    let restored = restore_rdram(&decoded, &base_rdram);
+    let mut exact = restored.len() == RDRAM_8MB;
+    if exact {
+        for i in 0usize..RDRAM_8MB {
+            if restored[i] != now_rdram[i] {
+                exact = false;
+                break;
+            }
+        }
+    }
+    let y_restored = if restored.len() >= TARGET_PHYS + 4 {
+        read_be_u32(&restored, TARGET_PHYS) == 0x9257_9BDF
+    } else {
+        false
+    };
+
+    println!(
+        "  [T01] 8MiB RDRAM dirty_pages={} dirty_bytes={} wire_bytes={} page_idx=0x{:X} word=0x{:08X}",
+        snap.dirty_page_count(),
+        snap.dirty_bytes(),
+        wire.len(),
+        snap.dirty_pages[0].page_index,
+        read_be_u32(&restored, TARGET_PHYS)
+    );
+
+    meta_ok
+        && wire_len_ok
+        && tamper_rejected
+        && exact
+        && y_restored
+        && decoded.header == snap.header
+        && decoded.aux == aux
+}
+
+/// T02: Tape exponential thinning (>64 checkpoints) and `nearest_checkpoint` lookup invariants.
+fn test_tape_thinning_and_lookup() -> bool {
+    let base_rdram = vec![0u8; 4 * PAGE_SIZE];
+    let base_aux = vec![0xAAu8; 16];
+    let mut tape = Tape::new(base_rdram.clone(), base_aux.clone());
+
+    let mut cur = base_rdram.clone();
+    for f in 1u64..=90 {
+        tape.record_input(f as u32);
+        // Dirty page 2 with frame byte
+        cur[2 * PAGE_SIZE] = (f & 0xFF) as u8;
+        let snap = take_diff(f, &base_rdram, &cur, base_aux.clone());
+        if !tape.save_checkpoint(f, snap) {
+            return false;
+        }
+    }
+
+    let count = tape.checkpoint_count();
+    let cap_ok = count > 1 && count <= MOST_CHECKPOINTS;
+    let root_ok = tape.checkpoint(0).frame() == 0;
+
+    // Check strict monotonicity of checkpoint frames
+    let mut sorted_ok = true;
+    for i in 1usize..count {
+        if tape.checkpoint(i - 1).frame() >= tape.checkpoint(i).frame() {
+            sorted_ok = false;
+        }
+    }
+
+    // Exhaustively verify `nearest_checkpoint(target)` for every target in 0..=100
+    let mut lookup_ok = true;
+    for target in 0u64..=100 {
+        let idx = tape.nearest_checkpoint(target);
+        if idx >= count {
+            lookup_ok = false;
+            break;
+        }
+        let f = tape.checkpoint(idx).frame();
+        if f > target {
+            lookup_ok = false;
+            break;
+        }
+        for k in 0usize..count {
+            let fk = tape.checkpoint(k).frame();
+            if fk <= target && fk > f {
+                lookup_ok = false;
+            }
+        }
+    }
+
+    // Verify exponential thinning kept dense recent checkpoints (e.g., last 10 frames intact)
+    let recent_dense = tape.checkpoint(count - 1).frame() == 90
+        && tape.checkpoint(count - 2).frame() == 89;
+
+    println!(
+        "  [T02] recorded=90 checkpoints_after_thinning={} first={} last={}",
+        count,
+        tape.checkpoint(0).frame(),
+        tape.checkpoint(count - 1).frame()
+    );
+
+    cap_ok && root_ok && sorted_ok && lookup_ok && recent_dense
+}
+
+/// T03: Tape seek, branch truncation (`forget_later`), and `N64T/v1` encode/decode round-trip.
+fn test_tape_rewind_and_roundtrip() -> bool {
+    let base_rdram = vec![0u8; 2 * PAGE_SIZE];
+    let base_aux = vec![1u8, 2u8, 3u8, 4u8];
+    let mut tape = Tape::new(base_rdram.clone(), base_aux.clone());
+
+    let mut cur = base_rdram.clone();
+    for f in 1u64..=40 {
+        tape.record_input(0x1000_0000 + (f as u32));
+        if f % 10 == 0 {
+            cur[PAGE_SIZE + 4] = f as u8;
+            let snap = take_diff(f, &base_rdram, &cur, base_aux.clone());
+            if !tape.save_checkpoint(f, snap) {
+                return false;
+            }
+        }
+    }
+
+    // Out-of-bounds seek refuses
+    let oob_ok = match tape.seek(999) {
+        None => tape.position() == 40,
+        Some(_) => false,
+    };
+
+    // Seek to frame 25 -> nearest checkpoint must be frame 20
+    let seek_idx = match tape.seek(25) {
+        Some(idx) => idx,
+        None => return false,
+    };
+    let seek_ok = tape.position() == 25 && tape.checkpoint(seek_idx).frame() == 20;
+
+    // Branch: record a new input at frame 25 -> truncates frames > 25 and checkpoints > 25
+    tape.record_input(0xDEAD_BEEF);
+    let branch_ok = tape.len() == 26
+        && tape.position() == 26
+        && tape.inputs()[25] == 0xDEAD_BEEF
+        && tape.checkpoint(tape.checkpoint_count() - 1).frame() == 20;
+
+    // Encode Tape -> N64T/v1 wire format -> decode back
+    let wire = tape.encode();
+    let decoded = match Tape::decode(&wire) {
+        Some(t) => t,
+        None => return false,
+    };
+
+    // Flip 1 byte in wire -> CRC-32 must reject
+    let mut bad = wire.clone();
+    let last_pos = bad.len() - 1;
+    bad[last_pos] ^= 0x80;
+    let crc_ok = match Tape::decode(&bad) {
+        None => true,
+        Some(_) => false,
+    };
+
+    let restored_20 = decoded.restore_checkpoint_rdram(decoded.nearest_checkpoint(20));
+    let roundtrip_ok = decoded.len() == tape.len()
+        && decoded.position() == tape.position()
+        && decoded.checkpoint_count() == tape.checkpoint_count()
+        && decoded.inputs() == tape.inputs()
+        && restored_20[PAGE_SIZE + 4] == 20;
+
+    println!(
+        "  [T03] branch_len={} checkpoints={} wire_bytes={} restored_marker={}",
+        decoded.len(),
+        decoded.checkpoint_count(),
+        wire.len(),
+        restored_20[PAGE_SIZE + 4]
+    );
+
+    oob_ok && seek_ok && branch_ok && crc_ok && roundtrip_ok
+}
+
+/// T04: `.m64` v3 header & `OSContPad` 4-byte stream parsing (exact match to `m64.py`).
+fn test_m64_parsing() -> bool {
+    let hdr = M64Header {
+        magic: M64_MAGIC,
+        version: 3,
+        uid: 0x1234_5678,
+        vi_frames: 600,
+        rerecord_count: 42,
+        fps: 60,
+        controllers: 1,
+        declared_samples: 5,
+        start_type: M64_START_POWER_ON,
+        controller_flags: 1,
+        rom_crc32: 0x2468_ACE0,
+        rom_country: 0x0058,
+    };
+    let pads = [
+        OSContPad { buttons: BTN_A | BTN_Z, stick_x: 127, stick_y: -128 },
+        OSContPad { buttons: BTN_START | BTN_CUP, stick_x: -64, stick_y: 42 },
+        OSContPad::neutral(),
+        OSContPad { buttons: BTN_B | BTN_R | BTN_DDOWN, stick_x: 15, stick_y: -15 },
+        OSContPad { buttons: BTN_L | BTN_CRIGHT | BTN_CDOWN, stick_x: -1, stick_y: 1 },
+    ];
+
+    // Verify lossless u32 packing round-trip
+    let mut pack_ok = true;
+    for i in 0usize..5 {
+        if OSContPad::from_u32(pads[i].to_u32()) != pads[i] {
+            pack_ok = false;
+        }
+    }
+
+    let mut raw = encode_m64(&hdr, &pads);
+    let movie = match parse_m64(&raw) {
+        Some(m) => m,
+        None => return false,
+    };
+    let exact_ok = movie.header == hdr
+        && movie.on_disk_samples == 5
+        && !movie.declared_mismatch
+        && movie.samples.len() == 5
+        && movie.samples[0] == pads[0]
+        && movie.samples[1] == pads[1]
+        && movie.samples[2] == pads[2]
+        && movie.samples[3] == pads[3]
+        && movie.samples[4] == pads[4];
+
+    // S1.4: on-disk sample count authoritative when header disagrees (5 declared, 7 on disk)
+    let extra1 = OSContPad { buttons: BTN_A, stick_x: 50, stick_y: -50 }.to_bytes();
+    let extra2 = OSContPad { buttons: BTN_B, stick_x: -50, stick_y: 50 }.to_bytes();
+    raw.extend_from_slice(&extra1);
+    raw.extend_from_slice(&extra2);
+    let movie2 = match parse_m64(&raw) {
+        Some(m) => m,
+        None => return false,
+    };
+    let mismatch_ok = movie2.on_disk_samples == 7
+        && movie2.declared_mismatch
+        && movie2.samples.len() == 7
+        && movie2.samples[5] == OSContPad { buttons: BTN_A, stick_x: 50, stick_y: -50 }
+        && movie2.samples[6] == OSContPad { buttons: BTN_B, stick_x: -50, stick_y: 50 };
+
+    // Bad magic & truncated rejected
+    let mut bad_magic = raw.clone();
+    bad_magic[0] = 0x00;
+    let reject_ok = match parse_m64(&bad_magic) {
+        None => true,
+        Some(_) => false,
+    } && match parse_m64(&raw[0..512]) {
+        None => true,
+        Some(_) => false,
+    };
+
+    println!(
+        "  [T04] m64_v{} fps={} declared={} on_disk={} mismatch={} pad0_u32=0x{:08X}",
+        movie2.header.version,
+        movie2.header.fps,
+        movie2.header.declared_samples,
+        movie2.on_disk_samples,
+        movie2.declared_mismatch,
+        movie2.samples[0].to_u32()
+    );
+
+    pack_ok && exact_ok && mismatch_ok && reject_ok
+}
+
+/// T05: Standard IEEE CRC-32 and FNV-1a 64-bit reference test vectors.
+fn test_hash_vectors() -> bool {
+    let digits = b"123456789";
+    let foobar = b"foobar";
+    let empty: [u8; 0] = [];
+    let crc_ok = crc32(digits) == 0xCBF4_3926 && crc32(&empty) == 0x0000_0000;
+    let fnv_ok = fnv1a_64(&empty) == 0xCBF2_9CE4_8422_2325
+        && fnv1a_64(foobar) == 0x8594_4171_F739_67E8;
+    println!(
+        "  [T05] crc32(123456789)=0x{:08X} fnv1a64(foobar)=0x{:016X}",
+        crc32(digits),
+        fnv1a_64(foobar)
+    );
+    crc_ok && fnv_ok
+}
+
+fn main() {
+    let t1 = test_8mb_page_diff();
+    let t2 = test_tape_thinning_and_lookup();
+    let t3 = test_tape_rewind_and_roundtrip();
+    let t4 = test_m64_parsing();
+    let t5 = test_hash_vectors();
+
+    println!("HISTORY_SMOKE T01_8MB_PAGE_DIFF: {}", if t1 { "PASS" } else { "FAIL" });
+    println!("HISTORY_SMOKE T02_TAPE_THINNING_AND_LOOKUP: {}", if t2 { "PASS" } else { "FAIL" });
+    println!("HISTORY_SMOKE T03_TAPE_REWIND_AND_ROUNDTRIP: {}", if t3 { "PASS" } else { "FAIL" });
+    println!("HISTORY_SMOKE T04_M64_PARSING_AND_OSCONTPAD: {}", if t4 { "PASS" } else { "FAIL" });
+    println!("HISTORY_SMOKE T05_HASH_TEST_VECTORS: {}", if t5 { "PASS" } else { "FAIL" });
+
+    if t1 && t2 && t3 && t4 && t5 {
+        println!("HISTORY_SMOKE ALL 5/5 PASSED");
+    } else {
+        println!("HISTORY_SMOKE FAILED");
+    }
+}

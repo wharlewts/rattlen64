@@ -1,0 +1,12 @@
+{
+  "name": "rattlen64_pif",
+  "version": "0.1.0",
+  "crates": {
+    "rattlen64_pif": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

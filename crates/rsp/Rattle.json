@@ -1,0 +1,19 @@
+{
+  "name": "rattlen64_rsp",
+  "version": "0.1.0",
+  "crates": {
+    "rattlen64_rsp": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_bits"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_bits": {
+      "version": "0.1.0",
+      "path": "../bits"
+    }
+  }
+}

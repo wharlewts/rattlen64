@@ -1,0 +1,100 @@
+//! VR4300i COP0 system control instructions (MFC0/MTC0/DMFC0/DMTC0/ERET) and CACHE hook.
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 5 & Chapter 16
+//! - https://n64brew.dev/wiki/VR4300
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
+#![dialect(Rust)]
+
+use crate::Cpu;
+use rattlen64_bits::{mips_funct, mips_rd, mips_rs, mips_rt, sign_ext32};
+use rattlen64_bus::Bus;
+
+pub const COP0_INDEX: usize = 0;
+pub const COP0_RANDOM: usize = 1;
+pub const COP0_ENTRYLO0: usize = 2;
+pub const COP0_ENTRYLO1: usize = 3;
+pub const COP0_CONTEXT: usize = 4;
+pub const COP0_PAGEMASK: usize = 5;
+pub const COP0_WIRED: usize = 6;
+pub const COP0_BADVADDR: usize = 8;
+pub const COP0_COUNT: usize = 9;
+pub const COP0_ENTRYHI: usize = 10;
+pub const COP0_COMPARE: usize = 11;
+pub const COP0_STATUS: usize = 12;
+pub const COP0_CAUSE: usize = 13;
+pub const COP0_EPC: usize = 14;
+pub const COP0_PRID: usize = 15;
+pub const COP0_CONFIG: usize = 16;
+pub const COP0_LLADDR: usize = 17;
+pub const COP0_WATCHLO: usize = 18;
+pub const COP0_WATCHHI: usize = 19;
+pub const COP0_XCONTEXT: usize = 20;
+pub const COP0_ERROREPC: usize = 30;
+
+fn read_cop0_reg(cpu: &Cpu, reg: u32) -> u64 {
+    let idx = (reg & 0x1F) as usize;
+    if idx < 32 { cpu.cop0[idx] } else { 0 }
+}
+
+fn write_cop0_reg(cpu: &mut Cpu, reg: u32, val: u64) {
+    let idx = (reg & 0x1F) as usize;
+    if idx >= 32 {
+        return;
+    }
+    match idx {
+        // Read-only hardware registers: Random (1), BadVAddr (8), PRId (15)
+        1 | 8 | 15 => {}
+        // Writing Compare (11) clears Cause.IP7 (bit 15) on VR4300i
+        11 => {
+            cpu.cop0[COP0_COMPARE] = val & 0xFFFF_FFFF;
+            cpu.cop0[COP0_CAUSE] &= !0x8000;
+        }
+        // Writing Cause (13) only updates software interrupt bits IP0/IP1 (bits 8..9)
+        13 => {
+            cpu.cop0[COP0_CAUSE] = (cpu.cop0[COP0_CAUSE] & !0x0300) | (val & 0x0300);
+        }
+        _ => cpu.cop0[idx] = val,
+    }
+}
+
+fn exec_eret(cpu: &mut Cpu) {
+    let status = cpu.cop0[COP0_STATUS];
+    let target = if (status & 0x04) != 0 {
+        cpu.cop0[COP0_STATUS] = status & !0x04;
+        cpu.cop0[COP0_ERROREPC]
+    } else {
+        cpu.cop0[COP0_STATUS] = status & !0x02;
+        cpu.cop0[COP0_EPC]
+    };
+    cpu.pc = target;
+    cpu.next_pc = target.wrapping_add(4);
+    cpu.in_delay_slot = false;
+    cpu.ll_bit = false;
+}
+
+/// Execute COP0 instructions (MFC0, DMFC0, MTC0, DMTC0, ERET, and TLB stubs).
+pub fn exec_cop0(cpu: &mut Cpu, word: u32) {
+    let rs = mips_rs(word);
+    let rt = mips_rt(word);
+    let rd = mips_rd(word);
+    if rs >= 0x10 {
+        match mips_funct(word) {
+            0x18 => exec_eret(cpu),
+            // TLBR (0x01), TLBWI (0x02), TLBWR (0x06), TLBP (0x08): hooks for crates/cop0_tlb
+            0x01 | 0x02 | 0x06 | 0x08 => {}
+            _ => {}
+        }
+        return;
+    }
+    match rs {
+        0x00 => cpu.write_gpr(rt, sign_ext32(read_cop0_reg(cpu, rd) as u32)),
+        0x01 => cpu.write_gpr(rt, read_cop0_reg(cpu, rd)),
+        0x04 => write_cop0_reg(cpu, rd, sign_ext32(cpu.read_gpr(rt) as u32)),
+        0x05 => write_cop0_reg(cpu, rd, cpu.read_gpr(rt)),
+        _ => {}
+    }
+}
+
+/// Execute CACHE (opcode 0x2F). No-op architectural hook ready for `crates/cache`.
+pub fn exec_cache(_cpu: &mut Cpu, _bus: &mut Bus, _word: u32) {}

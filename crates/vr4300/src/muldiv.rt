@@ -1,0 +1,132 @@
+//! VR4300i multiply, divide, and HI/LO register move instructions.
+//!
+//! Uses pure 64-bit wrapping schoolbook multiplication (no i128/u128 required)
+//! and explicit zero-divisor / signed-MIN-overflow guards matching VR4300i silicon.
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 16
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu.vhd
+//! - https://github.com/ares-emulator/ares/blob/master/ares/n64/cpu/interpreter-ipu.cpp
+#![dialect(Rust)]
+
+use crate::Cpu;
+use rattlen64_bits::{mips_funct, mips_rd, mips_rs, mips_rt, sign_ext32};
+
+/// Unsigned 64x64 -> 128-bit product returning `(hi, lo)` using pure 64-bit arithmetic.
+fn mul64_wide_u(a: u64, b: u64) -> (u64, u64) {
+    let a_lo = a & 0xFFFF_FFFF;
+    let a_hi = a >> 32;
+    let b_lo = b & 0xFFFF_FFFF;
+    let b_hi = b >> 32;
+
+    let p0 = a_lo.wrapping_mul(b_lo);
+    let p1 = a_lo.wrapping_mul(b_hi);
+    let p2 = a_hi.wrapping_mul(b_lo);
+    let p3 = a_hi.wrapping_mul(b_hi);
+
+    let mid = (p0 >> 32)
+        .wrapping_add(p1 & 0xFFFF_FFFF)
+        .wrapping_add(p2 & 0xFFFF_FFFF);
+    let lo = (p0 & 0xFFFF_FFFF) | ((mid & 0xFFFF_FFFF) << 32);
+    let hi = p3
+        .wrapping_add(p1 >> 32)
+        .wrapping_add(p2 >> 32)
+        .wrapping_add(mid >> 32);
+    (hi, lo)
+}
+
+fn exec_div32(cpu: &mut Cpu, rs: u64, rt: u64) {
+    let a = (rs as u32) as i32;
+    let b = (rt as u32) as i32;
+    if b == 0 {
+        cpu.lo = if a < 0 { 1 } else { 0xFFFF_FFFF_FFFF_FFFF };
+        cpu.hi = sign_ext32(a as u32);
+    } else if a == -2147483648i32 && b == -1i32 {
+        cpu.lo = sign_ext32(0x8000_0000);
+        cpu.hi = 0;
+    } else {
+        cpu.lo = sign_ext32((a / b) as u32);
+        cpu.hi = sign_ext32((a % b) as u32);
+    }
+}
+
+fn exec_divu32(cpu: &mut Cpu, rs: u64, rt: u64) {
+    let a = rs as u32;
+    let b = rt as u32;
+    if b == 0 {
+        cpu.lo = 0xFFFF_FFFF_FFFF_FFFF;
+        cpu.hi = sign_ext32(a);
+    } else {
+        cpu.lo = sign_ext32(a / b);
+        cpu.hi = sign_ext32(a % b);
+    }
+}
+
+fn exec_ddiv64(cpu: &mut Cpu, rs: u64, rt: u64) {
+    let a = rs as i64;
+    let b = rt as i64;
+    if b == 0 {
+        cpu.lo = if a < 0 { 1 } else { 0xFFFF_FFFF_FFFF_FFFF };
+        cpu.hi = rs;
+    } else if rs == 0x8000_0000_0000_0000u64 && rt == 0xFFFF_FFFF_FFFF_FFFFu64 {
+        cpu.lo = rs;
+        cpu.hi = 0;
+    } else {
+        cpu.lo = (a / b) as u64;
+        cpu.hi = (a % b) as u64;
+    }
+}
+
+fn exec_ddivu64(cpu: &mut Cpu, rs: u64, rt: u64) {
+    if rt == 0 {
+        cpu.lo = 0xFFFF_FFFF_FFFF_FFFF;
+        cpu.hi = rs;
+    } else {
+        cpu.lo = rs / rt;
+        cpu.hi = rs % rt;
+    }
+}
+
+/// Execute MFHI/MTHI/MFLO/MTLO/MULT/MULTU/DIV/DIVU/DMULT/DMULTU/DDIV/DDIVU.
+pub fn exec_special_hilo(cpu: &mut Cpu, word: u32) {
+    let funct = mips_funct(word);
+    let rs = cpu.read_gpr(mips_rs(word));
+    let rt = cpu.read_gpr(mips_rt(word));
+    let rd = mips_rd(word);
+    match funct {
+        0x10 => cpu.write_gpr(rd, cpu.hi),
+        0x11 => cpu.hi = rs,
+        0x12 => cpu.write_gpr(rd, cpu.lo),
+        0x13 => cpu.lo = rs,
+        0x18 => {
+            // VR4300i hardware MULT: signed 64-bit rs * signed 35-bit rt (`ares` interpreter-ipu.cpp:637).
+            let a = rs as i64;
+            let b = ((rt as i64) << 29) >> 29;
+            let prod = a.wrapping_mul(b) as u64;
+            cpu.lo = sign_ext32(prod as u32);
+            cpu.hi = sign_ext32((prod >> 32) as u32);
+        }
+        0x19 => {
+            let prod = ((rs as u32) as u64).wrapping_mul((rt as u32) as u64);
+            cpu.lo = sign_ext32(prod as u32);
+            cpu.hi = sign_ext32((prod >> 32) as u32);
+        }
+        0x1A => exec_div32(cpu, rs, rt),
+        0x1B => exec_divu32(cpu, rs, rt),
+        0x1C => {
+            let (mut hi, lo) = mul64_wide_u(rs, rt);
+            if (rs as i64) < 0 { hi = hi.wrapping_sub(rt); }
+            if (rt as i64) < 0 { hi = hi.wrapping_sub(rs); }
+            cpu.hi = hi;
+            cpu.lo = lo;
+        }
+        0x1D => {
+            let (hi, lo) = mul64_wide_u(rs, rt);
+            cpu.hi = hi;
+            cpu.lo = lo;
+        }
+        0x1E => exec_ddiv64(cpu, rs, rt),
+        0x1F => exec_ddivu64(cpu, rs, rt),
+        _ => {}
+    }
+}

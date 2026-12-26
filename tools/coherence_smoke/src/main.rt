@@ -1,0 +1,399 @@
+//! Executable N64 Silicon Cache & DMA Litmus Suite (C01-C07) targeting physical `0x0024D240`
+//! (D-cache index `292` / `0x124`, word transition `0x93579BDF -> 0x92579BDF`).
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_bus::{Bus, CART_ROM_START};
+use rattlen64_cache::{
+    byte_provenance, cache_op, dcache_index, dcache_read_u16, dcache_read_u32, dcache_read_u64,
+    dcache_tag, dcache_write_u16, dcache_write_u32, dcache_write_u64, dcache_write_u8,
+    icache_fetch_u32, is_coherent_u32, peek_cpu_u32, peek_rdram_u32, taglo_addr, taglo_dirty,
+    taglo_encode, taglo_valid, word_provenance, ByteProvenance, Cache,
+    CACHE_OP_CREATE_DIRTY_EXCL_D, CACHE_OP_FILL_I, CACHE_OP_HIT_INVALIDATE_D,
+    CACHE_OP_HIT_INVALIDATE_I, CACHE_OP_HIT_WB_D, CACHE_OP_HIT_WB_INVALIDATE_D,
+    CACHE_OP_INDEX_INVALIDATE_I, CACHE_OP_INDEX_LOAD_TAG_D, CACHE_OP_INDEX_LOAD_TAG_I,
+    CACHE_OP_INDEX_STORE_TAG_D, CACHE_OP_INDEX_STORE_TAG_I, CACHE_OP_INDEX_WB_INVALIDATE_D,
+};
+use rattlen64_rcp_dma::{
+    mi_irq_pending, mi_write_mask, pi_dma_rdram_to_cart, pi_exec_cart_to_rdram, pi_write_status,
+    si_clear_irq, si_dma_pif_to_rdram, si_dma_rdram_to_pif, sp_clear_irq, sp_dma_rdram_to_sp,
+    sp_dma_sp_to_rdram, vi_advance_line, vi_clear_irq, vi_read_rdram_u32, DmaLog, MI_INTR_PI,
+    MI_INTR_SI, MI_INTR_SP, MI_INTR_VI,
+};
+
+const TARGET_PHYS: u32 = 0x0024_D240;
+const CONFLICT_PHYS: u32 = 0x0024_F240; // +0x2000 -> same D-cache index 292
+const WORD_OLD: u32 = 0x9357_9BDF;
+const WORD_NEW: u32 = 0x9257_9BDF;
+
+fn put_be32(buf: &mut [u8], off: usize, val: u32) {
+    if off + 3 < buf.len() {
+        buf[off] = ((val >> 24) & 0xFF) as u8;
+        buf[off + 1] = ((val >> 16) & 0xFF) as u8;
+        buf[off + 2] = ((val >> 8) & 0xFF) as u8;
+        buf[off + 3] = (val & 0xFF) as u8;
+    }
+}
+
+/// C01: Cached write to 0x0024D240 -> uncached read sees old RDRAM until writeback.
+fn litmus_c01() -> bool {
+    let mut bus = Bus::new_4mb(vec![0u8; 4096]);
+    let mut cache = Cache::new();
+    bus.write_u32(TARGET_PHYS, WORD_OLD);
+
+    let idx_ok = dcache_index(TARGET_PHYS) == 292 && dcache_tag(TARGET_PHYS) == 0x24D;
+    dcache_write_u32(&mut cache, &mut bus.rdram, TARGET_PHYS, WORD_NEW);
+
+    let cpu_before = peek_cpu_u32(&cache, &bus.rdram, TARGET_PHYS);
+    let ram_before = peek_rdram_u32(&bus.rdram, TARGET_PHYS);
+    let uncached_before = bus.read_u32(TARGET_PHYS);
+    let prov_before = byte_provenance(&cache, TARGET_PHYS);
+    let coh_before = is_coherent_u32(&cache, &bus.rdram, TARGET_PHYS);
+
+    // Explicit Hit_Writeback_D commits dirty line to RDRAM.
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_HIT_WB_D, TARGET_PHYS, 0);
+    let ram_after = bus.read_u32(TARGET_PHYS);
+    let coh_after = is_coherent_u32(&cache, &bus.rdram, TARGET_PHYS);
+    let prov_after = byte_provenance(&cache, TARGET_PHYS);
+
+    idx_ok
+        && cpu_before == WORD_NEW
+        && ram_before == WORD_OLD
+        && uncached_before == WORD_OLD
+        && prov_before == ByteProvenance::CacheDirtyWritten
+        && !coh_before
+        && ram_after == WORD_NEW
+        && coh_after
+        && prov_after == ByteProvenance::CacheClean
+        && cache.wb_count == 1
+}
+
+/// C02: Conflict eviction at +0x2000 (0x0024F240, same index 292) commits dirty line to RDRAM.
+fn litmus_c02() -> bool {
+    let mut bus = Bus::new_4mb(vec![0u8; 4096]);
+    let mut cache = Cache::new();
+    bus.write_u32(TARGET_PHYS, WORD_OLD);
+    bus.write_u32(CONFLICT_PHYS, 0x1234_5678);
+
+    let same_idx = dcache_index(TARGET_PHYS) == 292
+        && dcache_index(CONFLICT_PHYS) == 292
+        && dcache_tag(TARGET_PHYS) != dcache_tag(CONFLICT_PHYS);
+
+    dcache_write_u32(&mut cache, &mut bus.rdram, TARGET_PHYS, WORD_NEW);
+    let ram_before = bus.read_u32(TARGET_PHYS);
+
+    // Reading +0x2000 forces conflict eviction of index 292!
+    let conflict_val = dcache_read_u32(&mut cache, &mut bus.rdram, CONFLICT_PHYS);
+    let ram_after = bus.read_u32(TARGET_PHYS);
+    let prov_after = byte_provenance(&cache, TARGET_PHYS);
+
+    same_idx
+        && ram_before == WORD_OLD
+        && conflict_val == 0x1234_5678
+        && ram_after == WORD_NEW
+        && prov_after == ByteProvenance::Rdram
+        && cache.wb_count == 1
+        && cache.last_wb_valid
+        && cache.last_wb_addr == TARGET_PHYS
+}
+
+/// C03: PI/SP DMA over clean cached line 0x0024D240 without Hit_Invalidate_D -> stale CPU read!
+fn litmus_c03() -> bool {
+    let mut rom = vec![0u8; 4096];
+    put_be32(&mut rom, 0, WORD_NEW);
+    let mut bus = Bus::new_4mb(rom);
+    let mut cache = Cache::new();
+    let mut log = DmaLog::new();
+    bus.write_u32(TARGET_PHYS, WORD_OLD);
+
+    // Fill clean D-cache line via cached read.
+    let initial = dcache_read_u32(&mut cache, &mut bus.rdram, TARGET_PHYS);
+    // PI DMA Cart->RDRAM overwrites 0x0024D240 directly in RDRAM (bypassing D-cache).
+    mi_write_mask(&mut bus.mi, (1 << 9) | (1 << 1)); // unmask PI (bit 9) and SP (bit 1)
+    let fp_pi = pi_exec_cart_to_rdram(&mut bus, &mut log, TARGET_PHYS, CART_ROM_START, 15);
+    let pi_irq_ok = (bus.mi.intr & MI_INTR_PI) != 0 && mi_irq_pending(&bus.mi);
+    pi_write_status(&mut bus, 0x02);
+
+    let cpu_stale_pi = dcache_read_u32(&mut cache, &mut bus.rdram, TARGET_PHYS);
+    let ram_fresh_pi = bus.read_u32(TARGET_PHYS);
+
+    // Also test SP DMA DMEM->RDRAM overwriting 0x0024D240 while line is still clean-cached.
+    put_be32(&mut bus.sp_dmem, 0, 0xDEAD_BEEF);
+    bus.sp.mem_addr = 0;
+    bus.sp.dram_addr = TARGET_PHYS;
+    let fp_sp = sp_dma_sp_to_rdram(&mut bus, &mut log, 7); // 8 bytes, 1 row, skip 0
+    let sp_irq_ok = (bus.mi.intr & MI_INTR_SP) != 0 && mi_irq_pending(&bus.mi);
+    sp_clear_irq(&mut bus);
+
+    let cpu_stale_sp = peek_cpu_u32(&cache, &bus.rdram, TARGET_PHYS);
+    let ram_fresh_sp = peek_rdram_u32(&bus.rdram, TARGET_PHYS);
+
+    // After Hit_Invalidate_D, CPU observes the fresh DMA bytes from RDRAM.
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_HIT_INVALIDATE_D, TARGET_PHYS, 0);
+    let cpu_after_inval = dcache_read_u32(&mut cache, &mut bus.rdram, TARGET_PHYS);
+
+    initial == WORD_OLD
+        && pi_irq_ok
+        && sp_irq_ok
+        && fp_pi.overlaps_dcache_line(TARGET_PHYS)
+        && fp_sp.overlaps_dcache_line(TARGET_PHYS)
+        && log.any_overlaps_dcache_line(TARGET_PHYS)
+        && cpu_stale_pi == WORD_OLD
+        && ram_fresh_pi == WORD_NEW
+        && cpu_stale_sp == WORD_OLD
+        && ram_fresh_sp == 0xDEAD_BEEF
+        && cpu_after_inval == 0xDEAD_BEEF
+}
+
+/// C04: PI/SP DMA over dirty cached line 0x0024D240 + eviction -> dirty writeback clobbers DMA!
+fn litmus_c04() -> bool {
+    let mut rom = vec![0u8; 4096];
+    put_be32(&mut rom, 0, WORD_NEW);
+    let mut bus = Bus::new_4mb(rom);
+    let mut cache = Cache::new();
+    let mut log = DmaLog::new();
+    bus.write_u32(TARGET_PHYS, 0x1111_2222);
+
+    // CPU writes WORD_OLD into D-cache -> line is dirty.
+    dcache_write_u32(&mut cache, &mut bus.rdram, TARGET_PHYS, WORD_OLD);
+    // PI DMA writes WORD_NEW directly into RDRAM at 0x0024D240.
+    let _ = pi_exec_cart_to_rdram(&mut bus, &mut log, TARGET_PHYS, CART_ROM_START, 15);
+    let ram_mid = bus.read_u32(TARGET_PHYS);
+    let cpu_mid = peek_cpu_u32(&cache, &bus.rdram, TARGET_PHYS);
+
+    // Evict dirty line via conflict read at +0x2000 -> dirty writeback clobbers DMA!
+    let _ = dcache_read_u32(&mut cache, &mut bus.rdram, CONFLICT_PHYS);
+    let ram_clobbered = bus.read_u32(TARGET_PHYS);
+
+    ram_mid == WORD_NEW && cpu_mid == WORD_OLD && ram_clobbered == WORD_OLD
+}
+
+/// C05: Neighboring-byte DMA (0x0024D248..0x0024D24F) in same 16 B line while 0x0024D240 is dirty.
+fn litmus_c05() -> bool {
+    let mut rom = vec![0u8; 4096];
+    put_be32(&mut rom, 0, 0xAAAA_AAAA);
+    put_be32(&mut rom, 4, 0xBBBB_BBBB);
+    let mut bus = Bus::new_4mb(rom);
+    let mut cache = Cache::new();
+    let mut log = DmaLog::new();
+
+    bus.write_u32(TARGET_PHYS, WORD_OLD);
+    bus.write_u32(TARGET_PHYS.wrapping_add(4), 0x1111_1111);
+    bus.write_u32(TARGET_PHYS.wrapping_add(8), 0x2222_2222);
+    bus.write_u32(TARGET_PHYS.wrapping_add(12), 0x3333_3333);
+
+    // CPU modifies ONLY 0x0024D240..0x0024D243; bytes +4..+15 are CacheDirtyNeighbor.
+    dcache_write_u32(&mut cache, &mut bus.rdram, TARGET_PHYS, WORD_NEW);
+    let prov_target = byte_provenance(&cache, TARGET_PHYS);
+    let prov_neighbor = byte_provenance(&cache, TARGET_PHYS.wrapping_add(8));
+
+    // PI DMA writes ONLY to neighboring bytes 0x0024D248..0x0024D24F (8-byte aligned).
+    let fp = pi_exec_cart_to_rdram(
+        &mut bus,
+        &mut log,
+        TARGET_PHYS.wrapping_add(8),
+        CART_ROM_START,
+        7,
+    );
+    let disjoint_word = fp.disjoint_from_range(TARGET_PHYS, 4);
+    let overlaps_line = fp.overlaps_dcache_line(TARGET_PHYS);
+    let ram_neighbor_mid = bus.read_u32(TARGET_PHYS.wrapping_add(8));
+
+    // Evicting index 292 flushes all 16 bytes -> false-sharing clobbers neighbor back to 0x22222222!
+    let _ = dcache_read_u32(&mut cache, &mut bus.rdram, CONFLICT_PHYS);
+    let ram_target_after = bus.read_u32(TARGET_PHYS);
+    let ram_neighbor_after = bus.read_u32(TARGET_PHYS.wrapping_add(8));
+
+    prov_target == ByteProvenance::CacheDirtyWritten
+        && prov_neighbor == ByteProvenance::CacheDirtyNeighbor
+        && disjoint_word
+        && overlaps_line
+        && ram_neighbor_mid == 0xAAAA_AAAA
+        && ram_target_after == WORD_NEW
+        && ram_neighbor_after == 0x2222_2222
+}
+
+/// C06: Hit_Invalidate_D vs Index_Writeback_Invalidate_D + Create_Dirty_Exclusive_D (0x0D)
+/// + TagLo load/store + I-cache ops + ignored Fetch-and-Lock (0x1C/0x1D).
+fn litmus_c06() -> bool {
+    let mut bus = Bus::new_4mb(vec![0u8; 4096]);
+    let mut cache = Cache::new();
+    bus.write_u32(TARGET_PHYS, WORD_OLD);
+    bus.write_u32(CONFLICT_PHYS, 0x5555_6666);
+
+    // 1. Hit_Invalidate_D on tag mismatch (CONFLICT_PHYS) must NOT invalidate TARGET_PHYS.
+    dcache_write_u32(&mut cache, &mut bus.rdram, TARGET_PHYS, WORD_NEW);
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_HIT_INVALIDATE_D, CONFLICT_PHYS, 0);
+    let still_cached = peek_cpu_u32(&cache, &bus.rdram, TARGET_PHYS) == WORD_NEW;
+
+    // 2. Hit_Invalidate_D on tag match drops dirty data WITHOUT writeback.
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_HIT_INVALIDATE_D, TARGET_PHYS, 0);
+    let dropped_no_wb = bus.read_u32(TARGET_PHYS) == WORD_OLD && cache.wb_count == 0;
+
+    // 3. Index_Writeback_Invalidate_D using alias CONFLICT_PHYS (same index 292) writes back TARGET_PHYS!
+    dcache_write_u32(&mut cache, &mut bus.rdram, TARGET_PHYS, WORD_NEW);
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_INDEX_WB_INVALIDATE_D, CONFLICT_PHYS, 0);
+    let idx_wb_ok = bus.read_u32(TARGET_PHYS) == WORD_NEW
+        && byte_provenance(&cache, TARGET_PHYS) == ByteProvenance::Rdram;
+
+    // 4. Create_Dirty_Exclusive_D (0x0D): evicts dirty CONFLICT_PHYS, allocates TARGET_PHYS dirty w/o RDRAM fill.
+    dcache_write_u32(&mut cache, &mut bus.rdram, CONFLICT_PHYS, 0xCAFE_BABE);
+    let fills_before = cache.fill_count;
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_CREATE_DIRTY_EXCL_D, TARGET_PHYS, 0);
+    let cde_evicted = bus.read_u32(CONFLICT_PHYS) == 0xCAFE_BABE;
+    let cde_no_fill = cache.fill_count == fills_before;
+    let tag_lo = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_INDEX_LOAD_TAG_D, TARGET_PHYS, 0);
+    let tag_ok = taglo_valid(tag_lo) && taglo_dirty(tag_lo) && taglo_addr(tag_lo) == dcache_tag(TARGET_PHYS);
+
+    // 5. Index_Store_Tag_D + Hit_Writeback_Invalidate_D + unimplemented Fetch-and-Lock (0x1C/0x1D) no-op.
+    let clean_tag = taglo_encode(true, false, dcache_tag(TARGET_PHYS));
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_INDEX_STORE_TAG_D, TARGET_PHYS, clean_tag);
+    let fl_ret = cache_op(&mut cache, &mut bus.rdram, 0x1D, TARGET_PHYS, 0x1234);
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_HIT_WB_INVALIDATE_D, TARGET_PHYS, 0);
+
+    // 6. I-cache Fill_I / fetch / Hit_Invalidate_I / Index_Load_Tag_I / Index_Store_Tag_I / Index_Invalidate_I.
+    bus.write_u32(0x0000_1000, 0x2408_0042);
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_FILL_I, 0x0000_1000, 0);
+    bus.write_u32(0x0000_1000, 0x2408_0099);
+    let ic_stale = icache_fetch_u32(&mut cache, &bus.rdram, 0x0000_1000) == 0x2408_0042;
+    let itag = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_INDEX_LOAD_TAG_I, 0x0000_1000, 0);
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_INDEX_STORE_TAG_I, 0x0000_1000, itag);
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_HIT_INVALIDATE_I, 0x0000_1000, 0);
+    let ic_fresh = icache_fetch_u32(&mut cache, &bus.rdram, 0x0000_1000) == 0x2408_0099;
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_INDEX_INVALIDATE_I, 0x0000_1000, 0);
+
+    still_cached
+        && dropped_no_wb
+        && idx_wb_ok
+        && cde_evicted
+        && cde_no_fill
+        && tag_ok
+        && fl_ret == 0x1234
+        && ic_stale
+        && ic_fresh
+}
+
+/// C07: Single-byte MSB store 0x93 -> 0x92 at 0x0024D240 + writeback + DMA noninterference check
+/// (PI + SI + strided SP + read-only VI line counter).
+fn litmus_c07() -> bool {
+    let mut rom = vec![0x5Au8; 4096];
+    put_be32(&mut rom, 0, 0x1357_9BDF);
+    let mut bus = Bus::new_4mb(rom);
+    let mut cache = Cache::new();
+    let mut log = DmaLog::new();
+    bus.write_u32(TARGET_PHYS, WORD_OLD);
+
+    // Single-byte MSB store: 0x93 -> 0x92 (big-endian byte 0 at 0x0024D240).
+    dcache_write_u8(&mut cache, &mut bus.rdram, TARGET_PHYS, 0x92);
+    let cpu_target = peek_cpu_u32(&cache, &bus.rdram, TARGET_PHYS);
+    let ram_target_before = peek_rdram_u32(&bus.rdram, TARGET_PHYS);
+    let prov = word_provenance(&cache, TARGET_PHYS);
+    let prov_ok = prov[0] == ByteProvenance::CacheDirtyWritten
+        && prov[1] == ByteProvenance::CacheDirtyNeighbor
+        && prov[2] == ByteProvenance::CacheDirtyNeighbor
+        && prov[3] == ByteProvenance::CacheDirtyNeighbor;
+
+    // Disjoint PI DMA crossing 2 KiB RDRAM row boundary (0x0010_07F0..0x0010_0810) + RDRAM->Cart.
+    put_be32(&mut bus.rom, 16, 0x2468_ACE0);
+    let fp_row = pi_exec_cart_to_rdram(&mut bus, &mut log, 0x0010_07F0, CART_ROM_START, 31);
+    let pi_row_ok = bus.read_u32(0x0010_07F0) == 0x1357_9BDF
+        && bus.read_u32(0x0010_0800) == 0x2468_ACE0
+        && fp_row.start == 0x0010_07F0
+        && fp_row.end == 0x0010_0810
+        && pi_dma_rdram_to_cart(&mut bus, 15) == 16;
+
+    // SI DMA PIF->RDRAM and RDRAM->PIF (both non-coherent).
+    bus.pif_ram[0] = 0xAB;
+    bus.pif_ram[63] = 0xCD;
+    bus.si.dram_addr = 0x0010_1000;
+    let fp_si = si_dma_pif_to_rdram(&mut bus, &mut log, 0x1FC0_07C0);
+    bus.pif_ram[0] = 0x00;
+    si_dma_rdram_to_pif(&mut bus, 0x1FC0_07C0);
+    let si_ok = (bus.mi.intr & MI_INTR_SI) != 0
+        && bus.read_u8(0x0010_1000) == 0xAB
+        && bus.read_u8(0x0010_103F) == 0xCD
+        && bus.pif_ram[0] == 0xAB
+        && fp_si.disjoint_from_dcache_line(TARGET_PHYS);
+    si_clear_irq(&mut bus);
+
+    // SP DMA RDRAM->DMEM sees old RDRAM (WORD_OLD) while TARGET_PHYS is dirty in D-cache!
+    bus.sp.mem_addr = 0x0100;
+    bus.sp.dram_addr = TARGET_PHYS;
+    let sp_rd_bytes = sp_dma_rdram_to_sp(&mut bus, 7);
+    let sp_noncoh_rd = sp_rd_bytes == 8
+        && bus.sp_dmem[0x100] == 0x93
+        && bus.sp_dmem[0x101] == 0x57;
+    sp_clear_irq(&mut bus);
+
+    // Strided SP DMA: 2 rows x 16 B, skip 32 B at 0x0010_2000 (writes 0x102000..10 and 0x102030..40).
+    put_be32(&mut bus.sp_dmem, 0, 0xFACE_0001);
+    put_be32(&mut bus.sp_dmem, 16, 0xFACE_0002);
+    bus.sp.mem_addr = 0;
+    bus.sp.dram_addr = 0x0010_2000;
+    // len = 16 (enc 0x08), count = 2 (enc 1 << 12), skip = 32 (enc 4 << 23)
+    let sp_wr = 0x0000_0008 | (1 << 12) | (4 << 23);
+    let _ = sp_dma_sp_to_rdram(&mut bus, &mut log, sp_wr);
+    let sp_stride_ok = sp_noncoh_rd
+        && bus.read_u32(0x0010_2000) == 0xFACE_0001
+        && bus.read_u32(0x0010_2030) == 0xFACE_0002
+        && !log.any_overlaps(0x0010_2010, 32);
+
+    // Cached u16 & u64 round-trip at disjoint address 0x0010_3000.
+    dcache_write_u64(&mut cache, &mut bus.rdram, 0x0010_3000, 0x0123_4567_89AB_CDEF);
+    dcache_write_u16(&mut cache, &mut bus.rdram, 0x0010_3008, 0xBEEF);
+    let widths_ok = dcache_read_u64(&mut cache, &mut bus.rdram, 0x0010_3000) == 0x0123_4567_89AB_CDEF
+        && dcache_read_u16(&mut cache, &mut bus.rdram, 0x0010_3008) == 0xBEEF;
+
+    // VI line counter: read-only RDRAM consumer + VI_INTR trigger.
+    bus.vi.origin = 0x0010_07F0;
+    bus.vi.v_sync = 525;
+    bus.vi.v_intr = 2;
+    bus.vi.v_current = 0;
+    let vi_fired = vi_advance_line(&mut bus);
+    let vi_ok = vi_fired
+        && (bus.mi.intr & MI_INTR_VI) != 0
+        && vi_read_rdram_u32(&bus, 0) == 0x1357_9BDF;
+    vi_clear_irq(&mut bus);
+
+    // DMA Noninterference check on target D-cache line + writeback.
+    let noninterference = log.disjoint_from_dcache_line(TARGET_PHYS);
+    let _ = cache_op(&mut cache, &mut bus.rdram, CACHE_OP_HIT_WB_D, TARGET_PHYS, 0);
+    let ram_target_after = bus.read_u32(TARGET_PHYS);
+
+    cpu_target == WORD_NEW
+        && ram_target_before == WORD_OLD
+        && prov_ok
+        && pi_row_ok
+        && si_ok
+        && sp_stride_ok
+        && widths_ok
+        && vi_ok
+        && noninterference
+        && ram_target_after == WORD_NEW
+        && is_coherent_u32(&cache, &bus.rdram, TARGET_PHYS)
+}
+
+#[unconfined]
+fn main() {
+    let c01 = litmus_c01();
+    let c02 = litmus_c02();
+    let c03 = litmus_c03();
+    let c04 = litmus_c04();
+    let c05 = litmus_c05();
+    let c06 = litmus_c06();
+    let c07 = litmus_c07();
+
+    println!("C01_CACHED_WRITE_VS_UNCACHED_RDRAM:     {}", c01);
+    println!("C02_CONFLICT_EVICTION_INDEX_292:        {}", c02);
+    println!("C03_DMA_OVER_CLEAN_LINE_STALE_READ:     {}", c03);
+    println!("C04_DMA_OVER_DIRTY_LINE_CLOBBER:        {}", c04);
+    println!("C05_NEIGHBOR_DMA_16B_FALSE_SHARING:     {}", c05);
+    println!("C06_CACHE_OPS_HIT_INDEX_CDE_ICACHE:     {}", c06);
+    println!("C07_MSB_STORE_93_92_NONINTERFERENCE:    {}", c07);
+
+    if c01 && c02 && c03 && c04 && c05 && c06 && c07 {
+        println!("ALL_C01_C07_LITMUS_TESTS_PASSED");
+    } else {
+        println!("COHERENCE_LITMUS_TEST_FAILED");
+    }
+}

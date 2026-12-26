@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_bits"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Verified N64 bitfield, sign-extension, endianness, and integer IEEE-754 soft-float primitives for rattlen64"

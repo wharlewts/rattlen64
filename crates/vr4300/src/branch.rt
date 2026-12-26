@@ -1,0 +1,113 @@
+//! VR4300i branch, branch-likely, jump, and immediate-trap instructions.
+//!
+//! All branches and jumps honor exact MIPS III delay-slot semantics via `cpu.next_pc`:
+//! - Taken branches / jumps leave `cpu.pc = cur_pc + 4` (the delay slot) and set `cpu.next_pc = target`.
+//! - Untaken branch-likely instructions nullify the delay slot (`cpu.pc = cur_pc + 8`).
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 16
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu.vhd
+#![dialect(Rust)]
+
+use crate::Cpu;
+use rattlen64_bits::{mips_imm16, mips_opcode, mips_rd, mips_rs, mips_rt, sign_ext16};
+
+/// Apply a MIPS III PC-relative branch with exact delay-slot / branch-likely nullification
+/// (including delay-slot cascades where `cpu.pc` is the outer branch target).
+fn apply_branch(cpu: &mut Cpu, cur_pc: u64, imm16: u16, taken: bool, likely: bool) {
+    let offset = sign_ext16(imm16) << 2;
+    let target = cpu.pc.wrapping_add(offset);
+    if taken {
+        cpu.next_pc = target;
+        cpu.branch_pc = cur_pc;
+        cpu.in_delay_slot = true;
+    } else if likely {
+        let skip = cpu.pc.wrapping_add(4);
+        cpu.pc = skip;
+        cpu.next_pc = skip.wrapping_add(4);
+        cpu.in_delay_slot = false;
+    } else {
+        cpu.branch_pc = cur_pc;
+        cpu.in_delay_slot = true;
+    }
+}
+
+/// Execute JR (funct 0x08) and JALR (funct 0x09).
+pub fn exec_jr_jalr(cpu: &mut Cpu, word: u32, cur_pc: u64) {
+    let target = cpu.read_gpr(mips_rs(word));
+    if (word & 0x3F) == 0x09 {
+        cpu.write_gpr(mips_rd(word), cpu.pc.wrapping_add(4));
+    }
+    cpu.next_pc = target;
+    cpu.branch_pc = cur_pc;
+    cpu.in_delay_slot = true;
+}
+
+/// Execute primary-opcode jumps (J, JAL) and branches (BEQ/BNE/BLEZ/BGTZ and *-L variants).
+pub fn exec_primary_branch_jump(cpu: &mut Cpu, word: u32, cur_pc: u64) {
+    let op = mips_opcode(word);
+    let rs = cpu.read_gpr(mips_rs(word));
+    let rt = cpu.read_gpr(mips_rt(word));
+    let imm = mips_imm16(word) as u16;
+    match op {
+        0x02 => {
+            let hi = cpu.pc & 0xFFFF_FFFF_F000_0000;
+            cpu.next_pc = hi | (((word & 0x03FF_FFFF) as u64) << 2);
+            cpu.branch_pc = cur_pc;
+            cpu.in_delay_slot = true;
+        }
+        0x03 => {
+            let hi = cpu.pc & 0xFFFF_FFFF_F000_0000;
+            cpu.write_gpr(31, cpu.pc.wrapping_add(4));
+            cpu.next_pc = hi | (((word & 0x03FF_FFFF) as u64) << 2);
+            cpu.branch_pc = cur_pc;
+            cpu.in_delay_slot = true;
+        }
+        0x04 => apply_branch(cpu, cur_pc, imm, rs == rt, false),
+        0x05 => apply_branch(cpu, cur_pc, imm, rs != rt, false),
+        0x06 => apply_branch(cpu, cur_pc, imm, (rs as i64) <= 0, false),
+        0x07 => apply_branch(cpu, cur_pc, imm, (rs as i64) > 0, false),
+        0x14 => apply_branch(cpu, cur_pc, imm, rs == rt, true),
+        0x15 => apply_branch(cpu, cur_pc, imm, rs != rt, true),
+        0x16 => apply_branch(cpu, cur_pc, imm, (rs as i64) <= 0, true),
+        0x17 => apply_branch(cpu, cur_pc, imm, (rs as i64) > 0, true),
+        _ => {}
+    }
+}
+
+/// Execute REGIMM (opcode 0x01) branches (BLTZ/BGEZ/BLTZAL/BGEZAL + *-L) and immediate traps.
+pub fn exec_regimm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+    let sub = mips_rt(word);
+    let rs = cpu.read_gpr(mips_rs(word));
+    let imm = mips_imm16(word) as u16;
+    let imm_se = sign_ext16(imm);
+    match sub {
+        0x00 => apply_branch(cpu, cur_pc, imm, (rs as i64) < 0, false),
+        0x01 => apply_branch(cpu, cur_pc, imm, (rs as i64) >= 0, false),
+        0x02 => apply_branch(cpu, cur_pc, imm, (rs as i64) < 0, true),
+        0x03 => apply_branch(cpu, cur_pc, imm, (rs as i64) >= 0, true),
+        0x08 => if (rs as i64) >= (imm_se as i64) { cpu.raise_exception(13, cur_pc, was_delay_slot); },
+        0x09 => if rs >= imm_se { cpu.raise_exception(13, cur_pc, was_delay_slot); },
+        0x0A => if (rs as i64) < (imm_se as i64) { cpu.raise_exception(13, cur_pc, was_delay_slot); },
+        0x0B => if rs < imm_se { cpu.raise_exception(13, cur_pc, was_delay_slot); },
+        0x0C => if rs == imm_se { cpu.raise_exception(13, cur_pc, was_delay_slot); },
+        0x0E => if rs != imm_se { cpu.raise_exception(13, cur_pc, was_delay_slot); },
+        0x10 => {
+            cpu.write_gpr(31, cpu.pc.wrapping_add(4));
+            apply_branch(cpu, cur_pc, imm, (rs as i64) < 0, false);
+        }
+        0x11 => {
+            cpu.write_gpr(31, cpu.pc.wrapping_add(4));
+            apply_branch(cpu, cur_pc, imm, (rs as i64) >= 0, false);
+        }
+        0x12 => {
+            cpu.write_gpr(31, cpu.pc.wrapping_add(4));
+            apply_branch(cpu, cur_pc, imm, (rs as i64) < 0, true);
+        }
+        0x13 => {
+            cpu.write_gpr(31, cpu.pc.wrapping_add(4));
+            apply_branch(cpu, cur_pc, imm, (rs as i64) >= 0, true);
+        }
+        _ => cpu.raise_exception(10, cur_pc, was_delay_slot),
+    }
+}

@@ -1,0 +1,588 @@
+//! VR4300i COP1 Floating-Point Unit (FPU) instructions, FPR/FCSR model, and load/store.
+//!
+//! Pure integer-modeled IEEE-754 single/double arithmetic via `rattlen64_bits`, zero host
+//! `f32`/`f64`, `#![total]`. Honors:
+//! - `COP0 Status.CU1` (bit 29) usability check (ExcCode 11, CE=1)
+//! - `COP0 Status.FR` (bit 26) half/full FPR addressing for transfers, `fs`, `ft`, `fd`
+//! - `FCSR` rounding mode (`bits 1..0`), flush-to-zero `FS` (`bit 24`), condition `C` (`bit 23`),
+//!   exact `Cause` (`17..12`), `Enable` (`11..7`), `Flags` (`6..2`), and `FPE` (`ExcCode 15`)
+//! - Reserved COP1 encodings raising `FPE` with `Unimplemented` (`bit 17`)
+//!
+//! References:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapters 7, 8, 17
+//! - https://n64brew.dev/wiki/VR4300
+//! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_FPU.vhd
+//! - https://github.com/ares-emulator/ares/blob/master/ares/n64/cpu/interpreter-fpu.cpp
+#![dialect(Rust)]
+
+use crate::{cop0, Cpu};
+use rattlen64_bits::{
+    f32_abs, f32_add_ex, f32_cmp_cond, f32_cvt_l_s_ex, f32_cvt_s_l_ex, f32_cvt_s_w_ex,
+    f32_cvt_w_s_ex, f32_div_ex, f32_is_nan, f32_is_snan, f32_is_subnormal, f32_mul_ex, f32_neg,
+    f32_sqrt_ex, f32_sub_ex, f64_abs, f64_add_ex, f64_cmp_cond, f64_cvt_d_l_ex, f64_cvt_d_s,
+    f64_cvt_d_w, f64_cvt_l_d_ex, f64_cvt_s_d_ex, f64_cvt_w_d_ex, f64_div_ex, f64_is_nan,
+    f64_is_snan, f64_is_subnormal, f64_mul_ex, f64_neg, f64_sqrt_ex, f64_sub_ex, mips_funct,
+    mips_imm16, mips_opcode, mips_rd, mips_rs, mips_rt, mips_sa, sign_ext16, sign_ext32, F32_QNAN,
+    F64_QNAN, FP_EXC_E, FP_EXC_I, FP_EXC_O, FP_EXC_U, FP_EXC_V, FP_EXC_Z,
+};
+use rattlen64_bus::{kseg_to_phys, Bus};
+
+/// VR4300i FCR0 (Implementation/Revision) register constant (Imp = 0x0A, Rev = 0x00).
+pub const FCR0_VR4300: u32 = 0x0000_0A00;
+/// Writable bitmask for VR4300i FCSR (FCR31): FS (24), C (23), Cause/Enable/Flags/RM (17..0).
+const FCSR_WRITE_MASK: u32 = 0x0183_FFFF;
+const FCSR_CAUSE_MASK: u32 = 0x0003_F000;
+
+fn cop1_usable(cpu: &Cpu) -> bool {
+    (cpu.cop0[cop0::COP0_STATUS] & 0x2000_0000) != 0
+}
+
+fn raise_cop1_unusable(cpu: &mut Cpu, cur_pc: u64, was_delay_slot: bool) {
+    let cause = cpu.cop0[cop0::COP0_CAUSE];
+    cpu.cop0[cop0::COP0_CAUSE] = (cause & !0x3000_0000) | 0x1000_0000;
+    cpu.raise_exception(11, cur_pc, was_delay_slot);
+}
+
+fn raise_fpu_unimp(cpu: &mut Cpu, cur_pc: u64, was_ds: bool) {
+    cpu.fcsr = (cpu.fcsr & !FCSR_CAUSE_MASK) | FP_EXC_E;
+    cpu.raise_exception(15, cur_pc, was_ds);
+}
+
+fn fr_mode(cpu: &Cpu) -> bool {
+    (cpu.cop0[cop0::COP0_STATUS] & 0x0400_0000) != 0
+}
+
+/// Read a 32-bit word from FPR `reg` for `MFC1`/`SWC1`, honoring `Status.FR`.
+pub fn read_fpr_u32(cpu: &Cpu, reg: u32) -> u32 {
+    if fr_mode(cpu) {
+        let idx = (reg & 0x1F) as usize;
+        if idx < 32 { (cpu.fpr[idx] & 0xFFFF_FFFF) as u32 } else { 0 }
+    } else {
+        let idx = (reg & 0x1E) as usize;
+        if idx >= 32 {
+            0
+        } else if (reg & 1) == 0 {
+            (cpu.fpr[idx] & 0xFFFF_FFFF) as u32
+        } else {
+            ((cpu.fpr[idx] >> 32) & 0xFFFF_FFFF) as u32
+        }
+    }
+}
+
+/// Write a 32-bit word to FPR `reg` for `MTC1`/`LWC1`, honoring `Status.FR`.
+pub fn write_fpr_u32(cpu: &mut Cpu, reg: u32, val: u32) {
+    if fr_mode(cpu) {
+        let idx = (reg & 0x1F) as usize;
+        if idx < 32 {
+            cpu.fpr[idx] = (cpu.fpr[idx] & 0xFFFF_FFFF_0000_0000) | (val as u64);
+        }
+    } else {
+        let idx = (reg & 0x1E) as usize;
+        if idx < 32 {
+            if (reg & 1) == 0 {
+                cpu.fpr[idx] = (cpu.fpr[idx] & 0xFFFF_FFFF_0000_0000) | (val as u64);
+            } else {
+                cpu.fpr[idx] = (cpu.fpr[idx] & 0x0000_0000_FFFF_FFFF) | ((val as u64) << 32);
+            }
+        }
+    }
+}
+
+/// Read a 64-bit doubleword from FPR `reg` for `DMFC1`/`SDC1`, honoring `Status.FR`.
+pub fn read_fpr_u64(cpu: &Cpu, reg: u32) -> u64 {
+    let idx = if fr_mode(cpu) { (reg & 0x1F) as usize } else { (reg & 0x1E) as usize };
+    if idx < 32 { cpu.fpr[idx] } else { 0 }
+}
+
+/// Write a 64-bit doubleword to FPR `reg` for `DMTC1`/`LDC1`, honoring `Status.FR`.
+pub fn write_fpr_u64(cpu: &mut Cpu, reg: u32, val: u64) {
+    let idx = if fr_mode(cpu) { (reg & 0x1F) as usize } else { (reg & 0x1E) as usize };
+    if idx < 32 {
+        cpu.fpr[idx] = val;
+    }
+}
+
+/// Read `fs` operand for arithmetic/compare/convert: ignores LSB in half mode (`FR=0`).
+fn read_fs_u32(cpu: &Cpu, fs: u32) -> u32 {
+    let idx = if fr_mode(cpu) { (fs & 0x1F) as usize } else { (fs & 0x1E) as usize };
+    if idx < 32 { (cpu.fpr[idx] & 0xFFFF_FFFF) as u32 } else { 0 }
+}
+
+fn read_fs_u64(cpu: &Cpu, fs: u32) -> u64 {
+    let idx = if fr_mode(cpu) { (fs & 0x1F) as usize } else { (fs & 0x1E) as usize };
+    if idx < 32 { cpu.fpr[idx] } else { 0 }
+}
+
+/// Read `ft` operand for arithmetic/compare: uses raw 5-bit register index (`ares` `fgr_t`).
+fn read_ft_u32(cpu: &Cpu, ft: u32) -> u32 {
+    let idx = (ft & 0x1F) as usize;
+    if idx < 32 { (cpu.fpr[idx] & 0xFFFF_FFFF) as u32 } else { 0 }
+}
+
+fn read_ft_u64(cpu: &Cpu, ft: u32) -> u64 {
+    let idx = (ft & 0x1F) as usize;
+    if idx < 32 { cpu.fpr[idx] } else { 0 }
+}
+
+/// Write 32-bit `fd` result: zero-extends to 64 bits and uses raw 5-bit index (`ares` `fgr_d`).
+fn write_fd_u32(cpu: &mut Cpu, fd: u32, val: u32) {
+    let idx = (fd & 0x1F) as usize;
+    if idx < 32 {
+        cpu.fpr[idx] = val as u64;
+    }
+}
+
+/// Write 64-bit `fd` result: uses raw 5-bit index (`ares` `fgr_d`).
+fn write_fd_u64(cpu: &mut Cpu, fd: u32, val: u64) {
+    let idx = (fd & 0x1F) as usize;
+    if idx < 32 {
+        cpu.fpr[idx] = val;
+    }
+}
+
+/// Commit FPU exception causes to `FCSR`, raise `FPE` if unimplemented or enabled,
+/// else OR into `FCSR.flags`. Returns `true` iff result should be written to `fd`.
+fn commit_fpu_exc(cpu: &mut Cpu, exc: u32, cur_pc: u64, was_ds: bool) -> bool {
+    if (exc & FP_EXC_E) != 0 {
+        cpu.fcsr |= FP_EXC_E;
+        cpu.raise_exception(15, cur_pc, was_ds);
+        return false;
+    }
+    if (exc & FP_EXC_U) != 0 {
+        let fs = (cpu.fcsr & 0x0100_0000) != 0;
+        let en_ui = (cpu.fcsr & 0x0000_0180) != 0;
+        if !fs || en_ui {
+            cpu.fcsr |= FP_EXC_E;
+            cpu.raise_exception(15, cur_pc, was_ds);
+            return false;
+        }
+    }
+    let causes = exc & 0x0001_F000;
+    cpu.fcsr |= causes;
+    let en = cpu.fcsr & 0x0000_0F80;
+    let mut trap = false;
+    if (causes & FP_EXC_V) != 0 {
+        if (en & 0x0800) != 0 { trap = true; } else { cpu.fcsr |= 0x0040; }
+    }
+    if (causes & FP_EXC_Z) != 0 {
+        if (en & 0x0400) != 0 { trap = true; } else { cpu.fcsr |= 0x0020; }
+    }
+    if (causes & FP_EXC_O) != 0 {
+        if (en & 0x0200) != 0 { trap = true; } else { cpu.fcsr |= 0x0010; }
+    }
+    if (causes & FP_EXC_U) != 0 {
+        if (en & 0x0100) != 0 { trap = true; } else { cpu.fcsr |= 0x0008; }
+    }
+    if (causes & FP_EXC_I) != 0 {
+        if (en & 0x0080) != 0 { trap = true; } else { cpu.fcsr |= 0x0004; }
+    }
+    if trap {
+        cpu.raise_exception(15, cur_pc, was_ds);
+        return false;
+    }
+    true
+}
+
+/// Check unary/binary single-precision inputs per VR4300i silicon rules.
+/// Returns `0` = normal, `1` = trapped (already raised FPE), `2` = quiet-handled SNaN (write QNAN).
+fn check_inputs_s(cpu: &mut Cpu, a: u32, b: u32, is_bin: bool, cur_pc: u64, was_ds: bool) -> u32 {
+    let a_nan = f32_is_nan(a);
+    let b_nan = is_bin && f32_is_nan(b);
+    let a_snan = f32_is_snan(a);
+    let b_snan = is_bin && f32_is_snan(b);
+    if (a_nan && !a_snan) || (b_nan && !b_snan) {
+        let _ = commit_fpu_exc(cpu, FP_EXC_E, cur_pc, was_ds);
+        return 1;
+    }
+    if f32_is_subnormal(a) || (is_bin && f32_is_subnormal(b)) {
+        let _ = commit_fpu_exc(cpu, FP_EXC_E, cur_pc, was_ds);
+        return 1;
+    }
+    if a_snan || b_snan {
+        if !commit_fpu_exc(cpu, FP_EXC_V, cur_pc, was_ds) {
+            return 1;
+        }
+        return 2;
+    }
+    0
+}
+
+/// Check unary/binary double-precision inputs per VR4300i silicon rules.
+fn check_inputs_d(cpu: &mut Cpu, a: u64, b: u64, is_bin: bool, cur_pc: u64, was_ds: bool) -> u32 {
+    let a_nan = f64_is_nan(a);
+    let b_nan = is_bin && f64_is_nan(b);
+    let a_snan = f64_is_snan(a);
+    let b_snan = is_bin && f64_is_snan(b);
+    if (a_nan && !a_snan) || (b_nan && !b_snan) {
+        let _ = commit_fpu_exc(cpu, FP_EXC_E, cur_pc, was_ds);
+        return 1;
+    }
+    if f64_is_subnormal(a) || (is_bin && f64_is_subnormal(b)) {
+        let _ = commit_fpu_exc(cpu, FP_EXC_E, cur_pc, was_ds);
+        return 1;
+    }
+    if a_snan || b_snan {
+        if !commit_fpu_exc(cpu, FP_EXC_V, cur_pc, was_ds) {
+            return 1;
+        }
+        return 2;
+    }
+    0
+}
+
+/// Apply BC1F/BC1T/BC1FL/BC1TL branch (rt 0..3); rt >= 4 raises FPE (Unimplemented).
+fn exec_bc1(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool) {
+    let rt = mips_rt(word);
+    if rt >= 4 {
+        raise_fpu_unimp(cpu, cur_pc, was_ds);
+        return;
+    }
+    let cond = (cpu.fcsr & 0x0080_0000) != 0;
+    let taken = if (rt & 1) != 0 { cond } else { !cond };
+    let likely = (rt & 2) != 0;
+    let offset = sign_ext16(mips_imm16(word) as u16) << 2;
+    let target = cpu.pc.wrapping_add(offset);
+    if taken {
+        cpu.next_pc = target;
+        cpu.branch_pc = cur_pc;
+        cpu.in_delay_slot = true;
+    } else if likely {
+        let skip = cpu.pc.wrapping_add(4);
+        cpu.pc = skip;
+        cpu.next_pc = skip.wrapping_add(4);
+        cpu.in_delay_slot = false;
+    } else {
+        cpu.branch_pc = cur_pc;
+        cpu.in_delay_slot = true;
+    }
+}
+
+/// Execute COP1 register transfer instructions (MFC1/DMFC1/CFC1/MTC1/DMTC1/CTC1).
+fn exec_cop1_move(cpu: &mut Cpu, fmt: u32, rt: u32, fs: u32, cur_pc: u64, was_ds: bool) {
+    match fmt {
+        0x00 => cpu.write_gpr(rt, sign_ext32(read_fpr_u32(cpu, fs))),
+        0x01 => cpu.write_gpr(rt, read_fpr_u64(cpu, fs)),
+        0x02 => {
+            let val = if fs == 0 {
+                FCR0_VR4300
+            } else if fs == 31 {
+                cpu.fcsr
+            } else {
+                0
+            };
+            cpu.write_gpr(rt, sign_ext32(val));
+        }
+        0x04 => write_fpr_u32(cpu, fs, cpu.read_gpr(rt) as u32),
+        0x05 => write_fpr_u64(cpu, fs, cpu.read_gpr(rt)),
+        0x06 => {
+            if fs == 31 {
+                cpu.fcsr = (cpu.read_gpr(rt) as u32) & FCSR_WRITE_MASK;
+                let unimp = (cpu.fcsr & FP_EXC_E) != 0;
+                let trig = ((cpu.fcsr >> 12) & (cpu.fcsr >> 7) & 0x1F) != 0;
+                if unimp || trig {
+                    cpu.raise_exception(15, cur_pc, was_ds);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Update FCSR condition bit and Invalid Operation bits for `C.cond.S` / `C.cond.D`.
+fn finish_cmp(
+    cpu: &mut Cpu,
+    cond: u32,
+    is_nan: bool,
+    is_snan: bool,
+    result: bool,
+    cur_pc: u64,
+    was_ds: bool,
+) {
+    cpu.fcsr &= !FCSR_CAUSE_MASK;
+    let invalid = (is_nan && (cond & 8) != 0) || is_snan;
+    if invalid {
+        if !commit_fpu_exc(cpu, FP_EXC_V, cur_pc, was_ds) {
+            return;
+        }
+    }
+    if result {
+        cpu.fcsr |= 0x0080_0000;
+    } else {
+        cpu.fcsr &= !0x0080_0000;
+    }
+}
+
+/// Execute single-precision (`FMT_S = 0x10`) arithmetic & unary ops (`funct 0x00..0x07`).
+fn exec_fmt_s_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, b: u32, cur_pc: u64, was_ds: bool) {
+    let rm = cpu.fcsr & 3;
+    let fs_bit = (cpu.fcsr & 0x0100_0000) != 0;
+    let is_bin = funct <= 0x03;
+    let chk = check_inputs_s(cpu, a, b, is_bin, cur_pc, was_ds);
+    if chk == 1 { return; }
+    if chk == 2 {
+        write_fd_u32(cpu, fd, F32_QNAN);
+        return;
+    }
+    let (res, exc) = match funct {
+        0x00 => f32_add_ex(a, b, rm, fs_bit),
+        0x01 => f32_sub_ex(a, b, rm, fs_bit),
+        0x02 => f32_mul_ex(a, b, rm, fs_bit),
+        0x03 => f32_div_ex(a, b, rm, fs_bit),
+        0x04 => f32_sqrt_ex(a, rm, fs_bit),
+        0x05 => (f32_abs(a), 0),
+        _ => (f32_neg(a), 0),
+    };
+    if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+        write_fd_u32(cpu, fd, res);
+    }
+}
+
+/// Execute single-precision (`FMT_S = 0x10`) conversion ops (`funct 0x08..0x0F, 0x21, 0x24, 0x25`).
+fn exec_fmt_s_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, cur_pc: u64, was_ds: bool) {
+    let rm = cpu.fcsr & 3;
+    match funct {
+        0x08 | 0x09 | 0x0A | 0x0B | 0x25 => {
+            let mode = match funct {
+                0x08 => 0u32,
+                0x09 => 1u32,
+                0x0A => 2u32,
+                0x0B => 3u32,
+                _ => rm,
+            };
+            let (res, exc) = f32_cvt_l_s_ex(a, mode);
+            if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+                write_fd_u64(cpu, fd, res as u64);
+            }
+        }
+        0x0C | 0x0D | 0x0E | 0x0F | 0x24 => {
+            let mode = match funct {
+                0x0C => 0u32,
+                0x0D => 1u32,
+                0x0E => 2u32,
+                0x0F => 3u32,
+                _ => rm,
+            };
+            let (res, exc) = f32_cvt_w_s_ex(a, mode);
+            if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+                write_fd_u32(cpu, fd, res as u32);
+            }
+        }
+        0x21 => {
+            let chk = check_inputs_s(cpu, a, 0, false, cur_pc, was_ds);
+            if chk == 1 { return; }
+            let res = if chk == 2 { F64_QNAN } else { f64_cvt_d_s(a) };
+            write_fd_u64(cpu, fd, res);
+        }
+        _ => raise_fpu_unimp(cpu, cur_pc, was_ds),
+    }
+}
+
+/// Execute single-precision (`FMT_S = 0x10`) COP1 operations.
+fn exec_fmt_s(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool) {
+    let funct = mips_funct(word);
+    let ft = mips_rt(word);
+    let fs = mips_rd(word);
+    let fd = mips_sa(word);
+    if funct == 0x06 {
+        let v = read_fs_u64(cpu, fs);
+        write_fd_u64(cpu, fd, v);
+        return;
+    }
+    let a = read_fs_u32(cpu, fs);
+    let b = read_ft_u32(cpu, ft);
+    if funct >= 0x30 {
+        let cond = funct & 0x0F;
+        let nan = f32_is_nan(a) || f32_is_nan(b);
+        let snan = f32_is_snan(a) || f32_is_snan(b);
+        let res = f32_cmp_cond(a, b, cond);
+        finish_cmp(cpu, cond, nan, snan, res, cur_pc, was_ds);
+        return;
+    }
+    cpu.fcsr &= !FCSR_CAUSE_MASK;
+    if funct <= 0x07 {
+        exec_fmt_s_arith(cpu, funct, fd, a, b, cur_pc, was_ds);
+    } else {
+        exec_fmt_s_cvt(cpu, funct, fd, a, cur_pc, was_ds);
+    }
+}
+
+/// Execute double-precision (`FMT_D = 0x11`) arithmetic & unary ops (`funct 0x00..0x07`).
+fn exec_fmt_d_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, b: u64, cur_pc: u64, was_ds: bool) {
+    let rm = cpu.fcsr & 3;
+    let fs_bit = (cpu.fcsr & 0x0100_0000) != 0;
+    let is_bin = funct <= 0x03;
+    let chk = check_inputs_d(cpu, a, b, is_bin, cur_pc, was_ds);
+    if chk == 1 { return; }
+    if chk == 2 {
+        write_fd_u64(cpu, fd, F64_QNAN);
+        return;
+    }
+    let (res, exc) = match funct {
+        0x00 => f64_add_ex(a, b, rm, fs_bit),
+        0x01 => f64_sub_ex(a, b, rm, fs_bit),
+        0x02 => f64_mul_ex(a, b, rm, fs_bit),
+        0x03 => f64_div_ex(a, b, rm, fs_bit),
+        0x04 => f64_sqrt_ex(a, rm, fs_bit),
+        0x05 => (f64_abs(a), 0),
+        _ => (f64_neg(a), 0),
+    };
+    if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+        write_fd_u64(cpu, fd, res);
+    }
+}
+
+/// Execute double-precision (`FMT_D = 0x11`) conversion ops (`funct 0x08..0x0F, 0x20, 0x24, 0x25`).
+fn exec_fmt_d_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, cur_pc: u64, was_ds: bool) {
+    let rm = cpu.fcsr & 3;
+    let fs_bit = (cpu.fcsr & 0x0100_0000) != 0;
+    match funct {
+        0x08 | 0x09 | 0x0A | 0x0B | 0x25 => {
+            let mode = match funct {
+                0x08 => 0u32,
+                0x09 => 1u32,
+                0x0A => 2u32,
+                0x0B => 3u32,
+                _ => rm,
+            };
+            let (res, exc) = f64_cvt_l_d_ex(a, mode);
+            if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+                write_fd_u64(cpu, fd, res as u64);
+            }
+        }
+        0x0C | 0x0D | 0x0E | 0x0F | 0x24 => {
+            let mode = match funct {
+                0x0C => 0u32,
+                0x0D => 1u32,
+                0x0E => 2u32,
+                0x0F => 3u32,
+                _ => rm,
+            };
+            let (res, exc) = f64_cvt_w_d_ex(a, mode);
+            if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+                write_fd_u32(cpu, fd, res as u32);
+            }
+        }
+        0x20 => {
+            let chk = check_inputs_d(cpu, a, 0, false, cur_pc, was_ds);
+            if chk == 1 { return; }
+            if chk == 2 {
+                write_fd_u32(cpu, fd, F32_QNAN);
+                return;
+            }
+            let (res, exc) = f64_cvt_s_d_ex(a, rm, fs_bit);
+            if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+                write_fd_u32(cpu, fd, res);
+            }
+        }
+        _ => raise_fpu_unimp(cpu, cur_pc, was_ds),
+    }
+}
+
+/// Execute double-precision (`FMT_D = 0x11`) COP1 operations.
+fn exec_fmt_d(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool) {
+    let funct = mips_funct(word);
+    let ft = mips_rt(word);
+    let fs = mips_rd(word);
+    let fd = mips_sa(word);
+    if funct == 0x06 {
+        let v = read_fs_u64(cpu, fs);
+        write_fd_u64(cpu, fd, v);
+        return;
+    }
+    let a = read_fs_u64(cpu, fs);
+    let b = read_ft_u64(cpu, ft);
+    if funct >= 0x30 {
+        let cond = funct & 0x0F;
+        let nan = f64_is_nan(a) || f64_is_nan(b);
+        let snan = f64_is_snan(a) || f64_is_snan(b);
+        let res = f64_cmp_cond(a, b, cond);
+        finish_cmp(cpu, cond, nan, snan, res, cur_pc, was_ds);
+        return;
+    }
+    cpu.fcsr &= !FCSR_CAUSE_MASK;
+    if funct <= 0x07 {
+        exec_fmt_d_arith(cpu, funct, fd, a, b, cur_pc, was_ds);
+    } else {
+        exec_fmt_d_cvt(cpu, funct, fd, a, cur_pc, was_ds);
+    }
+}
+
+/// Execute integer-format (`FMT_W = 0x14`, `FMT_L = 0x15`) COP1 conversions.
+fn exec_fmt_int(cpu: &mut Cpu, fmt: u32, word: u32, cur_pc: u64, was_ds: bool) {
+    let funct = mips_funct(word);
+    let fs = mips_rd(word);
+    let fd = mips_sa(word);
+    let rm = cpu.fcsr & 3;
+    cpu.fcsr &= !FCSR_CAUSE_MASK;
+    if fmt == 0x14 {
+        let v = read_fs_u32(cpu, fs) as i32;
+        match funct {
+            0x20 => {
+                let (res, exc) = f32_cvt_s_w_ex(v, rm);
+                if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+                    write_fd_u32(cpu, fd, res);
+                }
+            }
+            0x21 => write_fd_u64(cpu, fd, f64_cvt_d_w(v)),
+            _ => raise_fpu_unimp(cpu, cur_pc, was_ds),
+        }
+    } else {
+        let v = read_fs_u64(cpu, fs) as i64;
+        match funct {
+            0x20 => {
+                let (res, exc) = f32_cvt_s_l_ex(v, rm);
+                if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+                    write_fd_u32(cpu, fd, res);
+                }
+            }
+            0x21 => {
+                let (res, exc) = f64_cvt_d_l_ex(v, rm);
+                if commit_fpu_exc(cpu, exc, cur_pc, was_ds) {
+                    write_fd_u64(cpu, fd, res);
+                }
+            }
+            _ => raise_fpu_unimp(cpu, cur_pc, was_ds),
+        }
+    }
+}
+
+/// Dispatch primary opcode `0x11` (COP1).
+pub fn exec_cop1(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+    if !cop1_usable(cpu) {
+        raise_cop1_unusable(cpu, cur_pc, was_delay_slot);
+        return;
+    }
+    let fmt = mips_rs(word);
+    let rt = mips_rt(word);
+    let fs = mips_rd(word);
+    match fmt {
+        0x00 | 0x01 | 0x02 | 0x04 | 0x05 | 0x06 => {
+            exec_cop1_move(cpu, fmt, rt, fs, cur_pc, was_delay_slot);
+        }
+        0x08 => exec_bc1(cpu, word, cur_pc, was_delay_slot),
+        0x10 => exec_fmt_s(cpu, word, cur_pc, was_delay_slot),
+        0x11 => exec_fmt_d(cpu, word, cur_pc, was_delay_slot),
+        0x14 | 0x15 => exec_fmt_int(cpu, fmt, word, cur_pc, was_delay_slot),
+        _ => raise_fpu_unimp(cpu, cur_pc, was_delay_slot),
+    }
+}
+
+/// Dispatch primary opcodes `0x31` (LWC1), `0x35` (LDC1), `0x39` (SWC1), `0x3D` (SDC1).
+pub fn exec_cop1_mem(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_slot: bool) {
+    if !cop1_usable(cpu) {
+        raise_cop1_unusable(cpu, cur_pc, was_delay_slot);
+        return;
+    }
+    let op = mips_opcode(word);
+    let base = cpu.read_gpr(mips_rs(word));
+    let ft = mips_rt(word);
+    let vaddr = base.wrapping_add(sign_ext16(mips_imm16(word) as u16));
+    let phys = kseg_to_phys(vaddr);
+    match op {
+        0x31 => write_fpr_u32(cpu, ft, bus.read_u32(phys)),
+        0x35 => write_fpr_u64(cpu, ft, bus.read_u64(phys)),
+        0x39 => bus.write_u32(phys, read_fpr_u32(cpu, ft)),
+        0x3D => bus.write_u64(phys, read_fpr_u64(cpu, ft)),
+        _ => {}
+    }
+}

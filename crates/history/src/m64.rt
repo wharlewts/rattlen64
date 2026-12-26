@@ -1,0 +1,220 @@
+//! Mupen64Plus `.m64` (v3) movie header and 4-byte `OSContPad` controller stream parser.
+//!
+//! Matches the TASVideos M64 v3 specification:
+//! - 1024-byte little-endian header:
+//!   - `0x000..0x004`: `"M64\x1a"` signature
+//!   - `0x004..0x008`: version (`3`)
+//!   - `0x008..0x00C`: movie UID / timestamp
+//!   - `0x00C..0x010`: VI frame count
+//!   - `0x010..0x014`: rerecord count
+//!   - `0x014`: VI/s (`fps`)
+//!   - `0x015`: controller count (`1..=4`)
+//!   - `0x018..0x01C`: declared input sample count
+//!   - `0x01C..0x01E`: start type (`1`=savestate, `2`=power-on, `4`=eeprom)
+//!   - `0x020..0x024`: controller flags
+//!   - `0x0E4..0x0E8`: ROM CRC32
+//!   - `0x0E8..0x0EA`: ROM country code
+//! - Payload at `0x400..`: 4 bytes per controller per sample (`OSContPad` wire layout):
+//!   - `[0]` A B Z Start D-Up D-Down D-Left D-Right (MSB->LSB)
+//!   - `[1]` . . L R C-Up C-Down C-Left C-Right
+//!   - `[2]` analog X (`i8`)
+//!   - `[3]` analog Y (`i8`)
+//! - On-disk payload length (`(len - 1024) / (4 * max(1, controllers))`) is authoritative.
+#![dialect(Rust)]
+
+use crate::hash::{put_le_u16, put_le_u32, read_le_u16, read_le_u32};
+
+/// Magic signature `"M64\x1a"`.
+pub const M64_MAGIC: [u8; 4] = [0x4D, 0x36, 0x34, 0x1A];
+/// Fixed `.m64` v3 header size in bytes.
+pub const M64_HEADER_BYTES: usize = 1024;
+
+pub const M64_START_SAVESTATE: u16 = 1;
+pub const M64_START_POWER_ON: u16 = 2;
+pub const M64_START_EEPROM: u16 = 4;
+
+pub const BTN_A: u16 = 0x8000;
+pub const BTN_B: u16 = 0x4000;
+pub const BTN_Z: u16 = 0x2000;
+pub const BTN_START: u16 = 0x1000;
+pub const BTN_DUP: u16 = 0x0800;
+pub const BTN_DDOWN: u16 = 0x0400;
+pub const BTN_DLEFT: u16 = 0x0200;
+pub const BTN_DRIGHT: u16 = 0x0100;
+pub const BTN_L: u16 = 0x0020;
+pub const BTN_R: u16 = 0x0010;
+pub const BTN_CUP: u16 = 0x0008;
+pub const BTN_CDOWN: u16 = 0x0004;
+pub const BTN_CLEFT: u16 = 0x0002;
+pub const BTN_CRIGHT: u16 = 0x0001;
+
+/// N64 `OSContPad` 4-byte wire-order controller sample.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct OSContPad {
+    pub buttons: u16,
+    pub stick_x: i8,
+    pub stick_y: i8,
+}
+
+impl OSContPad {
+    /// Neutral (all buttons released, centered stick) pad state.
+    pub fn neutral() -> OSContPad {
+        OSContPad { buttons: 0, stick_x: 0, stick_y: 0 }
+    }
+
+    /// Construct from the 4 wire bytes `[b0, b1, stick_x, stick_y]`.
+    pub fn from_bytes(b0: u8, b1: u8, b2: u8, b3: u8) -> OSContPad {
+        let buttons = ((b0 as u16) << 8) | (b1 as u16);
+        OSContPad { buttons, stick_x: b2 as i8, stick_y: b3 as i8 }
+    }
+
+    /// Serialize into the 4 wire bytes `[b0, b1, stick_x, stick_y]`.
+    pub fn to_bytes(self) -> [u8; 4] {
+        [
+            ((self.buttons >> 8) & 0xFF) as u8,
+            (self.buttons & 0xFF) as u8,
+            self.stick_x as u8,
+            self.stick_y as u8,
+        ]
+    }
+
+    /// Pack into a big-endian `u32` matching N64 PIF / `.m64` wire order.
+    pub fn to_u32(self) -> u32 {
+        ((self.buttons as u32) << 16)
+            | (((self.stick_x as u8) as u32) << 8)
+            | ((self.stick_y as u8) as u32)
+    }
+
+    /// Unpack from a big-endian `u32` matching N64 PIF / `.m64` wire order.
+    pub fn from_u32(word: u32) -> OSContPad {
+        OSContPad {
+            buttons: ((word >> 16) & 0xFFFF) as u16,
+            stick_x: ((word >> 8) & 0xFF) as u8 as i8,
+            stick_y: (word & 0xFF) as u8 as i8,
+        }
+    }
+}
+
+/// Parsed `.m64` v3 1024-byte header fields.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct M64Header {
+    pub magic: [u8; 4],
+    pub version: u32,
+    pub uid: u32,
+    pub vi_frames: u32,
+    pub rerecord_count: u32,
+    pub fps: u8,
+    pub controllers: u8,
+    pub declared_samples: u32,
+    pub start_type: u16,
+    pub controller_flags: u32,
+    pub rom_crc32: u32,
+    pub rom_country: u16,
+}
+
+impl M64Header {
+    /// Bytes per input poll across all active controllers (`4 * max(1, controllers)`).
+    pub fn sample_stride(&self) -> usize
+        ensures { 4 ≤ result }
+        ensures { result ≤ 1020 }
+    {
+        let c = if self.controllers == 0 { 1usize } else { self.controllers as usize };
+        c * 4
+    }
+}
+
+/// Parsed `.m64` movie containing header metadata and controller-1 `OSContPad` stream.
+#[derive(Drop)]
+pub struct M64Movie {
+    pub header: M64Header,
+    pub on_disk_samples: usize,
+    pub declared_mismatch: bool,
+    pub samples: Vec<OSContPad>,
+}
+
+/// Parse only the 1024-byte `.m64` header. Returns `None` if truncated or bad magic.
+pub fn parse_m64_header(data: &[u8]) -> Option<M64Header> {
+    if data.len() < M64_HEADER_BYTES {
+        return None;
+    }
+    if data[0] != M64_MAGIC[0]
+        || data[1] != M64_MAGIC[1]
+        || data[2] != M64_MAGIC[2]
+        || data[3] != M64_MAGIC[3]
+    {
+        return None;
+    }
+    Some(M64Header {
+        magic: M64_MAGIC,
+        version: read_le_u32(data, 0x04),
+        uid: read_le_u32(data, 0x08),
+        vi_frames: read_le_u32(data, 0x0C),
+        rerecord_count: read_le_u32(data, 0x10),
+        fps: data[0x14],
+        controllers: data[0x15],
+        declared_samples: read_le_u32(data, 0x18),
+        start_type: read_le_u16(data, 0x1C),
+        controller_flags: read_le_u32(data, 0x20),
+        rom_crc32: read_le_u32(data, 0xE4),
+        rom_country: read_le_u16(data, 0xE8),
+    })
+}
+
+/// Parse a complete `.m64` movie, extracting controller 1's `OSContPad` records.
+/// Treats on-disk payload length as authoritative (matching `m64.py` S1.4).
+pub fn parse_m64(data: &[u8]) -> Option<M64Movie> {
+    if data.len() < M64_HEADER_BYTES {
+        return None;
+    }
+    let header = match parse_m64_header(data) {
+        Some(h) => h,
+        None => return None,
+    };
+    let stride = header.sample_stride();
+    let payload_len = data.len() - M64_HEADER_BYTES;
+    let on_disk = payload_len / stride;
+    let mut samples = Vec::with_capacity(on_disk);
+    for i in 0usize..on_disk {
+        let base = M64_HEADER_BYTES + i * stride;
+        if base + 4 <= data.len() {
+            samples.push(OSContPad::from_bytes(
+                data[base],
+                data[base + 1],
+                data[base + 2],
+                data[base + 3],
+            ));
+        }
+    }
+    let declared_mismatch = on_disk != (header.declared_samples as usize);
+    Some(M64Movie { header, on_disk_samples: on_disk, declared_mismatch, samples })
+}
+
+/// Encode a single-controller `.m64` v3 binary buffer (1024-byte header + 4-byte records).
+pub fn encode_m64(header: &M64Header, samples: &[OSContPad]) -> Vec<u8>
+    ensures { length result ≡ 1024 + length samples.now * 4 }
+{
+    let mut buf = vec![0u8; M64_HEADER_BYTES];
+    buf[0] = M64_MAGIC[0];
+    buf[1] = M64_MAGIC[1];
+    buf[2] = M64_MAGIC[2];
+    buf[3] = M64_MAGIC[3];
+    put_le_u32(&mut buf, 0x04, header.version);
+    put_le_u32(&mut buf, 0x08, header.uid);
+    put_le_u32(&mut buf, 0x0C, header.vi_frames);
+    put_le_u32(&mut buf, 0x10, header.rerecord_count);
+    buf[0x14] = header.fps;
+    buf[0x15] = if header.controllers == 0 { 1 } else { header.controllers };
+    put_le_u32(&mut buf, 0x18, header.declared_samples);
+    put_le_u16(&mut buf, 0x1C, header.start_type);
+    put_le_u32(&mut buf, 0x20, header.controller_flags);
+    put_le_u32(&mut buf, 0xE4, header.rom_crc32);
+    put_le_u16(&mut buf, 0xE8, header.rom_country);
+    for i in 0usize..samples.len() {
+        let b = samples[i].to_bytes();
+        buf.push(b[0]);
+        buf.push(b[1]);
+        buf.push(b[2]);
+        buf.push(b[3]);
+    }
+    buf
+}

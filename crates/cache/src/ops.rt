@@ -1,0 +1,201 @@
+//! NEC VR4300i `CACHE` instruction (opcode `0x2F`) semantics for all hardware cache ops.
+//!
+//! Reference:
+//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Table 16-3 (`CACHE` operation encodings)
+//! - `N64_MiSTer/rtl/cpu_datacache.vhd`, `cpu_instrcache.vhd`
+//! - `ares/ares/n64/cpu/interpreter-ipu.cpp` (`CPU::CACHE`)
+#![dialect(Rust)]
+
+use crate::dcache::{dcache_writeback_index, dcache_writeback_keep_dirty};
+use crate::icache::{icache_fill_line_vi, icache_writeback_index};
+use crate::{
+    dcache_index, dcache_tag, icache_index, icache_tag, taglo_addr, taglo_encode, taglo_valid,
+    Cache,
+};
+
+pub const CACHE_OP_INDEX_INVALIDATE_I: u8 = 0x00;
+pub const CACHE_OP_INDEX_WB_INVALIDATE_D: u8 = 0x01;
+pub const CACHE_OP_INDEX_LOAD_TAG_I: u8 = 0x04;
+pub const CACHE_OP_INDEX_LOAD_TAG_D: u8 = 0x05;
+pub const CACHE_OP_INDEX_STORE_TAG_I: u8 = 0x08;
+pub const CACHE_OP_INDEX_STORE_TAG_D: u8 = 0x09;
+pub const CACHE_OP_CREATE_DIRTY_EXCL_D: u8 = 0x0D;
+pub const CACHE_OP_HIT_INVALIDATE_I: u8 = 0x10;
+pub const CACHE_OP_HIT_INVALIDATE_D: u8 = 0x11;
+pub const CACHE_OP_FILL_I: u8 = 0x14;
+pub const CACHE_OP_HIT_WB_INVALIDATE_D: u8 = 0x15;
+pub const CACHE_OP_HIT_WB_I: u8 = 0x18;
+pub const CACHE_OP_HIT_WB_D: u8 = 0x19;
+
+/// Execute primary I-cache operations (`0x00`, `0x04`, `0x08`, `0x10`, `0x14`, `0x18`).
+fn cache_op_icache(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, paddr: u32, tag_lo: u32) -> u32 {
+    let idx = icache_index(vaddr as u32);
+    if idx >= cache.icache.len() {
+        return tag_lo;
+    }
+    let req_tag = icache_tag(paddr);
+    if op == CACHE_OP_INDEX_INVALIDATE_I {
+        let mut line = cache.icache[idx];
+        line.tag = req_tag;
+        line.valid = false;
+        cache.icache[idx] = line;
+        cache.inval_count = cache.inval_count.wrapping_add(1);
+        tag_lo
+    } else if op == CACHE_OP_INDEX_LOAD_TAG_I {
+        let line = cache.icache[idx];
+        taglo_encode(line.valid, false, line.tag)
+    } else if op == CACHE_OP_INDEX_STORE_TAG_I {
+        let mut line = cache.icache[idx];
+        line.valid = taglo_valid(tag_lo);
+        line.tag = taglo_addr(tag_lo);
+        cache.icache[idx] = line;
+        tag_lo
+    } else if op == CACHE_OP_HIT_INVALIDATE_I {
+        let mut line = cache.icache[idx];
+        if line.valid && line.tag == req_tag {
+            line.valid = false;
+            cache.icache[idx] = line;
+            cache.inval_count = cache.inval_count.wrapping_add(1);
+        }
+        tag_lo
+    } else if op == CACHE_OP_FILL_I {
+        icache_fill_line_vi(cache, rdram, vaddr, paddr);
+        tag_lo
+    } else if op == CACHE_OP_HIT_WB_I {
+        let line = cache.icache[idx];
+        if line.valid && line.tag == req_tag {
+            icache_writeback_index(cache, rdram, idx);
+        }
+        tag_lo
+    } else {
+        tag_lo
+    }
+}
+
+/// Execute D-cache index operations (`0x01`, `0x05`, `0x09`, `0x0D`).
+fn cache_op_dcache_index(
+    cache: &mut Cache,
+    rdram: &mut [u8],
+    op: u8,
+    vaddr: u64,
+    paddr: u32,
+    tag_lo: u32,
+) -> u32 {
+    let idx = dcache_index(vaddr as u32);
+    if idx >= cache.dcache.len() {
+        return tag_lo;
+    }
+    let req_tag = dcache_tag(paddr);
+    if op == CACHE_OP_INDEX_WB_INVALIDATE_D {
+        let cur = cache.dcache[idx];
+        if cur.valid && cur.dirty {
+            dcache_writeback_keep_dirty(cache, rdram, idx);
+        }
+        if idx < cache.dcache.len() {
+            let mut line = cache.dcache[idx];
+            if cur.valid {
+                line.tag = req_tag;
+            }
+            line.valid = false;
+            cache.dcache[idx] = line;
+            cache.inval_count = cache.inval_count.wrapping_add(1);
+        }
+        tag_lo
+    } else if op == CACHE_OP_INDEX_LOAD_TAG_D {
+        let line = cache.dcache[idx];
+        // VR4300i hardware: D-cache TagLo state is 0b11 when valid, 0b00 when invalid.
+        taglo_encode(line.valid, line.valid, line.tag)
+    } else if op == CACHE_OP_INDEX_STORE_TAG_D {
+        // VR4300i hardware: IndexStoreTag updates tag & valid (bit 7), preserving `dirty`.
+        let mut line = cache.dcache[idx];
+        line.valid = taglo_valid(tag_lo);
+        line.tag = taglo_addr(tag_lo);
+        cache.dcache[idx] = line;
+        tag_lo
+    } else {
+        // 0x0D Create_Dirty_Exclusive_D (`ares` `interpreter-ipu.cpp:200-209`).
+        let cur = cache.dcache[idx];
+        let hit = cur.valid && cur.tag == req_tag;
+        if !hit && cur.valid && cur.dirty {
+            dcache_writeback_keep_dirty(cache, rdram, idx);
+        }
+        if idx < cache.dcache.len() {
+            let mut line = cache.dcache[idx];
+            if !hit {
+                line.dirty = false;
+                line.written_mask = 0;
+            }
+            line.valid = true;
+            line.tag = req_tag;
+            cache.dcache[idx] = line;
+        }
+        tag_lo
+    }
+}
+
+/// Execute D-cache hit operations (`0x11`, `0x15`, `0x19`).
+fn cache_op_dcache_hit(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, paddr: u32) {
+    let idx = dcache_index(vaddr as u32);
+    if idx >= cache.dcache.len() {
+        return;
+    }
+    let req_tag = dcache_tag(paddr);
+    let cur = cache.dcache[idx];
+    if !cur.valid || cur.tag != req_tag {
+        return;
+    }
+    if op == CACHE_OP_HIT_INVALIDATE_D {
+        let mut line = cur;
+        line.valid = false;
+        cache.dcache[idx] = line;
+        cache.inval_count = cache.inval_count.wrapping_add(1);
+    } else if op == CACHE_OP_HIT_WB_INVALIDATE_D {
+        if cur.dirty {
+            dcache_writeback_keep_dirty(cache, rdram, idx);
+        }
+        if idx < cache.dcache.len() {
+            let mut line = cache.dcache[idx];
+            line.valid = false;
+            cache.dcache[idx] = line;
+            cache.inval_count = cache.inval_count.wrapping_add(1);
+        }
+    } else if op == CACHE_OP_HIT_WB_D {
+        if cur.dirty {
+            dcache_writeback_index(cache, rdram, idx);
+        }
+    }
+}
+
+/// Execute any VR4300i `CACHE` instruction opcode (`op` = 5-bit `rt`, `0x00..=0x1F`) with VIPT `(vaddr, paddr)`.
+pub fn cache_op_vi(
+    cache: &mut Cache,
+    rdram: &mut [u8],
+    op: u8,
+    vaddr: u64,
+    paddr: u32,
+    tag_lo: u32,
+) -> u32 {
+    let code = op & 0x1F;
+    match code {
+        CACHE_OP_INDEX_INVALIDATE_I
+        | CACHE_OP_INDEX_LOAD_TAG_I
+        | CACHE_OP_INDEX_STORE_TAG_I
+        | CACHE_OP_HIT_INVALIDATE_I
+        | CACHE_OP_FILL_I
+        | CACHE_OP_HIT_WB_I => cache_op_icache(cache, rdram, code, vaddr, paddr, tag_lo),
+        CACHE_OP_INDEX_WB_INVALIDATE_D
+        | CACHE_OP_INDEX_LOAD_TAG_D
+        | CACHE_OP_INDEX_STORE_TAG_D
+        | CACHE_OP_CREATE_DIRTY_EXCL_D => cache_op_dcache_index(cache, rdram, code, vaddr, paddr, tag_lo),
+        CACHE_OP_HIT_INVALIDATE_D | CACHE_OP_HIT_WB_INVALIDATE_D | CACHE_OP_HIT_WB_D => {
+            cache_op_dcache_hit(cache, rdram, code, vaddr, paddr);
+            tag_lo
+        }
+        _ => tag_lo,
+    }
+}
+
+/// Identity-indexed `CACHE` wrapper for physical callers.
+pub fn cache_op(cache: &mut Cache, rdram: &mut [u8], op: u8, paddr: u32, tag_lo: u32) -> u32 {
+    cache_op_vi(cache, rdram, op, paddr as u64, paddr, tag_lo)
+}

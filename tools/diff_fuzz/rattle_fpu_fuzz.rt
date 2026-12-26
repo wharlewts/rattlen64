@@ -1,0 +1,163 @@
+//! Rattle differential fuzzing harness for Track 2: VR4300i COP1 Soft-Float (`rattlen64_bits`).
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use std::io::Read;
+use rattlen64_bits::{
+    f32_abs, f32_add, f32_ceil_l_s, f32_ceil_w_s, f32_cmp_cond, f32_cvt_l_s, f32_cvt_s_l,
+    f32_cvt_s_w, f32_cvt_w_s, f32_div, f32_floor_l_s, f32_floor_w_s, f32_mul, f32_neg,
+    f32_round_l_s, f32_round_w_s, f32_sqrt, f32_sub, f32_trunc_l_s, f32_trunc_w_s,
+    f64_abs, f64_add, f64_ceil_l_d, f64_ceil_w_d, f64_cmp_cond, f64_cvt_d_l, f64_cvt_d_s,
+    f64_cvt_d_w, f64_cvt_l_d, f64_cvt_s_d, f64_cvt_w_d, f64_div, f64_floor_l_d, f64_floor_w_d,
+    f64_mul, f64_neg, f64_round_l_d, f64_round_w_d, f64_sqrt, f64_sub, f64_trunc_l_d,
+    f64_trunc_w_d,
+};
+
+fn parse_hex_u64(s: &str) -> u64 {
+    let mut val: u64 = 0;
+    for b in s.as_bytes() {
+        let c = *b;
+        let d = if c >= b'0' && c <= b'9' {
+            (c - b'0') as u64
+        } else if c >= b'a' && c <= b'f' {
+            (c - b'a' + 10) as u64
+        } else if c >= b'A' && c <= b'F' {
+            (c - b'A' + 10) as u64
+        } else {
+            0
+        };
+        val = (val << 4) | d;
+    }
+    val
+}
+
+fn parse_dec_u32(s: &str) -> u32 {
+    let mut val: u32 = 0;
+    for b in s.as_bytes() {
+        let c = *b;
+        if c >= b'0' && c <= b'9' {
+            val = val.wrapping_mul(10).wrapping_add((c - b'0') as u32);
+        }
+    }
+    val
+}
+
+fn handle_f32_ops(op: &str, parts: &[&str]) -> bool {
+    if op == "add_s" && parts.len() >= 5 {
+        println!("{:08x}", f32_add(parse_hex_u64(parts[1]) as u32, parse_hex_u64(parts[2]) as u32, parse_dec_u32(parts[3]), parse_dec_u32(parts[4]) != 0));
+    } else if op == "sub_s" && parts.len() >= 5 {
+        println!("{:08x}", f32_sub(parse_hex_u64(parts[1]) as u32, parse_hex_u64(parts[2]) as u32, parse_dec_u32(parts[3]), parse_dec_u32(parts[4]) != 0));
+    } else if op == "mul_s" && parts.len() >= 5 {
+        println!("{:08x}", f32_mul(parse_hex_u64(parts[1]) as u32, parse_hex_u64(parts[2]) as u32, parse_dec_u32(parts[3]), parse_dec_u32(parts[4]) != 0));
+    } else if op == "div_s" && parts.len() >= 5 {
+        println!("{:08x}", f32_div(parse_hex_u64(parts[1]) as u32, parse_hex_u64(parts[2]) as u32, parse_dec_u32(parts[3]), parse_dec_u32(parts[4]) != 0));
+    } else if op == "sqrt_s" && parts.len() >= 4 {
+        println!("{:08x}", f32_sqrt(parse_hex_u64(parts[1]) as u32, parse_dec_u32(parts[2]), parse_dec_u32(parts[3]) != 0));
+    } else if op == "abs_s" && parts.len() >= 2 {
+        println!("{:08x}", f32_abs(parse_hex_u64(parts[1]) as u32));
+    } else if op == "neg_s" && parts.len() >= 2 {
+        println!("{:08x}", f32_neg(parse_hex_u64(parts[1]) as u32));
+    } else if op == "cvt_d_s" && parts.len() >= 2 {
+        println!("{:016x}", f64_cvt_d_s(parse_hex_u64(parts[1]) as u32));
+    } else if op == "cvt_w_s" && parts.len() >= 3 {
+        println!("{:08x}", f32_cvt_w_s(parse_hex_u64(parts[1]) as u32, parse_dec_u32(parts[2])) as u32);
+    } else if op == "trunc_w_s" && parts.len() >= 2 {
+        println!("{:08x}", f32_trunc_w_s(parse_hex_u64(parts[1]) as u32) as u32);
+    } else if op == "round_w_s" && parts.len() >= 2 {
+        println!("{:08x}", f32_round_w_s(parse_hex_u64(parts[1]) as u32) as u32);
+    } else if op == "ceil_w_s" && parts.len() >= 2 {
+        println!("{:08x}", f32_ceil_w_s(parse_hex_u64(parts[1]) as u32) as u32);
+    } else if op == "floor_w_s" && parts.len() >= 2 {
+        println!("{:08x}", f32_floor_w_s(parse_hex_u64(parts[1]) as u32) as u32);
+    } else if op == "cvt_l_s" && parts.len() >= 3 {
+        println!("{:016x}", f32_cvt_l_s(parse_hex_u64(parts[1]) as u32, parse_dec_u32(parts[2])) as u64);
+    } else if op == "trunc_l_s" && parts.len() >= 2 {
+        println!("{:016x}", f32_trunc_l_s(parse_hex_u64(parts[1]) as u32) as u64);
+    } else if op == "round_l_s" && parts.len() >= 2 {
+        println!("{:016x}", f32_round_l_s(parse_hex_u64(parts[1]) as u32) as u64);
+    } else if op == "ceil_l_s" && parts.len() >= 2 {
+        println!("{:016x}", f32_ceil_l_s(parse_hex_u64(parts[1]) as u32) as u64);
+    } else if op == "floor_l_s" && parts.len() >= 2 {
+        println!("{:016x}", f32_floor_l_s(parse_hex_u64(parts[1]) as u32) as u64);
+    } else if op == "cvt_s_w" && parts.len() >= 3 {
+        println!("{:08x}", f32_cvt_s_w(parse_hex_u64(parts[1]) as u32 as i32, parse_dec_u32(parts[2])));
+    } else if op == "cvt_s_l" && parts.len() >= 3 {
+        println!("{:08x}", f32_cvt_s_l(parse_hex_u64(parts[1]) as i64, parse_dec_u32(parts[2])));
+    } else if op == "cmp_s" && parts.len() >= 4 {
+        let r = if f32_cmp_cond(parse_hex_u64(parts[1]) as u32, parse_hex_u64(parts[2]) as u32, parse_dec_u32(parts[3])) { 1u32 } else { 0u32 };
+        println!("{}", r);
+    } else {
+        return false;
+    }
+    true
+}
+
+fn handle_f64_ops(op: &str, parts: &[&str]) {
+    if op == "add_d" && parts.len() >= 5 {
+        println!("{:016x}", f64_add(parse_hex_u64(parts[1]), parse_hex_u64(parts[2]), parse_dec_u32(parts[3]), parse_dec_u32(parts[4]) != 0));
+    } else if op == "sub_d" && parts.len() >= 5 {
+        println!("{:016x}", f64_sub(parse_hex_u64(parts[1]), parse_hex_u64(parts[2]), parse_dec_u32(parts[3]), parse_dec_u32(parts[4]) != 0));
+    } else if op == "mul_d" && parts.len() >= 5 {
+        println!("{:016x}", f64_mul(parse_hex_u64(parts[1]), parse_hex_u64(parts[2]), parse_dec_u32(parts[3]), parse_dec_u32(parts[4]) != 0));
+    } else if op == "div_d" && parts.len() >= 5 {
+        println!("{:016x}", f64_div(parse_hex_u64(parts[1]), parse_hex_u64(parts[2]), parse_dec_u32(parts[3]), parse_dec_u32(parts[4]) != 0));
+    } else if op == "sqrt_d" && parts.len() >= 4 {
+        println!("{:016x}", f64_sqrt(parse_hex_u64(parts[1]), parse_dec_u32(parts[2]), parse_dec_u32(parts[3]) != 0));
+    } else if op == "abs_d" && parts.len() >= 2 {
+        println!("{:016x}", f64_abs(parse_hex_u64(parts[1])));
+    } else if op == "neg_d" && parts.len() >= 2 {
+        println!("{:016x}", f64_neg(parse_hex_u64(parts[1])));
+    } else if op == "cvt_s_d" && parts.len() >= 4 {
+        println!("{:08x}", f64_cvt_s_d(parse_hex_u64(parts[1]), parse_dec_u32(parts[2]), parse_dec_u32(parts[3]) != 0));
+    } else if op == "cvt_w_d" && parts.len() >= 3 {
+        println!("{:08x}", f64_cvt_w_d(parse_hex_u64(parts[1]), parse_dec_u32(parts[2])) as u32);
+    } else if op == "trunc_w_d" && parts.len() >= 2 {
+        println!("{:08x}", f64_trunc_w_d(parse_hex_u64(parts[1])) as u32);
+    } else if op == "round_w_d" && parts.len() >= 2 {
+        println!("{:08x}", f64_round_w_d(parse_hex_u64(parts[1])) as u32);
+    } else if op == "ceil_w_d" && parts.len() >= 2 {
+        println!("{:08x}", f64_ceil_w_d(parse_hex_u64(parts[1])) as u32);
+    } else if op == "floor_w_d" && parts.len() >= 2 {
+        println!("{:08x}", f64_floor_w_d(parse_hex_u64(parts[1])) as u32);
+    } else if op == "cvt_l_d" && parts.len() >= 3 {
+        println!("{:016x}", f64_cvt_l_d(parse_hex_u64(parts[1]), parse_dec_u32(parts[2])) as u64);
+    } else if op == "trunc_l_d" && parts.len() >= 2 {
+        println!("{:016x}", f64_trunc_l_d(parse_hex_u64(parts[1])) as u64);
+    } else if op == "round_l_d" && parts.len() >= 2 {
+        println!("{:016x}", f64_round_l_d(parse_hex_u64(parts[1])) as u64);
+    } else if op == "ceil_l_d" && parts.len() >= 2 {
+        println!("{:016x}", f64_ceil_l_d(parse_hex_u64(parts[1])) as u64);
+    } else if op == "floor_l_d" && parts.len() >= 2 {
+        println!("{:016x}", f64_floor_l_d(parse_hex_u64(parts[1])) as u64);
+    } else if op == "cvt_d_w" && parts.len() >= 2 {
+        println!("{:016x}", f64_cvt_d_w(parse_hex_u64(parts[1]) as u32 as i32));
+    } else if op == "cvt_d_l" && parts.len() >= 3 {
+        println!("{:016x}", f64_cvt_d_l(parse_hex_u64(parts[1]) as i64, parse_dec_u32(parts[2])));
+    } else if op == "cmp_d" && parts.len() >= 4 {
+        let r = if f64_cmp_cond(parse_hex_u64(parts[1]), parse_hex_u64(parts[2]), parse_dec_u32(parts[3])) { 1u32 } else { 0u32 };
+        println!("{}", r);
+    }
+}
+
+fn handle_line(line: &str) {
+    let mut parts: Vec<&str> = Vec::new();
+    for tok in line.split_whitespace() {
+        parts.push(tok);
+    }
+    if parts.is_empty() {
+        return;
+    }
+    if !handle_f32_ops(parts[0], &parts) {
+        handle_f64_ops(parts[0], &parts);
+    }
+}
+
+fn main() {
+    let mut input = String::new();
+    let _ = std::io::stdin().read_to_string(&mut input);
+    for line in input.lines() {
+        if !line.trim().is_empty() {
+            handle_line(line);
+        }
+    }
+}

@@ -1,0 +1,369 @@
+//! Executable N64 PIF & Joybus Smoke & Verification Suite (`tools/pif_smoke`).
+//!
+//! Tests:
+//! - T01_CONTROLLER_INFO_AND_READ: ch0 Info (0x00/0xFF) with & without Pak, Read Buttons/Stick (0x01), Pak CRC-8 stub
+//! - T02_DISCONNECTED_CH1_NO_DEVICE: ch0 skip + ch1 disconnected sets 0x80 (NO_DEVICE) in RX len byte
+//! - T03_EEPROM_4K_READ_WRITE_ROUNDTRIP: ch4 4kbit & 16kbit Info, 8-byte block Write (0x05) & Read (0x04) round-trip
+//! - T04_MULTI_CHANNEL_PADDING_AND_END_MARKER: 0xFF padding NOPs, 0x00 skip, 0xFD reset, 0xFE early end, bad-len 0x40
+//! - T05_CONTROL_BYTE_CLEAR_AND_LOCKOUT: bit 6 clear RAM, bit 4 ROM lockout, bit 3 terminate boot, bit 5 checksum ack (0x80), CIC-6102 boot RAM
+//! - T06_M64_OSCONTPAD_BIG_ENDIAN_WIRE: end-to-end `crates/history::m64::OSContPad` -> `set_controller_pad` -> Joybus 0x01 -> big-endian 4-byte wire match
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_history::m64::{OSContPad, BTN_A, BTN_CDOWN, BTN_R, BTN_START, BTN_Z};
+use rattlen64_pif::{
+    cic_6102_boot_pif_ram, joybus_crc8, EepromKind, Pif, CONT_STATUS_PAK_ABSENT,
+    CONT_STATUS_PAK_PRESENT, CONT_TYPE_HI, CONT_TYPE_LO, JCMD_EEPROM_READ, JCMD_EEPROM_WRITE,
+    JCMD_INFO, JCMD_PAK_READ, JCMD_PAK_WRITE, JCMD_READ_CONTROLLER, JCMD_RESET, JOYBUS_END_MARKER,
+    JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_PADDING, JOYBUS_RESET_CH, JOYBUS_SKIP_CH,
+    PIF_CMD_ACK, PIF_CMD_ACQUIRE_CHECKSUM, PIF_CMD_CLEAR_RAM, PIF_CMD_JOYBUS, PIF_CMD_ROM_LOCKOUT,
+    PIF_CMD_TERMINATE_BOOT,
+};
+
+/// Helper for T01: verify Controller Pak Read/Write CRC-8 behavior with & without Pak.
+fn test_controller_pak_subchecks(pif: &mut Pif) -> bool {
+    let mut pak_no = [0u8; 64];
+    pak_no[0] = 0x03;
+    pak_no[1] = 0x21;
+    pak_no[2] = JCMD_PAK_READ;
+    pak_no[3] = 0x80;
+    pak_no[4] = 0x01;
+    pak_no[38] = JOYBUS_END_MARKER;
+    pak_no[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&pak_no);
+    let no_pak_ok = pif.ram[1] == (0x21 | JOYBUS_ERR_NO_DEVICE);
+
+    pif.set_pak_present(0, true);
+    let mut info_pak = [0u8; 64];
+    info_pak[0] = 0x01;
+    info_pak[1] = 0x03;
+    info_pak[2] = JCMD_RESET;
+    info_pak[6] = JOYBUS_END_MARKER;
+    info_pak[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&info_pak);
+    let pak_info_ok =
+        pif.ram[3] == 0x05 && pif.ram[4] == 0x00 && pif.ram[5] == CONT_STATUS_PAK_PRESENT;
+
+    let mut pak_wr = [0u8; 64];
+    let mut payload = [0u8; 32];
+    pak_wr[0] = 35;
+    pak_wr[1] = 1;
+    pak_wr[2] = JCMD_PAK_WRITE;
+    for i in 0usize..32 {
+        let v = (i as u8).wrapping_mul(7).wrapping_add(3);
+        payload[i] = v;
+        pak_wr[5 + i] = v;
+    }
+    pak_wr[38] = JOYBUS_END_MARKER;
+    pak_wr[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&pak_wr);
+    let pak_crc_ok = pif.ram[1] == 1 && pif.ram[37] == joybus_crc8(&payload);
+    no_pak_ok && pak_info_ok && pak_crc_ok
+}
+
+/// T01: Channel 0 Info (0x00 / 0xFF), Read Buttons & Stick (0x01), and Controller Pak stub.
+fn test_controller_info_and_read() -> bool {
+    let mut pif = Pif::new();
+    let mut frame = [0u8; 64];
+    frame[0] = 0x01;
+    frame[1] = 0x03;
+    frame[2] = JCMD_INFO;
+    frame[6] = JOYBUS_END_MARKER;
+    frame[63] = PIF_CMD_JOYBUS;
+    let steps = pif.si_dma_write(&frame);
+    let info_ok = steps <= 64
+        && pif.ram[1] == 0x03
+        && pif.ram[3] == CONT_TYPE_LO
+        && pif.ram[4] == CONT_TYPE_HI
+        && pif.ram[5] == CONT_STATUS_PAK_ABSENT
+        && (pif.ram[63] & PIF_CMD_JOYBUS) == 0;
+
+    let pak_ok = test_controller_pak_subchecks(&mut pif);
+
+    pif.set_controller_pad(0, 0x9010_7F80);
+    let mut rd = [0u8; 64];
+    rd[0] = 0x01;
+    rd[1] = 0x04;
+    rd[2] = JCMD_READ_CONTROLLER;
+    rd[7] = JOYBUS_END_MARKER;
+    rd[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&rd);
+    let read_ok = pif.ram[1] == 0x04
+        && pif.ram[3] == 0x90
+        && pif.ram[4] == 0x10
+        && pif.ram[5] == 0x7F
+        && pif.ram[6] == 0x80;
+
+    info_ok && pak_ok && read_ok
+}
+
+/// T02: Disconnected channel 1 returns `0x80` (`NO_DEVICE`) in its RX length byte.
+fn test_disconnected_ch1_no_device() -> bool {
+    let mut pif = Pif::new();
+    // ch0 connected (default mask = 0x01), ch1 disconnected.
+    let mut frame = [0u8; 64];
+    // ch0: Info (tx=1, rx=3) at bytes 0..6
+    frame[0] = 0x01;
+    frame[1] = 0x03;
+    frame[2] = JCMD_INFO;
+    // ch1: Read Controller (tx=1, rx=4) at bytes 6..13
+    frame[6] = 0x01;
+    frame[7] = 0x04;
+    frame[8] = JCMD_READ_CONTROLLER;
+    frame[13] = JOYBUS_END_MARKER;
+    frame[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&frame);
+
+    let ch0_ok = pif.ram[1] == 0x03 && pif.ram[3] == 0x05 && pif.ram[5] == 0x02;
+    let ch1_no_dev = pif.ram[7] == (0x04 | JOYBUS_ERR_NO_DEVICE);
+
+    // Connect ch1, set pad, and confirm it now responds cleanly without 0x80.
+    pif.set_controller_connected(1, true);
+    pif.set_controller_pad(1, 0x4000_1234);
+    pif.si_dma_write(&frame);
+    let ch1_now_ok = pif.ram[7] == 0x04
+        && pif.ram[9] == 0x40
+        && pif.ram[10] == 0x00
+        && pif.ram[11] == 0x12
+        && pif.ram[12] == 0x34;
+
+    ch0_ok && ch1_no_dev && ch1_now_ok
+}
+
+/// Helper for T03: write 8 bytes to EEPROM `block_idx` and read them back via Channel 4.
+fn eeprom_block_roundtrip(pif: &mut Pif, block_idx: u8, pattern: &[u8; 8]) -> bool {
+    let mut wr = [0u8; 64];
+    wr[0] = JOYBUS_SKIP_CH;
+    wr[1] = JOYBUS_SKIP_CH;
+    wr[2] = JOYBUS_SKIP_CH;
+    wr[3] = JOYBUS_SKIP_CH;
+    wr[4] = 10;
+    wr[5] = 1;
+    wr[6] = JCMD_EEPROM_WRITE;
+    wr[7] = block_idx;
+    for i in 0usize..8 {
+        wr[8 + i] = pattern[i];
+    }
+    wr[16] = 0xFF;
+    wr[17] = JOYBUS_END_MARKER;
+    wr[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&wr);
+    if pif.ram[5] != 1 || pif.ram[16] != 0x00 {
+        return false;
+    }
+    let mut rd = [0u8; 64];
+    rd[0] = JOYBUS_SKIP_CH;
+    rd[1] = JOYBUS_SKIP_CH;
+    rd[2] = JOYBUS_SKIP_CH;
+    rd[3] = JOYBUS_SKIP_CH;
+    rd[4] = 2;
+    rd[5] = 8;
+    rd[6] = JCMD_EEPROM_READ;
+    rd[7] = block_idx;
+    rd[16] = JOYBUS_END_MARKER;
+    rd[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&rd);
+    if pif.ram[5] != 8 {
+        return false;
+    }
+    for i in 0usize..8 {
+        if pif.ram[8 + i] != pattern[i] {
+            return false;
+        }
+    }
+    true
+}
+
+/// T03: Cartridge Channel 4 4kbit & 16kbit EEPROM Info, 8-byte Write (0x05), and Read (0x04).
+fn test_eeprom_4k_read_write_roundtrip() -> bool {
+    let mut pif = Pif::new();
+    let mut info = [0u8; 64];
+    info[0] = JOYBUS_SKIP_CH;
+    info[1] = JOYBUS_SKIP_CH;
+    info[2] = JOYBUS_SKIP_CH;
+    info[3] = JOYBUS_SKIP_CH;
+    info[4] = 0x01;
+    info[5] = 0x03;
+    info[6] = JCMD_INFO;
+    info[10] = JOYBUS_END_MARKER;
+    info[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&info);
+    let info_4k_ok = pif.ram[5] == 0x03
+        && pif.ram[7] == 0x00
+        && pif.ram[8] == 0x80
+        && pif.ram[9] == 0x00;
+
+    let pattern: [u8; 8] = [0xDE, 0xAD, 0xBE, 0xEF, 0xCA, 0xFE, 0xBA, 0xBE];
+    let rt_4k_ok = eeprom_block_roundtrip(&mut pif, 17, &pattern);
+
+    pif.set_eeprom_kind(EepromKind::Eeprom16k);
+    pif.si_dma_write(&info);
+    let info_16k_ok = pif.ram[5] == 0x03
+        && pif.ram[7] == 0x00
+        && pif.ram[8] == 0xC0
+        && pif.ram[9] == 0x00;
+    let rt_16k_ok = eeprom_block_roundtrip(&mut pif, 200, &pattern);
+
+    info_4k_ok && rt_4k_ok && info_16k_ok && rt_16k_ok
+}
+
+/// T04: Multi-channel Joybus frame with 0xFF padding NOPs, 0x00 skip, 0xFD reset, 0xFE end, and 0x40 bad len.
+fn test_multi_channel_padding_and_end_marker() -> bool {
+    let mut pif = Pif::new();
+    pif.set_controller_connected(2, true);
+    pif.set_controller_pad(0, 0x1122_3344);
+    pif.set_controller_pad(2, 0x5566_7788);
+
+    // Frame layout:
+    // [0..2]: 0xFF, 0xFF padding NOPs (must NOT advance channel -> still ch0!)
+    // [2..9]: ch0 Read (tx=1, rx=4, cmd=0x01) -> RX at [5..9]
+    // [9]:    0xFD (reset/skip ch1)
+    // [10]:   0xFF padding NOP (still ch2!)
+    // [11..18]: ch2 Read (tx=1, rx=4, cmd=0x01) -> RX at [14..18]
+    // [18]:   0xFE end marker -> stops before sentinel packet at [19..26]!
+    // [19..26]: ch3 Info (must NOT execute because of 0xFE!)
+    let mut frame = [0u8; 64];
+    frame[0] = JOYBUS_PADDING;
+    frame[1] = JOYBUS_PADDING;
+    frame[2] = 0x01;
+    frame[3] = 0x04;
+    frame[4] = JCMD_READ_CONTROLLER;
+    frame[9] = JOYBUS_RESET_CH;
+    frame[10] = JOYBUS_PADDING;
+    frame[11] = 0x01;
+    frame[12] = 0x04;
+    frame[13] = JCMD_READ_CONTROLLER;
+    frame[18] = JOYBUS_END_MARKER;
+    frame[19] = 0x01;
+    frame[20] = 0x03;
+    frame[21] = JCMD_INFO;
+    frame[22] = 0xAA;
+    frame[63] = PIF_CMD_JOYBUS;
+
+    pif.si_dma_write(&frame);
+    let ch0_ok = pif.ram[3] == 0x04
+        && pif.ram[5] == 0x11
+        && pif.ram[6] == 0x22
+        && pif.ram[7] == 0x33
+        && pif.ram[8] == 0x44;
+    let ch2_ok = pif.ram[12] == 0x04
+        && pif.ram[14] == 0x55
+        && pif.ram[15] == 0x66
+        && pif.ram[16] == 0x77
+        && pif.ram[17] == 0x88;
+    // Byte 20 & 22 must remain untouched because 0xFE halted parsing at byte 18.
+    let end_marker_ok = pif.ram[20] == 0x03 && pif.ram[22] == 0xAA;
+
+    // Overflowing packet length near end of PIF RAM must set 0x40 (BAD_LEN) without crashing.
+    let mut bad = [0u8; 64];
+    bad[0] = 0x20; // tx = 32
+    bad[1] = 0x25; // rx = 37 -> 2 + 32 + 37 = 71 > 63
+    bad[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&bad);
+    let bad_len_ok = pif.ram[1] == (0x25 | JOYBUS_ERR_BAD_LEN)
+        && (pif.ram[63] & PIF_CMD_JOYBUS) == 0;
+
+    ch0_ok && ch2_ok && end_marker_ok && bad_len_ok
+}
+
+/// T05: Control byte bit 6 (clear RAM), bit 4 (ROM lockout), bit 3 (terminate boot),
+/// bit 5 (checksum ack -> 0x80), big-endian word round-trip, and CIC-6102 boot RAM.
+fn test_control_byte_clear_and_lockout() -> bool {
+    let boot = cic_6102_boot_pif_ram();
+    let cic_ok = boot[0x24] == 0x00
+        && boot[0x25] == 0x00
+        && boot[0x26] == 0x3F
+        && boot[0x27] == 0x3F
+        && boot[63] == 0x00;
+
+    let mut pif = Pif::with_cic_6102_boot();
+    let word_rt = pif.write_and_read_word(0x10, 0x1234_5678);
+    let word_ok = word_rt == 0x1234_5678
+        && pif.read_byte(0x10) == 0x12
+        && pif.read_byte(0x11) == 0x34
+        && pif.read_byte(0x12) == 0x56
+        && pif.read_byte(0x13) == 0x78;
+
+    // Bit 4 (ROM lockout) + Bit 3 (terminate boot)
+    pif.write_byte(63, PIF_CMD_ROM_LOCKOUT | PIF_CMD_TERMINATE_BOOT);
+    pif.process_control();
+    let lock_term_ok = pif.rom_lockout && pif.boot_terminated && pif.ram[63] == 0x00;
+
+    // Bit 5 (acquire checksum -> clears 0x20, sets 0x80 ack)
+    pif.write_byte(63, PIF_CMD_ACQUIRE_CHECKSUM);
+    pif.process_control();
+    let ack_ok = pif.ram[63] == PIF_CMD_ACK;
+
+    // Bit 6 (clear PIF RAM 0..63 and clears bit 6)
+    pif.write_byte(0x00, 0xAB);
+    pif.write_byte(0x27, 0x3F);
+    pif.write_byte(62, 0xCD);
+    pif.write_byte(63, PIF_CMD_CLEAR_RAM);
+    pif.process_control();
+    let mut cleared_ok = pif.ram[63] == 0x00;
+    for i in 0usize..63 {
+        if pif.ram[i] != 0 {
+            cleared_ok = false;
+        }
+    }
+
+    cic_ok && word_ok && lock_term_ok && ack_ok && cleared_ok
+}
+
+/// T06: End-to-end `crates/history::m64::OSContPad` -> `set_controller_pad` -> Joybus 0x01
+/// big-endian 4-byte wire format round-trip (buttons + signed negative/positive analog sticks).
+fn test_m64_oscontpad_big_endian_wire() -> bool {
+    let pad = OSContPad {
+        buttons: BTN_A | BTN_Z | BTN_START | BTN_R | BTN_CDOWN,
+        stick_x: -72, // 0xB8
+        stick_y: 80,  // 0x50
+    };
+    let wire_bytes = pad.to_bytes();
+    let pad_word = pad.to_u32();
+
+    let mut pif = Pif::new();
+    pif.set_controller_pad(0, pad_word);
+    let mut frame = [0u8; 64];
+    frame[0] = 0x01;
+    frame[1] = 0x04;
+    frame[2] = JCMD_READ_CONTROLLER;
+    frame[7] = JOYBUS_END_MARKER;
+    frame[63] = PIF_CMD_JOYBUS;
+    pif.si_dma_write(&frame);
+
+    let rx = [pif.ram[3], pif.ram[4], pif.ram[5], pif.ram[6]];
+    let unpacked = OSContPad::from_bytes(rx[0], rx[1], rx[2], rx[3]);
+    let pad_be_word = pif.read_word(0);
+    // Word at offset 0 is [tx=0x01, rx=0x04, cmd=0x01, b0=wire_bytes[0]].
+    let word0_ok = pad_be_word == ((0x01u32 << 24) | (0x04u32 << 16) | (0x01u32 << 8) | (wire_bytes[0] as u32));
+
+    rx[0] == wire_bytes[0]
+        && rx[1] == wire_bytes[1]
+        && rx[2] == wire_bytes[2]
+        && rx[3] == wire_bytes[3]
+        && unpacked == pad
+        && pif.get_controller_pad(0) == pad_word
+        && word0_ok
+}
+
+fn main() {
+    let t1 = test_controller_info_and_read();
+    let t2 = test_disconnected_ch1_no_device();
+    let t3 = test_eeprom_4k_read_write_roundtrip();
+    let t4 = test_multi_channel_padding_and_end_marker();
+    let t5 = test_control_byte_clear_and_lockout();
+    let t6 = test_m64_oscontpad_big_endian_wire();
+
+    println!("PIF_SMOKE T01_CONTROLLER_INFO_AND_READ: {}", if t1 { "PASS" } else { "FAIL" });
+    println!("PIF_SMOKE T02_DISCONNECTED_CH1_NO_DEVICE: {}", if t2 { "PASS" } else { "FAIL" });
+    println!("PIF_SMOKE T03_EEPROM_4K_READ_WRITE_ROUNDTRIP: {}", if t3 { "PASS" } else { "FAIL" });
+    println!("PIF_SMOKE T04_MULTI_CHANNEL_PADDING_AND_END_MARKER: {}", if t4 { "PASS" } else { "FAIL" });
+    println!("PIF_SMOKE T05_CONTROL_BYTE_CLEAR_AND_LOCKOUT: {}", if t5 { "PASS" } else { "FAIL" });
+    println!("PIF_SMOKE T06_M64_OSCONTPAD_BIG_ENDIAN_WIRE: {}", if t6 { "PASS" } else { "FAIL" });
+
+    if t1 && t2 && t3 && t4 && t5 && t6 {
+        println!("PIF_SMOKE ALL 6/6 PASSED");
+    } else {
+        println!("PIF_SMOKE FAILED");
+    }
+}

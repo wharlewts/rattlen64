@@ -1,0 +1,148 @@
+//! Standard N64 Controller Joybus command handlers (Channels 0..3).
+//!
+//! Hardware References:
+//! - `ares/ares/n64/controller/gamepad/gamepad.cpp`
+//! - `gopher64/src/device/controller.rs`
+//! - `crates/history/src/m64.rt` (`OSContPad` big-endian 4-byte wire order)
+#![dialect(Rust)]
+
+use crate::crc::{joybus_crc8, joybus_crc8_slice};
+use crate::{
+    JCMD_INFO, JCMD_PAK_READ, JCMD_PAK_WRITE, JCMD_READ_CONTROLLER, JCMD_RESET,
+    JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_ERR_OK,
+};
+
+/// Standard N64 gamepad device ID byte 0 (`0x05`: absolute joystick + pak port).
+pub const CONT_TYPE_LO: u8 = 0x05;
+/// Standard N64 gamepad device ID byte 1 (`0x00`).
+pub const CONT_TYPE_HI: u8 = 0x00;
+/// Controller info status byte when a Controller/Rumble Pak is inserted (`0x01`).
+pub const CONT_STATUS_PAK_PRESENT: u8 = 0x01;
+/// Controller info status byte when no Pak is inserted (`0x02`).
+pub const CONT_STATUS_PAK_ABSENT: u8 = 0x02;
+
+/// Write up to `reply.len()` bytes into `ram[rx_start .. rx_start + rx_len]`.
+fn write_rx_bytes(ram: &mut [u8; 64], rx_start: usize, rx_len: usize, reply: &[u8]) {
+    let limit = if rx_len < reply.len() { rx_len } else { reply.len() };
+    for i in 0usize..limit {
+        let dst = rx_start.wrapping_add(i);
+        if dst < 63 {
+            ram[dst] = reply[i];
+        }
+    }
+}
+
+/// Handle Controller Pak Read (`0x02`) stub: zero-fill data bytes + valid Joybus CRC-8,
+/// or `JOYBUS_ERR_NO_DEVICE` (`0x80`) when no pak is attached.
+fn handle_pak_read(
+    pak_present: bool,
+    ram: &mut [u8; 64],
+    tx_len: usize,
+    rx_start: usize,
+    rx_len: usize,
+) -> u8 {
+    if !pak_present {
+        return JOYBUS_ERR_NO_DEVICE;
+    }
+    if tx_len < 3 || rx_len == 0 {
+        return JOYBUS_ERR_BAD_LEN;
+    }
+    let data_bytes = if rx_len > 32 { 32usize } else { rx_len };
+    for i in 0usize..data_bytes {
+        let dst = rx_start.wrapping_add(i);
+        if dst < 63 {
+            ram[dst] = 0x00;
+        }
+    }
+    let zeros = [0u8; 32];
+    let crc = joybus_crc8(&zeros);
+    if rx_len >= 33 {
+        let crc_pos = rx_start.wrapping_add(32);
+        if crc_pos < 63 {
+            ram[crc_pos] = crc;
+        }
+    } else {
+        let crc_pos = rx_start.wrapping_add(rx_len.wrapping_sub(1));
+        if crc_pos < 63 {
+            ram[crc_pos] = crc;
+        }
+    }
+    JOYBUS_ERR_OK
+}
+
+/// Handle Controller Pak Write (`0x03`) stub: returns valid Joybus CRC-8 over TX data,
+/// or `JOYBUS_ERR_NO_DEVICE` (`0x80`) when no pak is attached.
+fn handle_pak_write(
+    pak_present: bool,
+    ram: &mut [u8; 64],
+    tx_start: usize,
+    tx_len: usize,
+    rx_start: usize,
+    rx_len: usize,
+) -> u8 {
+    if !pak_present {
+        return JOYBUS_ERR_NO_DEVICE;
+    }
+    if tx_len < 3 || rx_len == 0 {
+        return JOYBUS_ERR_BAD_LEN;
+    }
+    let data_start = tx_start.wrapping_add(3);
+    let data_len = tx_len.wrapping_sub(3);
+    let crc = joybus_crc8_slice(ram, data_start, data_len);
+    if rx_start < 63 {
+        ram[rx_start] = crc;
+    }
+    JOYBUS_ERR_OK
+}
+
+/// Dispatch a Joybus command targeting controller channel `ch` (`0..=3`).
+pub fn dispatch_controller(
+    controller_mask: u8,
+    pak_mask: u8,
+    pads: &[u32; 4],
+    ch: usize,
+    ram: &mut [u8; 64],
+    tx_start: usize,
+    tx_len: usize,
+    rx_start: usize,
+    rx_len: usize,
+) -> u8
+    requires { tx_start < 63 }
+    requires { tx_len ≥ 1 }
+{
+    if ch >= 4 {
+        return JOYBUS_ERR_NO_DEVICE;
+    }
+    let ch_bit = 1u8 << (ch as u8);
+    if (controller_mask & ch_bit) == 0 {
+        return JOYBUS_ERR_NO_DEVICE;
+    }
+    let pak_present = (pak_mask & ch_bit) != 0;
+    let cmd = ram[tx_start];
+    match cmd {
+        JCMD_INFO | JCMD_RESET => {
+            let status = if pak_present {
+                CONT_STATUS_PAK_PRESENT
+            } else {
+                CONT_STATUS_PAK_ABSENT
+            };
+            let reply = [CONT_TYPE_LO, CONT_TYPE_HI, status];
+            write_rx_bytes(ram, rx_start, rx_len, &reply);
+            JOYBUS_ERR_OK
+        }
+        JCMD_READ_CONTROLLER => {
+            let pad = pads[ch];
+            let reply = [
+                ((pad >> 24) & 0xFF) as u8,
+                ((pad >> 16) & 0xFF) as u8,
+                ((pad >> 8) & 0xFF) as u8,
+                (pad & 0xFF) as u8,
+            ];
+            write_rx_bytes(ram, rx_start, rx_len, &reply);
+            if rx_len > 4 { JOYBUS_ERR_BAD_LEN } else { JOYBUS_ERR_OK }
+        }
+        JCMD_PAK_READ => handle_pak_read(pak_present, ram, tx_len, rx_start, rx_len),
+        JCMD_PAK_WRITE => handle_pak_write(pak_present, ram, tx_start, tx_len, rx_start, rx_len),
+        _ => JOYBUS_ERR_BAD_LEN,
+    }
+}

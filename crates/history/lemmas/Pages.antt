@@ -1,0 +1,214 @@
+-- Lemmas proving exact 4 KiB sparse page-diff capture and restoration.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.rattlen64_history.specs use Describes, DirtyPage, page_count, page_size, restored_pages
+from native.Bool use eqb
+from native.List use drop, get_elem?, length, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Extending prefix equality of two byte lists by one matching element at index `i`.
+take_step_suc : (i : ℕ) (a b : List ℕ) (x : ℕ)
+    → take i a ≡ take i b
+    → get_elem? a i ≡ some x → get_elem? b i ≡ some x
+    → take (suc i) a ≡ take (suc i) b
+take_step_suc zero [] _ _ _ ga _ = absurd grind_qf
+take_step_suc zero (_ ∷ _) [] _ _ _ gb = absurd grind_qf
+take_step_suc zero (x1 ∷ _) (x2 ∷ _) x _ ga gb = grind_qf (ga, gb)
+take_step_suc (suc i) [] _ _ _ ga _ = absurd grind_qf
+take_step_suc (suc i) (_ ∷ _) [] _ _ _ gb = absurd grind_qf
+take_step_suc (suc i) (x1 ∷ a) (x2 ∷ b) x prev ga gb =
+    let head_eq : x1 ≡ x2 = grind_qf (prev) in
+    let tail_prev : take i a ≡ take i b = grind_qf (prev) in
+    let tail_next = take_step_suc i a b x tail_prev ga gb in
+    grind_qf (head_eq, tail_next)
+
+pub take_step_eq : (i : ℕ) (a b : List ℕ) (x : ℕ)
+    → take i a ≡ take i b
+    → get_elem? a i ≡ some x → get_elem? b i ≡ some x
+    → take (i + 1) a ≡ take (i + 1) b
+take_step_eq i a b x prev ga gb = grind (take_step_suc i a b x prev ga gb)
+
+-- Taking and dropping a prefix of any list reconstructs the list.
+take_drop_id : (n : ℕ) (xs : List ℕ) → take n xs ++ drop n xs ≡ xs
+take_drop_id zero xs = refl
+take_drop_id (suc _) [] = refl
+take_drop_id (suc n) (x ∷ xs) = ap (λ rest. x ∷ rest) (take_drop_id n xs)
+
+-- When `dirty_pages` is empty, `restored_pages` returns `base` unchanged.
+pub restored_empty : (rem idx : ℕ) (base : List ℕ) → restored_pages rem idx [] base ≡ base
+restored_empty zero _ _ = refl
+restored_empty (suc _) _ _ = refl
+
+-- Exact sparse page-diff reconstruction theorem:
+-- If `Describes rem idx pages base now`, then `restored_pages rem idx pages base ≡ now`.
+pub ram_restored : (rem idx : ℕ) (pages : List DirtyPage) (base now : List ℕ)
+    → Describes rem idx pages base now
+    → restored_pages rem idx pages base ≡ now
+ram_restored zero idx [] base now same = same
+ram_restored zero idx (_ ∷ _) base now nope = absurd omega
+ram_restored (suc rem) idx [] base now (same_head, rest_desc) =
+    sym (take_drop_id page_size base)
+      ∙ ap (λ h. h ++ drop page_size base) same_head
+      ∙ ap (λ t. take page_size now ++ t)
+          (sym (restored_empty rem (suc idx) (drop page_size base))
+            ∙ ram_restored rem (suc idx) [] (drop page_size base) (drop page_size now) rest_desc)
+      ∙ take_drop_id page_size now
+ram_restored (suc rem) idx (dp ∷ rest) base now desc =
+    by_hit (eqb dp.page_index idx) refl desc
+      (λ rd. ram_restored rem (suc idx) rest (drop page_size base) (drop page_size now) rd)
+      (λ rd. ram_restored rem (suc idx) (dp ∷ rest) (drop page_size base) (drop page_size now) rd)
+  where
+    by_hit : (hit : Bool) → eqb dp.page_index idx ≡ hit
+        → cond hit
+            ((dp.bytes ≡ take page_size now)
+              × Describes rem (suc idx) rest (drop page_size base) (drop page_size now))
+            ((take page_size base ≡ take page_size now)
+              × Describes rem (suc idx) (dp ∷ rest) (drop page_size base) (drop page_size now))
+        → (Describes rem (suc idx) rest (drop page_size base) (drop page_size now)
+            → restored_pages rem (suc idx) rest (drop page_size base) ≡ drop page_size now)
+        → (Describes rem (suc idx) (dp ∷ rest) (drop page_size base) (drop page_size now)
+            → restored_pages rem (suc idx) (dp ∷ rest) (drop page_size base) ≡ drop page_size now)
+        → cond hit
+            (dp.bytes ++ restored_pages rem (suc idx) rest (drop page_size base))
+            (take page_size base ++ restored_pages rem (suc idx) (dp ∷ rest) (drop page_size base))
+          ≡ now
+    by_hit true _ (data_eq, rest_desc) ih_hit _ =
+        ap (λ h. h ++ restored_pages rem (suc idx) rest (drop page_size base)) data_eq
+          ∙ ap (λ t. take page_size now ++ t) (ih_hit rest_desc)
+          ∙ take_drop_id page_size now
+    by_hit false _ (same_head, rest_desc) _ ih_miss =
+        ap (λ h. h ++ restored_pages rem (suc idx) (dp ∷ rest) (drop page_size base)) same_head
+          ∙ ap (λ t. take page_size now ++ t) (ih_miss rest_desc)
+          ∙ take_drop_id page_size now
+
+-- Page-count step identity for positive byte lengths.
+pub page_count_step : (n : ℕ) → 0 < n → page_count n ≡ suc (page_count (n - page_size))
+page_count_step n pos = omega (pos)
+
+-- Every remaining dirty page has strictly increasing `page_index >= lo`.
+abbrev pub AllFrom : (lo : ℕ) → List DirtyPage → Type 0
+AllFrom _ [] = ℕ
+AllFrom lo (dp ∷ rest) = (lo ≤ dp.page_index) × AllFrom (suc dp.page_index) rest
+
+-- Continuation invariant for `take_diff`: any strictly ordered suffix `rest`
+-- starting at `>= idx` and describing `(old, new)` extends `pages` to describe `(start, now)`.
+abbrev pub Left : (total_rem rem idx : ℕ) (pages : List DirtyPage) (start now old new : List ℕ) → Type 0
+Left total_rem rem idx pages start now old new =
+    (rest : List DirtyPage) → AllFrom idx rest → Describes rem idx rest old new
+      → Describes total_rem 0 (pages ++ rest) start now
+
+neq_false : (a b : ℕ) → b < a → eqb a b ≡ false
+neq_false a b lt = grind (lt)
+
+eq_true : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+eq_true a b is = grind (is)
+
+-- Advance `Left` by one clean (unchanged) page.
+pub step_clean : (total_rem rem idx : ℕ) (pages : List DirtyPage) (start now old new : List ℕ)
+    → Left total_rem (suc rem) idx pages start now old new
+    → take page_size old ≡ take page_size new
+    → Left total_rem rem (suc idx) pages start now (drop page_size old) (drop page_size new)
+step_clean total_rem rem idx pages start now old new left same [] _ others =
+    left [] zero (same, others)
+step_clean total_rem rem idx pages start now old new left same (dp ∷ rest) (ge, tail_ok) others =
+    left (dp ∷ rest) (omega (ge), tail_ok)
+      (subst (λ b. cond b
+        ((dp.bytes ≡ take page_size new) × Describes rem (suc idx) rest (drop page_size old) (drop page_size new))
+        ((take page_size old ≡ take page_size new) × Describes rem (suc idx) (dp ∷ rest) (drop page_size old) (drop page_size new)))
+        (sym (neq_false dp.page_index idx (omega (ge)))) (same, others))
+
+-- Advance `Left` by one dirty page at index `idx`.
+pub step_dirty : (total_rem rem idx : ℕ) (pages : List DirtyPage) (start now old new : List ℕ) (dp : DirtyPage)
+    → Left total_rem (suc rem) idx pages start now old new
+    → dp.page_index ≡ idx
+    → dp.bytes ≡ take page_size new
+    → Left total_rem rem (suc idx) (pages ++ (dp ∷ [])) start now (drop page_size old) (drop page_size new)
+step_dirty total_rem rem idx pages start now old new dp left idx_eq data_eq rest rest_ok others =
+    subst (λ all. Describes total_rem 0 all start now) (sym (append_assoc pages (dp ∷ []) rest))
+      (left (dp ∷ rest) (omega (idx_eq), subst (λ k. AllFrom (suc k) rest) (sym idx_eq) rest_ok)
+        (subst (λ b. cond b
+          ((dp.bytes ≡ take page_size new) × Describes rem (suc idx) rest (drop page_size old) (drop page_size new))
+          ((take page_size old ≡ take page_size new) × Describes rem (suc idx) (dp ∷ rest) (drop page_size old) (drop page_size new)))
+          (sym (eq_true dp.page_index idx idx_eq)) (data_eq, others)))
+
+-- A page may be cut short by the end of RDRAM.
+take_short : (xs : List ℕ) (size : ℕ) → length xs ≤ size → take size xs ≡ take (length xs) xs
+take_short [] zero _ = refl
+take_short [] (suc size) _ = refl
+take_short (x ∷ xs) zero never = absurd omega
+take_short (x ∷ xs) (suc size) short = ap (λ rest. x ∷ rest) (take_short xs size omega)
+
+drop_short : (xs : List ℕ) (size : ℕ) → length xs ≤ size → drop size xs ≡ drop (length xs) xs
+drop_short [] zero _ = refl
+drop_short [] (suc size) _ = refl
+drop_short (x ∷ xs) zero never = absurd omega
+drop_short (x ∷ xs) (suc size) short = drop_short xs size omega
+
+pub one_page : (xs : List ℕ) (size : ℕ)
+    → (size ≡ length xs × length xs < page_size) ⊎ (size ≡ page_size)
+    → (take size xs ≡ take page_size xs) × (drop size xs ≡ drop page_size xs)
+one_page xs size (inl (is, short)) =
+    (ap (λ n. take n xs) is ∙ sym (take_short xs page_size omega),
+      ap (λ n. drop n xs) is ∙ sym (drop_short xs page_size omega))
+one_page xs size (inr is) = (ap (λ n. take n xs) is, ap (λ n. drop n xs) is)
+
+pub all_pages : (total_rem : ℕ) (pages : List DirtyPage) (start now : List ℕ)
+    → Describes total_rem 0 (pages ++ []) start now → Describes total_rem 0 pages start now
+all_pages total_rem pages start now = subst (λ all. Describes total_rem 0 all start now) (no_more pages)
+  where
+    no_more : (xs : List DirtyPage) → xs ++ [] ≡ xs
+    no_more [] = refl
+    no_more (x ∷ xs) = ap (λ rest. x ∷ rest) (no_more xs)
+
+pub next_dirty : (pages : List DirtyPage) (i : ℕ) (dp : DirtyPage)
+    → get_elem? pages i ≡ some dp → drop i pages ≡ dp ∷ drop (suc i) pages
+next_dirty [] i dp never = absurd grind_qf
+next_dirty (it ∷ pages) zero dp is = grind_qf (is)
+next_dirty (it ∷ pages) (suc i) dp is = next_dirty pages i dp is
+
+pub drop_all : (pages : List DirtyPage) (i : ℕ) → length pages ≤ i → drop i pages ≡ []
+drop_all [] zero _ = refl
+drop_all [] (suc _) _ = refl
+drop_all (_ ∷ _) zero never = absurd omega
+drop_all (_ ∷ pages) (suc i) ge = drop_all pages i omega
+
+pub restored_hit : (pages : List DirtyPage) (ram old all : List ℕ) (rem idx di : ℕ) (dp : DirtyPage)
+    → get_elem? pages di ≡ some dp
+    → dp.page_index ≡ idx
+    → ram ++ restored_pages (suc rem) idx (drop di pages) old ≡ all
+    → (ram ++ dp.bytes) ++ restored_pages rem (suc idx) (drop (suc di) pages) (drop page_size old) ≡ all
+restored_hit pages ram old all rem idx di dp is idx_eq so_far =
+    append_assoc ram dp.bytes (restored_pages rem (suc idx) (drop (suc di) pages) (drop page_size old))
+      ∙ ap (λ rest. ram ++ rest)
+          (sym (subst (λ b. cond b
+              (dp.bytes ++ restored_pages rem (suc idx) (drop (suc di) pages) (drop page_size old))
+              (take page_size old ++ restored_pages rem (suc idx) (dp ∷ drop (suc di) pages) (drop page_size old))
+              ≡ dp.bytes ++ restored_pages rem (suc idx) (drop (suc di) pages) (drop page_size old))
+            (sym (eq_true dp.page_index idx idx_eq)) refl))
+      ∙ ap (λ ps. ram ++ restored_pages (suc rem) idx ps old) (sym (next_dirty pages di dp is))
+      ∙ so_far
+
+neq_of_not_eq : (a b : ℕ) → (a ≡ b → zero ≡ suc zero) → eqb a b ≡ false
+neq_of_not_eq a b neq = grind (neq)
+
+pub restored_miss : (pages : List DirtyPage) (ram old all : List ℕ) (rem idx di : ℕ) (dp : DirtyPage)
+    → get_elem? pages di ≡ some dp
+    → (dp.page_index ≡ idx → zero ≡ suc zero)
+    → ram ++ restored_pages (suc rem) idx (drop di pages) old ≡ all
+    → (ram ++ take page_size old) ++ restored_pages rem (suc idx) (drop di pages) (drop page_size old) ≡ all
+restored_miss pages ram old all rem idx di dp is neq so_far =
+    append_assoc ram (take page_size old) (restored_pages rem (suc idx) (drop di pages) (drop page_size old))
+      ∙ ap (λ ps. ram ++ (take page_size old ++ restored_pages rem (suc idx) ps (drop page_size old)))
+          (next_dirty pages di dp is)
+      ∙ ap (λ rest. ram ++ rest)
+          (sym (subst (λ b. cond b
+              (dp.bytes ++ restored_pages rem (suc idx) (drop (suc di) pages) (drop page_size old))
+              (take page_size old ++ restored_pages rem (suc idx) (dp ∷ drop (suc di) pages) (drop page_size old))
+              ≡ take page_size old ++ restored_pages rem (suc idx) (dp ∷ drop (suc di) pages) (drop page_size old))
+            (sym (neq_of_not_eq dp.page_index idx neq)) refl))
+      ∙ ap (λ ps. ram ++ restored_pages (suc rem) idx ps old) (sym (next_dirty pages di dp is))
+      ∙ so_far

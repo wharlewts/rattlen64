@@ -1,0 +1,6 @@
+[seed]
+name = "rattlen64_n64"
+version = "0.1.0"
+edition = "2021"
+kind = "lib"
+description = "Verified top-level N64 console transition system combining VR4300i CPU, COP0/TLB, D/I-cache, Bus, and non-coherent RCP DMA"

@@ -1,0 +1,19 @@
+{
+  "name": "tlb_smoke",
+  "version": "0.1.0",
+  "crates": {
+    "tlb_smoke": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_cop0_tlb"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_cop0_tlb": {
+      "version": "0.1.0",
+      "path": "../../crates/cop0_tlb"
+    }
+  }
+}

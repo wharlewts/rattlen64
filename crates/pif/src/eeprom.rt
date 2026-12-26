@@ -1,0 +1,136 @@
+//! N64 Cartridge EEPROM (Channel 4): 4kbit (512 B) & 16kbit (2048 B) Joybus model.
+//!
+//! Hardware References:
+//! - `ares/ares/n64/cartridge/joybus.cpp`
+//! - `gopher64/src/device/cart.rs`
+#![dialect(Rust)]
+
+use crate::{
+    EepromKind, EEPROM_16K_SIZE, EEPROM_4K_SIZE, JCMD_EEPROM_READ, JCMD_EEPROM_WRITE, JCMD_INFO,
+    JCMD_RESET, JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_ERR_OK,
+};
+
+/// Compute the verified 8-byte-aligned EEPROM byte offset for `block_idx` in 4kbit mode.
+pub fn eeprom_4k_block_offset(block_idx: u8) -> usize
+    ensures { (result % 8) ≡ 0 }
+    ensures { result + 7 < 512 }
+    ensures { result + 7 < 2048 }
+{
+    ((block_idx & 0x3F) as usize) * 8
+}
+
+/// Compute the verified 8-byte-aligned EEPROM byte offset for `block_idx` and `kind`.
+///
+/// Always satisfies `(result % 8) == 0` and `result + 7 < 2048` (every byte of the
+/// 8-byte block is strictly within the 2048-byte EEPROM array).
+pub fn eeprom_block_offset(block_idx: u8, kind: EepromKind) -> usize
+    ensures { (result % 8) ≡ 0 }
+    ensures { result + 7 < 2048 }
+{
+    match kind {
+        EepromKind::None => 0,
+        EepromKind::Eeprom4k => eeprom_4k_block_offset(block_idx),
+        EepromKind::Eeprom16k => (block_idx as usize) * 8,
+    }
+}
+
+/// Active EEPROM capacity in bytes (`0`, `512`, or `2048`).
+pub fn eeprom_byte_size(kind: EepromKind) -> usize
+    ensures { result ≤ 2048 }
+{
+    match kind {
+        EepromKind::None => 0,
+        EepromKind::Eeprom4k => EEPROM_4K_SIZE,
+        EepromKind::Eeprom16k => EEPROM_16K_SIZE,
+    }
+}
+
+/// Read an 8-byte block from EEPROM backing storage using formally bounded indexing.
+pub fn eeprom_read_block(eeprom: &[u8; 2048], kind: EepromKind, block_idx: u8) -> [u8; 8] {
+    let base = eeprom_block_offset(block_idx, kind);
+    let mut out = [0u8; 8];
+    for i in 0usize..8 {
+        out[i] = eeprom[base + i];
+    }
+    out
+}
+
+/// Write an 8-byte block into EEPROM backing storage using formally bounded indexing.
+pub fn eeprom_write_block(
+    eeprom: &mut [u8; 2048],
+    kind: EepromKind,
+    block_idx: u8,
+    data: [u8; 8],
+) {
+    let base = eeprom_block_offset(block_idx, kind);
+    for i in 0usize..8 {
+        eeprom[base + i] = data[i];
+    }
+}
+
+/// Write up to `reply.len()` bytes into `ram[rx_start .. rx_start + rx_len]`.
+fn write_rx_slice(ram: &mut [u8; 64], rx_start: usize, rx_len: usize, reply: &[u8]) {
+    let limit = if rx_len < reply.len() { rx_len } else { reply.len() };
+    for i in 0usize..limit {
+        let dst = rx_start.wrapping_add(i);
+        if dst < 63 {
+            ram[dst] = reply[i];
+        }
+    }
+}
+
+/// Dispatch a Joybus command targeting Cartridge Channel 4 (EEPROM).
+pub fn dispatch_eeprom(
+    eeprom: &mut [u8; 2048],
+    kind: EepromKind,
+    ram: &mut [u8; 64],
+    tx_start: usize,
+    tx_len: usize,
+    rx_start: usize,
+    rx_len: usize,
+) -> u8
+    requires { tx_start < 63 }
+    requires { tx_len ≥ 1 }
+{
+    if kind == EepromKind::None {
+        return JOYBUS_ERR_NO_DEVICE;
+    }
+    let cmd = ram[tx_start];
+    match cmd {
+        JCMD_INFO | JCMD_RESET => {
+            let hi = if kind == EepromKind::Eeprom16k { 0xC0u8 } else { 0x80u8 };
+            let reply = [0x00u8, hi, 0x00u8];
+            write_rx_slice(ram, rx_start, rx_len, &reply);
+            JOYBUS_ERR_OK
+        }
+        JCMD_EEPROM_READ => {
+            let blk_pos = tx_start.wrapping_add(1);
+            if tx_len < 2 || blk_pos >= 63 {
+                return JOYBUS_ERR_BAD_LEN;
+            }
+            let block = eeprom_read_block(eeprom, kind, ram[blk_pos]);
+            write_rx_slice(ram, rx_start, rx_len, &block);
+            JOYBUS_ERR_OK
+        }
+        JCMD_EEPROM_WRITE => {
+            let blk_pos = tx_start.wrapping_add(1);
+            if tx_len < 10 || tx_start.wrapping_add(9) >= 63 {
+                return JOYBUS_ERR_BAD_LEN;
+            }
+            let block_idx = ram[blk_pos];
+            let mut data = [0u8; 8];
+            for i in 0usize..8 {
+                let src = tx_start.wrapping_add(2).wrapping_add(i);
+                if src < 63 {
+                    data[i] = ram[src];
+                }
+            }
+            eeprom_write_block(eeprom, kind, block_idx, data);
+            if rx_len >= 1 && rx_start < 63 {
+                ram[rx_start] = 0x00;
+            }
+            JOYBUS_ERR_OK
+        }
+        _ => JOYBUS_ERR_BAD_LEN,
+    }
+}
