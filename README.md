@@ -40,6 +40,7 @@ What passes today:
 - `tools/diff_fuzz/`: ~515k differential vectors across RSP VU (vs `parallel-rsp`), COP1 FPU (vs C `fenv`/SSE2), and VR4300i CPU (vs C reference) with 0 mismatches
 
 What is still rough:
+- [Optional suites](docs/emulator-validation.md#optional-suites-and-remaining-failures) reported 9 cycle failures, 5 COP0 hazard failures and 1,471 timing failures. Seven Compare cases were excluded.
 - Cycle timing is not hardware-accurate yet. The 2 remaining core `PeterLemon-N64` failures are `CPUTIMINGNTSC` and `CP1TIMINGNTSC`, and `n64-systembench` passes functionally but does not yet hit real-N64 cycle counts within 30% (see `tools/external_suites/timing_roms_analysis.md`).
 - 15 of the 65 extra PeterLemon ROMs (mostly reserved RSP opcodes and edge-case interrupt/DMA tests) still fail.
 - RDP currently tracks commands and RDRAM write bounds rather than full pixel rasterization, so this is a headless hardware/verification engine, not a playable desktop emulator with video and audio output.

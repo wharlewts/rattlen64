@@ -32,6 +32,22 @@ The upstream build at `2084333b19399632d9f33a734b3c053392d60b65` passed 4,742 ca
 
 The [differential fuzzer](../tools/diff_fuzz/README.md) used eight workers, default vectors and parallel-rsp revision `9ab776a2ce28899769c4f911403234cac62fc799`. Synthetic inputs produced zero mismatches for 132,576 RSP, 249,433 floating-point and 133,500 CPU vectors. These are comparisons with software oracles.
 
+## Optional suites and remaining failures
+
+These results use the public runner above and the same cold 8 MiB boot and controller assumptions. They are separate from the base suites. All three images at source revision `f53165dafa82e8fccf516527f797e8a7a9e4988d` reached EMUX exit, with **1,485 failed cases** in total.
+
+| Feature | Passed | Failed | Step budget | Steps | ROM SHA-256 |
+|---|---:|---:|---:|---:|---|
+| cycle | 0 | 9 | 200000000 | 4409188 | 5f6ed5342daee31832ec9a65ad0277c58ff2c96129655509a1b868522c561f40 |
+| cop0hazard | 0 | 5 | 200000000 | 4097305 | 9298a22dd6ac0a24d3bfa01197a8ad1c0cf4d9af94d0d31b41a9671a83525ad0 |
+| timing, filtered | 152 | 1471 | 1000000000 | 699193902 | 9aae0df021593e88f64c5e0a8377bdf2c6e0e7a9c157a2626ee8c1f0077ffa5e |
+
+The timing build excluded only `cop0::compare::CompareInterruptSignalling2` from the test list. Its seven cases remain unresolved separately. The cycle failures cover self-modifying code and the Cause.CE field after CTC1. COP0 failures include Count readback and interrupt delivery windows.
+
+Two experimental builds ran the same three images under identical limits. Both passed 394 of 1,623 timing cases, zero of nine cycle cases and zero of five hazard cases. Both completed the filtered timing image in 699,823,857 steps. Their runner hashes were `b3ffac48c702fb71a322b18d2b6e28319e661573ee09307bb9f61f276db6d112` (half-rate Count and MFC0 interlock) and `0be32be455e62a3bb1ad058e6e509bbc2a63c40db76f3a8dfa8654b8177f696d` (also changing Compare detection and write suppression).
+
+The net gain of 242 masks regressions. Counting failure lines by the test name and printed arguments, 392 occurrences disappeared and 150 appeared in each candidate, including DMULT followed by MFLO. Some argument labels repeat, so these counts describe log differences only. Neither candidate was merged. Prioritize the producer-to-MFLO delay, distinguish the Count write and Compare boundaries with T01 and T02, and validate against hardware before changing the default.
+
 ## Verification boundary
 
 The public audit previously enumerated ten crates and omitted PIF and VI/AI. It now checks the inventory against every crate manifest. The fresh run with cargo-rattle 0.1.0-preview.3+5e4eded2ac55 verified the kit, passed static hygiene, ran `cargo-rattle prove --no-cache` on 12 of 12 crates with a fresh cache per crate and rejected all 12 deliberate mutations. The three open shift goals in the MI helper no longer occurred. The audit now requires a proof-goal error and the corresponding crate theorem failure. Process failures alone cannot pass a mutation.

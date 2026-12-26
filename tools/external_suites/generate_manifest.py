@@ -255,11 +255,11 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
             "entry_point": read_rom_entry_point(nemu_rom),
             "subsystems": ["CPU", "COP0", "TLB", "Cache", "FPU", "RSP", "RDP", "PI", "SI", "VI", "MI", "RDRAM"],
             "recommended_runner": "nemu64_runner",
-            "default_cycles": 200_000_000,
+            "default_cycles": 500_000_000,
             "detection": {
                 "mechanism": "emux_xlog_and_isviewer",
                 "exit_signal": "emux_exit",
-                "pass_token": "NEMU64_DONE reason=emux_exit",
+                "summary": "n64-systemtest",
             },
         })
 

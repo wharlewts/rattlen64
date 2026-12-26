@@ -58,3 +58,10 @@ python3 tools/external_suites/run_external_suites.py \
   --suite n64-systembench \
   --strict-timing
 ```
+
+
+## Reading systemtest results
+
+Regenerate older manifests to use the 500 million step default for nemu64-test. The previous 200 million step budget ended before the full base suite completed. The runner requires one complete category summary and one subsequent EMUX exit. It reports failed and total counts per category, rejects incomplete logs and propagates process errors. A benchmark with no timing measurements fails under `--strict-timing`.
+
+Run the parser regressions without ROMs using `python3 -m unittest discover -s tools/external_suites`.

@@ -320,6 +320,35 @@ def _get_pl_fonts(font_dir: str):
     return _FONT_CACHE[key]
 
 
+def systemtest_counts(output: str) -> dict[str, dict[str, int]]:
+    """Require a single complete summary before a clean EMUX exit."""
+    done = list(re.finditer(r"^NEMU64_DONE reason=(\S+)", output, re.M))
+    finished = list(re.finditer(r"^Finished in [0-9]+(?:\.[0-9]+)?s\.\s*", output, re.M))
+    if len(done) != 1 or done[0][1] != "emux_exit" or len(finished) != 1:
+        return {}
+    summary = output[finished[0].end():done[0].start()].split("Slowest tests:", 1)[0]
+    counts = {}
+    for line in summary.strip().splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(
+            r"(Base|Timing|Cycle|CP0-hazards|Poorly-understood-quirk):\s+"
+            r"Failed (\d+) of (\d+) tests \((\d+)% success rate\)", line.strip())
+        if not match or match[1] in counts:
+            return {}
+        failures, total, percent = map(int, match.groups()[1:])
+        if not 0 <= failures <= total or not total or percent > 100:
+            return {}
+        if failures == 0 and percent != 100:
+            return {}
+        counts[match[1]] = {"failed": failures, "total": total}
+    for flag, name in (("base", "Base"), ("cycle", "Cycle"),
+                       ("timing", "Timing"), ("cp0-hazards", "CP0-hazards")):
+        if re.search(rf"\b{flag}=1\b", output) and name not in counts:
+            return {}
+    return counts
+
+
 def run_one_test(task: dict) -> dict:
     t = task["test"]
     runner_bin = task["runner_bin"]
@@ -364,6 +393,13 @@ def run_one_test(task: dict) -> dict:
                 "elapsed_s": round(time.monotonic() - t0, 3),
             }
 
+        if proc.returncode or "NEMU64_ERROR" in out or "Exception storm detected" in out:
+            return {
+                "id": t["id"], "suite": t["suite"], "category": t["category"],
+                "status": "ERROR", "detail": f"runner error (exit {proc.returncode})",
+                "elapsed_s": elapsed, "tail": (proc.stderr or out)[-1024:],
+            }
+
         if mech == "isviewer_systembench":
             done_seen = det.get("done_marker", "Benchmarks done") in out
             emux_exit = "reason=emux_exit" in out
@@ -395,7 +431,7 @@ def run_one_test(task: dict) -> dict:
             within_10 = sum(1 for b in benches if "diff_pct" in b and abs(b["diff_pct"]) < 10.0)
             expected_n = t.get("expected_benchmarks", 1)
             functional_ok = done_seen and emux_exit and no_exc and len(benches) >= expected_n
-            if strict_timing and any("diff_pct" in b for b in benches):
+            if strict_timing:
                 ok = functional_ok and (within_30 == len(benches))
             else:
                 ok = functional_ok
@@ -416,18 +452,19 @@ def run_one_test(task: dict) -> dict:
             }
 
         # nemu64-test (`n64-systemtest v3.0.0`)
-        emux_exit = "reason=emux_exit" in out
-        passed_lines = len(re.findall(r"\bPASS(?:ED)?\b", out))
-        failed_lines = re.findall(r"^.*\bFAIL(?:ED)?\b.*$", out, re.M)
-        ok = emux_exit and len(failed_lines) == 0 and passed_lines > 0
+        counts = systemtest_counts(out)
+        failures = re.findall(r"^Test .+? failed(?: with exception)?:.*$", out, re.M)
+        ok = bool(counts) and not failures and all(c["failed"] == 0 for c in counts.values())
+        detail = ", ".join(f"{name} failed {c['failed']}/{c['total']}" for name, c in counts.items())
         return {
             "id": t["id"],
             "suite": t["suite"],
             "category": t["category"],
             "status": "PASS" if ok else "FAIL",
-            "detail": f"emux_exit={int(emux_exit)} pass_tokens={passed_lines} fail_lines={len(failed_lines)}",
+            "detail": detail or "missing or invalid systemtest summary or EMUX exit",
             "elapsed_s": elapsed,
-            "fail_lines": failed_lines[:12],
+            "counts": counts,
+            "fail_lines": failures[:12],
             "tail": "\n".join(out.splitlines()[-8:]),
         }
 
