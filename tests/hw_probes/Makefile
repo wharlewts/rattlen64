@@ -1,0 +1,107 @@
+# Freestanding emulator probes. Each pair shares its measured assembly object.
+SHELL := /bin/bash
+
+CROSS    ?= /usr/bin/mips-linux-gnu-
+CC       := $(CROSS)gcc
+OBJCOPY  := $(CROSS)objcopy
+OBJDUMP  := $(CROSS)objdump
+PYTHON   ?= python3
+
+BUILD_DIR := build
+IPL3_FILE ?= $(BUILD_DIR)/ipl3_stub.bin
+
+# Exact VR4300i big-endian freestanding o32 flags with -mfix4300
+ASFLAGS  := -march=vr4300 -mtune=vr4300 -mabi=32 -EB -mfix4300 -fno-pic -fno-pie -mno-abicalls -G 0 -nostdlib
+CFLAGS   := $(ASFLAGS) -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-stack-protector
+LDFLAGS  := -march=vr4300 -mabi=32 -EB -no-pie -nostdlib -Wl,--build-id=none -Wl,--no-warn-rwx-segments -Wl,-T,linker.ld
+
+# Shared assembly objects (100% identical across normal & silent builds)
+COMMON_ASM_OBJS := $(BUILD_DIR)/boot.o $(BUILD_DIR)/exc_handler.o
+COMMON_C_OBJS   := $(BUILD_DIR)/n64p.o $(BUILD_DIR)/vi_screen.o
+SILENT_C_OBJS   := $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen_silent.o
+
+NEXT := next_tc next_ch next_tm next_cf
+PROFILES := $(NEXT) $(addsuffix -silent,$(NEXT))
+
+ROMS := $(addprefix $(BUILD_DIR)/,$(addsuffix .z64,$(PROFILES)))
+DISS := $(addprefix $(BUILD_DIR)/,$(addsuffix .dis,$(PROFILES)))
+
+.PHONY: all clean verify run
+.PRECIOUS: $(BUILD_DIR)/%.bin $(BUILD_DIR)/%.elf
+.SECONDARY:
+
+all: $(ROMS) $(DISS)
+
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
+
+# ---------------------------------------------------------------------------
+# Clean-room IPL3 stub (60 KiB copy, libdragon-compatible DMEM byte 10 reset)
+# ---------------------------------------------------------------------------
+$(BUILD_DIR)/ipl3_stub.elf: common/ipl3_stub.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -no-pie -Wl,--build-id=none -Wl,-e,_ipl3_start -Wl,-Ttext=0xA4000040 -o $@ $<
+
+$(BUILD_DIR)/ipl3_stub.bin: $(BUILD_DIR)/ipl3_stub.elf
+	$(OBJCOPY) -O binary -j .text $< $@
+
+# ---------------------------------------------------------------------------
+# Common assembly & C objects
+# ---------------------------------------------------------------------------
+$(BUILD_DIR)/boot.o: common/boot.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/exc_handler.o: common/exc_handler.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/n64p.o: common/n64p.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/vi_screen.o: common/vi_screen.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/n64p_silent.o: common/n64p.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DSILENT_BUILD=1 -c -o $@ $<
+
+$(BUILD_DIR)/vi_screen_silent.o: common/vi_screen.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DSILENT_BUILD=1 -c -o $@ $<
+
+# ---------------------------------------------------------------------------
+$(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
+	$(OBJCOPY) -O binary $< $@
+
+$(BUILD_DIR)/%.dis: $(BUILD_DIR)/%.elf
+	$(OBJDUMP) -d -M no-aliases $< > $@
+
+$(BUILD_DIR)/%.z64: $(IPL3_FILE) $(BUILD_DIR)/%.bin mkz64.py
+	$(PYTHON) mkz64.py --ipl3 $(IPL3_FILE) --payload $(BUILD_DIR)/$*.bin --output $@ --title "RN64 $*"
+
+verify: all
+	@set -e; for check in next_tc:40865800:e8890000:c8890000 next_ch:44c9f800:48084800 next_tm:518d0002:00031140 next_cf:b10a0000:b50a0000:a90a0000:b90a0000:46001186:46201186; do \
+		IFS=: read -ra fields <<< "$$check"; \
+		for word in "$${fields[@]:1}"; do \
+			grep -Eq "^[0-9a-f]+:[[:space:]]+$$word[[:space:]]" "$(BUILD_DIR)/$${fields[0]}.dis" || \
+				{ echo "Missing $$word in $${fields[0]}"; exit 1; }; \
+		done; \
+	done
+
+RUNNER ?= ../../tools/nemu64_runner/target/release/nemu64_runner
+run: verify
+	$(PYTHON) run.py --runner "$(RUNNER)"
+
+clean:
+	rm -rf $(BUILD_DIR)
+
+$(BUILD_DIR)/next_%_asm.o: probes/next_%_asm.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/next_%_main.o: probes/next_%_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/next_%_silent_main.o: probes/next_%_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DSILENT_BUILD=1 -c -o $@ $<
+
+$(BUILD_DIR)/next_%.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_%_asm.o $(COMMON_C_OBJS) $(BUILD_DIR)/next_%_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+$(BUILD_DIR)/next_%-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_%_asm.o $(SILENT_C_OBJS) $(BUILD_DIR)/next_%_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
