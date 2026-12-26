@@ -1,0 +1,49 @@
+"""Host-only checks for the proof and smoke test gates."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from audit_proofs import CRATES, MUTANTS, classify_mutant_refusal
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class AuditTests(unittest.TestCase):
+    def test_inventory(self):
+        crates = {p.parent.name for p in (ROOT / "crates").glob("*/Rattle.json")}
+        self.assertCountEqual(CRATES, crates)
+        self.assertCountEqual((m.crate for m in MUTANTS), crates)
+        for m in MUTANTS:
+            source = (ROOT / "crates" / m.crate / m.rel_path).read_text()
+            self.assertEqual(source.count(m.original), 1, m.mutant_id)
+
+    def test_refusal_requires_a_goal_and_the_right_crate(self):
+        goal = "error: `mem-repeat_partial_double` has goals that its tactic doesn't prove"
+        failed = "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
+        proof = goal + "\n" + failed
+        self.assertTrue(classify_mutant_refusal(101, proof, "n64")[0])
+        self.assertFalse(classify_mutant_refusal(101, proof, "bus")[0])
+        self.assertFalse(classify_mutant_refusal(0, proof, "n64")[0])
+        for output in (goal, failed, "Proving rattlen64_n64\nerror: mismatched types",
+                       "process panicked: shift bounds", "error: No such file or directory"):
+            self.assertFalse(classify_mutant_refusal(1, output, "n64")[0])
+
+    def test_smoke_propagates_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = Path(tmp) / "cargo-rattle"
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"])
+            for line, code, success in [
+                ("PIF_SMOKE ALL 7/7 PASSED", 0, True),
+                ("ALL_CPU_SMOKE_TESTS_PASSED", 0, True),
+                ("PIF_SMOKE FAILED", 0, False),
+                ("PIF_SMOKE ALL 7/7 PASSED", 1, False),
+                ("", 0, False),
+            ]:
+                runner.write_text(f"#!/bin/sh\necho '{line}'\nexit {code}\n")
+                runner.chmod(0o755)
+                result = subprocess.run(["make", "smoke", "SMOKE_TOOLS=tools/pif_smoke"],
+                                        cwd=ROOT, env=env, capture_output=True)
+                self.assertEqual(result.returncode == 0, success, line)

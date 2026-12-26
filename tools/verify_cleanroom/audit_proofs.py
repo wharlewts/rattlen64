@@ -14,7 +14,7 @@ Checks performed:
   2. Proof-kit integrity check (`cargo-rattle prove --check-kit`).
   3. Clean-room `ANTT_CACHE_DIR=<fresh> cargo-rattle prove --no-cache` across each crate.
   4. `antt-core --kernel both` independent slow-kernel verification of the Rattle logic kit.
-  5. 10 surgical mutation-kill tests (1 per crate) verifying proofs are non-vacuous.
+  5. 12 surgical mutation-kill tests verifying proofs are non-vacuous.
 """
 
 from __future__ import annotations
@@ -33,13 +33,15 @@ import tempfile
 import time
 from typing import Any
 
-# Topological prove order across all 10 verified rattlen64 crates.
+# Topological prove order across all verified rattlen64 crates.
 CRATES: list[str] = [
     "bits",
     "bus",
     "cop0_tlb",
     "cache",
     "rdp",
+    "pif",
+    "vi_ai",
     "history",
     "vr4300",
     "rcp_dma",
@@ -298,6 +300,26 @@ MUTANTS: list[MutantSpec] = [
             "        self.cpu.gpr[0] = 1;"
         ),
     ),
+    MutantSpec(
+        mutant_id="M11_pif_unaligned_word",
+        crate="pif",
+        rel_path="src/lib.rt",
+        function="align_pif_word_offset",
+        invariant_class="explicit_ensures",
+        description="Return an unaligned PIF word offset",
+        original="    ((offset / 4) % 16) * 4\n",
+        mutated="    ((offset / 4) % 16) * 4 + 1\n",
+    ),
+    MutantSpec(
+        mutant_id="M12_ai_unaligned_dma",
+        crate="vi_ai",
+        rel_path="src/ai.rt",
+        function="ai_align_addr",
+        invariant_class="explicit_ensures",
+        description="Return an unaligned AI DMA address",
+        original="    ((addr / 8) % 0x0020_0000) * 8\n",
+        mutated="    ((addr / 8) % 0x0020_0000) * 8 + 1\n",
+    ),
 ]
 
 
@@ -447,7 +469,7 @@ def scan_max_match_arms(clean_code: str, filename: str) -> tuple[int, str]:
 
 
 def audit_static_hygiene(crates_root: pathlib.Path) -> dict[str, Any]:
-    """Run static Rattle hygiene checks across all 10 crates."""
+    """Run static Rattle hygiene checks across all crates."""
     per_crate: dict[str, Any] = {}
     total_violations = 0
     total_fns = 0
@@ -761,57 +783,20 @@ def classify_mutant_refusal(returncode: int, combined_output: str, crate: str) -
         return False, "SURVIVED (cargo-rattle prove exited 0)", combined_output.splitlines()[-10:]
 
     lines = combined_output.splitlines()
-    # Look for Rattle/AnTT proof refusal indicators.
-    proof_indicators = (
-        "could not prove",
-        "cannot prove",
-        "not proved",
-        "open goal",
-        "goal",
-        "ensures",
-        "requires",
-        "panic",
-        "shift",
-        "index",
-        "bounds",
-        "overflow",
-        "refused",
-        "nothing is proved",
-        "nothing was proved",
-        "theorem",
-        "Proving rattlen64_",
-    )
-    syntax_or_tool_error = (
-        "expected `",
-        "unexpected token",
-        "No such file or directory",
-        "mismatched types",
-        "cannot find value",
-    )
-    has_proof_stage = any(tok.lower() in combined_output.lower() for tok in proof_indicators)
-    has_syntax_err = any(tok in combined_output for tok in syntax_or_tool_error)
-
-    # Extract concise diagnostic excerpt.
-    excerpt: list[str] = []
-    for ln in lines:
-        if any(k in ln for k in ("error", "-->", "goal", "Proving", "refused", "nothing", "ensures", "panic", "bound", "shift")):
-            excerpt.append(ln)
-    if not excerpt:
-        excerpt = lines[-12:]
-
-    if has_syntax_err and not has_proof_stage:
-        return False, "INVALID_MUTANT (syntax/type error before proof stage)", excerpt[:12]
-    if not has_proof_stage:
-        return False, f"NON_PROOF_FAILURE (rc={returncode})", excerpt[:12]
-
-    return True, f"KILLED_BY_PROVER (rc={returncode})", excerpt[:12]
+    # Progress lines, syntax errors and timeouts are not proof failures.
+    diagnostics = [line for line in lines if line.startswith("error:")]
+    goal_errors = [line for line in diagnostics if "has goals that its tactic doesn't prove" in line]
+    theorem_error = f"error: the theorem of `rattlen64_{crate}` failed, so nothing is proved"
+    if not goal_errors or theorem_error not in diagnostics:
+        return False, f"NON_PROOF_FAILURE (rc={returncode})", diagnostics[:12]
+    return True, f"KILLED_BY_PROVER (rc={returncode})", goal_errors[:12]
 
 
 def run_mutation_suite(
     clean_crates_snapshot: pathlib.Path,
     mutants_root: pathlib.Path,
 ) -> dict[str, Any]:
-    """Run all 10 isolated mutation-kill tests under `mutants_root`."""
+    """Run all 12 isolated mutation-kill tests under `mutants_root`."""
     ledger: list[dict[str, Any]] = []
     killed = 0
     total_sec = 0.0
@@ -895,6 +880,13 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
     if not src_crates.is_dir():
         raise FileNotFoundError(f"Crates directory not found: {src_crates}")
 
+    discovered = {p.parent.name for p in src_crates.glob("*/Rattle.json")}
+    if discovered != set(CRATES):
+        raise ValueError(f"Audit crate inventory mismatch: {sorted(discovered ^ set(CRATES))}")
+
+    if sorted(m.crate for m in MUTANTS) != sorted(CRATES):
+        raise ValueError("Expected one mutation per verified crate")
+
     pid = os.getpid()
     audit_tmp = pathlib.Path(f"/tmp/rattlen64_audit_{pid}")
     mutants_tmp = pathlib.Path(f"/tmp/rattlen64_mutants_{pid}")
@@ -907,7 +899,7 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
         audit_tmp.mkdir(parents=True, exist_ok=True)
         mutants_tmp.mkdir(parents=True, exist_ok=True)
 
-        # Stage an immutable read-only snapshot of all 10 crates (excluding any target/ build dirs).
+        # Stage an immutable read-only snapshot of all crates (excluding any target/ build dirs).
         clean_snapshot.mkdir(parents=True, exist_ok=True)
         staged_crates.mkdir(parents=True, exist_ok=True)
         for crate in CRATES:
@@ -930,19 +922,19 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
             "antt_core_path": shutil.which("antt-core") or "/opt/rattle/antt-core",
         }
 
-        print("=== [1/5] Static Rattle Hygiene Audit (10 crates) ===", file=sys.stderr, flush=True)
+        print("=== [1/5] Static Rattle Hygiene Audit ===", file=sys.stderr, flush=True)
         hygiene = audit_static_hygiene(clean_snapshot)
 
         print("=== [2/5] Proof-Kit Integrity Check ===", file=sys.stderr, flush=True)
         kit_check = run_kit_check(staged_crates / "bits")
 
-        print("=== [3/5] Clean-Room `cargo-rattle prove --no-cache` (10 crates) ===", file=sys.stderr, flush=True)
+        print("=== [3/5] Clean-Room `cargo-rattle prove --no-cache` ===", file=sys.stderr, flush=True)
         cleanroom_prove = run_cleanroom_proves(staged_crates, hygiene)
 
         print("=== [4/5] Independent `antt-core --kernel both` Slow-Kernel Check ===", file=sys.stderr, flush=True)
         antt_core = run_antt_core_check(pathlib.Path(args.rattle_dir))
 
-        print("=== [5/5] 10 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
+        print("=== [5/5] 12 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
         if args.skip_mutations:
             mutations = {
                 "mutants_killed": 0,
@@ -1003,7 +995,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--crates-root", default=str(default_crates), help="Path to rattlen64/crates directory")
     p.add_argument("--output", default=str(default_out), help="Output JSON report path, or '-' for stdout")
     p.add_argument("--rattle-dir", default=os.environ.get("MARACA_RATTLE_DIR", "/opt/rattle"), help="Rattle toolchain root directory")
-    p.add_argument("--skip-mutations", action="store_true", help="Skip the 10 mutation-kill tests")
+    p.add_argument("--skip-mutations", action="store_true", help="Skip the 12 mutation-kill tests")
     return p.parse_args(argv)
 
 

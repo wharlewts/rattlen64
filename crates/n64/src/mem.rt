@@ -657,6 +657,8 @@ fn exec_swl_swr(n64: &mut N64, vaddr: u64, val: u64, is_right: bool, cur_pc: u64
 // even when the programmed count masks off every byte of that transfer.
 // https://github.com/thelemmy/nemu64-test/blob/2084333/src/tests/mi/repeat.rs
 fn repeat_partial_double(n64: &mut N64, base: u32, n: u32, val: u64, right: bool) {
+    // Make the caller’s three-bit byte offset explicit for total shift bounds.
+    let n = n & 7u32;
     let shift = if right { 7u32.wrapping_sub(n) } else { n };
     if shift == 0 {
         exec_mi_repeat(n64, 0x3F, base, val);

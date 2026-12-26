@@ -7,7 +7,7 @@
 #![dialect(Rust)]
 
 use crate::cic::cic_nus_6105_challenge;
-use crate::controller::dispatch_controller;
+use crate::controller::dispatch_with_storage;
 use crate::eeprom::dispatch_eeprom;
 use crate::{
     Pif, JOYBUS_END_MARKER, JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_PADDING,
@@ -31,7 +31,8 @@ fn dispatch_channel(
     requires { tx_len ≥ 1 }
 {
     if ch < 4 {
-        dispatch_controller(
+        dispatch_with_storage(
+            &mut pif.pak_ram,
             pif.controller_mask,
             pif.pak_mask,
             &pif.pads,

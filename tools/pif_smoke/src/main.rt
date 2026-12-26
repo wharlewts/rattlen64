@@ -12,7 +12,7 @@
 
 use rattlen64_history::m64::{OSContPad, BTN_A, BTN_CDOWN, BTN_R, BTN_START, BTN_Z};
 use rattlen64_pif::{
-    cic_6102_boot_pif_ram, joybus_crc8, EepromKind, Pif, CONT_STATUS_PAK_ABSENT,
+    cic_6102_boot_pif_ram, joybus_addr_crc5, joybus_crc8, EepromKind, Pif, CONT_STATUS_PAK_ABSENT,
     CONT_STATUS_PAK_PRESENT, CONT_TYPE_HI, CONT_TYPE_LO, JCMD_EEPROM_READ, JCMD_EEPROM_WRITE,
     JCMD_INFO, JCMD_PAK_READ, JCMD_PAK_WRITE, JCMD_READ_CONTROLLER, JCMD_RESET, JOYBUS_END_MARKER,
     JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_PADDING, JOYBUS_RESET_CH, JOYBUS_SKIP_CH,
@@ -346,6 +346,89 @@ fn test_m64_oscontpad_big_endian_wire() -> bool {
         && word0_ok
 }
 
+// Use real PIF frames including skipped channels and the address check bits.
+fn pak_frame(ch: usize, address: u16, write: bool, seed: u8) -> [u8; 64] {
+    let mut frame = [0u8; 64];
+    frame[ch] = if write { 35 } else { 3 };
+    frame[ch + 1] = if write { 1 } else { 33 };
+    frame[ch + 2] = if write { JCMD_PAK_WRITE } else { JCMD_PAK_READ };
+    frame[ch + 3] = (address >> 8) as u8;
+    frame[ch + 4] = (address as u8 & 0xE0) | joybus_addr_crc5(address);
+    for i in 0usize..32 {
+        frame[ch + 5 + i] = if write { seed.wrapping_add(i as u8) } else { 0xFF };
+    }
+    frame[ch + 38] = JOYBUS_END_MARKER;
+    frame[63] = PIF_CMD_JOYBUS;
+    frame
+}
+
+fn pak_check(pif: &mut Pif, ch: usize, address: u16, seed: u8) -> bool {
+    let frame = pak_frame(ch, address, false, 0);
+    pif.si_dma_write(&frame);
+    let mut expected = [0u8; 32];
+    for i in 0usize..32 {
+        expected[i] = seed.wrapping_add(i as u8);
+        if pif.ram[ch + 5 + i] != expected[i] { return false; }
+    }
+    pif.ram[ch + 1] == 33 && pif.ram[ch + 37] == joybus_crc8(&expected)
+}
+
+fn test_pak_storage() -> bool {
+    let mut pif = Pif::new();
+    for ch in 0usize..4 {
+        pif.set_controller_connected(ch, true);
+        pif.set_pak_present(ch, true);
+        let first = pak_frame(ch, 0, true, ch as u8);
+        let last = pak_frame(ch, 0x7FE0, true, 0x80 | ch as u8);
+        pif.si_dma_write(&first);
+        pif.si_dma_write(&last);
+    }
+    let mut short = pak_frame(0, 0, true, 0xAA);
+    short[0] = 34;
+    short[37] = JOYBUS_END_MARKER;
+    pif.si_dma_write(&short);
+    if pif.ram[1] != (1 | JOYBUS_ERR_BAD_LEN) { return false; }
+    let high = pak_frame(0, 0x8000, true, 0xCC);
+    pif.si_dma_write(&high);
+    pif.set_pak_present(0, false);
+    let missing = pak_frame(0, 0, true, 0xFF);
+    pif.si_dma_write(&missing);
+    if pif.ram[1] != (1 | JOYBUS_ERR_NO_DEVICE) { return false; }
+    pif.set_pak_present(0, true);
+    for ch in 0usize..4 {
+        if !pak_check(&mut pif, ch, 0, ch as u8) { return false; }
+        if !pak_check(&mut pif, ch, 0x7FE0, 0x80 | ch as u8) { return false; }
+    }
+    true
+}
+
+// Exercise every block with two passes. Across the two passes each
+// (port, block) has a distinct seed pair, so aliased storage is detectable.
+fn test_all_pak_blocks() -> bool {
+    let mut pif = Pif::new();
+    for ch in 0usize..4 {
+        pif.set_controller_connected(ch, true);
+        pif.set_pak_present(ch, true);
+    }
+    for pass in 0usize..2 {
+        for phase in 0usize..2 {
+            for page in 0usize..4096 {
+                let ch = page >> 10;
+                let address = ((page & 1023) << 5) as u16;
+                let seed = (page >> (pass * 8)) as u8;
+                if phase == 0 {
+                    let frame = pak_frame(ch, address, true, seed);
+                    pif.si_dma_write(&frame);
+                    if pif.ram[ch + 1] != 1 { return false; }
+                } else if !pak_check(&mut pif, ch, address, seed) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 fn main() {
     let t1 = test_controller_info_and_read();
     let t2 = test_disconnected_ch1_no_device();
@@ -361,8 +444,12 @@ fn main() {
     println!("PIF_SMOKE T05_CONTROL_BYTE_CLEAR_AND_LOCKOUT: {}", if t5 { "PASS" } else { "FAIL" });
     println!("PIF_SMOKE T06_M64_OSCONTPAD_BIG_ENDIAN_WIRE: {}", if t6 { "PASS" } else { "FAIL" });
 
-    if t1 && t2 && t3 && t4 && t5 && t6 {
-        println!("PIF_SMOKE ALL 6/6 PASSED");
+    let t7 = test_pak_storage();
+    println!("PIF_SMOKE T07_PAK_STORAGE: {}", if t7 { "PASS" } else { "FAIL" });
+    let t8 = test_all_pak_blocks();
+    println!("PIF_SMOKE T08_ALL_PAK_BLOCKS: {}", if t8 { "PASS" } else { "FAIL" });
+    if t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 {
+        println!("PIF_SMOKE ALL 8/8 PASSED");
     } else {
         println!("PIF_SMOKE FAILED");
     }

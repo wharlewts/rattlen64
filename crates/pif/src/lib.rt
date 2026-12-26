@@ -117,6 +117,8 @@ pub struct Pif {
     pub ram: [u8; 64],
     pub controller_mask: u8,
     pub pak_mask: u8,
+    /// Four independent 32 KiB Controller Pak images. Detaching retains RAM.
+    pub pak_ram: Vec<u8>,
     pub pads: [u32; 4],
     pub eeprom_kind: EepromKind,
     pub eeprom: [u8; 2048],
@@ -150,6 +152,7 @@ impl Pif {
             ram,
             controller_mask: 0x01,
             pak_mask: 0x00,
+            pak_ram: vec![0u8; 4 * 32768],
             pads,
             eeprom_kind: EepromKind::Eeprom4k,
             eeprom: [0xFFu8; 2048],

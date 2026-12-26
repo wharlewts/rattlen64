@@ -46,7 +46,13 @@ status:
 	@for c in $(CRATES); do echo "=== status $$c ==="; (cd $$c && cargo-rattle status) || exit $$?; done
 
 smoke:
-	@for t in $(SMOKE_TOOLS); do echo "=== smoke $$t ==="; (cd $$t && cargo-rattle run) || exit $$?; done
+	@set -e; for t in $(SMOKE_TOOLS); do \
+		echo "=== smoke $$t ==="; \
+		output=$$(cd "$$t" && cargo-rattle run) || { echo "$$output"; exit 1; }; \
+		printf '%s\n' "$$output"; \
+		grep -Eq '(^|[ _])ALL([ _]).*PASSED$$' <<< "$$output" || exit 1; \
+		if grep -q 'FAIL' <<< "$$output"; then exit 1; fi; \
+	done
 
 recheck:
 	@FRESH=$$(mktemp -d /tmp/antt-fresh-XXXXXX); \

@@ -6,7 +6,7 @@
 //! - `crates/history/src/m64.rt` (`OSContPad` big-endian 4-byte wire order)
 #![dialect(Rust)]
 
-use crate::crc::{joybus_crc8, joybus_crc8_slice};
+use crate::crc::joybus_crc8;
 use crate::{
     JCMD_INFO, JCMD_PAK_READ, JCMD_PAK_WRITE, JCMD_READ_CONTROLLER, JCMD_RESET,
     JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_ERR_OK,
@@ -32,71 +32,62 @@ fn write_rx_bytes(ram: &mut [u8; 64], rx_start: usize, rx_len: usize, reply: &[u
     }
 }
 
-/// Handle Controller Pak Read (`0x02`) stub: zero-fill data bytes + valid Joybus CRC-8,
-/// or `JOYBUS_ERR_NO_DEVICE` (`0x80`) when no pak is attached.
-fn handle_pak_read(
-    pak_present: bool,
-    ram: &mut [u8; 64],
-    tx_len: usize,
-    rx_start: usize,
-    rx_len: usize,
+/// Controller Pak commands transfer one 32-byte block. The low five address
+/// bits carry the address check, which is assumed valid for this model.
+/// https://n64brew.dev/wiki/Joybus_Protocol
+/// https://github.com/NicoHood/Nintendo/wiki/N64
+fn pak_transfer(
+    storage: &mut [u8], ch: usize, write: bool, ram: &mut [u8; 64],
+    tx: usize, tx_len: usize, rx: usize, rx_len: usize,
 ) -> u8 {
-    if !pak_present {
-        return JOYBUS_ERR_NO_DEVICE;
-    }
-    if tx_len < 3 || rx_len == 0 {
+    let request = if write { 35usize } else { 3usize };
+    let reply = if write { 1usize } else { 33usize };
+    if tx_len != request || rx_len != reply || tx > 63 - request || rx > 63 - reply {
         return JOYBUS_ERR_BAD_LEN;
     }
-    let data_bytes = if rx_len > 32 { 32usize } else { rx_len };
-    for i in 0usize..data_bytes {
-        let dst = rx_start.wrapping_add(i);
-        if dst < 63 {
-            ram[dst] = 0x00;
+    let addr = ((ram[tx + 1] as usize) << 8) | ((ram[tx + 2] & 0xE0) as usize);
+    let start = ch.wrapping_mul(32768).wrapping_add(addr);
+    let mut block = [0u8; 32];
+    for i in 0usize..32 {
+        let pos = start.wrapping_add(i);
+        // Accessory detection addresses must never alias another controller.
+        let mapped = addr < 32768 && pos < storage.len();
+        if write {
+            block[i] = ram[tx + 3 + i];
+            if mapped { storage[pos] = block[i]; }
+        } else {
+            if mapped { block[i] = storage[pos]; }
+            ram[rx + i] = block[i];
         }
     }
-    let zeros = [0u8; 32];
-    let crc = joybus_crc8(&zeros);
-    if rx_len >= 33 {
-        let crc_pos = rx_start.wrapping_add(32);
-        if crc_pos < 63 {
-            ram[crc_pos] = crc;
-        }
-    } else {
-        let crc_pos = rx_start.wrapping_add(rx_len.wrapping_sub(1));
-        if crc_pos < 63 {
-            ram[crc_pos] = crc;
-        }
-    }
+    ram[rx + reply - 1] = joybus_crc8(&block);
     JOYBUS_ERR_OK
 }
 
-/// Handle Controller Pak Write (`0x03`) stub: returns valid Joybus CRC-8 over TX data,
-/// or `JOYBUS_ERR_NO_DEVICE` (`0x80`) when no pak is attached.
-fn handle_pak_write(
-    pak_present: bool,
+/// Dispatch a Joybus command targeting controller channel `ch` (`0..=3`).
+/// Stateless compatibility API. Use Pif::process_joybus for persistent Pak storage.
+pub fn dispatch_controller(
+    controller_mask: u8,
+    pak_mask: u8,
+    pads: &[u32; 4],
+    ch: usize,
     ram: &mut [u8; 64],
     tx_start: usize,
     tx_len: usize,
     rx_start: usize,
     rx_len: usize,
-) -> u8 {
-    if !pak_present {
-        return JOYBUS_ERR_NO_DEVICE;
-    }
-    if tx_len < 3 || rx_len == 0 {
-        return JOYBUS_ERR_BAD_LEN;
-    }
-    let data_start = tx_start.wrapping_add(3);
-    let data_len = tx_len.wrapping_sub(3);
-    let crc = joybus_crc8_slice(ram, data_start, data_len);
-    if rx_start < 63 {
-        ram[rx_start] = crc;
-    }
-    JOYBUS_ERR_OK
+) -> u8
+    requires { tx_start < 63 }
+    requires { tx_len ≥ 1 }
+{
+    let mut empty = [0u8; 0];
+    dispatch_with_storage(&mut empty, controller_mask, pak_mask, pads, ch,
+        ram, tx_start, tx_len, rx_start, rx_len)
 }
 
 /// Dispatch a Joybus command targeting controller channel `ch` (`0..=3`).
-pub fn dispatch_controller(
+pub fn dispatch_with_storage(
+    storage: &mut [u8],
     controller_mask: u8,
     pak_mask: u8,
     pads: &[u32; 4],
@@ -141,8 +132,11 @@ pub fn dispatch_controller(
             write_rx_bytes(ram, rx_start, rx_len, &reply);
             if rx_len > 4 { JOYBUS_ERR_BAD_LEN } else { JOYBUS_ERR_OK }
         }
-        JCMD_PAK_READ => handle_pak_read(pak_present, ram, tx_len, rx_start, rx_len),
-        JCMD_PAK_WRITE => handle_pak_write(pak_present, ram, tx_start, tx_len, rx_start, rx_len),
+        JCMD_PAK_READ | JCMD_PAK_WRITE => {
+            if !pak_present { return JOYBUS_ERR_NO_DEVICE; }
+            pak_transfer(storage, ch, cmd == JCMD_PAK_WRITE, ram,
+                tx_start, tx_len, rx_start, rx_len)
+        }
         _ => JOYBUS_ERR_BAD_LEN,
     }
 }
