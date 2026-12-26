@@ -16,8 +16,10 @@ use rattlen64_bus::{
     CART_ROM_END, CART_ROM_START, ISV_BUF_END, ISV_BUF_START, ISV_WRITE_LEN, PIF_RAM_END,
     PIF_RAM_START, RDRAM_REGION_END,
 };
+use rattlen64_cache::dcache::dcache_ensure_line_vi_mi;
+use rattlen64_cache::ops::cache_op_vi_mi;
 use rattlen64_cache::{
-    cache_op_vi, dcache_read_u16_vi, dcache_read_u32_vi, dcache_read_u64_vi, dcache_read_u8,
+    dcache_read_u16_vi, dcache_read_u32_vi, dcache_read_u64_vi, dcache_read_u8,
     dcache_read_u8_vi, dcache_write_u16_vi, dcache_write_u32_vi, dcache_write_u64_vi,
     dcache_write_u8_vi,
 };
@@ -265,8 +267,19 @@ fn cart_consume_latch(n64: &mut N64) -> (bool, u32) {
     }
 }
 
+/// When MI Repeat is armed, route any dirty victim through MI before filling
+/// the requested line. Aligned loads and stores never span two cache lines.
+fn prepare_dcache_access(n64: &mut N64, vaddr: u64, phys: u32) {
+    if (n64.bus.mi.mode & 0x80) != 0 {
+        dcache_ensure_line_vi_mi(
+            &mut n64.cache, &mut n64.bus.rdram, vaddr, phys, &mut n64.bus.mi.mode,
+        );
+    }
+}
+
 pub fn phys_read_u8(n64: &mut N64, phys: u32, cached: bool) -> u8 {
     if cached && phys < RDRAM_REGION_END {
+        prepare_dcache_access(n64, phys as u64, phys);
         dcache_read_u8(&mut n64.cache, &mut n64.bus.rdram, phys)
     } else if !n64.rsp.halted && is_sp_mem(phys) {
         read_sp_live_u8(n64, phys)
@@ -289,6 +302,7 @@ pub fn phys_read_u8(n64: &mut N64, phys: u32, cached: bool) -> u8 {
 
 fn vi_read_u8(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u8 {
     if cached && phys < RDRAM_REGION_END {
+        prepare_dcache_access(n64, vaddr, phys);
         dcache_read_u8_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr, phys)
     } else {
         phys_read_u8(n64, phys, false)
@@ -297,6 +311,7 @@ fn vi_read_u8(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u8 {
 
 fn vi_read_u16(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u16 {
     if cached && phys < RDRAM_REGION_END {
+        prepare_dcache_access(n64, vaddr, phys);
         dcache_read_u16_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr, phys)
     } else if !n64.rsp.halted && is_sp_mem(phys) {
         let b0 = read_sp_live_u8(n64, phys) as u16;
@@ -321,6 +336,7 @@ fn vi_read_u16(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u16 {
 
 fn vi_read_u32(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u32 {
     if cached && phys < RDRAM_REGION_END {
+        prepare_dcache_access(n64, vaddr, phys);
         dcache_read_u32_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr, phys)
     } else if !n64.rsp.halted && is_sp_mem(phys) {
         let b0 = read_sp_live_u8(n64, phys) as u32;
@@ -340,6 +356,7 @@ fn vi_read_u32(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u32 {
 
 fn vi_read_u64(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u64 {
     if cached && phys < RDRAM_REGION_END {
+        prepare_dcache_access(n64, vaddr, phys);
         dcache_read_u64_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr, phys)
     } else if is_cart_rom(phys) {
         let (hit, latch) = cart_consume_latch(n64);
@@ -357,6 +374,7 @@ fn vi_read_u64(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u64 {
 
 fn vi_write_u8(n64: &mut N64, vaddr: u64, phys: u32, val: u8, cached: bool) {
     if cached && phys < RDRAM_REGION_END {
+        prepare_dcache_access(n64, vaddr, phys);
         dcache_write_u8_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr, phys, val);
     } else if phys >= 0x0404_0000 && phys < 0x0490_0000 {
         let shift = (3u32.wrapping_sub(phys & 3)) << 3;
@@ -368,6 +386,7 @@ fn vi_write_u8(n64: &mut N64, vaddr: u64, phys: u32, val: u8, cached: bool) {
 
 fn vi_write_u16(n64: &mut N64, vaddr: u64, phys: u32, val: u16, cached: bool) {
     if cached && phys < RDRAM_REGION_END {
+        prepare_dcache_access(n64, vaddr, phys);
         dcache_write_u16_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr, phys, val);
     } else if phys >= 0x0404_0000 && phys < 0x0490_0000 {
         let shift = if (phys & 2) == 0 { 16u32 } else { 0u32 };
@@ -379,7 +398,10 @@ fn vi_write_u16(n64: &mut N64, vaddr: u64, phys: u32, val: u16, cached: bool) {
 
 fn vi_write_u32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool) {
     if cached && phys < RDRAM_REGION_END {
+        prepare_dcache_access(n64, vaddr, phys);
         dcache_write_u32_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr, phys, val);
+    } else if phys < RDRAM_REGION_END && (n64.bus.mi.mode & 0x80) != 0 {
+        exec_mi_repeat(n64, 0x2B, phys, val as u64);
     } else if phys >= 0x0404_0000 && phys < 0x0490_0000 {
         write_mmio_word(n64, phys, val);
     } else if is_sp_mem(phys) {
@@ -398,7 +420,10 @@ fn vi_write_u32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool) {
 
 fn vi_write_u64(n64: &mut N64, vaddr: u64, phys: u32, val: u64, cached: bool) {
     if cached && phys < RDRAM_REGION_END {
+        prepare_dcache_access(n64, vaddr, phys);
         dcache_write_u64_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr, phys, val);
+    } else if phys < RDRAM_REGION_END && (n64.bus.mi.mode & 0x80) != 0 {
+        exec_mi_repeat(n64, 0x3F, phys, val);
     } else {
         vi_write_u32(n64, vaddr, phys, ((val >> 32) & 0xFFFF_FFFF) as u32, false);
         vi_write_u32(n64, vaddr.wrapping_add(4), phys.wrapping_add(4), (val & 0xFFFF_FFFF) as u32, false);
@@ -566,7 +591,7 @@ pub fn exec_load_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     exec_aligned_load(n64, op, rt, vaddr, t.phys, t.cached);
 }
 
-fn exec_swl_swr(n64: &mut N64, vaddr: u64, val: u32, is_right: bool, cur_pc: u64, was_ds: bool) {
+fn exec_swl_swr(n64: &mut N64, vaddr: u64, val: u64, is_right: bool, cur_pc: u64, was_ds: bool) {
     let (ok, t) = translate_data(n64, vaddr, 0, true, cur_pc, was_ds);
     if !ok { return; }
     let re = n64.cop0.is_reverse_endian();
@@ -579,6 +604,13 @@ fn exec_swl_swr(n64: &mut N64, vaddr: u64, val: u32, is_right: bool, cur_pc: u64
     let b3 = (val & 0xFF) as u8;
     let raw_n = (vaddr & 3) as u32;
     let n = if re { raw_n ^ 3 } else { raw_n };
+    // SWL shifts the entire GPR before the bus samples its low word.
+    if !c && base < RDRAM_REGION_END && (n64.bus.mi.mode & 0x80) != 0 {
+        let p = if is_right { base } else { base | n };
+        let data = if is_right { val << (3u32.wrapping_sub(n) << 3) } else { val >> (n << 3) };
+        exec_mi_repeat(n64, 0x2B, p, data);
+        return;
+    }
     if !is_right {
         match n {
             0 => {
@@ -620,15 +652,42 @@ fn exec_swl_swr(n64: &mut N64, vaddr: u64, val: u32, is_right: bool, cur_pc: u64
     }
 }
 
+// VR4300 unaligned stores and MI repeat (https://n64brew.dev/wiki/MIPS_Interface).
+// A partial doubleword uses word transfers. Only the first consumes Repeat,
+// even when the programmed count masks off every byte of that transfer.
+// https://github.com/thelemmy/nemu64-test/blob/2084333/src/tests/mi/repeat.rs
+fn repeat_partial_double(n64: &mut N64, base: u32, n: u32, val: u64, right: bool) {
+    let shift = if right { 7u32.wrapping_sub(n) } else { n };
+    if shift == 0 {
+        exec_mi_repeat(n64, 0x3F, base, val);
+        return;
+    }
+    let data = if right { val << (shift << 3) } else { val >> (shift << 3) };
+    let first = if right { 0u32 } else { n };
+    let last = if right { n } else { 7u32 };
+    let word = if first < 4 { data >> 32 } else { data };
+    exec_mi_repeat(n64, 0x2B, base | first, word);
+    if first < 4 && last >= 4 {
+        for lane in 4u32..last.wrapping_add(1) {
+            let byte = (data >> (7u32.wrapping_sub(lane) << 3)) as u8;
+            n64.bus.write_u8(base | lane, byte);
+        }
+    }
+}
+
 fn exec_sdl_sdr(n64: &mut N64, vaddr: u64, val: u64, is_right: bool, cur_pc: u64, was_ds: bool) {
     let (ok, t) = translate_data(n64, vaddr, 0, true, cur_pc, was_ds);
     if !ok { return; }
     let re = n64.cop0.is_reverse_endian();
     let vbase = vaddr & !7u64;
     let base = t.phys & !7u32;
-    let old = vi_read_u64(n64, vbase, base, t.cached);
     let raw_n = (vaddr & 7) as u32;
     let n = if re { raw_n ^ 7 } else { raw_n };
+    if !t.cached && base < RDRAM_REGION_END && (n64.bus.mi.mode & 0x80) != 0 {
+        repeat_partial_double(n64, base, n, val, is_right);
+        return;
+    }
+    let old = vi_read_u64(n64, vbase, base, t.cached);
     let merged = if !is_right {
         let shift = n << 3;
         if n == 0 {
@@ -682,7 +741,7 @@ fn exec_mi_repeat(n64: &mut N64, op: u32, phys: u32, val: u64) {
 /// Returns `true` if handled.
 fn exec_uncached_special_store(n64: &mut N64, op: u32, p: u32, val: u64) -> bool {
     if p < RDRAM_REGION_END && (n64.bus.mi.mode & 0x80) != 0
-        && (op == 0x28 || op == 0x29 || op == 0x2B || op == 0x3F)
+        && (op == 0x28 || op == 0x29)
     {
         exec_mi_repeat(n64, op, p, val);
         return true;
@@ -735,10 +794,10 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     let val = n64.cpu.read_gpr(rt);
     let vaddr = base.wrapping_add(sign_ext16(mips_imm16(word) as u16));
     match op {
-        0x2A => { exec_swl_swr(n64, vaddr, val as u32, false, cur_pc, was_ds); return; }
+        0x2A => { exec_swl_swr(n64, vaddr, val, false, cur_pc, was_ds); return; }
         0x2C => { exec_sdl_sdr(n64, vaddr, val, false, cur_pc, was_ds); return; }
         0x2D => { exec_sdl_sdr(n64, vaddr, val, true, cur_pc, was_ds); return; }
-        0x2E => { exec_swl_swr(n64, vaddr, val as u32, true, cur_pc, was_ds); return; }
+        0x2E => { exec_swl_swr(n64, vaddr, val, true, cur_pc, was_ds); return; }
         _ => {}
     }
     let align: u64 = match op {
@@ -820,7 +879,7 @@ pub fn exec_cop1_mem_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     }
 }
 
-/// Execute VR4300i `CACHE` instruction (opcode `0x2F`) wired to `rattlen64_cache::cache_op_vi`.
+/// Execute VR4300i `CACHE` instruction (opcode `0x2F`) wired to `rattlen64_cache::ops::cache_op_vi_mi`.
 pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     if n64.cop0.effective_mode() != MODE_KERNEL && (n64.cop0.status & 0x1000_0000) == 0 {
         raise_n64_exc(n64, cur_pc, was_ds, ExcCode::CoprocessorUnusable, 0);
@@ -833,6 +892,8 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     if !ok {
         return;
     }
-    let next_tag = cache_op_vi(&mut n64.cache, &mut n64.bus.rdram, op, vaddr, t.phys, n64.cop0.tag_lo);
+    let next_tag = cache_op_vi_mi(
+        &mut n64.cache, &mut n64.bus.rdram, op, vaddr, t.phys, n64.cop0.tag_lo, &mut n64.bus.mi.mode,
+    );
     n64.cop0.tag_lo = next_tag;
 }

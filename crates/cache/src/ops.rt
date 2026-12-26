@@ -6,7 +6,7 @@
 //! - `ares/ares/n64/cpu/interpreter-ipu.cpp` (`CPU::CACHE`)
 #![dialect(Rust)]
 
-use crate::dcache::{dcache_writeback_index, dcache_writeback_keep_dirty};
+use crate::dcache::{dcache_writeback_index_mi, dcache_writeback_keep_dirty_mi};
 use crate::icache::{icache_fill_line_vi, icache_writeback_index};
 use crate::{
     dcache_index, dcache_tag, icache_index, icache_tag, taglo_addr, taglo_encode, taglo_valid,
@@ -80,6 +80,7 @@ fn cache_op_dcache_index(
     vaddr: u64,
     paddr: u32,
     tag_lo: u32,
+    mode: &mut u32,
 ) -> u32 {
     let idx = dcache_index(vaddr as u32);
     if idx >= cache.dcache.len() {
@@ -89,7 +90,7 @@ fn cache_op_dcache_index(
     if op == CACHE_OP_INDEX_WB_INVALIDATE_D {
         let cur = cache.dcache[idx];
         if cur.valid && cur.dirty {
-            dcache_writeback_keep_dirty(cache, rdram, idx);
+            dcache_writeback_keep_dirty_mi(cache, rdram, idx, mode);
         }
         if idx < cache.dcache.len() {
             let mut line = cache.dcache[idx];
@@ -117,7 +118,7 @@ fn cache_op_dcache_index(
         let cur = cache.dcache[idx];
         let hit = cur.valid && cur.tag == req_tag;
         if !hit && cur.valid && cur.dirty {
-            dcache_writeback_keep_dirty(cache, rdram, idx);
+            dcache_writeback_keep_dirty_mi(cache, rdram, idx, mode);
         }
         if idx < cache.dcache.len() {
             let mut line = cache.dcache[idx];
@@ -134,7 +135,9 @@ fn cache_op_dcache_index(
 }
 
 /// Execute D-cache hit operations (`0x11`, `0x15`, `0x19`).
-fn cache_op_dcache_hit(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, paddr: u32) {
+fn cache_op_dcache_hit(
+    cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, paddr: u32, mode: &mut u32,
+) {
     let idx = dcache_index(vaddr as u32);
     if idx >= cache.dcache.len() {
         return;
@@ -151,7 +154,7 @@ fn cache_op_dcache_hit(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, 
         cache.inval_count = cache.inval_count.wrapping_add(1);
     } else if op == CACHE_OP_HIT_WB_INVALIDATE_D {
         if cur.dirty {
-            dcache_writeback_keep_dirty(cache, rdram, idx);
+            dcache_writeback_keep_dirty_mi(cache, rdram, idx, mode);
         }
         if idx < cache.dcache.len() {
             let mut line = cache.dcache[idx];
@@ -161,7 +164,7 @@ fn cache_op_dcache_hit(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, 
         }
     } else if op == CACHE_OP_HIT_WB_D {
         if cur.dirty {
-            dcache_writeback_index(cache, rdram, idx);
+            dcache_writeback_index_mi(cache, rdram, idx, mode);
         }
     }
 }
@@ -175,6 +178,20 @@ pub fn cache_op_vi(
     paddr: u32,
     tag_lo: u32,
 ) -> u32 {
+    let mut mode = 0u32;
+    cache_op_vi_mi(cache, rdram, op, vaddr, paddr, tag_lo, &mut mode)
+}
+
+/// Route dirty D-cache writebacks through MI. Other operations leave mode intact.
+pub fn cache_op_vi_mi(
+    cache: &mut Cache,
+    rdram: &mut [u8],
+    op: u8,
+    vaddr: u64,
+    paddr: u32,
+    tag_lo: u32,
+    mode: &mut u32,
+) -> u32 {
     let code = op & 0x1F;
     match code {
         CACHE_OP_INDEX_INVALIDATE_I
@@ -186,9 +203,9 @@ pub fn cache_op_vi(
         CACHE_OP_INDEX_WB_INVALIDATE_D
         | CACHE_OP_INDEX_LOAD_TAG_D
         | CACHE_OP_INDEX_STORE_TAG_D
-        | CACHE_OP_CREATE_DIRTY_EXCL_D => cache_op_dcache_index(cache, rdram, code, vaddr, paddr, tag_lo),
+        | CACHE_OP_CREATE_DIRTY_EXCL_D => cache_op_dcache_index(cache, rdram, code, vaddr, paddr, tag_lo, mode),
         CACHE_OP_HIT_INVALIDATE_D | CACHE_OP_HIT_WB_INVALIDATE_D | CACHE_OP_HIT_WB_D => {
-            cache_op_dcache_hit(cache, rdram, code, vaddr, paddr);
+            cache_op_dcache_hit(cache, rdram, code, vaddr, paddr, mode);
             tag_lo
         }
         _ => tag_lo,

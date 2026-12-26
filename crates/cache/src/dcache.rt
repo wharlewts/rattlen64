@@ -18,13 +18,31 @@ fn write_rdram_u8(rdram: &mut [u8], paddr: u32, val: u8) {
 /// Flush all 16 bytes of D-cache line `idx` back to backing RDRAM WITHOUT modifying `dirty`
 /// (VR4300i hardware: `IndexWBInvalidate` and `HitWBInvalidate` preserve the `dirty` latch).
 pub fn dcache_writeback_keep_dirty(cache: &mut Cache, rdram: &mut [u8], idx: usize) {
+    let mut mode = 0u32;
+    dcache_writeback_keep_dirty_mi(cache, rdram, idx, &mut mode);
+}
+
+pub fn dcache_writeback_keep_dirty_mi(cache: &mut Cache, rdram: &mut [u8], idx: usize, mode: &mut u32) {
     if idx >= cache.dcache.len() {
         return;
     }
     let line = cache.dcache[idx];
     let base = dcache_line_base(line.tag, idx);
-    for off in 0usize..16 {
-        write_rdram_u8(rdram, base.wrapping_add(off as u32), line.data[off]);
+    // MI Repeat uses the last doubleword of the line, starting at the victim's
+    // base. A short count leaves the rest of the line untouched in RDRAM.
+    // https://n64brew.dev/wiki/MIPS_Interface
+    // https://github.com/thelemmy/nemu64-test/pull/33
+    if (*mode & 0x80) != 0 && base < 0x03F0_0000 {
+        let len = (*mode & 0x7F).wrapping_add(1);
+        *mode &= !0x80u32;
+        for off in 0u32..len {
+            let addr = (base & !0x7FFu32) | (base.wrapping_add(off) & 0x7FF);
+            write_rdram_u8(rdram, addr, line.data[8 | ((off & 7) as usize)]);
+        }
+    } else {
+        for off in 0usize..16 {
+            write_rdram_u8(rdram, base.wrapping_add(off as u32), line.data[off]);
+        }
     }
     cache.wb_count = cache.wb_count.wrapping_add(1);
     cache.last_wb_valid = true;
@@ -33,7 +51,12 @@ pub fn dcache_writeback_keep_dirty(cache: &mut Cache, rdram: &mut [u8], idx: usi
 
 /// Flush all 16 bytes of D-cache line `idx` back to backing RDRAM and clear its dirty flag.
 pub fn dcache_writeback_index(cache: &mut Cache, rdram: &mut [u8], idx: usize) {
-    dcache_writeback_keep_dirty(cache, rdram, idx);
+    let mut mode = 0u32;
+    dcache_writeback_index_mi(cache, rdram, idx, &mut mode);
+}
+
+pub fn dcache_writeback_index_mi(cache: &mut Cache, rdram: &mut [u8], idx: usize, mode: &mut u32) {
+    dcache_writeback_keep_dirty_mi(cache, rdram, idx, mode);
     if idx < cache.dcache.len() {
         let mut updated = cache.dcache[idx];
         updated.dirty = false;
@@ -45,6 +68,11 @@ pub fn dcache_writeback_index(cache: &mut Cache, rdram: &mut [u8], idx: usize) {
 /// Ensure the 16-byte D-cache line for `(vaddr, paddr)` is resident (VIPT).
 /// On miss, evicts victim ONLY if `existing.valid && existing.dirty` (`ares` `dcache.cpp:54`).
 pub fn dcache_ensure_line_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32) {
+    let mut mode = 0u32;
+    dcache_ensure_line_vi_mi(cache, rdram, vaddr, paddr, &mut mode);
+}
+
+pub fn dcache_ensure_line_vi_mi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32, mode: &mut u32) {
     let idx = dcache_index(vaddr as u32);
     let tag = dcache_tag(paddr);
     if idx >= cache.dcache.len() {
@@ -55,7 +83,7 @@ pub fn dcache_ensure_line_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, pa
         return;
     }
     if existing.valid && existing.dirty {
-        dcache_writeback_keep_dirty(cache, rdram, idx);
+        dcache_writeback_keep_dirty_mi(cache, rdram, idx, mode);
     }
     let line_base = paddr & !0x0Fu32;
     let mut data = [0u8; 16];

@@ -51,9 +51,14 @@ impl MiRegs {
     }
 
     fn write_mode(&mut self, val: u32) {
-        self.mode = (self.mode & !0x7F) | (val & 0x7F);
-        if (val & (1 << 7)) != 0 { self.mode &= !(1 << 7); }
-        if (val & (1 << 8)) != 0 { self.mode |= 1 << 7; }
+        // https://n64brew.dev/wiki/MIPS_Interface and https://github.com/thelemmy/nemu64-test/pull/33
+        // Only SetRepeat latches a new count. ClearRepeat preserves it, and
+        // simultaneous set and clear leave both the latch and count alone.
+        match val & 0x180 {
+            0x080 => self.mode &= !0x80,
+            0x100 => self.mode = (self.mode & !0xFF) | 0x80 | (val & 0x7F),
+            _ => {}
+        }
         if (val & (1 << 9)) != 0 { self.mode &= !(1 << 8); }
         if (val & (1 << 10)) != 0 { self.mode |= 1 << 8; }
         if (val & (1 << 11)) != 0 { self.intr &= !(1 << 5); }
