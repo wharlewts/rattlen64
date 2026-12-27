@@ -100,6 +100,7 @@ pub fn rdp_run_commands(n64: &mut N64) {
         sync_rdp_mirrors(n64);
         return;
     }
+    let clock = n64.rdp.clock;
     let max_cmds = end.wrapping_sub(cur) >> 3;
     for _step in 0u32..max_cmds {
         let cmd_addr = n64.rdp.current;
@@ -118,6 +119,9 @@ pub fn rdp_run_commands(n64: &mut N64) {
             n64.dp_sync_count = n64.dp_sync_count.wrapping_add(1);
         }
     }
+    // The standalone command processor counts words. In pipeline mode only
+    // RCP clock edges advance DPC_CLOCK, so avoid counting command words twice.
+    if n64.power_on.pipeline_timing { n64.rdp.clock = clock; }
     sync_rdp_mirrors(n64);
 }
 

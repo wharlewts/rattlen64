@@ -4,6 +4,7 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
+use rattlen64_n64::rdp_ops::{rdp_read_mmio_n64, rdp_write_mmio_n64};
 use rattlen64_n64::{N64, PowerOn};
 
 const OLD: u32 = 0x3403_0007; // ori v1, zero, 7
@@ -60,6 +61,42 @@ fn ce(follower: u32, pipeline: bool, expected: u32) -> bool {
         && n.cop0.epc == 0xFFFF_FFFF_8000_001C && !n.cache.icache[1].valid
 }
 
+// Two RCP edges per three CPU cycles, with the first read at the last
+// 24-bit tick and the second just after wrap. FREEZE stops command execution.
+fn rcp_clock() -> bool {
+    let mut n = setup(0, true);
+    n.rdp.clock = 0x00FF_FFFE;
+    rdp_write_mmio_n64(&mut n, 12, 8); // SET_FREEZE
+    rdp_write_mmio_n64(&mut n, 16, 42); // ignored
+    n.rsp.write_imem_u32(0, 0x4001_6000); // mfc0 at, DPC_CLOCK
+    n.rsp.write_imem_u32(4, 0x4002_6000); // mfc0 v0, DPC_CLOCK
+    n.rsp.unhalt();
+    for _i in 0u32..3 { n.step(); }
+    let wrapped = n.rsp.gpr[1] == 0x00FF_FFFF && n.rsp.gpr[2] == 0
+        && n.rsp.pc == 8 && rdp_read_mmio_n64(&n, 16) == 0;
+    n.step();
+    n.step();
+    let live = n.bus.dp.clock == 1 && n.rsp.cop0[12] == 1;
+    rdp_write_mmio_n64(&mut n, 12, 0x200); // CLR_CLOCK_CTR
+    wrapped && live && n.rdp.clock == 0 && n.rsp.cop0[12] == 0
+}
+
+// Three independent consecutive DPC reads must sample distinct RCP edges,
+// including the initially idle phase. A command word costs no extra tick.
+fn dp_reads() -> bool {
+    let mut n = setup(0, true);
+    n.cpu.gpr[1] = 0xFFFF_FFFF_A410_0010;
+    n.bus.write_u32(0, 0x8C22_0000);
+    n.bus.write_u32(4, 0x8C23_0000);
+    n.bus.write_u32(8, 0x8C24_0000);
+    for _i in 0u32..3 { n.step(); }
+    let distinct = n.cpu.gpr[2] < n.cpu.gpr[3] && n.cpu.gpr[3] < n.cpu.gpr[4];
+    let clock = n.rdp.clock;
+    rdp_write_mmio_n64(&mut n, 0, 0x80);
+    rdp_write_mmio_n64(&mut n, 4, 0x88);
+    distinct && n.rdp.commands_executed == 1 && n.bus.dp.clock == clock
+}
+
 fn main() {
     let store = uncached(20, true, 9) && uncached(24, true, 7) && uncached(24, false, 9);
     let wb = writeback(20, 9) && writeback(24, 7);
@@ -67,8 +104,11 @@ fn main() {
     let fpe = ce(0, true, 0) && ce(0x4400_0000, true, 1)
         && ce(0x4800_0000, true, 2) && ce(0x4800_0000, false, 0);
     println!("CYCLE_SMOKE uncached={} writeback={} invalidate={} ce={}", store, wb, inv, fpe);
-    if store && wb && inv && fpe {
-        println!("CYCLE_SMOKE ALL 4/4 PASSED");
+    let clock = rcp_clock();
+    let dp = dp_reads();
+    println!("CYCLE_SMOKE rcp_clock={} dp_reads={}", clock, dp);
+    if store && wb && inv && fpe && clock && dp {
+        println!("CYCLE_SMOKE ALL 6/6 PASSED");
     } else {
         println!("CYCLE_SMOKE FAILED");
     }

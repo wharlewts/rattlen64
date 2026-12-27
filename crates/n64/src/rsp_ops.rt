@@ -15,6 +15,7 @@ use rattlen64_rcp_dma::{
     mi_raise_intr, sp_clear_irq, sp_dma_row_count, sp_dma_row_len, sp_dma_skip, DmaFootprint,
     DmaSource, MI_INTR_SP,
 };
+use rattlen64_rdp::DPC_CTR_MASK;
 use rattlen64_rsp::{COP0_SP_SEMAPHORE, COP0_SP_STATUS};
 
 /// Copy SP DMEM/IMEM and control registers from `n64.bus` into `n64.rsp`.
@@ -192,6 +193,24 @@ fn handle_rsp_cop0_write(n64: &mut N64) {
         }
         _ => {}
     }
+}
+
+/// UNPINNED phase and issue rate: RCP 62.5 MHz vs CPU 93.75 MHz.
+/// DPC_CLOCK runs through FREEZE, including CPU stalls and halted RSP.
+/// https://n64brew.dev/wiki/Reality_Display_Processor/Interface
+/// https://n64brew.dev/wiki/Reality_Signal_Processor
+pub fn rcp_edge(cycles: u64) -> bool {
+    cycles % 3 != 1
+}
+
+pub fn tick_rcp(n64: &mut N64) {
+    if !rcp_edge(n64.cycles) { return; }
+    n64.rdp.clock = n64.rdp.clock.wrapping_add(1) & DPC_CTR_MASK;
+    n64.bus.dp.clock = n64.rdp.clock;
+    n64.rsp.cop0[12] = n64.rdp.clock;
+    step_rsp_n64(n64);
+    // DPC_CLOCK is read-only, including RSP MTC0 writes.
+    n64.rsp.cop0[12] = n64.rdp.clock;
 }
 
 /// Advance the RSP by one instruction when unhalted, handling live COP0 DMA/DP writes,

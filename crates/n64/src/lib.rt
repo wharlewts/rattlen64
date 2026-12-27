@@ -43,7 +43,6 @@ use rattlen64_rsp::Rsp;
 use rattlen64_vi_ai::{Ai, Vi, VI_NTSC_CYCLES_PER_HALFLINE};
 use rattlen64_vr4300::cop0::COP0_STATUS;
 use rattlen64_vr4300::{exec_pure, Cpu};
-use rsp_ops::step_rsp_n64;
 
 ghost { from native.List use get_elem? };
 
@@ -159,9 +158,20 @@ fn vi_step_cycles(vi_line_period: u32) -> u32 {
     }
 }
 
+/// The default model issues one RSP instruction per retired CPU instruction.
+/// Pipeline mode issues from tick_timers, including during stalls.
+fn step_rsp_n64(n64: &mut N64) {
+    if !n64.power_on.pipeline_timing {
+        rsp_ops::step_rsp_n64(n64);
+    }
+}
+
 /// Advance VR4300i `Random`, `Count`/`Compare` (`IP7`), `VI` (`MI_INTR_VI`), and `AI` (`MI_INTR_AI`).
 fn tick_timers(n64: &mut N64) {
     n64.cycles = n64.cycles.wrapping_add(1);
+    if n64.power_on.pipeline_timing {
+        rsp_ops::tick_rcp(n64);
+    }
     if !n64.power_on.pipeline_timing && n64.cop0.wired <= 31 {
         let _ = n64.cop0.tick_random();
     }
