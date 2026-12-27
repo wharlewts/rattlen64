@@ -124,3 +124,33 @@ pub round_inc-returns {𝓁} : needs.round_inc-returns-goal {𝓁}
 round_inc-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm,
            bit_or-eq-zero_iff known.args.guard known.args.sticky)
+
+pub f32_cmp_cond-returns {𝓁} : needs.f32_cmp_cond-returns-goal {𝓁}
+f32_cmp_cond-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 1 known.args.cond,
+           bit_and-bit_not-add 2 known.args.cond 1,
+           bit_and-two-pow-sub-one 2 known.args.cond,
+           bit_and-bit_not-add 3 known.args.cond 3)
+
+pub f32_flush_tiny-returns {𝓁} : needs.f32_flush_tiny-returns-goal {𝓁}
+f32_flush_tiny-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm)
+
+pub f32_flush_underflow-returns {𝓁} : needs.f32_flush_underflow-returns-goal {𝓁}
+f32_flush_underflow-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm)
+
+pub f64-f64_cmp_cond-returns {𝓁} : needs.f64-f64_cmp_cond-returns-goal {𝓁}
+f64-f64_cmp_cond-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 1 known.args.cond,
+           bit_and-bit_not-add 2 known.args.cond 1,
+           bit_and-two-pow-sub-one 2 known.args.cond,
+           bit_and-bit_not-add 3 known.args.cond 3)
+
+pub f64-f64_flush_tiny-returns {𝓁} : needs.f64-f64_flush_tiny-returns-goal {𝓁}
+f64-f64_flush_tiny-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm)
+
+pub f64-f64_flush_underflow-returns {𝓁} : needs.f64-f64_flush_underflow-returns-goal {𝓁}
+f64-f64_flush_underflow-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm)

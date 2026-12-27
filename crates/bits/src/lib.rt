@@ -289,7 +289,18 @@ fn f32_overflow(sign: u32, rm: u32) -> u32 {
 /// Per NEC VR4300 manual, N64_MiSTer `cpu_FPU.vhd`, and `ares` `fpuFlushResult`:
 /// RN/RZ flush to signed zero; RP flushes +sub to +MIN_NORMAL and -sub to -0.0;
 /// RM flushes -sub to -MIN_NORMAL and +sub to +0.0.
-fn f32_flush_underflow(bits: u32, rm: u32, fs: bool) -> u32 {
+fn f32_flush_underflow(bits: u32, rm: u32, fs: bool) -> u32
+    ensures {
+        (fs ≡ false → result ≡ bits)
+            × (bits % 2147483648 ≡ 0 → result ≡ bits)
+            × (8388608 ≤ bits % 2147483648 → result ≡ bits)
+            × ((fs ≡ true × 0 < bits % 2147483648 × bits % 2147483648 < 8388608)
+                → ((bits / 2147483648 ≡ 0 × rm % 4 ≡ 2) → result ≡ 8388608)
+                × ((bits / 2147483648 ≡ 0 × rm % 4 ≢ 2) → result ≡ 0)
+                × ((bits / 2147483648 ≡ 1 × rm % 4 ≡ 3) → result ≡ 2155872256)
+                × ((bits / 2147483648 ≡ 1 × rm % 4 ≢ 3) → result ≡ 2147483648))
+    }
+{
     if !fs || !f32_is_subnormal(bits) {
         return bits;
     }
@@ -306,7 +317,14 @@ fn f32_flush_underflow(bits: u32, rm: u32, fs: bool) -> u32 {
 }
 
 /// VR4300i `FPCSR_FS` flushed output for a tiny/underflowed single-precision value.
-fn f32_flush_tiny(sign: u32, rm: u32) -> u32 {
+fn f32_flush_tiny(sign: u32, rm: u32) -> u32
+    ensures {
+        ((sign ≡ 0 × rm % 4 ≡ 2) → result ≡ 8388608)
+            × ((sign ≡ 0 × rm % 4 ≢ 2) → result ≡ 0)
+            × ((sign ≡ 1 × rm % 4 ≡ 3) → result ≡ 2155872256)
+            × ((sign ≡ 1 × rm % 4 ≢ 3) → result ≡ 2147483648)
+    }
+{
     let mode = rm & 3;
     if mode == 2 && sign == 0 {
         0x0080_0000
@@ -722,7 +740,21 @@ pub fn f32_cmp_le(a: u32, b: u32) -> bool
 
 /// Full MIPS III `C.cond.S` predicate evaluation for `cond = funct & 0x0F`.
 /// Bit 0 = unordered, bit 1 = equal, bit 2 = less-than.
-pub fn f32_cmp_cond(a: u32, b: u32, cond: u32) -> bool {
+pub fn f32_cmp_cond(a: u32, b: u32, cond: u32) -> bool
+    ensures {
+        (2139095040 < a % 2147483648 → (cond % 2 ≡ 1 → result ≡ true) × (cond % 2 ≡ 0 → result ≡ false))
+            × (2139095040 < b % 2147483648 → (cond % 2 ≡ 1 → result ≡ true) × (cond % 2 ≡ 0 → result ≡ false))
+            × ((a % 2147483648 ≤ 2139095040 × b % 2147483648 ≤ 2139095040)
+                → (a % 2147483648 + b % 2147483648 ≡ 0 → ((cond / 2) % 2 ≡ 1 → result ≡ true) × ((cond / 2) % 2 ≡ 0 → result ≡ false))
+                × (a ≡ b → ((cond / 2) % 2 ≡ 1 → result ≡ true) × ((cond / 2) % 2 ≡ 0 → result ≡ false))
+                × ((a < 2147483648 × a < b × b < 2147483648) → ((cond / 4) % 2 ≡ 1 → result ≡ true) × ((cond / 4) % 2 ≡ 0 → result ≡ false))
+                × ((b < 2147483648 × b < a × a < 2147483648) → result ≡ false)
+                × ((2147483648 ≤ b × b < a) → ((cond / 4) % 2 ≡ 1 → result ≡ true) × ((cond / 4) % 2 ≡ 0 → result ≡ false))
+                × ((2147483648 ≤ a × a < b) → result ≡ false)
+                × ((2147483648 ≤ a × b < 2147483648 × 0 < a % 2147483648 + b % 2147483648) → ((cond / 4) % 2 ≡ 1 → result ≡ true) × ((cond / 4) % 2 ≡ 0 → result ≡ false))
+                × ((a < 2147483648 × 2147483648 ≤ b × 0 < a % 2147483648 + b % 2147483648) → result ≡ false))
+    }
+{
     if f32_is_nan(a) || f32_is_nan(b) {
         (cond & 1) != 0
     } else {

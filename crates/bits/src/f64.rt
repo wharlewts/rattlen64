@@ -174,7 +174,18 @@ fn f64_overflow(sign: u64, rm: u32) -> u64 {
 }
 
 /// VR4300i `FPCSR_FS` output flush for subnormal f64 results per `rm`.
-fn f64_flush_underflow(bits: u64, rm: u32, fs: bool) -> u64 {
+fn f64_flush_underflow(bits: u64, rm: u32, fs: bool) -> u64
+    ensures {
+        (fs ≡ false → result ≡ bits)
+            × (bits % 9223372036854775808 ≡ 0 → result ≡ bits)
+            × (4503599627370496 ≤ bits % 9223372036854775808 → result ≡ bits)
+            × ((fs ≡ true × 0 < bits % 9223372036854775808 × bits % 9223372036854775808 < 4503599627370496)
+                → ((bits / 9223372036854775808 ≡ 0 × rm % 4 ≡ 2) → result ≡ 4503599627370496)
+                × ((bits / 9223372036854775808 ≡ 0 × rm % 4 ≢ 2) → result ≡ 0)
+                × ((bits / 9223372036854775808 ≡ 1 × rm % 4 ≡ 3) → result ≡ 9227875636482146304)
+                × ((bits / 9223372036854775808 ≡ 1 × rm % 4 ≢ 3) → result ≡ 9223372036854775808))
+    }
+{
     if !fs || !f64_is_subnormal(bits) {
         return bits;
     }
@@ -190,7 +201,14 @@ fn f64_flush_underflow(bits: u64, rm: u32, fs: bool) -> u64 {
 }
 
 /// VR4300i `FPCSR_FS` flushed output for a tiny/underflowed double-precision value.
-fn f64_flush_tiny(sign: u64, rm: u32) -> u64 {
+fn f64_flush_tiny(sign: u64, rm: u32) -> u64
+    ensures {
+        ((sign ≡ 0 × rm % 4 ≡ 2) → result ≡ 4503599627370496)
+            × ((sign ≡ 0 × rm % 4 ≢ 2) → result ≡ 0)
+            × ((sign ≡ 1 × rm % 4 ≡ 3) → result ≡ 9227875636482146304)
+            × ((sign ≡ 1 × rm % 4 ≢ 3) → result ≡ 9223372036854775808)
+    }
+{
     let mode = rm & 3;
     if mode == 2 && sign == 0 {
         0x0010_0000_0000_0000
@@ -977,7 +995,21 @@ pub fn f64_cmp_le(a: u64, b: u64) -> bool
 
 /// Full MIPS III `C.cond.D` predicate evaluation for `cond = funct & 0x0F`.
 /// Bit 0 = unordered, bit 1 = equal, bit 2 = less-than.
-pub fn f64_cmp_cond(a: u64, b: u64, cond: u32) -> bool {
+pub fn f64_cmp_cond(a: u64, b: u64, cond: u32) -> bool
+    ensures {
+        (9218868437227405312 < a % 9223372036854775808 → (cond % 2 ≡ 1 → result ≡ true) × (cond % 2 ≡ 0 → result ≡ false))
+            × (9218868437227405312 < b % 9223372036854775808 → (cond % 2 ≡ 1 → result ≡ true) × (cond % 2 ≡ 0 → result ≡ false))
+            × ((a % 9223372036854775808 ≤ 9218868437227405312 × b % 9223372036854775808 ≤ 9218868437227405312)
+                → (a % 9223372036854775808 + b % 9223372036854775808 ≡ 0 → ((cond / 2) % 2 ≡ 1 → result ≡ true) × ((cond / 2) % 2 ≡ 0 → result ≡ false))
+                × (a ≡ b → ((cond / 2) % 2 ≡ 1 → result ≡ true) × ((cond / 2) % 2 ≡ 0 → result ≡ false))
+                × ((a < 9223372036854775808 × a < b × b < 9223372036854775808) → ((cond / 4) % 2 ≡ 1 → result ≡ true) × ((cond / 4) % 2 ≡ 0 → result ≡ false))
+                × ((b < 9223372036854775808 × b < a × a < 9223372036854775808) → result ≡ false)
+                × ((9223372036854775808 ≤ b × b < a) → ((cond / 4) % 2 ≡ 1 → result ≡ true) × ((cond / 4) % 2 ≡ 0 → result ≡ false))
+                × ((9223372036854775808 ≤ a × a < b) → result ≡ false)
+                × ((9223372036854775808 ≤ a × b < 9223372036854775808 × 0 < a % 9223372036854775808 + b % 9223372036854775808) → ((cond / 4) % 2 ≡ 1 → result ≡ true) × ((cond / 4) % 2 ≡ 0 → result ≡ false))
+                × ((a < 9223372036854775808 × 9223372036854775808 ≤ b × 0 < a % 9223372036854775808 + b % 9223372036854775808) → result ≡ false))
+    }
+{
     if f64_is_nan(a) || f64_is_nan(b) {
         (cond & 1) != 0
     } else {
