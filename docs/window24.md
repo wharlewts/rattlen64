@@ -185,3 +185,17 @@ tested functions. Other instructions, unaligned loads, physical cold
 boots and the combined restart schedules reserved above remain
 untested on silicon. The disagreement with the pinned RTL remains
 open. Keep timing UNPINNED. No axiom or new proof is proposed.
+
+### Pipeline change
+
+Pipeline mode now keeps three prior issue slots for the existing
+VSUM, V30 and V31 operand selection. The default path is unchanged.
+T09 and T10 failed at the new boundary against the previous model,
+then passed with the change. The historical T10 and RTL predictions
+above still describe their original runs. The pinned quick system
+test (SHA-256
+`b2e4c04c46bf1ea230e91c17345893a1a588bdf6f0047d76bb8e132f812d8899`,
+I_boot, NTSC 8 MiB, no controller) passed 6,395/6,395 at
+1,188,371,343 of 2 billion pipeline steps on the isolated candidate.
+The four unresolved reserved ROM failures remain. No guest expectations
+were edited.

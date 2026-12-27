@@ -27,8 +27,10 @@ pub const COP0_SP_STATUS: usize = 4;
 /// RSP COP0 register index: `SP_SEMAPHORE` (atomic test-and-set on read).
 pub const COP0_SP_SEMAPHORE: usize = 7;
 
-// Two issue slots of LQV history for the experimental operand timing model.
-// UNPINNED. See docs/window16.md and the independent spacing controls at
+// Three issue slots of LQV history for the experimental operand timing model.
+// UNPINNED outside the warm LQV probes in docs/window24.md.
+// https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
+// Independent spacing controls at
 // https://github.com/thelemmy/nemu64-test/blob/f53165dafa82e8fccf516527f797e8a7a9e4988d/src/tests/rsp/op_vector_arithmetic.rs
 #[derive(Clone, Copy)]
 struct Load {
@@ -47,6 +49,7 @@ pub struct Rsp {
     pub pipeline_timing: bool,
     recent: Load,
     older: Load,
+    oldest: Load,
     pub gpr: [u32; 32],
     pub vpr: [[u16; 8]; 32],
     pub acc_hi: [u16; 8],
@@ -84,6 +87,7 @@ impl Rsp {
             pipeline_timing: false,
             recent: no_load(),
             older: no_load(),
+            oldest: no_load(),
             gpr,
             vpr: [[0u16; 8]; 32],
             acc_hi: [0u16; 8],
@@ -239,6 +243,7 @@ impl Rsp {
 
     fn operand(&self, reg: u32, early: bool) -> [u16; 8] {
         let idx = reg & 31;
+        if early && self.oldest.reg == idx { return self.oldest.before; }
         if early && self.older.reg == idx { return self.older.before; }
         if early && self.recent.reg == idx { return self.recent.before; }
         if idx < 32 { self.vpr[idx as usize] } else { [0u16; 8] }
@@ -383,6 +388,7 @@ impl Rsp {
         self.dispatch(word, seq_next, link_addr);
         // A subsequent vector write can supersede a previous load. Retain
         // history across scalar issues and consecutive LQVs only.
+        self.oldest = if self.halted || op == 0x12 || (op == 0x32 && !lqv) { no_load() } else { self.older };
         self.older = if self.halted || op == 0x12 || (op == 0x32 && !lqv) {
             no_load()
         } else {

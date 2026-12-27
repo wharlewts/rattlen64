@@ -362,7 +362,7 @@ fn lqv_case(pipeline: bool, op: u32, gap: u32) -> bool {
     rsp.unhalt();
     let _ = rsp.run(12);
     let early = pipeline && op < 0x20;
-    let expected = if early && gap == 0 { 3u16 } else if early && gap == 1 { 6 } else { 12 };
+    let expected = if early && gap <= 1 { 3u16 } else if early && gap == 2 { 6 } else { 12 };
     for i in 0usize..8 {
         if rsp.vpr[0][i] != 4 || rsp.vpr[1][i] != 8 ||
             rsp.vpr[2][i] != 0 || rsp.acc_lo[i] != expected { return false; }
