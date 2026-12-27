@@ -6,7 +6,7 @@ from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, bit_xor, ◌≤◌, bit_and, ◌
 from native.Bool use eqb, ltb
 from std.Bool use cond
 from RattleIntegers.Integer use positive_part
-from Rattle.rattlen64_bits.specs use radicand, finish
+from Rattle.rattlen64_bits.specs use radicand, finish, jam
 from native.Nat use le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
 from native.Bits use bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
 use Rattle.rattlen64_bits.crate.needs as needs
@@ -526,3 +526,60 @@ shr_sticky_u64-returns known =
            bit_and-two-pow-sub-one 1, bit_and-two-pow-sub-one 20,
            bit_and-two-pow-sub-one 21, bit_and-two-pow-sub-one 26,
            force-low, bit_or-zero)
+
+-- Independent product bounds keep the guard/round/sticky fields normalized.
+product-bounds : (u x y : ℕ) → u ≤ x → u ≤ y → x < 2 * u → y < 2 * u →
+    u * u ≤ x * y × x * y ≤ (2 * u - 1) * (2 * u - 1)
+product-bounds u x y l m h k = (mul-le-mul l m, mul-le-mul (omega) (omega))
+
+wide-jam49 : (hi lo sticky : ℕ) →
+    hi < 4398046511104 → lo < 18446744073709551616 →
+    (bit_and lo 562949953421311 ≡ 0 → sticky ≡ 0) →
+    (0 < bit_and lo 562949953421311 → sticky ≡ 1) →
+    bit_or (bit_or ((hi * 32768) % 18446744073709551616) (lo / 562949953421312)) sticky
+        ≡ jam (hi * 18446744073709551616 + lo) 562949953421312
+wide-jam49 hi lo sticky h k a b =
+    let top = (hi * 32768) % 18446744073709551616 in
+    let bot = lo / 562949953421312 in
+    let e = bit_or-eq-add top bot (bit_and-eq-zero 15 top bot (omega) (omega)) in
+    grind (default_tactic, bit_and-two-pow-sub-one 49 lo, bit_or-zero, force-low)
+
+wide-jam50 : (hi lo sticky : ℕ) →
+    hi < 4398046511104 → lo < 18446744073709551616 →
+    (bit_and lo 1125899906842623 ≡ 0 → sticky ≡ 0) →
+    (0 < bit_and lo 1125899906842623 → sticky ≡ 1) →
+    bit_or (bit_or ((hi * 16384) % 18446744073709551616) (lo / 1125899906842624)) sticky
+        ≡ jam (hi * 18446744073709551616 + lo) 1125899906842624
+wide-jam50 hi lo sticky h k a b =
+    let top = (hi * 16384) % 18446744073709551616 in
+    let bot = lo / 1125899906842624 in
+    let e = bit_or-eq-add top bot (bit_and-eq-zero 14 top bot (omega) (omega)) in
+    grind (default_tactic, bit_and-two-pow-sub-one 50 lo, bit_or-zero, force-low)
+
+pub f32_mul_ex-returns {𝓁} : needs.f32_mul_ex-returns-goal {𝓁}
+f32_mul_ex-returns known =
+    let a = known.args.a in
+    let b = known.args.b in
+    let ea = (a / 8388608) % 256 in
+    let eb = (b / 8388608) % 256 in
+    let x = 8388608 + a % 8388608 in
+    let y = 8388608 + b % 8388608 in
+    let bounds = product-bounds 8388608 x y (omega) (omega) (omega) (omega) in
+    let norm = (0 < ea × ea < 255 × 0 < eb × eb < 255) in
+    let unpack : norm → (known.f32_unpack_norm-ea.result.1 ≡ x × known.f32_unpack_norm-eb.result.1 ≡ y) =
+        grind default_tactic in
+    grind (default_tactic, sign-parity) steps 8200000
+
+pub f64-f64_mul_ex-returns {𝓁} : needs.f64-f64_mul_ex-returns-goal {𝓁}
+f64-f64_mul_ex-returns known =
+    let a = known.args.a in
+    let b = known.args.b in
+    let ea = (a / 4503599627370496) % 2048 in
+    let eb = (b / 4503599627370496) % 2048 in
+    let x = 4503599627370496 + a % 4503599627370496 in
+    let y = 4503599627370496 + b % 4503599627370496 in
+    let bounds = product-bounds 4503599627370496 x y (omega) (omega) (omega) (omega) in
+    let norm = (0 < ea × ea < 2047 × 0 < eb × eb < 2047) in
+    let unpack : norm → (known.f64_unpack_norm-ea.result.1 ≡ x × known.f64_unpack_norm-eb.result.1 ≡ y) =
+        grind default_tactic in
+    grind (default_tactic, sign-parity, wide-jam49, wide-jam50) steps 8200000
