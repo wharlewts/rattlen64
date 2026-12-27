@@ -26,7 +26,7 @@ class DifferentialReplay(unittest.TestCase):
 
     def test_inventory(self):
         root = Path(__file__).resolve().parents[2] / "docs/validation"
-        for window, count in [(22, 14), (23, 21)]:
+        for window, count in [(22, 14), (23, 22)]:
             with (root / f"window{window}.csv").open() as stream:
                 rows = list(csv.DictReader(stream))
             self.assertEqual(len(rows), count)
@@ -37,3 +37,22 @@ class DifferentialReplay(unittest.TestCase):
                 for key, value in row.items():
                     if key not in ("layout", "case"):
                         self.assertRegex(value, r"^[0-9a-f]{64}$")
+
+    def test_warm_observations(self):
+        root = Path(__file__).resolve().parents[2] / "docs/validation"
+        for window in (22, 23):
+            with (root / f"window{window}.csv").open() as stream:
+                keys = {(r["layout"], str(i)) for r in csv.DictReader(stream) for i in (1, 2, 3)}
+            with (root / f"window{window}-observations.csv").open() as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(len(keys), len(rows))
+            self.assertEqual(keys, {(r["layout"], r["warm_run"]) for r in rows})
+            for row in rows:
+                for field in row.keys() - {"layout", "warm_run"}:
+                    self.assertRegex(row[field], r"^[0-9a-f]{8}$")
+                if window == 22:
+                    self.assertEqual(row["first_epc"], "8000131c")
+                    self.assertEqual(row["second_epc"], "8000131c")
+                    self.assertEqual(row["ip7_after_restore"], "00008000")
+                elif row["layout"] in ("sdafter", "lwfirst", "lwnear"):
+                    self.assertEqual(row["low"], "deadbeef")
