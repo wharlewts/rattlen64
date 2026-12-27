@@ -978,7 +978,12 @@ pub fn f32_cvt_s_l(v: i64, rm: u32) -> u32 {
 }
 
 /// MIPS III `CVT.W.D` returning `(i32, exc_flags)` (VR4300i subnormal/range -> `FP_EXC_E`).
-pub fn f64_cvt_w_d_ex(bits: u64, rm: u32) -> (i32, u32) {
+pub fn f64_cvt_w_d_ex(bits: u64, rm: u32) -> (i32, u32)
+    ensures {
+        specs.to-int 4503599627370496 9223372036854775808 1075 1054 2147483647 bits rm
+            (positive_part result.0) (negative_part result.0) result.1 true
+    }
+{
     if f64_is_zero(bits) {
         return (0, 0);
     }
@@ -1040,7 +1045,12 @@ pub fn f64_floor_w_d(bits: u64) -> i32 {
 }
 
 /// MIPS III `CVT.L.D` returning `(i64, exc_flags)` (VR4300i 53-bit range -> `FP_EXC_E`).
-pub fn f64_cvt_l_d_ex(bits: u64, rm: u32) -> (i64, u32) {
+pub fn f64_cvt_l_d_ex(bits: u64, rm: u32) -> (i64, u32)
+    ensures {
+        specs.to-int 4503599627370496 9223372036854775808 1075 1075 9223372036854775807 bits rm
+            (positive_part result.0) (negative_part result.0) result.1 false
+    }
+{
     if f64_is_zero(bits) {
         return (0, 0);
     }
@@ -1069,7 +1079,12 @@ pub fn f64_cvt_l_d_ex(bits: u64, rm: u32) -> (i64, u32) {
 }
 
 /// MIPS III `CVT.L.S` returning `(i64, exc_flags)` (VR4300i 53-bit range -> `FP_EXC_E`).
-pub fn f32_cvt_l_s_ex(bits: u32, rm: u32) -> (i64, u32) {
+pub fn f32_cvt_l_s_ex(bits: u32, rm: u32) -> (i64, u32)
+    ensures {
+        specs.to-int 8388608 2147483648 150 179 9223372036854775807 bits rm
+            (positive_part result.0) (negative_part result.0) result.1 false
+    }
+{
     if f32_is_zero(bits) {
         return (0, 0);
     }
