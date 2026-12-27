@@ -380,6 +380,11 @@ impl AiRegs {
 /// Signal Processor (SP / RSP) registers at physical 0x0404_0000 and 0x0408_0000.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SpRegs {
+    // CPU/RSP address writes program the next transfer. Reads sample the
+    // current transfer, which finishes synchronously in this model.
+    // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RSP.vhd#L339-L346
+    pub current_mem: u32,
+    pub current_dram: u32,
     pub mem_addr: u32,
     pub dram_addr: u32,
     pub rd_len: u32,
@@ -394,6 +399,8 @@ pub struct SpRegs {
 impl SpRegs {
     pub fn new() -> SpRegs {
         SpRegs {
+            current_mem: 0,
+            current_dram: 0,
             mem_addr: 0,
             dram_addr: 0,
             rd_len: 0,
@@ -407,6 +414,18 @@ impl SpRegs {
         }
     }
 
+    /// The skip field survives the last row, count drains to zero and the
+    /// 8-byte length counter underflows. Reads of both LEN aliases agree.
+    /// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RSP.vhd#L602-L634
+    pub fn finish_dma(&mut self, mem: u32, dram: u32, request: u32) {
+        self.current_mem = mem & 0x1FF8;
+        self.current_dram = dram & 0x00FF_FFF8;
+        self.rd_len = (request & 0xFF80_0000) | 0x0FF8;
+        self.wr_len = self.rd_len;
+        self.dma_busy = 0;
+        self.dma_full = 0;
+    }
+
     pub fn read(&self, phys: u32) -> u32 {
         if (phys & 0x000C_0000) == 0x0008_0000 {
             if (phys & 0x1F) == 0x00 {
@@ -415,8 +434,8 @@ impl SpRegs {
             return 0;
         }
         match phys & 0x1F {
-            0x00 => self.mem_addr,
-            0x04 => self.dram_addr,
+            0x00 => self.current_mem,
+            0x04 => self.current_dram,
             0x08 => self.rd_len,
             0x0C => self.wr_len,
             0x10 => self.status,

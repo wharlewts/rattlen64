@@ -95,7 +95,34 @@ fn cache_control() -> bool {
     invalidate && n.cycles == 87 && n.rdram_service == 80
 }
 
+// Exercise both length aliases and a strided transfer across bank wrap.
+// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RSP.vhd#L339-L346
+fn sp_readback(pipeline: bool) -> bool {
+    let mut n = setup(0xAC22_0008, 0xAC22_000C, pipeline); // sw v0,8/12(at)
+    n.cpu.gpr[1] = 0xFFFF_FFFF_A404_0000;
+    n.cpu.gpr[2] = 0x0100_1000; // 2 x 8 bytes with a 16-byte gap
+    n.bus.write_u32(0x2018, 0x5678);
+    n.bus.write_u32(0x0404_0000, 0x1FFF);
+    n.bus.write_u32(0x0404_0004, 0x2005);
+    n.step();
+    let loaded = n.bus.read_u32(0x0400_1FF8) == 0x1234
+        && n.bus.read_u32(0x0400_1000) == 0x5678
+        && n.bus.read_u32(0x0404_0008) == 0x0100_0FF8;
+    n.bus.write_u32(0x0404_0000, 0x1000);
+    n.bus.write_u32(0x0404_0004, 0x3000);
+    let staged = n.bus.read_u32(0x0404_0000) == 0x1008
+        && n.bus.read_u32(0x0404_0004) == 0x2020
+        && n.bus.read_u32(0x0404_000C) == 0x0100_0FF8;
+    n.cpu.gpr[2] = 7;
+    n.step();
+    loaded && staged && n.bus.read_u32(0x3000) == 0x5678
+        && n.bus.read_u32(0x0404_0004) == 0x3008
+        && n.bus.read_u32(0x0404_0008) == 0x0FF8
+        && n.bus.read_u32(0x0404_000C) == 0x0FF8
+}
+
 fn main() {
+    let dma = sp_readback(false) && sp_readback(true);
     let dep = dependency(0x3442_0001, 1, 0x1235) // source
         && dependency(0x3402_0001, 1, 1) // integer destination
         && dependency(0x8C23_0000, 0, 0x1234); // same line, unrelated register
@@ -107,10 +134,10 @@ fn main() {
     let fault = exception();
     let ram = refresh();
     let cache = cache_control();
-    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={}",
-        dep, uncached, legacy, branch, fault, ram, cache);
-    if dep && uncached && legacy && branch && fault && ram && cache {
-        println!("PIPELINE_SMOKE ALL 7/7 PASSED");
+    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={}",
+        dep, uncached, legacy, branch, fault, ram, cache, dma);
+    if dep && uncached && legacy && branch && fault && ram && cache && dma {
+        println!("PIPELINE_SMOKE ALL 8/8 PASSED");
     } else {
         println!("PIPELINE_SMOKE FAILED");
     }

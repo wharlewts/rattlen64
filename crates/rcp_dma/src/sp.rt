@@ -85,11 +85,7 @@ pub fn sp_dma_rdram_to_sp(bus: &mut Bus, rd_len_val: u32) -> u32 {
         copied = copied.wrapping_add(row_len);
     }
     let bank_bit = if is_imem { 0x1000u32 } else { 0u32 };
-    bus.sp.mem_addr = bank_bit | (sp_off & 0x0FF8);
-    bus.sp.dram_addr = dram;
-    bus.sp.rd_len = 0x0FF8;
-    bus.sp.dma_busy = 0;
-    bus.sp.dma_full = 0;
+    bus.sp.finish_dma(bank_bit | sp_off, dram, rd_len_val);
     mi_raise_intr(&mut bus.mi, MI_INTR_SP);
     copied
 }
@@ -128,11 +124,7 @@ pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> D
         }
     }
     let bank_bit = if is_imem { 0x1000u32 } else { 0u32 };
-    bus.sp.mem_addr = bank_bit | (sp_off & 0x0FF8);
-    bus.sp.dram_addr = dram;
-    bus.sp.wr_len = 0x0FF8;
-    bus.sp.dma_busy = 0;
-    bus.sp.dma_full = 0;
+    bus.sp.finish_dma(bank_bit | sp_off, dram, wr_len_val);
     mi_raise_intr(&mut bus.mi, MI_INTR_SP);
     DmaFootprint::from_range(DmaSource::SpMemToRdram, fp_start, fp_end)
 }
