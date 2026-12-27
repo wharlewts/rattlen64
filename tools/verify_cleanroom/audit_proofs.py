@@ -14,7 +14,7 @@ Checks performed:
   2. Proof-kit integrity check (`cargo-rattle prove --check-kit`).
   3. Clean-room `ANTT_CACHE_DIR=<fresh> cargo-rattle prove --no-cache` across each crate.
   4. `antt-core --kernel both` independent slow-kernel verification of the Rattle logic kit.
-  5. 20 surgical mutation-kill tests verifying proofs are non-vacuous.
+  5. 21 surgical mutation-kill tests verifying proofs are non-vacuous.
 """
 
 from __future__ import annotations
@@ -156,17 +156,17 @@ MUTANTS: list[MutantSpec] = [
         rel_path="src/lib.rt",
         function="dcache_index",
         invariant_class="explicit_ensures",
-        description="Widen D-cache index mask from 0x1FF to 0x3FF, breaking ensures { result < 512 }",
+        description="Widen D-cache index mask from 0x1FF to 0x3FF, breaking ensures { result < 512 × result ≡ (paddr / 16) % 512 }",
         original=(
             "pub fn dcache_index(paddr: u32) -> usize\n"
-            "    ensures { result < 512 }\n"
+            "    ensures { result < 512 × result ≡ (paddr / 16) % 512 }\n"
             "{\n"
             "    ((paddr >> 4) & 0x1FF) as usize\n"
             "}"
         ),
         mutated=(
             "pub fn dcache_index(paddr: u32) -> usize\n"
-            "    ensures { result < 512 }\n"
+            "    ensures { result < 512 × result ≡ (paddr / 16) % 512 }\n"
             "{\n"
             "    ((paddr >> 4) & 0x3FF) as usize\n"
             "}"
@@ -399,6 +399,28 @@ MUTANTS: list[MutantSpec] = [
         description="Treat an explicit scissor as unset",
         original="rdp.scissor_set = true;",
         mutated="rdp.scissor_set = false;",
+    ),
+    MutantSpec(
+        mutant_id="M21_cache_dcache_wrong_line",
+        crate="cache",
+        rel_path="src/lib.rt",
+        function="dcache_index",
+        invariant_class="explicit_ensures",
+        description="Use I-cache line size in D-cache index while preserving the 512-entry bound",
+        original=(
+            "pub fn dcache_index(paddr: u32) -> usize\n"
+            "    ensures { result < 512 × result ≡ (paddr / 16) % 512 }\n"
+            "{\n"
+            "    ((paddr >> 4) & 0x1FF) as usize\n"
+            "}"
+        ),
+        mutated=(
+            "pub fn dcache_index(paddr: u32) -> usize\n"
+            "    ensures { result < 512 × result ≡ (paddr / 16) % 512 }\n"
+            "{\n"
+            "    ((paddr >> 5) & 0x1FF) as usize\n"
+            "}"
+        ),
     ),
 ]
 
@@ -881,7 +903,7 @@ def run_mutation_suite(
     clean_crates_snapshot: pathlib.Path,
     mutants_root: pathlib.Path,
 ) -> dict[str, Any]:
-    """Run all 20 isolated mutation-kill tests under `mutants_root`."""
+    """Run all 21 isolated mutation-kill tests under `mutants_root`."""
     ledger: list[dict[str, Any]] = []
     killed = 0
     total_sec = 0.0
@@ -1026,7 +1048,7 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
         print("=== [4/5] Independent `antt-core --kernel both` Slow-Kernel Check ===", file=sys.stderr, flush=True)
         antt_core = run_antt_core_check(pathlib.Path(args.rattle_dir))
 
-        print("=== [5/5] 20 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
+        print("=== [5/5] 21 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
         if args.skip_mutations:
             mutations = {
                 "mutants_killed": 0,
@@ -1083,7 +1105,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--crates-root", default=str(default_crates), help="Path to rattlen64/crates directory")
     p.add_argument("--output", default=str(default_out), help="Output JSON report path, or '-' for stdout")
     p.add_argument("--rattle-dir", default=os.environ.get("MARACA_RATTLE_DIR", "/opt/rattle"), help="Rattle toolchain root directory")
-    p.add_argument("--skip-mutations", action="store_true", help="Skip the 20 mutation-kill tests")
+    p.add_argument("--skip-mutations", action="store_true", help="Skip the 21 mutation-kill tests")
     return p.parse_args(argv)
 
 
