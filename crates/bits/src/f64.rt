@@ -434,7 +434,14 @@ pub fn f64_mul(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
 }
 
 /// One step of exact binary restoring division (`rem < 2*mb < 2^54`).
-fn div_step1(rem: u64, q: u64, mb: u64) -> (u64, u64) {
+fn div_step1(rem: u64, q: u64, mb: u64) -> (u64, u64)
+    ensures {
+        (mb ≤ 9223372036854775808 × rem < 2 * mb × q < 9223372036854775808)
+            → result.0 < 2 * mb × result.0 % 2 ≡ 0
+            × 2 * q ≤ result.1 × result.1 < 2 * q + 2
+            × result.0 + 2 * (result.1 * mb) ≡ 2 * (rem + 2 * (q * mb))
+    }
+{
     if rem >= mb {
         ((rem.wrapping_sub(mb)) << 1, (q << 1) | 1)
     } else {
@@ -442,7 +449,14 @@ fn div_step1(rem: u64, q: u64, mb: u64) -> (u64, u64) {
     }
 }
 
-fn div_step5(rem: u64, q: u64, mb: u64) -> (u64, u64) {
+fn div_step5(rem: u64, q: u64, mb: u64) -> (u64, u64)
+    ensures {
+        (mb ≤ 9223372036854775808 × rem < 2 * mb × q < 576460752303423488)
+            → result.0 < 2 * mb × result.0 % 2 ≡ 0
+            × 32 * q ≤ result.1 × result.1 < 32 * q + 32
+            × result.0 + 2 * (result.1 * mb) ≡ 32 * (rem + 2 * (q * mb))
+    }
+{
     let (r1, q1) = div_step1(rem, q, mb);
     let (r2, q2) = div_step1(r1, q1, mb);
     let (r3, q3) = div_step1(r2, q2, mb);
@@ -450,14 +464,28 @@ fn div_step5(rem: u64, q: u64, mb: u64) -> (u64, u64) {
     div_step1(r4, q4, mb)
 }
 
-fn div_step11(rem: u64, q: u64, mb: u64) -> (u64, u64) {
+fn div_step11(rem: u64, q: u64, mb: u64) -> (u64, u64)
+    ensures {
+        (mb ≤ 9223372036854775808 × rem < 2 * mb × q < 9007199254740992)
+            → result.0 < 2 * mb × result.0 % 2 ≡ 0
+            × 2048 * q ≤ result.1 × result.1 < 2048 * q + 2048
+            × result.0 + 2 * (result.1 * mb) ≡ 2048 * (rem + 2 * (q * mb))
+    }
+{
     let (r1, q1) = div_step5(rem, q, mb);
     let (r2, q2) = div_step5(r1, q1, mb);
     div_step1(r2, q2, mb)
 }
 
 /// Compute 55 exact quotient bits + remaining remainder for normalized `mb <= rem < 2*mb`.
-fn div_step55(rem: u64, mb: u64) -> (u64, u64) {
+fn div_step55(rem: u64, mb: u64) -> (u64, u64)
+    ensures {
+        (mb ≤ 9223372036854775808 × rem < 2 * mb)
+            → result.0 < 2 * mb × result.0 % 2 ≡ 0
+            × result.1 < 36028797018963968
+            × result.0 / 2 + result.1 * mb ≡ 18014398509481984 * rem
+    }
+{
     let (r1, q1) = div_step11(rem, 0, mb);
     let (r2, q2) = div_step11(r1, q1, mb);
     let (r3, q3) = div_step11(r2, q2, mb);
