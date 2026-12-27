@@ -12,7 +12,7 @@ pub mod f64;
 pub use f64::*;
 
 ghost { from RattleIntegers.Integer use positive_part, negative_part };
-ghost { from Prim.Native.Nat use ◌^◌ };
+ghost { from Prim.Native.Nat use log2, ◌^◌ };
 
 /// Canonical MIPS III / VR4300i quiet NaN bit pattern (bit 22 = 0 per IEEE-754-1985 MIPS).
 pub const F32_QNAN: u32 = 0x7FBF_FFFF;
@@ -218,7 +218,8 @@ pub fn clz32(x: u32) -> u32
     ensures {
         (x ≡ 0 → result ≡ 32)
             × (0 < x → result < 32 × 2147483648 ≤ x * 2 ^ result × x * 2 ^ result < 4294967296
-                × 2 ^ (31 - result) ≤ x × x < 2 ^ (32 - result))
+                × 2 ^ (31 - result) ≤ x × x < 2 ^ (32 - result)
+                × result + log2 x ≡ 31)
     }
 {
     if x == 0 {

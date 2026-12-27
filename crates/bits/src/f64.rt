@@ -16,7 +16,7 @@ use crate::{
 };
 
 ghost { from RattleIntegers.Integer use positive_part, negative_part };
-ghost { from Prim.Native.Nat use ◌^◌ };
+ghost { from Prim.Native.Nat use log2, ◌^◌ };
 
 /// Canonical MIPS III / VR4300i double-precision quiet NaN (bit 51 = 0, legacy IEEE-754-1985).
 pub const F64_QNAN: u64 = 0x7FF7_FFFF_FFFF_FFFF;
@@ -128,7 +128,8 @@ pub fn clz64(x: u64) -> u32
     ensures {
         (x ≡ 0 → result ≡ 64)
             × (0 < x → result < 64 × 9223372036854775808 ≤ x * 2 ^ result × x * 2 ^ result < 18446744073709551616
-                × 2 ^ (63 - result) ≤ x × x < 2 ^ (64 - result))
+                × 2 ^ (63 - result) ≤ x × x < 2 ^ (64 - result)
+                × result + log2 x ≡ 63)
     }
 {
     if x == 0 {
