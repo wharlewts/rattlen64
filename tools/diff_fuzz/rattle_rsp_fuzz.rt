@@ -60,11 +60,11 @@ fn handle_line(rsp: &mut Rsp, line: &str) {
     for i in 0usize..8 {
         rsp.vpr[vt_reg][i] = parse_hex_u32(toks[13 + i]) as u16;
     }
-    if vs_reg != vd_reg && vs_reg != vt_reg {
-        for i in 0usize..8 {
-            rsp.vpr[vs_reg][i] = parse_hex_u32(toks[5 + i]) as u16;
-        }
-    } else if funct < 0x30 && funct != 0x1D && funct != 0x02 && funct != 0x0A {
+    // VZERO still reads vs when vd aliases it. A divider's vs field
+    // selects an element, so it must not overwrite the old vd contents.
+    let vector_source = (funct < 0x30 || (funct >= 0x38 && funct < 0x3F))
+        && funct != 0x1D && funct != 0x02 && funct != 0x0A;
+    if vector_source || (vs_reg != vd_reg && vs_reg != vt_reg) {
         for i in 0usize..8 {
             rsp.vpr[vs_reg][i] = parse_hex_u32(toks[5 + i]) as u16;
         }

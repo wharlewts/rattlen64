@@ -2,7 +2,7 @@
 """High-throughput parallel differential fuzzer for rattlen64 (VR4300i + COP1 FPU + RSP VU).
 
 Tracks:
-  1. RSP Vector Unit (`crates/rsp`) vs. independent `parallel-rsp` C++ oracle (130k+ vectors)
+  1. RSP Vector Unit (`crates/rsp`) vs. independent `parallel-rsp` C++ oracle (192k+ vectors)
   2. VR4300i COP1 f32/f64 soft-float + conversions (`crates/bits`) vs. C <fenv.h>/SSE2 + FTZ oracle (240k+ vectors)
   3. VR4300i unaligned load/store + 64-bit ALU/shift/mul/div (`crates/vr4300`) vs. ares/VR4300 C oracle (130k+ vectors)
 
@@ -25,7 +25,7 @@ from collections import defaultdict
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-RSP_OPCODES = [
+RSP_BASE_OPCODES = [
     (0x00, "VMULF"), (0x01, "VMULU"), (0x02, "VRNDP"), (0x03, "VMULQ"),
     (0x04, "VMUDL"), (0x05, "VMUDM"), (0x06, "VMUDN"), (0x07, "VMUDH"),
     (0x08, "VMACF"), (0x09, "VMACU"), (0x0A, "VRNDN"), (0x0B, "VMACQ"),
@@ -39,6 +39,17 @@ RSP_OPCODES = [
     (0x30, "VRCP"),  (0x31, "VRCPL"), (0x32, "VRCPH"), (0x33, "VMOV"),
     (0x34, "VRSQ"),  (0x35, "VRSQL"), (0x36, "VRSQH"), (0x37, "VNOP"),
 ]
+# Append to preserve the seed stream for the original 44 function codes.
+# These are decoder labels. The oracle treats the first 19 as RSP_RESERVED
+# and 0x3f as VNOP, as in parallel-rsp's rsp_jit.cpp dispatch table.
+RSP_UNDOCUMENTED_OPCODES = [
+    (0x12, "VSUT"),  (0x16, "VADDB"), (0x17, "VSUBB"), (0x18, "VACCB"),
+    (0x19, "VSUCB"), (0x1A, "VSAD"),  (0x1B, "VSAC"),  (0x1C, "VSUM"),
+    (0x1E, "V30"),   (0x1F, "V31"),   (0x2E, "V46"),   (0x2F, "V47"),
+    (0x38, "VEXTT"), (0x39, "VEXTQ"), (0x3A, "VEXTN"), (0x3B, "V59"),
+    (0x3C, "VINST"), (0x3D, "VINSQ"), (0x3E, "VINSN"), (0x3F, "VNULL"),
+]
+RSP_OPCODES = RSP_BASE_OPCODES + RSP_UNDOCUMENTED_OPCODES
 RSP_NAME_BY_FUNCT = {f: n for f, n in RSP_OPCODES}
 RSP_DIV_FUNCTS = {0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36}
 
@@ -251,7 +262,7 @@ def execute_parallel_track(track: str, rattle_bin: str, oracle_bin: str, vectors
 
 
 # ---------------------------------------------------------------------------
-# Track 1 Vector Generator: RSP Vector Unit (132,000 vectors)
+# Track 1 Vector Generator: RSP Vector Unit (all 64 function codes)
 # ---------------------------------------------------------------------------
 def generate_rsp_vectors(seed: int = 0x52535001, per_op: int = 3000):
     rng = random.Random(seed)
@@ -356,6 +367,19 @@ def generate_rsp_vectors(seed: int = 0x52535001, per_op: int = 3000):
             parts.extend([f"{vco:04x}", f"{vcc:04x}", f"{vce:02x}", f"{div_in:04x}", f"{div_out:04x}", f"{dp_flag:x}"])
             vectors.append(" ".join(parts))
             tags.append(name)
+
+    # Force signed overflow in both directions and unsigned wrap in the
+    # same instruction. Use an aliased destination and distinct accumulator
+    # slices so a no-op, a clear and a wrapping sum all give different states.
+    vs = "7fff 8000 ffff 8000 fffe ffff 0001 7000"
+    vt = "0001 ffff 0001 8000 0003 ffff 8000 f000"
+    for funct, name in RSP_UNDOCUMENTED_OPCODES:
+        parts = [f"{funct:02x} 0 1 1 2", vs, vt, vs]
+        for word in ("a5a5", "5555", "abcd"):
+            parts.extend([word] * 8)
+        parts.append("aa55 55aa 81 4567 89ab 1")
+        vectors.append(" ".join(parts))
+        tags.append(name)
 
     # Exhaustive Cartesian product of (div_in x raw_in) edge corners for dp_flag=1 on VRCPL/VRSQL
     for funct, name in ((0x31, "VRCPL"), (0x35, "VRSQL")):

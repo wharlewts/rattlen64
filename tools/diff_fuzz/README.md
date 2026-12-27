@@ -4,8 +4,9 @@ Multi-core randomized + edge-case bit-exact differential fuzzer cross-checking `
 
 ## Tracks
 
-1. **Track 1 — RSP Vector Unit (`crates/rsp`) vs. `parallel-rsp` (`132,576` vectors, 44 VU opcodes)**
+1. **Track 1 — RSP Vector Unit (`crates/rsp`) vs. `parallel-rsp` (`192,596` vectors, 64 VU opcodes)**
    - Compiles `rsp_oracle.cpp` directly against a local checkout of `parallel-rsp` (`rsp/vfunctions.cpp`, `rsp/reciprocal.cpp`, `arch/simd/rsp/rsp_core.cpp`).
+   - Includes [reserved vector operations](rsp-reserved.md) and VNULL. The six unresolved external ROM failures are tracked separately.
    - Compares `vd[0..7]`, `acc_hi[0..7]`, `acc_md[0..7]`, `acc_lo[0..7]`, `VCO`, `VCC`, `VCE`, `div_in`, `div_out`, and `dp_flag` **bit-for-bit** across all `e = 0..15`, edge lanes (`0x0000`, `0x0001`, `0x7FFF`, `0x8000`, `0x8001`, `0xFFFF`), 48-bit accumulator corners, register aliasing (`vd == vs`, `vd == vt`, `vs == vt`), and exhaustive `(div_in, raw_in)` double-precision reciprocal/rsqrt corners.
 2. **Track 2 — VR4300i COP1 `f32`/`f64` Soft-Float + Conversions (`crates/bits`) vs. C `<fenv.h>`/SSE2 + FTZ (`249,433` vectors, 40 ops)**
    - Compiles `fpu_oracle.c` with `gcc -O0 -frounding-math -fno-builtin -mfpmath=sse -msse2` and hardware `_mm_sqrt_ss`/`_mm_sqrt_sd`.

@@ -56,7 +56,8 @@ static VUOp lookup_op(unsigned funct) {
         case 0x34: return RSP_VRSQ;
         case 0x35: return RSP_VRSQL;
         case 0x36: return RSP_VRSQH;
-        case 0x37: return RSP_VNOP;
+        case 0x37:
+        case 0x3F: return RSP_VNOP; // VNULL also maps to VNOP in parallel-rsp/rsp_jit.cpp
         default:   return RSP_RESERVED;
     }
 }
@@ -87,10 +88,11 @@ int main() {
         // Deterministic initialization order (matches rattle_rsp_fuzz.rt exactly)
         for (int i = 0; i < 8; i++) state.cp2.regs[vd_reg].e[i] = static_cast<uint16_t>(vd_in[i]);
         for (int i = 0; i < 8; i++) state.cp2.regs[vt_reg].e[i] = static_cast<uint16_t>(vt_in[i]);
-        // For vdiv/vmov/vsar/vrndp/vrndn, vs_reg encodes an element or shift bit; still populate unless colliding
-        if (vs_reg != vd_reg && vs_reg != vt_reg) {
-            for (int i = 0; i < 8; i++) state.cp2.regs[vs_reg].e[i] = static_cast<uint16_t>(vs_in[i]);
-        } else if (funct < 0x30 && funct != 0x1D && funct != 0x02 && funct != 0x0A) {
+        // VZERO reads vs even with an aliased destination. The divider
+        // encodes an element in the same field and keeps its old vd lanes.
+        bool vector_source = (funct < 0x30 || (funct >= 0x38 && funct < 0x3F))
+            && funct != 0x1D && funct != 0x02 && funct != 0x0A;
+        if (vector_source || (vs_reg != vd_reg && vs_reg != vt_reg)) {
             for (int i = 0; i < 8; i++) state.cp2.regs[vs_reg].e[i] = static_cast<uint16_t>(vs_in[i]);
         }
 
