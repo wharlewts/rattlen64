@@ -492,7 +492,12 @@ fn early_sum(rsp: &Rsp, funct: u32, vt: u32, vd: usize) -> bool {
 }
 
 /// Top-level COP2 Vector ALU dispatcher (`op = 0x12`, bit 25 = 1).
-pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32) {
+pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32)
+    ensures {
+        (word % 64 ≡ 55 → rsp.new ≡ rsp.old)
+            × (word % 64 ≡ 63 → rsp.new ≡ rsp.old)
+    }
+{
     let e = (word >> 21) & 0x0F;
     let vt = (word >> 16) & 0x1F;
     let vs = (word >> 11) & 0x1F;

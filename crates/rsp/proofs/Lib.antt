@@ -5,7 +5,7 @@ from native.List use elements, get_elem?, lengths
 
 from RattleGenerated.Prelude use ThisTarget
 from Prim.Native.Nat use ℕ, ◌/◌, ◌+◌, ◌%◌
-from native.Bits use bit_and-two-pow-sub-one, bit_and-bit_not-add, bit_xor-add-bit_and
+from native.Bits use bit_and-two-pow-sub-one, bit_and-bit_not-add
 use Rattle.rattlen64_rsp.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -40,3 +40,14 @@ impl-Rsp-acc_set_u64-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 16 known.args.val,
            bit_and-two-pow-sub-one 16 (known.args.val / 65536),
            bit_and-two-pow-sub-one 16 (known.args.val / 4294967296))
+
+pub impl-Rsp-vpr_read_byte-returns {𝓁} : needs.impl-Rsp-vpr_read_byte-returns-goal {𝓁}
+impl-Rsp-vpr_read_byte-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.vt,
+           bit_and-two-pow-sub-one 4 known.args.byte_idx,
+           bit_and-two-pow-sub-one 1 known.b.result,
+           bit_and-two-pow-sub-one 8)
+
+pub valu-exec_cop2_compute-returns {𝓁} : needs.valu-exec_cop2_compute-returns-goal {𝓁}
+valu-exec_cop2_compute-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.word)

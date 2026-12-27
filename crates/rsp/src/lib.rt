@@ -133,6 +133,7 @@ impl Rsp {
         ensures {
             (reg % 32 ≡ 0 → self.new.gpr ≡ self.old.gpr)
                 × (0 < reg % 32 → get_elem? self.new.gpr (reg % 32) ≡ Some val)
+                × ((i : ℕ) → i ≢ reg % 32 → get_elem? self.new.gpr i ≡ get_elem? self.old.gpr i)
                 × get_elem? self.new.gpr 0 ≡ get_elem? self.old.gpr 0
                 × self.new.pc ≡ self.old.pc
                 × self.new.next_pc ≡ self.old.next_pc
@@ -238,7 +239,15 @@ impl Rsp {
     }
 
     /// Read byte `byte_idx & 15` (big-endian lane order) from vector register `vt & 31`.
-    pub fn vpr_read_byte(&self, vt: u32, byte_idx: u32) -> u8 {
+    pub fn vpr_read_byte(&self, vt: u32, byte_idx: u32) -> u8
+        ensures {
+            (row : List ℕ) → (hw : ℕ)
+                → get_elem? self.now.vpr (vt % 32) ≡ Some row
+                → get_elem? row ((byte_idx / 2) % 8) ≡ Some hw
+                → (byte_idx % 2 ≡ 0 → result ≡ hw / 256)
+                × (byte_idx % 2 ≡ 1 → result ≡ hw % 256)
+        }
+    {
         let r = (vt & 0x1F) as usize;
         let b = (byte_idx & 0x0F) as usize;
         let lane = b >> 1;
@@ -316,7 +325,7 @@ impl Rsp {
         ensures {
             (n < 8 → get_elem? self.new.acc_hi n ≡ Some ((val / 4294967296) % 65536))
                 × (n < 8 → get_elem? self.new.acc_mid n ≡ Some ((val / 65536) % 65536))
-                × (n < 8 → get_elem? self.new.acc_lo n ≡ Some ((val / 1) % 65536))
+                × (n < 8 → get_elem? self.new.acc_lo n ≡ Some (val % 65536))
                 × (8 ≤ n → self.new.acc_hi ≡ self.old.acc_hi)
                 × (8 ≤ n → self.new.acc_mid ≡ self.old.acc_mid)
                 × (8 ≤ n → self.new.acc_lo ≡ self.old.acc_lo)
