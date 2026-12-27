@@ -59,3 +59,7 @@ ratio unit bias a b rm value flags =
     let g = 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1 in
     (0 < ea × ea < width - 1 × 0 < eb × eb < width - 1) →
         finish unit bias sign exp g rm value flags
+
+-- Keep the high bits and jam every lower bit into a single sticky bit.
+abbrev pub jam : (x divisor : ℕ) → ℕ
+jam x divisor = 2 * (x / (2 * divisor)) + cond (eqb (x % (2 * divisor)) 0) 0 1
