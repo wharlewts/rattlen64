@@ -5,6 +5,7 @@ from pathlib import Path
 
 from oracle import expected, pieces, check, requests
 import stage_rows
+import summarize
 
 
 class Timing(unittest.TestCase):
@@ -54,6 +55,24 @@ class Timing(unittest.TestCase):
             check("rows", ["0,0,34,35"])
         with self.assertRaises(ValueError):
             check("rows", ["0,0,35,34"])
+
+
+class Published(unittest.TestCase):
+    def test_paired_stability(self):
+        rows = summarize.published()
+        self.assertTrue(all(r["directional_polls"] == r["directional_paired_polls"]
+                            for r in rows))
+        drift = [abs(r["directional_count"] - r["directional_paired_count"]) for r in rows]
+        self.assertEqual((sum(drift), max(drift)), (14, 1))
+
+    def test_controls(self):
+        rows = [row for row in summarize.published() if row["profile"] in ("dma48", "dma52")]
+        for mode in stage_rows.MODES:
+            self.assertEqual(summarize.baseline.score(rows, mode)[:2], [72, 72])
+
+    def test_only_named_profiles(self):
+        self.assertEqual(set(summarize.PINS["roms"]),
+                         set(summarize.baseline.PROFILES + summarize.EXTRA))
 
 
 class Stage(unittest.TestCase):

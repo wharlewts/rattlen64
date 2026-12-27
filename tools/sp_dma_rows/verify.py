@@ -2,11 +2,12 @@
 import argparse
 from hashlib import sha256
 import io
+import json
 from pathlib import Path
 import subprocess
 
 import oracle
-from stage_rows import MODES, stage
+from stage_rows import HERE, MODES, stage
 
 
 def build(path):
@@ -22,6 +23,9 @@ def verify(root, mode):
         raise RuntimeError(f"{mode} failed positive checks")
     data = subprocess.check_output([build(tools / "matrix")], timeout=60)
     count = oracle.check(mode, io.StringIO(data.decode()))
+    pins = json.loads((HERE / "replay.json").read_text())
+    if sha256(data).hexdigest() != pins["matrix"][mode]:
+        raise RuntimeError(f"unexpected {mode} matrix hash")
     runner = build(tools / mode)
     print(mode, count, "requests in both directions", sha256(data).hexdigest(),
           "runner", sha256(runner.read_bytes()).hexdigest(), flush=True)
