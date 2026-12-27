@@ -3,4 +3,40 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from native.List use elements, get_elem?, lengths
 
+from RattleGenerated.Prelude use ThisTarget
+from Prim.Native.Nat use ℕ, ◌/◌, ◌+◌, ◌%◌
+from native.Bits use bit_and-two-pow-sub-one, bit_and-bit_not-add, bit_xor-add-bit_and
+use Rattle.rattlen64_rsp.crate.needs as needs
+
+mod proofs ⦃this_target : ThisTarget⦄ where
+
 pub ruleset default_tactic = (auto, at_set_same, at_set_other, elements, lengths)
+
+pub impl-Rsp-read_gpr-returns {𝓁} : needs.impl-Rsp-read_gpr-returns-goal {𝓁}
+impl-Rsp-read_gpr-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub impl-Rsp-write_gpr-returns {𝓁} : needs.impl-Rsp-write_gpr-returns-goal {𝓁}
+impl-Rsp-write_gpr-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub impl-Rsp-read_dmem_u8-returns {𝓁} : needs.impl-Rsp-read_dmem_u8-returns-goal {𝓁}
+impl-Rsp-read_dmem_u8-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 12 known.args.addr)
+
+pub impl-Rsp-set_pc-returns {𝓁} : needs.impl-Rsp-set_pc-returns-goal {𝓁}
+impl-Rsp-set_pc-returns known =
+    grind (default_tactic, bit_and-bit_not-add 12 known.args.addr 3,
+           bit_and-two-pow-sub-one 2 known.args.addr,
+           bit_and-bit_not-add 12 ((known.aligned.result + 4) % 65536) 3,
+           bit_and-two-pow-sub-one 2 ((known.aligned.result + 4) % 65536))
+
+pub impl-Rsp-write_dmem_u8-returns {𝓁} : needs.impl-Rsp-write_dmem_u8-returns-goal {𝓁}
+impl-Rsp-write_dmem_u8-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 12 known.args.addr)
+
+pub impl-Rsp-acc_set_u64-returns {𝓁} : needs.impl-Rsp-acc_set_u64-returns-goal {𝓁}
+impl-Rsp-acc_set_u64-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 16 known.args.val,
+           bit_and-two-pow-sub-one 16 (known.args.val / 65536),
+           bit_and-two-pow-sub-one 16 (known.args.val / 4294967296))

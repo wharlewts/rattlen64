@@ -114,7 +114,12 @@ impl Rsp {
     }
 
     /// Read scalar GPR `reg` (low 5 bits). Register 0 always reads as 0.
-    pub fn read_gpr(&self, reg: u32) -> u32 {
+    pub fn read_gpr(&self, reg: u32) -> u32
+        ensures {
+            (reg % 32 ≡ 0 → result ≡ 0)
+                × (0 < reg % 32 → get_elem? self.now.gpr (reg % 32) ≡ Some result)
+        }
+    {
         let idx = (reg & 0x1F) as usize;
         if idx == 0 || idx >= 32 {
             0
@@ -124,7 +129,15 @@ impl Rsp {
     }
 
     /// Write scalar GPR `reg` (low 5 bits). Writes to register 0 are discarded.
-    pub fn write_gpr(&mut self, reg: u32, val: u32) {
+    pub fn write_gpr(&mut self, reg: u32, val: u32)
+        ensures {
+            (reg % 32 ≡ 0 → self.new.gpr ≡ self.old.gpr)
+                × (0 < reg % 32 → get_elem? self.new.gpr (reg % 32) ≡ Some val)
+                × get_elem? self.new.gpr 0 ≡ get_elem? self.old.gpr 0
+                × self.new.pc ≡ self.old.pc
+                × self.new.next_pc ≡ self.old.next_pc
+        }
+    {
         let idx = (reg & 0x1F) as usize;
         if idx != 0 && idx < 32 {
             self.gpr[idx] = val;
@@ -132,27 +145,38 @@ impl Rsp {
     }
 
     /// Reset RSP PC to 12-bit word-aligned IMEM address and clear delay pipeline.
-    pub fn set_pc(&mut self, addr: u16) {
+    pub fn set_pc(&mut self, addr: u16)
+        ensures {
+            self.new.pc ≡ ((addr / 4) % 1024) * 4
+                × self.new.next_pc ≡ (((addr / 4) + 1) % 1024) * 4
+        }
+    {
         let aligned = addr & 0x0FFC;
         self.pc = aligned;
         self.next_pc = aligned.wrapping_add(4) & 0x0FFC;
     }
 
     /// Clear `halted` and `broke` flags so `step` / `run` can execute microcode.
-    pub fn unhalt(&mut self) {
+    pub fn unhalt(&mut self)
+        ensures { self.new.halted ≡ false × self.new.broke ≡ false }
+    {
         self.halted = false;
         self.broke = false;
         self.cop0[COP0_SP_STATUS] &= !0x0003;
     }
 
     /// Read a byte from 4 KiB DMEM (address wrapped modulo 4096).
-    pub fn read_dmem_u8(&self, addr: u32) -> u8 {
+    pub fn read_dmem_u8(&self, addr: u32) -> u8
+        ensures { get_elem? self.now.dmem (addr % 4096) ≡ Some result }
+    {
         let idx = (addr & 0x0FFF) as usize;
         if idx < 4096 { self.dmem[idx] } else { 0 }
     }
 
     /// Write a byte to 4 KiB DMEM (address wrapped modulo 4096).
-    pub fn write_dmem_u8(&mut self, addr: u32, val: u8) {
+    pub fn write_dmem_u8(&mut self, addr: u32, val: u8)
+        ensures { get_elem? self.new.dmem (addr % 4096) ≡ Some val }
+    {
         let idx = (addr & 0x0FFF) as usize;
         if idx < 4096 {
             self.dmem[idx] = val;
@@ -288,7 +312,16 @@ impl Rsp {
     }
 
     /// Store low 48 bits of `val` into accumulator lane `n` (`0..7`).
-    pub fn acc_set_u64(&mut self, n: usize, val: u64) {
+    pub fn acc_set_u64(&mut self, n: usize, val: u64)
+        ensures {
+            (n < 8 → get_elem? self.new.acc_hi n ≡ Some ((val / 4294967296) % 65536))
+                × (n < 8 → get_elem? self.new.acc_mid n ≡ Some ((val / 65536) % 65536))
+                × (n < 8 → get_elem? self.new.acc_lo n ≡ Some ((val / 1) % 65536))
+                × (8 ≤ n → self.new.acc_hi ≡ self.old.acc_hi)
+                × (8 ≤ n → self.new.acc_mid ≡ self.old.acc_mid)
+                × (8 ≤ n → self.new.acc_lo ≡ self.old.acc_lo)
+        }
+    {
         if n < 8 {
             self.acc_hi[n] = ((val >> 32) & 0xFFFF) as u16;
             self.acc_mid[n] = ((val >> 16) & 0xFFFF) as u16;
