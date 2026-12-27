@@ -48,7 +48,9 @@ pub enum DmaSource {
     SpMemToRdram,
 }
 
-/// Exact half-open physical RDRAM write footprint `[start, end)` emitted by a DMA transfer.
+/// Half-open physical RDRAM write interval `[start, end)`. For strided SP
+/// DMA the return value bounds all rows conservatively. Use the individual
+/// log entries for exact row intervals, including when a stride wraps.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DmaFootprint {
     pub source: DmaSource,
@@ -59,7 +61,9 @@ pub struct DmaFootprint {
 
 impl DmaFootprint {
     /// Empty (no-write) DMA footprint.
-    pub fn empty() -> DmaFootprint {
+    pub fn empty() -> DmaFootprint
+        ensures { result.non_empty ≡ false × result.start ≡ 0 × result.end ≡ 0 }
+    {
         DmaFootprint {
             source: DmaSource::None,
             start: 0,
@@ -69,7 +73,10 @@ impl DmaFootprint {
     }
 
     /// Construct a footprint `[start, end)`; empty if `start >= end`.
-    pub fn from_range(source: DmaSource, start: u32, end: u32) -> DmaFootprint {
+    pub fn from_range(source: DmaSource, start: u32, end: u32) -> DmaFootprint
+        ensures { start < end → result.non_empty ≡ true × result.start ≡ start × result.end ≡ end }
+        ensures { end ≤ start → result.non_empty ≡ false × result.start ≡ 0 × result.end ≡ 0 }
+    {
         if start < end {
             DmaFootprint {
                 source,
@@ -83,7 +90,10 @@ impl DmaFootprint {
     }
 
     /// Returns `true` iff this write footprint overlaps physical byte range `[addr, addr + len)`.
-    pub fn overlaps(&self, addr: u32, len: u32) -> bool {
+    pub fn overlaps(&self, addr: u32, len: u32) -> bool
+        ensures { result ≡ true → (self.now.non_empty ≡ true × 0 < len × self.now.start < addr + len × addr < self.now.end) }
+        ensures { (self.now.non_empty ≡ true × 0 < len × self.now.start < addr + len × addr < self.now.end) → result ≡ true }
+    {
         if !self.non_empty || len == 0 {
             return false;
         }

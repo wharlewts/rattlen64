@@ -4,6 +4,7 @@
 //! - `N64_MiSTer/rtl/RSP.vhd` (lines 85-90, 410-414, 595-625)
 //! - https://n64brew.dev/wiki/Reality_Signal_Processor
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 ghost { from native.List use length };
 
@@ -67,7 +68,10 @@ fn write_sp_bank_u8(bus: &mut Bus, is_imem: bool, off: u32, val: u8)
 }
 
 /// Clear `MI_INTR_SP`.
-pub fn sp_clear_irq(bus: &mut Bus) {
+pub fn sp_clear_irq(bus: &mut Bus)
+    ensures { bus.new.mi.intr ≡ (bit_and bus.old.mi.intr 4294967294) % 64 }
+    ensures { bus.new.mi.mask ≡ bus.old.mi.mask × bus.new.rdram ≡ bus.old.rdram }
+{
     mi_clear_intr(&mut bus.mi, MI_INTR_SP);
 }
 
@@ -76,6 +80,8 @@ pub fn sp_clear_irq(bus: &mut Bus) {
 /// Reads directly from `bus.rdram` (bypassing VR4300i D-cache!), supports count/skip stride,
 /// updates SP registers, and raises `MI_INTR_SP`. Zero RDRAM write footprint.
 pub fn sp_dma_rdram_to_sp(bus: &mut Bus, rd_len_val: u32) -> u32
+    ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 1) % 64 }
+    ensures { bus.new.mi.mask ≡ bus.old.mi.mask }
     ensures { bus.new.rdram ≡ bus.old.rdram }
     ensures { bus.new.sp.dma_busy ≡ 0 × bus.new.sp.dma_full ≡ 0 }
     ensures { bus.new.sp.rd_len ≡ bus.new.sp.wr_len }
@@ -106,11 +112,31 @@ pub fn sp_dma_rdram_to_sp(bus: &mut Bus, rd_len_val: u32) -> u32
     copied
 }
 
+/// Extend the conservative hull by one row. A 24-bit address wrap can
+/// move a later row below the first one, so both bounds must be updated.
+/// https://n64brew.dev/wiki/Reality_Signal_Processor
+fn include_row(lo: u32, hi: u32, start: u32, end: u32) -> DmaFootprint
+    requires { lo ≤ hi × start < end }
+    ensures { result.non_empty ≡ true }
+    ensures { start ≤ lo → result.start ≡ start }
+    ensures { lo ≤ start → result.start ≡ lo }
+    ensures { end ≤ hi → result.end ≡ hi }
+    ensures { hi ≤ end → result.end ≡ end }
+    ensures { result.start ≤ start × result.start ≤ lo × hi ≤ result.end × end ≤ result.end }
+{
+    let min_addr = if start < lo { start } else { lo };
+    let max_addr = if end > hi { end } else { hi };
+    DmaFootprint::from_range(DmaSource::SpMemToRdram, min_addr, max_addr)
+}
+
 /// Execute non-coherent SP DMA from DMEM/IMEM -> RDRAM (`SP_WR_LEN`, `0x0404_000C`).
 ///
 /// Writes directly to `bus.rdram` (bypassing VR4300i D-cache!), records each row's exact
 /// `[row_start, row_end)` write footprint in `log`, updates SP registers, and raises `MI_INTR_SP`.
 pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> DmaFootprint
+    ensures { result.non_empty ≡ true × result.start < result.end }
+    ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 1) % 64 }
+    ensures { bus.new.mi.mask ≡ bus.old.mi.mask }
     ensures { bus.new.sp_dmem ≡ bus.old.sp_dmem × bus.new.sp_imem ≡ bus.old.sp_imem }
     ensures { length bus.new.rdram ≡ length bus.old.rdram }
     ensures { bus.new.sp.dma_busy ≡ 0 × bus.new.sp.dma_full ≡ 0 }
@@ -122,7 +148,7 @@ pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> D
     let is_imem = (bus.sp.mem_addr & 0x1000) != 0;
     let mut sp_off = bus.sp.mem_addr & 0x0FF8;
     let mut dram = bus.sp.dram_addr & 0x00FF_FFF8;
-    let fp_start = dram;
+    let mut fp_start = dram;
     let mut fp_end = dram;
     for r in 0u32..count {
         let row_start = dram;
@@ -135,9 +161,9 @@ pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> D
         }
         let row_end = row_start.wrapping_add(row_len);
         log.record(DmaFootprint::from_range(DmaSource::SpMemToRdram, row_start, row_end));
-        if row_end > fp_end {
-            fp_end = row_end;
-        }
+        let hull = include_row(fp_start, fp_end, row_start, row_end);
+        fp_start = hull.start;
+        fp_end = hull.end;
         sp_off = sp_off.wrapping_add(row_len) & 0x0FFF;
         dram = row_end & 0x00FF_FFF8;
         if r.wrapping_add(1) < count {

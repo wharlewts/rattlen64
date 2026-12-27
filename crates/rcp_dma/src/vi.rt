@@ -6,6 +6,7 @@
 //! - `N64_MiSTer/rtl/VI.vhd` (lines 233, 306)
 //! - https://n64brew.dev/wiki/Video_Interface
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_VI};
 use rattlen64_bus::Bus;
@@ -17,7 +18,13 @@ pub const VI_DEFAULT_VSYNC: u32 = 525;
 /// `(VI_CURRENT & 0x3FE) == (VI_INTR & 0x3FE)` (matching `VI.vhd:233`).
 ///
 /// Returns `true` iff `MI_INTR_VI` was asserted on this line. Never writes RDRAM.
-pub fn vi_advance_line(bus: &mut Bus) -> bool {
+pub fn vi_advance_line(bus: &mut Bus) -> bool
+    ensures { result ≡ true → bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 8) % 64 }
+    ensures { result ≡ false → bus.new.mi ≡ bus.old.mi }
+    ensures { bus.new.rdram ≡ bus.old.rdram × bus.new.mi.mask ≡ bus.old.mi.mask }
+    ensures { result ≡ true → (bus.new.vi.v_current / 2) % 512 ≡ (bus.old.vi.v_intr / 2) % 512 }
+    ensures { (bus.new.vi.v_current / 2) % 512 ≡ (bus.old.vi.v_intr / 2) % 512 → result ≡ true }
+{
     let limit = if bus.vi.v_sync > 1 {
         bus.vi.v_sync & 0x03FF
     } else {
@@ -40,7 +47,10 @@ pub fn vi_advance_line(bus: &mut Bus) -> bool {
 }
 
 /// Clear `MI_INTR_VI` (hardware semantics of any CPU write to `VI_CURRENT` `0x0440_0010`; `VI.vhd:306`).
-pub fn vi_clear_irq(bus: &mut Bus) {
+pub fn vi_clear_irq(bus: &mut Bus)
+    ensures { bus.new.mi.intr ≡ (bit_and bus.old.mi.intr 4294967287) % 64 }
+    ensures { bus.new.mi.mask ≡ bus.old.mi.mask × bus.new.rdram ≡ bus.old.rdram }
+{
     mi_clear_intr(&mut bus.mi, MI_INTR_VI);
 }
 

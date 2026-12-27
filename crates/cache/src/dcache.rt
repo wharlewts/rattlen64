@@ -24,12 +24,24 @@ fn write_rdram_u8(rdram: &mut [u8], paddr: u32, val: u8)
 
 /// Flush all 16 bytes of D-cache line `idx` back to backing RDRAM WITHOUT modifying `dirty`
 /// (VR4300i hardware: `IndexWBInvalidate` and `HitWBInvalidate` preserve the `dirty` latch).
-pub fn dcache_writeback_keep_dirty(cache: &mut Cache, rdram: &mut [u8], idx: usize) {
+pub fn dcache_writeback_keep_dirty(cache: &mut Cache, rdram: &mut [u8], idx: usize)
+    ensures { cache.new.icache ≡ cache.old.icache }
+    ensures { cache.new.fill_count ≡ cache.old.fill_count × cache.new.inval_count ≡ cache.old.inval_count }
+    ensures { length cache.old.dcache ≤ idx → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+    ensures { idx < length cache.old.dcache → cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 × cache.new.last_wb_valid ≡ true }
+    ensures { cache.new.dcache ≡ cache.old.dcache }
+{
     let mut mode = 0u32;
     dcache_writeback_keep_dirty_mi(cache, rdram, idx, &mut mode);
 }
 
-pub fn dcache_writeback_keep_dirty_mi(cache: &mut Cache, rdram: &mut [u8], idx: usize, mode: &mut u32) {
+pub fn dcache_writeback_keep_dirty_mi(cache: &mut Cache, rdram: &mut [u8], idx: usize, mode: &mut u32)
+    ensures { cache.new.icache ≡ cache.old.icache }
+    ensures { cache.new.fill_count ≡ cache.old.fill_count × cache.new.inval_count ≡ cache.old.inval_count }
+    ensures { length cache.old.dcache ≤ idx → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+    ensures { idx < length cache.old.dcache → cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 × cache.new.last_wb_valid ≡ true }
+    ensures { cache.new.dcache ≡ cache.old.dcache }
+{
     if idx >= cache.dcache.len() {
         return;
     }
@@ -57,12 +69,24 @@ pub fn dcache_writeback_keep_dirty_mi(cache: &mut Cache, rdram: &mut [u8], idx: 
 }
 
 /// Flush all 16 bytes of D-cache line `idx` back to backing RDRAM and clear its dirty flag.
-pub fn dcache_writeback_index(cache: &mut Cache, rdram: &mut [u8], idx: usize) {
+pub fn dcache_writeback_index(cache: &mut Cache, rdram: &mut [u8], idx: usize)
+    ensures { cache.new.icache ≡ cache.old.icache }
+    ensures { cache.new.fill_count ≡ cache.old.fill_count × cache.new.inval_count ≡ cache.old.inval_count }
+    ensures { length cache.old.dcache ≤ idx → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+    ensures { idx < length cache.old.dcache → cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 × cache.new.last_wb_valid ≡ true }
+    ensures { (i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i }
+{
     let mut mode = 0u32;
     dcache_writeback_index_mi(cache, rdram, idx, &mut mode);
 }
 
-pub fn dcache_writeback_index_mi(cache: &mut Cache, rdram: &mut [u8], idx: usize, mode: &mut u32) {
+pub fn dcache_writeback_index_mi(cache: &mut Cache, rdram: &mut [u8], idx: usize, mode: &mut u32)
+    ensures { cache.new.icache ≡ cache.old.icache }
+    ensures { cache.new.fill_count ≡ cache.old.fill_count × cache.new.inval_count ≡ cache.old.inval_count }
+    ensures { length cache.old.dcache ≤ idx → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+    ensures { idx < length cache.old.dcache → cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 × cache.new.last_wb_valid ≡ true }
+    ensures { (i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i }
+{
     dcache_writeback_keep_dirty_mi(cache, rdram, idx, mode);
     if idx < cache.dcache.len() {
         let mut updated = cache.dcache[idx];

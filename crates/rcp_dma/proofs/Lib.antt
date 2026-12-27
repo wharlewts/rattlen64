@@ -2,9 +2,9 @@
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from RattleGenerated.Prelude use ThisTarget
-from Prim.Native.Nat use ◌/◌
+from Prim.Native.Nat use ◌/◌, ◌%◌, ◌-◌, bit_or, bit_and
 from native.Bits use
-    bit_and-two-pow-sub-one
+    bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero
 use Rattle.rattlen64_rcp_dma.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -20,3 +20,35 @@ sp-sp_dma_row_count-returns-clause-unnamed-3 known =
 pub sp-sp_dma_skip-returns-clause-unnamed-2 {𝓁} : needs.sp-sp_dma_skip-returns-clause-unnamed-2-goal {𝓁}
 sp-sp_dma_skip-returns-clause-unnamed-2 known =
     omega (bit_and-two-pow-sub-one 9 (known.args.val / 8388608))
+
+pub mi-mi_raise_intr-returns {𝓁} : needs.mi-mi_raise_intr-returns-goal {𝓁}
+mi-mi_raise_intr-returns known =
+    grind (bit_and-two-pow-sub-one 6 known.args.bit,
+           bit_and-two-pow-sub-one 6 (bit_or known.args.mi.old.intr (known.args.bit % 64)))
+
+pub mi-mi_clear_intr-returns {𝓁} : needs.mi-mi_clear_intr-returns-goal {𝓁}
+mi-mi_clear_intr-returns known =
+    grind (bit_and-two-pow-sub-one 6 known.args.bit,
+           bit_and-two-pow-sub-one 6 (bit_and known.args.mi.old.intr (4294967295 - known.args.bit % 64)))
+
+pub vi-vi_advance_line-returns-clause-unnamed-4 {𝓁} : needs.vi-vi_advance_line-returns-clause-unnamed-4-goal {𝓁}
+vi-vi_advance_line-returns-clause-unnamed-4 known =
+    grind (bit_and-div-two-pow 1 known.if-next_even-limit.bus-vi-v_current 1022,
+           bit_and-mod-two-pow 1 known.if-next_even-limit.bus-vi-v_current 1022,
+           bit_and-zero (known.if-next_even-limit.bus-vi-v_current % 2),
+           bit_and-two-pow-sub-one 9 (known.if-next_even-limit.bus-vi-v_current / 2),
+           bit_and-div-two-pow 1 known.args.bus.old.vi.v_intr 1022,
+           bit_and-mod-two-pow 1 known.args.bus.old.vi.v_intr 1022,
+           bit_and-zero (known.args.bus.old.vi.v_intr % 2),
+           bit_and-two-pow-sub-one 9 (known.args.bus.old.vi.v_intr / 2))
+
+pub vi-vi_advance_line-returns-clause-unnamed-5 {𝓁} : needs.vi-vi_advance_line-returns-clause-unnamed-5-goal {𝓁}
+vi-vi_advance_line-returns-clause-unnamed-5 known =
+    grind (bit_and-div-two-pow 1 known.if-next_even-limit.bus-vi-v_current 1022,
+           bit_and-mod-two-pow 1 known.if-next_even-limit.bus-vi-v_current 1022,
+           bit_and-zero (known.if-next_even-limit.bus-vi-v_current % 2),
+           bit_and-two-pow-sub-one 9 (known.if-next_even-limit.bus-vi-v_current / 2),
+           bit_and-div-two-pow 1 known.args.bus.old.vi.v_intr 1022,
+           bit_and-mod-two-pow 1 known.args.bus.old.vi.v_intr 1022,
+           bit_and-zero (known.args.bus.old.vi.v_intr % 2),
+           bit_and-two-pow-sub-one 9 (known.args.bus.old.vi.v_intr / 2))
