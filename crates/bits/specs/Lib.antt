@@ -42,43 +42,6 @@ finite-root unit bias a rm value flags =
     value ≡ (exp - 1) * unit + rounded 0 g rm
     × flags ≡ cond (eqb (g % 8) 0) 0 4096
 
--- In base-unit coordinates, exponent zero denotes all tiny results.
--- Its payload depends on the underflow path. We constrain the flags there.
-abbrev pub finish : (unit bias sign exp g rm value flags : ℕ) → Type 0
-finish unit bias sign exp g rm value flags =
-    let top = 2 * bias + 1 in
-    let s = sign * ((top + 1) * unit) in
-    let inf = s + top * unit in
-    let rounded-sig = rounded sign g rm in
-    let amount = s + (exp - 1) * unit + rounded-sig in
-    (exp ≡ 0 → flags ≡ 12288)
-    × (top ≤ exp → flags ≡ 20480
-        × value ≡ cond (eqb (rm % 4) 0) inf
-            (cond (eqb (rm % 4) (2 + sign)) inf (inf - 1)))
-    × ((0 < exp × exp < top) → value ≡ amount
-        × flags ≡ cond (eqb amount inf) 20480 (cond (eqb (g % 8) 0) 0 4096))
-
-abbrev pub finite-pair : (unit width a b : ℕ) → Type 0
-finite-pair unit width a b =
-    let span = width * unit in
-    let inf = span - unit in
-    0 < a % span × a % span < inf × 0 < b % span × b % span < inf
-
-abbrev pub ratio : (unit bias a b rm value flags : ℕ) → Type 0
-ratio unit bias a b rm value flags =
-    let width = 2 * bias + 2 in
-    let sign = (a / (width * unit) + b / (width * unit)) % 2 in
-    let ea = exp64 unit width a in
-    let eb = exp64 unit width b in
-    let ma = mantissa unit width a in
-    let mb = mantissa unit width b in
-    let small = ltb ma mb in
-    let exp = ea + bias - (eb + cond small 1 0) in
-    let num = (4 * unit) * cond small (2 * ma) ma in
-    let g = 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1 in
-    finite-pair unit width a b →
-        finish unit bias sign exp g rm value flags
-
 -- Keep the high bits and jam every lower bit into a single sticky bit.
 abbrev pub jam : (x divisor : ℕ) → ℕ
 jam x divisor = 2 * (x / (2 * divisor)) + cond (eqb (x % (2 * divisor)) 0) 0 1
@@ -96,10 +59,49 @@ tiny unit sign deficit g rm fs =
     let flushed = cond (eqb (rm % 4) (2 + sign)) unit 0 in
     cond (ltb m unit) (cond fs flushed m) unit
 
+-- A nonpositive biased exponent is represented by its deficit below
+-- zero. A positive exponent has deficit zero. The normal and overflow
+-- paths can be specified by comparing the rounded encoding to infinity.
+abbrev pub finish : (unit bias sign exp deficit g rm value flags : ℕ) (fs : Bool) → Type 0
+finish unit bias sign exp deficit g rm value flags fs =
+    let top = 2 * bias + 1 in
+    let s = sign * ((top + 1) * unit) in
+    let inf = s + top * unit in
+    let rounded-sig = rounded sign g rm in
+    let amount = s + (exp - 1) * unit + rounded-sig in
+    (exp ≡ 0 → flags ≡ 12288 × value ≡ s + tiny unit sign deficit g rm fs)
+    × (top ≤ exp → flags ≡ 20480
+        × value ≡ cond (eqb (rm % 4) 0) inf
+            (cond (eqb (rm % 4) (2 + sign)) inf (inf - 1)))
+    × ((0 < exp × exp < top) → value ≡ amount
+        × flags ≡ cond (eqb amount inf) 20480 (cond (eqb (g % 8) 0) 0 4096))
+
+abbrev pub finite-pair : (unit width a b : ℕ) → Type 0
+finite-pair unit width a b =
+    let span = width * unit in
+    let inf = span - unit in
+    0 < a % span × a % span < inf × 0 < b % span × b % span < inf
+
+abbrev pub ratio : (unit bias a b rm value flags : ℕ) (fs : Bool) → Type 0
+ratio unit bias a b rm value flags fs =
+    let width = 2 * bias + 2 in
+    let sign = (a / (width * unit) + b / (width * unit)) % 2 in
+    let ea = exp64 unit width a in
+    let eb = exp64 unit width b in
+    let ma = mantissa unit width a in
+    let mb = mantissa unit width b in
+    let small = ltb ma mb in
+    let exp = ea + bias - (eb + cond small 1 0) in
+    let deficit = eb + cond small 1 0 - (ea + bias) in
+    let num = (4 * unit) * cond small (2 * ma) ma in
+    let g = 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1 in
+    finite-pair unit width a b →
+        finish unit bias sign exp deficit g rm value flags fs
+
 -- Multiply the significands exactly before narrowing, with one more right
 -- shift and one higher exponent for a product in the upper binade.
-abbrev pub product : (unit bias a b rm value flags : ℕ) → Type 0
-product unit bias a b rm value flags =
+abbrev pub product : (unit bias a b rm value flags : ℕ) (fs : Bool) → Type 0
+product unit bias a b rm value flags fs =
     let width = 2 * bias + 2 in
     let sign = (a / (width * unit) + b / (width * unit)) % 2 in
     let ea = exp64 unit width a in
@@ -107,6 +109,7 @@ product unit bias a b rm value flags =
     let p = (mantissa unit width a) * (mantissa unit width b) in
     let lower = ltb p (2 * unit * unit) in
     let exp = ea + eb + cond lower 0 1 - (bias + 128) in
+    let deficit = bias + 128 - (ea + eb + cond lower 0 1) in
     let g = jam p (cond lower (unit / 8) (unit / 4)) in
     finite-pair unit width a b →
-        finish unit bias sign exp g rm value flags
+        finish unit bias sign exp deficit g rm value flags fs

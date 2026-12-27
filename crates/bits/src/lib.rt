@@ -671,7 +671,7 @@ pub fn f32_mul_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
                 → result.0 ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 × result.1 ≡ 0)
             × ((b % 2147483648 ≡ 0 × a % 2147483648 < 2139095040)
                 → result.0 ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 × result.1 ≡ 0)
-            × specs.product 8388608 127 a b rm result.0 result.1
+            × specs.product 8388608 127 a b rm result.0 result.1 fs
     }
 {
     if f32_is_nan(a) || f32_is_nan(b) {
@@ -818,7 +818,7 @@ pub fn f32_div_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
                 → result.0 ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 × result.1 ≡ 0)
             × ((a % 2147483648 < 2139095040 × b % 2147483648 ≡ 2139095040)
                 → result.0 ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 × result.1 ≡ 0)
-            × specs.ratio 8388608 127 a b rm result.0 result.1
+            × specs.ratio 8388608 127 a b rm result.0 result.1 fs
     }
 {
     if f32_is_nan(a) || f32_is_nan(b) {
