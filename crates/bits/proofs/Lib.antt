@@ -329,3 +329,13 @@ f64-f64_sub_ex-returns known =
     grind (default_tactic, bit_xor-add-bit_and known.args.b 9223372036854775808,
            bit_and-bit_not-add 64 known.args.b 9223372036854775807,
            bit_and-two-pow-sub-one 63 known.args.b)
+
+pub f32_pack_round_ex-returns {𝓁} : needs.f32_pack_round_ex-returns-goal {𝓁}
+f32_pack_round_ex-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 1 (known.args.sig_grs / 4),
+           bit_and-two-pow-sub-one 2 known.args.sig_grs, bit_or-eq-zero_iff)
+
+pub f64-f64_pack_round_ex-returns {𝓁} : needs.f64-f64_pack_round_ex-returns-goal {𝓁}
+f64-f64_pack_round_ex-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 1 (known.args.sig_grs / 4),
+           bit_and-two-pow-sub-one 2 known.args.sig_grs, bit_or-eq-zero_iff)
