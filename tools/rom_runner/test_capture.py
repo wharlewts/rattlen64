@@ -17,7 +17,7 @@ COPY = (0x3C08A460, 0x3C090010, 0xAD090000, 0x3C091000,
 
 @unittest.skipUnless(RUNNER.is_file(), "Build rom_runner --release or set ROM_RUNNER")
 class Capture(unittest.TestCase):
-    def capture(self, words, pipeline=True, budget=20_000, options=(), error=None):
+    def capture(self, words, pipeline=True, budget=20_000, options=(), error=None, width=2):
         data = bytearray(0x1108)
         data[:4] = bytes.fromhex("80371240")
         struct.pack_into(">I", data, 8, 0x80001000)
@@ -27,7 +27,7 @@ class Capture(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rom, fb = Path(tmp) / "probe.z64", Path(tmp) / "out.rgba"
             rom.write_bytes(data)
-            cmd = [RUNNER.resolve(), rom, str(budget), fb, "2", "1"]
+            cmd = [RUNNER.resolve(), rom, str(budget), fb, str(width), "1"]
             if pipeline:
                 cmd.append("--pipeline")
             output = subprocess.check_output([*cmd, *options], text=True, timeout=10)
@@ -75,6 +75,20 @@ class Capture(unittest.TestCase):
         self.assertEqual(raw[2], bytes.fromhex("f80107c100000000"))
         self.assertEqual(rgba[2], bytes.fromhex("ff0000ff00ff00ff"))
 
+    def test_coverage_filter(self):
+        # Two full red endpoints and a low-coverage center, five pixels.
+        for ctrl in (3, 0x103, 0x203, 0x303):
+            words = (0x3C08A440, 0x34090000 | ctrl, 0xAD090000, 0x34090005,
+                     0xAD090008, 0x3C090010, 0xAD090004, 0x3C08A010,
+                     0x3C09FF00, 0x352900E0, 0xAD090000, 0xAD090010,
+                     0x3C091F00, 0xAD090008)
+            raw = self.capture(words, width=5, options=("--vi-rgba",))
+            aa = self.capture(words, width=5, options=("--vi-filter",))
+            self.assertEqual(raw[:2], aa[:2])
+            self.assertEqual(raw[2][8], 31)
+            self.assertEqual(aa[2][8], 31 if ctrl & 0x200 else 227)
+            self.assertEqual(raw[2][:8] + raw[2][9:], aa[2][:8] + aa[2][9:])
+
     def test_field_target_and_budget(self):
         options = ("--vi-field", "1", "--vi-rgba")
         self.capture(self.display, options=options, error="vi field not reached")
@@ -85,7 +99,7 @@ class Capture(unittest.TestCase):
 
     def test_invalid_arguments(self):
         for options in [("--vi-field",), ("--vi-field", "0"), ("--vi-field", "bad"),
-                        ("--vi-rgba", "--vi-rgba"), ("--pipeline",)]:
+                        ("--vi-rgba", "--vi-rgba"), ("--vi-filter", "--vi-rgba"), ("--pipeline",)]:
             with self.subTest(options=options):
                 self.capture(self.display, options=options, error="invalid options")
 
