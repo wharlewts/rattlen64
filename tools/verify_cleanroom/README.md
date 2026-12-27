@@ -30,3 +30,29 @@ Options:
 3. **Clean-Room `cargo-rattle prove --no-cache`:** Fresh `ANTT_CACHE_DIR` per crate in topological order.
 4. **Independent Second-Kernel Verification (`antt-core --kernel both`):** Re-checks `<rattle-dir>/prove/prebuilt/checked_logic` and `<rattle-dir>/prove/prebuilt/checked_linux_logic` with both `new` and formally proved `proved` kernels.
 5. **12 Surgical Mutation-Kill Tests:** Injects one well-typed semantic/safety bug per crate and verifies `cargo-rattle prove --no-cache` rejects every single one with a proof-goal diagnostic for the mutated crate. A compile error or tool failure does not count as a rejection.
+
+## Replay the console proof modules
+
+Run this additional check with the Rattle preview kit, `cargo-rattle` and
+`antt-core` on PATH. Use a new output directory for each invocation.
+
+```sh
+python3 tools/verify_cleanroom/replay_core.py -j 16 --out /tmp/console-replay
+```
+
+The script copies the crate sources without existing targets, assigns
+fresh AnTT caches and proves the two roots, `history` and `n64`. The
+`--recheck` build of `n64` also rebuilds the library proof caches.
+Both kernels then check the two logic directories and the contracts,
+theorems and typing inputs for the seven libraries and twelve console
+crates. The inventory must match across kernels. Missing crate source
+theorems, statement-only inputs, kernel limits and incomplete runs fail
+the check. The preview kit's heap proof can exceed the default per-task
+limit of 50 million steps. This replay allows 500 million.
+
+The evidence directory retains build and kernel logs. A successful run
+also writes `replay.json` with a source digest, input counts, kernel names,
+allowed native extensions (`char`, `nat`, `string`) and the two logic axioms
+(`Prim.Axiom.ac` and `Prim.Axiom.lem`). The count is per kernel, with
+duplicate modules counted once. These checks cover the expressed
+contracts. Hardware equivalence requires independent evidence.
