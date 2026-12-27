@@ -6,7 +6,7 @@
 #![dialect(Rust)]
 ghost { from Prim.Native.Nat use bit_and, bit_or };
 
-ghost { from native.List use length };
+ghost { from native.List use length, get_elem? };
 
 use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_SP};
 use crate::{DmaFootprint, DmaLog, DmaSource};
@@ -135,6 +135,8 @@ fn include_row(lo: u32, hi: u32, start: u32, end: u32) -> DmaFootprint
 /// `[row_start, row_end)` write footprint in `log`, updates SP registers, and raises `MI_INTR_SP`.
 pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> DmaFootprint
     ensures { result.non_empty ≡ true × result.start < result.end }
+    ensures { (j : ℕ) → j < result.start → get_elem? bus.new.rdram j ≡ get_elem? bus.old.rdram j }
+    ensures { (j : ℕ) → result.end ≤ j → get_elem? bus.new.rdram j ≡ get_elem? bus.old.rdram j }
     ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 1) % 64 }
     ensures { bus.new.mi.mask ≡ bus.old.mi.mask }
     ensures { bus.new.sp_dmem ≡ bus.old.sp_dmem × bus.new.sp_imem ≡ bus.old.sp_imem }

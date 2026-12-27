@@ -5,8 +5,8 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.rattlen64_rcp_dma.crate.given use
     sp-sp_dma_rdram_to_sp-given,
     sp-sp_dma_sp_to_rdram-given
-from native.List use length
-from Prim.Native.Nat use ◌≤◌, ◌<◌
+from native.List use length, get_elem?
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
 from std.Path use ◌≡◌
 
 abbrev pub sp-sp_dma_rdram_to_sp {𝓁} : sp-sp_dma_rdram_to_sp-given {𝓁, _}
@@ -22,6 +22,12 @@ sp-sp_dma_sp_to_rdram = record {
   loop-r = λ now. length now.bus.old.rdram ≡ length now.args.bus.old.rdram
       × now.fp_start ≤ now.fp_end
       × (0 < now.r → now.fp_start < now.fp_end)
-      × now.dram < 16777216;
-  loop-i = λ now. length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
+      × now.dram < 16777216
+      × ((j : ℕ) → j < now.fp_start → get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j)
+      × ((j : ℕ) → now.fp_end ≤ j → get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j);
+  loop-i = λ now. length now.bus.old.rdram ≡ length now.args.bus.old.rdram
+      × ((j : ℕ) → j < now.fp_start → j < now.dram →
+          get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j)
+      × ((j : ℕ) → now.fp_end ≤ j → now.dram + now.i ≤ j →
+          get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j);
 }

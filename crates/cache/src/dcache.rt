@@ -74,6 +74,13 @@ pub fn dcache_writeback_index(cache: &mut Cache, rdram: &mut [u8], idx: usize)
     ensures { cache.new.fill_count ≡ cache.old.fill_count × cache.new.inval_count ≡ cache.old.inval_count }
     ensures { length cache.old.dcache ≤ idx → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
     ensures { idx < length cache.old.dcache → cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 × cache.new.last_wb_valid ≡ true }
+    ensures { (line : _) → get_elem? cache.new.dcache idx ≡ Some line → line.dirty ≡ false × line.written_mask ≡ 0 }
+    ensures { length cache.new.dcache ≡ length cache.old.dcache }
+    ensures {
+        (before after : _) → get_elem? cache.old.dcache idx ≡ Some before →
+        get_elem? cache.new.dcache idx ≡ Some after →
+        after.tag ≡ before.tag × after.valid ≡ before.valid × after.data ≡ before.data
+    }
     ensures { (i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i }
 {
     let mut mode = 0u32;
@@ -85,6 +92,13 @@ pub fn dcache_writeback_index_mi(cache: &mut Cache, rdram: &mut [u8], idx: usize
     ensures { cache.new.fill_count ≡ cache.old.fill_count × cache.new.inval_count ≡ cache.old.inval_count }
     ensures { length cache.old.dcache ≤ idx → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
     ensures { idx < length cache.old.dcache → cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 × cache.new.last_wb_valid ≡ true }
+    ensures { (line : _) → get_elem? cache.new.dcache idx ≡ Some line → line.dirty ≡ false × line.written_mask ≡ 0 }
+    ensures { length cache.new.dcache ≡ length cache.old.dcache }
+    ensures {
+        (before after : _) → get_elem? cache.old.dcache idx ≡ Some before →
+        get_elem? cache.new.dcache idx ≡ Some after →
+        after.tag ≡ before.tag × after.valid ≡ before.valid × after.data ≡ before.data
+    }
     ensures { (i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i }
 {
     dcache_writeback_keep_dirty_mi(cache, rdram, idx, mode);

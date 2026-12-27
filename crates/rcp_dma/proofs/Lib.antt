@@ -1,6 +1,8 @@
 -- Default proof tactic for rattlen64_rcp_dma.
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+from native.List use elements, lengths
 from RattleGenerated.Prelude use ThisTarget
 from Prim.Native.Nat use ◌/◌, ◌%◌, ◌-◌, bit_or, bit_and
 from native.Bits use
@@ -52,3 +54,7 @@ vi-vi_advance_line-returns-clause-unnamed-5 known =
            bit_and-mod-two-pow 1 known.args.bus.old.vi.v_intr 1022,
            bit_and-zero (known.args.bus.old.vi.v_intr % 2),
            bit_and-two-pow-sub-one 9 (known.args.bus.old.vi.v_intr / 2))
+
+pub sp-sp_dma_sp_to_rdram-loop-i-preserved {𝓁} : needs.sp-sp_dma_sp_to_rdram-loop-i-preserved-goal {𝓁}
+sp-sp_dma_sp_to_rdram-loop-i-preserved known =
+    grind (at_set_same, at_set_other, elements, lengths)
