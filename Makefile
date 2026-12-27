@@ -75,6 +75,7 @@ runner-tests:
 	python3 -m unittest discover -s tools/verify_cleanroom
 	python3 -m unittest discover -s tools/external_suites
 	python3 -m unittest discover -s tools/diff_fuzz
+	python3 -m unittest discover -s tools/nemu64_runner
 	python3 -m unittest discover -s tests/hw_probes
 	cd tools/rom_runner && cargo-rattle build --release
 	test -x tools/rom_runner/target/release/rom_runner

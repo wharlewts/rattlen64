@@ -25,21 +25,56 @@ No copyrighted ROMs, BIOS dumps, or game files are included in this repo. Bring 
 - `crates/n64` - top-level `N64::power_on` and `N64::step` machine loop tying the subsystems together
 - `crates/history` - 4 KiB page-diff snapshots, CRC-32/FNV-1a checks, exponential-thinning rewind `Tape`, and `.m64` v3 input parser
 
-## Where things stand
+## How close are we to a 1:1 proof?
 
-The opt-in `--pipeline` model passes **6,395/6,395** checks in the
-unmodified quick suite. The earlier three-image run went from 1,485
-failures to two. Both remaining failures depend on timer state in
-standalone COP0. See the [pipeline validation report](docs/pipeline-validation.md)
-for images, limits, order controls and unresolved results, and the
-[earlier validation report](docs/emulator-validation.md) for the baseline.
-See [Window 26](docs/window26.md) for the latest integration and hardware results, [the emulator and FPGA review](docs/reference-review.md) for the new RSP simulation, [Window 17](docs/window17.md) for earlier timing and rendering controls and [Window 16](docs/window16.md) for the proof replay.
+**We estimate that the project is about 20% of the way to an end-to-end hardware
+equivalence proof.** This counts one complete milestone out of five,
+weighted equally. It measures completed proof milestones. The effort required for each milestone varies. There is no measured percentage for equivalence to all N64 hardware.
 
-- The upstream and combined base suites passed 4,742 and 4,746 checks respectively.
-- The external inventory passed 237/249 images with `--pipeline` and 235/249 by default. Pipeline passes include 123/125 core PeterLemon tests, 55/65 extra tests and all 52 n64-tests boot variants.
+| Proof milestone | Status | Evidence or work remaining |
+|---|---|---|
+| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 765 functions, 20/20 mutation checks and 8,592 modules replayed per kernel |
+| Specify observable hardware behavior independently | Partial | Define the reference state, allowed inputs, reset classes, undefined values and timing tolerances |
+| Establish the reference against silicon | Partial | Reconcile timer, COP2 and rendering discrepancies and repeat selected probes from physical cold boot |
+| Prove subsystem equivalence | Open | Relate the initial states and show each modeled transition preserves the reference relation |
+| Compose a whole-console proof | Open | Cover interleaved CPU, RSP, RDP, DMA, interrupts and peripherals over all admitted execution traces |
+
+The largest gap is the independent hardware specification. A contract can
+be proved even when the modeled operation disagrees with a console.
+For example, all current proof checks passed while the pipeline missed
+the IP7 observation after a Count restore in [Window 22](docs/window22.md).
+
+### Measured results
+
+These percentages have different denominators. Some tests overlap.
+The warm console rows count matches for specific linked programs.
+
+| Check | Result | Pass or match rate |
+|---|---:|---:|
+| [Audited console crates](docs/window26.md#proof-and-regression-gates) | 12 / 12 | 100% |
+| [Quick suite](docs/pipeline-validation.md), pipeline | 6,395 / 6,395 | 100% |
+| [External images](docs/validation/external.csv), pipeline | 237 / 249 | 95.2% |
+| External images, default | 235 / 249 | 94.4% |
+| [Differential software vectors](tools/diff_fuzz/README.md), 64 masks | 36,833,856 / 36,833,856 | 100% |
+| [Warm RSP schedules](docs/window24.md), pipeline | 19 / 19 | 100% |
+| [Warm COP2 attempts](docs/window23.md), pipeline, complete records | 12 / 66 | 18.2% |
+| [Warm timer attempts](docs/window22.md), pipeline, complete records | 0 / 42 | 0% |
+
+The timer and COP2 images deliberately target known disagreements.
+A single differing field can fail a whole attempt. The RSP change
+improved the measured schedules from 10/19 to 19/19, with all 741
+records matching over three warm repetitions per image. The broader
+image scores stayed unchanged.
+
+See [Window 26](docs/window26.md) for the audited revisions, hashes,
+bounds, assumptions, release checks and remaining failures. The
+[hardware and FPGA comparison](docs/reference-review.md) and
+[source review](docs/window19-recommendations.md) describe independent controls.
+
+- The [pinned upstream base suite](tools/nemu64_runner/README.md) passed 4,742 cases. The combined build passed 4,746 Base cases.
+- The historical pipeline comparison cleared 1,483 of 1,485 failure occurrences (99.9%). Two standalone COP0 failures remain.
 - All six systembench images completed. Pipeline timing was within 10% for all 34 measurements in the full benchmark. Some latencies were calibrated from this benchmark. The separate RSP slice lacks a hardware timing reference.
 - [20 paired probes](tests/hw_probes/README.md) cover CP0, COP2, cache, timing, MI Repeat and COP1. The two reporting modes matched across 193 records.
-- [Differential tests](tools/diff_fuzz/README.md) matched 575,529 software reference vectors across RSP, COP1 and CPU.
 
 ### Open problems
 
