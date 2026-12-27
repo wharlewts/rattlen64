@@ -20,6 +20,7 @@ SMOKE_TOOLS := \
 	tools/interlocks_smoke \
 	tools/cycle_smoke \
 	tools/tlb_smoke \
+	tools/cop0_hazards_smoke \
 	tools/coherence_smoke \
 	tools/rsp_smoke \
 	tools/rdp_smoke \

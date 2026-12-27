@@ -1,0 +1,149 @@
+//! Synthetic CPU instructions in uncached RDRAM, with no ROM or controller.
+//! UNPINNED regression checks for the opt-in pipeline model.
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const START: u64 = 0xFFFF_FFFF_A000_1000;
+const MTC0_WIRED: u32 = 0x4088_3000; // mtc0 $8, $6
+const MFC0_RANDOM: u32 = 0x4009_0800; // mfc0 $9, $1
+const MTC0_COUNT: u32 = 0x4088_4800; // mtc0 $8, $9
+const MTC0_CAUSE: u32 = 0x4088_6800; // mtc0 $8, $13
+const MTC0_COMPARE: u32 = 0x4088_5800; // mtc0 $8, $11
+const IP7: u32 = 0x8000;
+
+fn machine(pipeline: bool) -> N64 {
+    let mut config = PowerOn::ipl3_8mb();
+    config.boot_pc = START;
+    config.ipl3_copy_bytes = 0;
+    config.status_init = 0x2400_0000;
+    config.cause_init = 0;
+    config.pipeline_timing = pipeline;
+    let mut n64 = N64::power_on(Vec::new(), config);
+    n64.cop0.compare = 0x10000;
+    n64
+}
+
+fn issue(n64: &mut N64, word: u32) {
+    let phys = (n64.cpu.pc as u32) & 0x1FFF_FFFF;
+    n64.bus.write_u32(phys, word);
+    n64.step();
+}
+
+fn random_bounds() -> bool {
+    let mut n64 = machine(true);
+    for wired in 0u32..64 {
+        n64.cpu.gpr[8] = wired as u64;
+        issue(&mut n64, MTC0_WIRED);
+        issue(&mut n64, 0);
+        let mut expected = 31u32;
+        for _i in 0..101 {
+            issue(&mut n64, MFC0_RANDOM);
+            if n64.cpu.gpr[9] != expected as u64
+                || n64.cop0.random < n64.cop0.wired || n64.cop0.random > 31 {
+                return false;
+            }
+            expected = if expected == wired { 31 } else { expected.wrapping_sub(1) & 63 };
+        }
+    }
+    true
+}
+
+fn random_visibility() -> bool {
+    let mut n64 = machine(true);
+    n64.cpu.gpr[8] = 20;
+    issue(&mut n64, MTC0_WIRED);
+    for _i in 0..11 {
+        issue(&mut n64, 0);
+    }
+    issue(&mut n64, MFC0_RANDOM);
+    let initial = n64.cpu.gpr[9];
+    issue(&mut n64, 0);
+    issue(&mut n64, 0);
+    n64.cpu.gpr[8] = 5;
+    issue(&mut n64, MTC0_WIRED);
+    issue(&mut n64, MFC0_RANDOM);
+    let forwarded = n64.cpu.gpr[9];
+    issue(&mut n64, MFC0_RANDOM);
+    initial == 21 && forwarded == 29 && n64.cpu.gpr[9] == 31
+}
+
+fn count_wrap() -> bool {
+    let mut n64 = machine(true);
+    n64.cop0.count = 10;
+    n64.cop0.compare = 0;
+    n64.cpu.gpr[8] = 0xFFFF_FFFF;
+    issue(&mut n64, MTC0_COUNT);
+    issue(&mut n64, 0x4009_4800); // mfc0 $9, $9
+    issue(&mut n64, 0x402A_4800); // dmfc0 $10, $9
+    issue(&mut n64, 0x400B_4800); // mfc0 $11, $9
+    issue(&mut n64, 0x402C_4800); // dmfc0 $12, $9
+    let reads = n64.cpu.gpr[9] == 0xFFFF_FFFF_FFFF_FFFF
+        && n64.cpu.gpr[10] == 0xFFFF_FFFF
+        && n64.cpu.gpr[11] == 0xFFFF_FFFF_FFFF_FFFF
+        && n64.cpu.gpr[12] == 0;
+    let latched = n64.cop0.cause & IP7 != 0;
+    n64.cpu.gpr[8] = 200;
+    issue(&mut n64, MTC0_COUNT);
+    let after_count = n64.cop0.cause & IP7 != 0;
+    n64.cpu.gpr[8] = 0x100;
+    issue(&mut n64, MTC0_CAUSE);
+    let after_cause = n64.cop0.cause == (IP7 | 0x100);
+    issue(&mut n64, MTC0_COMPARE);
+    reads && latched && after_count && after_cause && n64.cop0.cause == 0x100
+}
+
+fn timer_acknowledge() -> bool {
+    let mut n64 = machine(true);
+    n64.cpu.gpr[8] = 0;
+    issue(&mut n64, MTC0_COUNT);
+    issue(&mut n64, MTC0_COMPARE);
+    issue(&mut n64, 0);
+    issue(&mut n64, 0);
+    n64.cop0.count > 0 && n64.cop0.cause & IP7 == 0
+}
+
+fn software_irq(cancel: bool, timer: bool, pipeline: bool) -> bool {
+    let mut n64 = machine(pipeline);
+    n64.cop0.status |= 0x8101;
+    n64.cpu.gpr[8] = 0x100;
+    issue(&mut n64, MTC0_CAUSE);
+    if timer {
+        n64.cop0.cause |= IP7;
+    }
+    n64.cpu.gpr[8] = 0;
+    issue(&mut n64, if cancel { MTC0_CAUSE } else { 0 });
+    if !pipeline || timer {
+        return n64.cop0.epc == START.wrapping_add(4) && n64.cop0.status & 2 != 0;
+    }
+    if n64.cop0.status & 2 != 0 {
+        return false;
+    }
+    issue(&mut n64, MTC0_CAUSE);
+    if cancel {
+        n64.cop0.status & 2 == 0 && n64.cop0.cause == 0
+    } else {
+        n64.cop0.epc == START.wrapping_add(8) && n64.cop0.cause == 0x100
+    }
+}
+
+#[unconfined]
+fn main() {
+    let bounds = random_bounds();
+    let visibility = random_visibility();
+    let wrap = count_wrap();
+    let ack = timer_acknowledge();
+    let sw = software_irq(false, false, true);
+    let cancel = software_irq(true, false, true);
+    let timer = software_irq(true, true, true);
+    let legacy = software_irq(true, false, false);
+    println!("Random bounds={} early={} Count wrap={} Compare ack={}", bounds, visibility, wrap, ack);
+    println!("Software delayed={} canceled={} concurrent_timer={} legacy={}", sw, cancel, timer, legacy);
+    if bounds && visibility && wrap && ack && sw && cancel && timer && legacy {
+        println!("ALL_COP0_HAZARDS_SMOKE_TESTS_PASSED");
+    } else {
+        println!("COP0_HAZARDS_SMOKE_TEST_FAILED");
+    }
+}

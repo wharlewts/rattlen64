@@ -1,0 +1,2 @@
+-- Default proof tactic for cop0_hazards_smoke.
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
