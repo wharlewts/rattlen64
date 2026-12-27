@@ -706,8 +706,8 @@ pub fn f64_sqrt_ex(a: u64, rm: u32, fs: bool) -> (u64, u32)
             × (a % 9223372036854775808 ≡ 0 → result.0 ≡ a × result.1 ≡ 0)
             × ((9223372036854775808 < a × a ≤ 18442240474082181120) → result.0 ≡ 9221120237041090559 × result.1 ≡ 65536)
             × (a ≡ 9218868437227405312 → result.0 ≡ a × result.1 ≡ 0)
-            × ((4503599627370496 ≤ a × a < 9218868437227405312)
-                → specs.normal-root 4503599627370496 1023 a rm result.0 result.1)
+            × ((0 < a × a < 9218868437227405312)
+                → specs.finite-root 4503599627370496 1023 a rm result.0 result.1)
     }
 {
     if f64_is_nan(a) {

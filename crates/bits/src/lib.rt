@@ -867,8 +867,8 @@ pub fn f32_sqrt_ex(a: u32, rm: u32, fs: bool) -> (u32, u32)
             × (a % 2147483648 ≡ 0 → result.0 ≡ a × result.1 ≡ 0)
             × ((2147483648 < a × a ≤ 4286578688) → result.0 ≡ 2143289343 × result.1 ≡ 65536)
             × (a ≡ 2139095040 → result.0 ≡ a × result.1 ≡ 0)
-            × ((8388608 ≤ a × a < 2139095040)
-                → specs.normal-root 8388608 127 a rm result.0 result.1)
+            × ((0 < a × a < 2139095040)
+                → specs.finite-root 8388608 127 a rm result.0 result.1)
     }
 {
     if f32_is_nan(a) {

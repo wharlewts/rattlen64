@@ -24,19 +24,19 @@ mantissa unit width a =
     let frac = a % unit in
     cond (eqb (a / unit % width) 0) (frac * 2 ^ (log2 unit - log2 frac)) (unit + frac)
 
--- The biased exponent of a positive normal is e = a / unit. An even
--- biased exponent gives an odd unbiased exponent, hence an extra doubling.
--- Scaling by 16 * unit leaves two extra root bits. A nonzero remainder
--- supplies the sticky bit consumed by rounded.
-abbrev pub radicand : (unit a : ℕ) → ℕ
-radicand unit a =
-    let m = unit + a % unit in
-    cond (eqb (a / unit % 2) 0) (32 * unit * m) (16 * unit * m)
+-- An even biased exponent gives an odd unbiased exponent, hence
+-- an extra doubling. Scaling by 16 * unit leaves two extra root bits.
+-- A nonzero remainder supplies the sticky bit consumed by rounded.
+abbrev pub radicand : (unit width a : ℕ) → ℕ
+radicand unit width a =
+    let m = mantissa unit width a in
+    cond (eqb (exp64 unit width a % 2) 0) (32 * unit * m) (16 * unit * m)
 
-abbrev pub normal-root : (unit bias a rm value flags : ℕ) → Type 0
-normal-root unit bias a rm value flags =
-    let scaled = radicand unit a in
-    let exp = (a / unit + bias) / 2 in
+abbrev pub finite-root : (unit bias a rm value flags : ℕ) → Type 0
+finite-root unit bias a rm value flags =
+    let width = 2 * bias + 2 in
+    let scaled = radicand unit width a in
+    let exp = (exp64 unit width a + bias - 64) / 2 in
     (q : ℕ) → q * q ≤ scaled → scaled < (q + 1) * (q + 1) →
     let g = 2 * q + cond (eqb (q * q) scaled) 0 1 in
     value ≡ (exp - 1) * unit + rounded 0 g rm
