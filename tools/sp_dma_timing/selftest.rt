@@ -1,0 +1,108 @@
+//! I_synthetic. Empty ROM, no controllers, NTSC 4 MiB. CPU-driven tests
+//! retire at most 66 instructions each. Direct timer tests use no CPU steps.
+//! All model timings are UNPINNED. https://n64brew.dev/wiki/VR4300
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn, sp_timing};
+
+fn setup() -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0x8000_0000);
+    p.pipeline_timing = true;
+    p.count_step = 0;
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    n.cpu.gpr[1] = 0xFFFF_FFFF_A404_0000;
+    n.cpu.gpr[2] = 7;
+    n.bus.sp.mem_addr = 0x200;
+    n.bus.sp.dram_addr = 0x1000;
+    n.bus.rdram[0x1000] = 0xA1;
+    n.bus.sp_imem[0x100] = 0xB2;
+    n.bus.write_u32(0, 0xAC22_0008); // sw v0,SP_RD_LEN(at)
+    n
+}
+
+fn immediate(timed: bool) -> bool {
+    let mut n = setup();
+    n.sp_trial.timed_reads = timed;
+    n.bus.write_u32(4, 0x8C23_0018); // lw v1,SP_DMA_BUSY(at)
+    n.step();
+    let start = n.cycles;
+    n.step();
+    let elapsed = n.cycles.wrapping_sub(start);
+    let expected = if timed { 41 } else { 1 };
+    n.bus.sp_dmem[0x200] == 0xA1 && n.cpu.gpr[3] == 0
+        && n.sp_trial.submitted == 0 && n.bus.mi.intr == 0
+        && elapsed == expected
+}
+
+// Both transfers must finish without any polling. The second request targets
+// a different bank, and later address writes must not retarget either request.
+fn queued() -> bool {
+    let mut n = setup();
+    n.sp_trial.timed_reads = true;
+    n.sp_trial.deferred = true;
+    n.bus.mi.intr = 9;
+    n.bus.write_u32(4, 0xAC22_000C); // sw v0,SP_WR_LEN(at)
+    n.step();
+    if n.bus.sp_dmem[0x200] != 0 || n.bus.sp.status & 12 != 4 { return false; }
+    n.bus.sp.mem_addr = 0x1100;
+    n.bus.sp.dram_addr = 0x1020;
+    n.step();
+    if n.bus.sp.dma_busy != 1 || n.bus.sp.dma_full != 1
+        || n.bus.sp.status & 12 != 12 || n.bus.rdram[0x1020] != 0 { return false; }
+    n.bus.sp.mem_addr = 0x30;
+    n.bus.sp.dram_addr = 0x1030;
+    for _i in 0u32..64 { n.step(); }
+    n.sp_trial.submitted == 2 && n.sp_trial.completed == 2 && n.sp_trial.rejected == 0
+        && n.bus.sp.dma_busy == 0 && n.bus.sp.dma_full == 0 && n.bus.sp.status & 12 == 0
+        && n.bus.sp_dmem[0x200] == 0xA1 && n.bus.rdram[0x1020] == 0xB2
+        && n.bus.sp.mem_addr == 0x30 && n.bus.sp.dram_addr == 0x1030
+        && n.bus.sp.current_mem == 0x1108 && n.bus.sp.current_dram == 0x1028
+        && n.bus.mi.intr == 9 && n.dma_log.entries.len() == 1
+}
+
+// Starting at cycle zero, 49 RCP edges have occurred at PClock 74.
+// The first transfer must not commit until the last edge.
+fn boundary() -> bool {
+    let mut n = setup();
+    n.sp_trial.deferred = true;
+    sp_timing::submit(&mut n, 7, false);
+    n.bus.sp.mem_addr = 0x1100;
+    n.bus.sp.dram_addr = 0x1020;
+    sp_timing::submit(&mut n, 7, true);
+    for _i in 0u32..73 {
+        n.cycles = n.cycles.wrapping_add(1);
+        sp_timing::tick(&mut n);
+    }
+    if n.bus.sp_dmem[0x200] != 0 || n.bus.sp.dma_full != 1 { return false; }
+    n.cycles = n.cycles.wrapping_add(1);
+    sp_timing::tick(&mut n);
+    n.bus.sp_dmem[0x200] == 0xA1 && n.bus.rdram[0x1020] == 0
+        && n.sp_trial.completed == 1 && n.bus.sp.dma_busy == 1 && n.bus.sp.dma_full == 0
+        && n.bus.sp.status & 12 == 4 && n.bus.mi.intr == 0
+}
+
+fn rejected() -> bool {
+    let mut n = setup();
+    n.sp_trial.deferred = true;
+    sp_timing::submit(&mut n, 7, false);
+    sp_timing::submit(&mut n, 7, true);
+    sp_timing::submit(&mut n, 7, true);
+    n.sp_trial.submitted == 2 && n.sp_trial.rejected == 1 && n.bus.sp.dma_full == 1
+}
+
+#[unconfined]
+fn main() {
+    let off = immediate(false);
+    let mmio = immediate(true);
+    let fifo = queued();
+    let edge = boundary();
+    let overflow = rejected();
+    let lengths = sp_timing::service(true, 0) == 25
+        && sp_timing::service(false, 0xFFFF_FFFF) == 131120
+        && sp_timing::service(false, 15) == sp_timing::service(false, 0x801007);
+    println!("off={} mmio={} fifo={} edge={} overflow={} lengths={}", off, mmio, fifo, edge, overflow, lengths);
+    if !(off && mmio && fifo && edge && overflow && lengths) {
+        std::process::exit(1);
+    }
+}

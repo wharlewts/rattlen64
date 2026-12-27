@@ -1,0 +1,151 @@
+//! Tool-only CPU-submitted SP DMA experiment. All timings are UNPINNED.
+//! https://n64brew.dev/wiki/Reality_Signal_Processor/Interface
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RSP.vhd
+#![dialect(Rust)]
+
+use crate::{N64, mem, pipeline, rsp_ops};
+use rattlen64_rcp_dma::{sp_dma_row_count, sp_dma_row_len};
+
+// UNPINNED. One posted store window (including the issuing PClock) and one
+// blocking read cost. Reads sample the register after the last stall edge.
+const POSTED: u32 = 17;
+const READ: u32 = 24;
+const BUSY: u32 = 4;
+const FULL: u32 = 8;
+
+// The boot loader polls FULL to submit a second request during zero fill.
+// https://n64brew.dev/wiki/Reality_Signal_Processor/Interface
+#[derive(Clone, Copy)]
+struct Request {
+    length: u32,
+    mem: u32,
+    dram: u32,
+    to_ram: bool,
+}
+
+pub struct Experiment {
+    pub timed_reads: bool,
+    pub deferred: bool,
+    pub submitted: u32,
+    pub completed: u32,
+    pub rejected: u32,
+    pub polls: u32,
+    posted: u32,
+    launch: u32,
+    remaining: u32,
+    active: Request,
+    pending: Request,
+    full: bool,
+}
+
+impl Experiment {
+    pub fn off() -> Experiment {
+        let empty = Request { length: 0, mem: 0, dram: 0, to_ram: false };
+        Experiment {
+            timed_reads: false, deferred: false,
+            submitted: 0, completed: 0, rejected: 0, polls: 0,
+            posted: 0, launch: 0, remaining: 0,
+            active: empty, pending: empty, full: false,
+        }
+    }
+}
+
+// UNPINNED trial service in RCP clocks. Use a common direction-dependent
+// setup plus one beat per aligned doubleword. No ROM, PC, poll or case keys.
+pub fn service(to_ram: bool, length: u32) -> u32
+    ensures { 25 ≤ result × result ≤ 131120 }
+{
+    let beats = (sp_dma_row_len(length) / 8).wrapping_mul(sp_dma_row_count(length));
+    let setup = if to_ram { 24u32 } else { 48u32 };
+    setup.wrapping_add(beats)
+}
+
+pub fn on_write(n: &mut N64, addr: u32) {
+    if n.sp_trial.timed_reads && addr >= 0x0404_0000 && addr < 0x0404_0020 {
+        n.sp_trial.posted = POSTED;
+    }
+}
+
+pub fn on_read(n: &mut N64, addr: u32) {
+    if n.sp_trial.timed_reads && addr >= 0x0404_0000 && addr < 0x0404_0020 {
+        if addr == 0x0404_0010 || addr == 0x0404_0018 {
+            n.sp_trial.polls = n.sp_trial.polls.wrapping_add(1);
+        }
+        let wait = n.sp_trial.posted.wrapping_add(READ);
+        pipeline::stall(n, wait);
+    }
+}
+
+fn commit(n: &mut N64, length: u32, to_ram: bool) {
+    if to_ram { mem::sp_dma_cpu_wr(n, length); }
+    else { mem::sp_dma_cpu_rd(n, length); }
+}
+
+pub fn submit(n: &mut N64, length: u32, to_ram: bool) {
+    if !n.sp_trial.deferred {
+        commit(n, length, to_ram);
+        return;
+    }
+    if n.sp_trial.full || !n.rsp.halted {
+        n.sp_trial.rejected = n.sp_trial.rejected.wrapping_add(1);
+        return;
+    }
+    let req = Request {
+        length, to_ram, mem: n.bus.sp.mem_addr, dram: n.bus.sp.dram_addr,
+    };
+    n.sp_trial.submitted = n.sp_trial.submitted.wrapping_add(1);
+    if n.sp_trial.remaining == 0 {
+        start(n, req);
+    } else {
+        n.sp_trial.pending = req;
+        n.sp_trial.full = true;
+        n.bus.sp.status |= FULL;
+        n.bus.sp.dma_full = 1;
+    }
+}
+
+fn start(n: &mut N64, req: Request) {
+    n.sp_trial.active = req;
+    n.sp_trial.launch = n.sp_trial.posted;
+    n.sp_trial.remaining = service(req.to_ram, req.length);
+    n.bus.sp.status |= BUSY;
+    n.bus.sp.dma_busy = 1;
+}
+
+fn finish(n: &mut N64) {
+    let next_mem = n.bus.sp.mem_addr;
+    let next_dram = n.bus.sp.dram_addr;
+    let req = n.sp_trial.active;
+    n.bus.sp.mem_addr = req.mem;
+    n.bus.sp.dram_addr = req.dram;
+    commit(n, req.length, req.to_ram);
+    n.bus.sp.mem_addr = next_mem;
+    n.bus.sp.dram_addr = next_dram;
+    // finish_dma cleared both MMIO flags. Promote atomically on this edge.
+    n.bus.sp.status &= !(BUSY | FULL);
+    n.sp_trial.completed = n.sp_trial.completed.wrapping_add(1);
+    if n.sp_trial.full {
+        let next = n.sp_trial.pending;
+        n.sp_trial.full = false;
+        start(n, next);
+    }
+}
+
+// Called at every PClock, including stalls. Reading a register is never the
+// trigger for a transfer. The underlying DMA helper commits bytes atomically.
+pub fn tick(n: &mut N64) {
+    if n.sp_trial.posted > 0 {
+        n.sp_trial.posted = n.sp_trial.posted.wrapping_sub(1);
+    }
+    if n.sp_trial.remaining == 0 { return; }
+    if !n.rsp.halted {
+        n.sp_trial.rejected = n.sp_trial.rejected.wrapping_add(1);
+    }
+    if n.sp_trial.launch > 0 {
+        n.sp_trial.launch = n.sp_trial.launch.wrapping_sub(1);
+        return;
+    }
+    if !rsp_ops::rcp_edge(n.cycles) { return; }
+    n.sp_trial.remaining = n.sp_trial.remaining.wrapping_sub(1);
+    if n.sp_trial.remaining == 0 { finish(n); }
+}
