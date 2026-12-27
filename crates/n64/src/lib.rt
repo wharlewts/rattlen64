@@ -305,18 +305,23 @@ fn init_cop0(power_on: PowerOn) -> Cop0 {
     cop0
 }
 
+/// Initialize memory and the PI handoff registers before PIF setup.
+fn init_bus(rom: Vec<u8>, power_on: PowerOn) -> Bus {
+    let mut bus = Bus::new(power_on.rdram_size, rom);
+    load_ipl3_image(&mut bus, power_on.boot_pc, power_on.ipl3_copy_bytes);
+    bus.pi.dram_addr = power_on.pi_dram_init;
+    bus.pi.cart_addr = power_on.pi_cart_init;
+    bus.pi.rd_len = power_on.pi_rd_len_init;
+    bus.pi.wr_len = power_on.pi_wr_len_init;
+    bus
+}
+
 impl N64 {
     /// Construct a fully initialized N64 machine state from `rom` and explicit `power_on`.
     pub fn power_on(rom: Vec<u8>, power_on: PowerOn) -> N64
         ensures { get_elem? result.cpu.gpr 0 ≡ Some 0 }
     {
-        let mut bus = Bus::new(power_on.rdram_size, rom);
-        load_ipl3_image(&mut bus, power_on.boot_pc, power_on.ipl3_copy_bytes);
-        bus.pi.dram_addr = power_on.pi_dram_init;
-        bus.pi.cart_addr = power_on.pi_cart_init;
-        bus.pi.rd_len = power_on.pi_rd_len_init;
-        bus.pi.wr_len = power_on.pi_wr_len_init;
-
+        let mut bus = init_bus(rom, power_on);
         let pif = Pif::with_cic_6102_boot();
         bus.pif_ram = pif.ram;
 
