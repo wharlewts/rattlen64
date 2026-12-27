@@ -48,6 +48,9 @@ pub const OP_SET_COLOR_IMAGE: u8 = 0x3F;
 
 /// Command length in 64-bit words for opcodes `0x00..=0x0F`.
 fn cmd_word_len_0x0(low: u8) -> u32
+    ensures { low < 8 → result ≡ 1 }
+    ensures { 15 < low → result ≡ 1 }
+    ensures { 8 ≤ low → low ≤ 15 → result ≡ 4 + 2 * (low % 2) + 8 * ((low / 2) % 2) + 8 * ((low / 4) % 2) }
     ensures { 1 ≤ result }
     ensures { result ≤ 22 }
 {
@@ -66,6 +69,9 @@ fn cmd_word_len_0x0(low: u8) -> u32
 
 /// Command length in 64-bit words for opcodes `0x20..=0x2F`.
 fn cmd_word_len_0x2(low: u8) -> u32
+    ensures { low < 4 → result ≡ 1 }
+    ensures { 5 < low → result ≡ 1 }
+    ensures { 4 ≤ low → low ≤ 5 → result ≡ 2 }
     ensures { 1 ≤ result }
     ensures { result ≤ 22 }
 {
@@ -89,6 +95,14 @@ fn cmd_word_len_0x2(low: u8) -> u32
 /// - `0x24`, `0x25`: 2 words (16 B) — Texture Rectangle / Flip
 /// - All other opcodes in `0x00..=0x3F`: 1 word (8 B)
 pub fn cmd_word_len(op: u8) -> u32
+    ensures {
+        (op % 64 < 8 → result ≡ 1)
+        × (8 ≤ op % 64 → op % 64 ≤ 15 →
+            result ≡ 4 + 2 * (op % 2) + 8 * ((op / 2) % 2) + 8 * ((op / 4) % 2))
+        × (15 < op % 64 → op % 64 < 36 → result ≡ 1)
+        × (36 ≤ op % 64 → op % 64 ≤ 37 → result ≡ 2)
+        × (37 < op % 64 → result ≡ 1)
+    }
     ensures { 1 ≤ result }
     ensures { result ≤ 22 }
 {
@@ -104,6 +118,14 @@ pub fn cmd_word_len(op: u8) -> u32
 
 /// Exact number of bytes (`8..=176`, 8-byte aligned) consumed by RDP opcode `op & 0x3F`.
 pub fn cmd_byte_len(op: u8) -> u32
+    ensures {
+        (op % 64 < 8 → result ≡ 8)
+        × (8 ≤ op % 64 → op % 64 ≤ 15 →
+            result ≡ 32 + 16 * (op % 2) + 64 * ((op / 2) % 2) + 64 * ((op / 4) % 2))
+        × (15 < op % 64 → op % 64 < 36 → result ≡ 8)
+        × (36 ≤ op % 64 → op % 64 ≤ 37 → result ≡ 16)
+        × (37 < op % 64 → result ≡ 8)
+    }
     ensures { 8 ≤ result }
     ensures { result ≤ 176 }
     ensures { (result % 8) ≡ 0 }

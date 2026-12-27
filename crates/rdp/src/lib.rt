@@ -80,6 +80,7 @@ pub const DPC_CLR_CLOCK_CTR: u32 = 1 << 9;
 
 /// Mask `addr` to a 24-bit 8-byte-aligned DP command buffer address.
 pub fn align_dp_addr(addr: u32) -> u32
+    ensures { result ≡ ((addr / 8) % 2097152) * 8 }
     ensures { (result % 8) ≡ 0 }
     ensures { result ≤ 0x00FF_FFF8 }
 {
@@ -244,6 +245,9 @@ impl Rdp {
 
     /// Atomically consume and clear the latched `SyncFull` IRQ flag (for raising `MI_INTR_DP`).
     pub fn take_sync_full_irq(&mut self) -> bool
+        ensures { result ≡ self.old.sync_full_irq }
+        ensures { self.new.sync_full_count ≡ self.old.sync_full_count }
+        ensures { self.new.current ≡ self.old.current }
         ensures { self.new.sync_full_irq ≡ false }
     {
         let pending = self.sync_full_irq;
@@ -253,6 +257,8 @@ impl Rdp {
 
     /// Clear `sync_full_irq` without returning its prior state.
     pub fn clear_sync_full_irq(&mut self)
+        ensures { self.new.sync_full_count ≡ self.old.sync_full_count }
+        ensures { self.new.current ≡ self.old.current }
         ensures { self.new.sync_full_irq ≡ false }
     {
         self.sync_full_irq = false;

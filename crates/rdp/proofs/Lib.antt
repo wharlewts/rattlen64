@@ -1,2 +1,84 @@
 -- Default proof tactic for rattlen64_rdp.
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from RattleGenerated.Prelude use ThisTarget
+from Prim.Native.Nat use ◌/◌, ◌%◌
+from native.Bits use
+    bit_and-two-pow-sub-one
+use Rattle.rattlen64_rdp.crate.needs as needs
+
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub cmd-exec_set_color_image-returns-clause-unnamed-4 {𝓁} : needs.cmd-exec_set_color_image-returns-clause-unnamed-4-goal {𝓁}
+cmd-exec_set_color_image-returns-clause-unnamed-4 known =
+    grind (bit_and-two-pow-sub-one 3 (known.args.w0 / 9007199254740992))
+
+pub cmd-exec_set_color_image-returns-clause-unnamed-5 {𝓁} : needs.cmd-exec_set_color_image-returns-clause-unnamed-5-goal {𝓁}
+cmd-exec_set_color_image-returns-clause-unnamed-5 known =
+    grind (bit_and-two-pow-sub-one 2 (known.args.w0 / 2251799813685248))
+
+pub cmd-exec_set_color_image-returns-clause-unnamed-6 {𝓁} : needs.cmd-exec_set_color_image-returns-clause-unnamed-6-goal {𝓁}
+cmd-exec_set_color_image-returns-clause-unnamed-6 known =
+    grind (bit_and-two-pow-sub-one 10 (known.args.w0 / 4294967296))
+
+pub cmd-exec_set_color_image-returns-clause-unnamed-7 {𝓁} : needs.cmd-exec_set_color_image-returns-clause-unnamed-7-goal {𝓁}
+cmd-exec_set_color_image-returns-clause-unnamed-7 known =
+    grind (bit_and-two-pow-sub-one 26 known.args.w0)
+
+pub cmd-exec_set_texture_image-returns-clause-unnamed-4 {𝓁} : needs.cmd-exec_set_texture_image-returns-clause-unnamed-4-goal {𝓁}
+cmd-exec_set_texture_image-returns-clause-unnamed-4 known =
+    grind (bit_and-two-pow-sub-one 3 (known.args.w0 / 9007199254740992))
+
+pub cmd-exec_set_texture_image-returns-clause-unnamed-5 {𝓁} : needs.cmd-exec_set_texture_image-returns-clause-unnamed-5-goal {𝓁}
+cmd-exec_set_texture_image-returns-clause-unnamed-5 known =
+    grind (bit_and-two-pow-sub-one 2 (known.args.w0 / 2251799813685248))
+
+pub cmd-exec_set_texture_image-returns-clause-unnamed-6 {𝓁} : needs.cmd-exec_set_texture_image-returns-clause-unnamed-6-goal {𝓁}
+cmd-exec_set_texture_image-returns-clause-unnamed-6 known =
+    grind (bit_and-two-pow-sub-one 10 (known.args.w0 / 4294967296))
+
+pub cmd-exec_set_texture_image-returns-clause-unnamed-7 {𝓁} : needs.cmd-exec_set_texture_image-returns-clause-unnamed-7-goal {𝓁}
+cmd-exec_set_texture_image-returns-clause-unnamed-7 known =
+    grind (bit_and-two-pow-sub-one 26 known.args.w0)
+
+pub cmd-exec_set_scissor-returns-clause-unnamed-4 {𝓁} : needs.cmd-exec_set_scissor-returns-clause-unnamed-4-goal {𝓁}
+cmd-exec_set_scissor-returns-clause-unnamed-4 known =
+    grind (bit_and-two-pow-sub-one 12 (known.args.w0 / 17592186044416))
+
+pub cmd-exec_set_scissor-returns-clause-unnamed-5 {𝓁} : needs.cmd-exec_set_scissor-returns-clause-unnamed-5-goal {𝓁}
+cmd-exec_set_scissor-returns-clause-unnamed-5 known =
+    grind (bit_and-two-pow-sub-one 12 (known.args.w0 / 4294967296))
+
+pub cmd-exec_set_scissor-returns-clause-unnamed-6 {𝓁} : needs.cmd-exec_set_scissor-returns-clause-unnamed-6-goal {𝓁}
+cmd-exec_set_scissor-returns-clause-unnamed-6 known =
+    grind (bit_and-two-pow-sub-one 12 (known.args.w0 / 4096))
+
+pub cmd-exec_set_scissor-returns-clause-unnamed-7 {𝓁} : needs.cmd-exec_set_scissor-returns-clause-unnamed-7-goal {𝓁}
+cmd-exec_set_scissor-returns-clause-unnamed-7 known =
+    grind (bit_and-two-pow-sub-one 12 known.args.w0)
+
+pub cmd-exec_set_scissor-returns-clause-unnamed-8 {𝓁} : needs.cmd-exec_set_scissor-returns-clause-unnamed-8-goal {𝓁}
+cmd-exec_set_scissor-returns-clause-unnamed-8 known =
+    grind (bit_and-two-pow-sub-one 1 (known.args.w0 / 33554432))
+
+pub cmd-exec_set_scissor-returns-clause-unnamed-9 {𝓁} : needs.cmd-exec_set_scissor-returns-clause-unnamed-9-goal {𝓁}
+cmd-exec_set_scissor-returns-clause-unnamed-9 known =
+    grind (bit_and-two-pow-sub-one 1 (known.args.w0 / 33554432))
+
+pub cmd-exec_set_scissor-returns-clause-unnamed-10 {𝓁} : needs.cmd-exec_set_scissor-returns-clause-unnamed-10-goal {𝓁}
+cmd-exec_set_scissor-returns-clause-unnamed-10 known =
+    grind (bit_and-two-pow-sub-one 1 (known.args.w0 / 16777216))
+
+pub cmd-exec_set_scissor-returns-clause-unnamed-11 {𝓁} : needs.cmd-exec_set_scissor-returns-clause-unnamed-11-goal {𝓁}
+cmd-exec_set_scissor-returns-clause-unnamed-11 known =
+    grind (bit_and-two-pow-sub-one 1 (known.args.w0 / 16777216))
+
+pub align_dp_addr-returns {𝓁} : needs.align_dp_addr-returns-goal {𝓁}
+align_dp_addr-returns known =
+    omega (bit_and-two-pow-sub-one 21 (known.args.addr / 8))
+
+pub opcodes-cmd_word_len-returns {𝓁} : needs.opcodes-cmd_word_len-returns-goal {𝓁}
+opcodes-cmd_word_len-returns known =
+    grind (bit_and-two-pow-sub-one 6 known.args.op,
+           bit_and-two-pow-sub-one 2 ((known.args.op % 64) / 16),
+           bit_and-two-pow-sub-one 4 (known.args.op % 64))
