@@ -67,7 +67,7 @@ fn pif_process_ram_n64(n64: &mut N64) {
 }
 
 /// Execute SI DMA `RDRAM -> PIF RAM` (`0x0480_0010`) and process PIF control/Joybus FSM.
-fn si_write_dma_n64(n64: &mut N64, pif_addr: u32) {
+pub fn si_write_dma_n64(n64: &mut N64, pif_addr: u32) {
     si_dma_rdram_to_pif(&mut n64.bus, pif_addr);
     n64.si_dma_count = n64.si_dma_count.wrapping_add(1);
     if (pif_addr & 0x07FF) >= 0x07C0 {
@@ -76,7 +76,7 @@ fn si_write_dma_n64(n64: &mut N64, pif_addr: u32) {
 }
 
 /// Execute SI DMA `PIF RAM -> RDRAM` (`0x0480_0004`), refreshing Joybus responses if armed.
-fn si_read_dma_n64(n64: &mut N64, pif_addr: u32) {
+pub fn si_read_dma_n64(n64: &mut N64, pif_addr: u32) {
     if (pif_addr & 0x07FF) >= 0x07C0 {
         if n64.pif_joybus_armed {
             let _ = n64.pif.process_joybus();
@@ -205,8 +205,8 @@ fn write_mmio_word(n64: &mut N64, phys: u32, val: u32) {
                 if val & 1 != 0 { crate::ports::reset_pi(n64); }
                 pi_write_status(&mut n64.bus, val);
             }
-            0x0480_0004 => si_read_dma_n64(n64, val),
-            0x0480_0010 => si_write_dma_n64(n64, val),
+            0x0480_0004 => crate::ports::start_si(n64, true, val),
+            0x0480_0010 => crate::ports::start_si(n64, false, val),
             0x0480_0018 => si_clear_irq(&mut n64.bus),
             _ => n64.bus.write_u32(aligned, val),
         }
@@ -479,6 +479,9 @@ fn translate_access(
     n64: &mut N64, vaddr: u64, align: u64, write: bool, pc: u64, ds: bool,
 ) -> (bool, Translation) {
     let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
+    if ok && n64.power_on.pipeline_timing && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
+        crate::ports::direct_pif(n64, write);
+    }
     if ok && n64.power_on.pipeline_timing && !write && !t.cached && t.phys < RDRAM_REGION_END {
         crate::pipeline::rdram(n64, t.phys, false);
     } else if ok && n64.power_on.pipeline_timing && !write && is_cart_rom(t.phys)

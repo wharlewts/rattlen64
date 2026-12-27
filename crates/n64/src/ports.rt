@@ -1,8 +1,10 @@
-//! Experimental PI service times. All latencies are UNPINNED.
+//! Experimental PI and SI service times. All latencies are UNPINNED.
 //! https://n64brew.dev/wiki/Peripheral_Interface
 //! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/PI.vhd
 #![dialect(Rust)]
 use crate::N64;
+use crate::mem::{si_read_dma_n64, si_write_dma_n64};
+use rattlen64_pif::{JOYBUS_END_MARKER, JOYBUS_PADDING, JOYBUS_RESET_CH, JOYBUS_SKIP_CH};
 use rattlen64_bus::regs::PiRegs;
 use rattlen64_rcp_dma::{pi_dma_cart_to_rdram, pi_dma_rdram_to_cart};
 use rattlen64_rcp_dma::pi::{PI_STATUS_DMA_BUSY, PI_STATUS_ERROR};
@@ -13,11 +15,19 @@ pub struct Ports {
     pi_remaining: u64,
     pi_length: u32,
     pi_to_ram: bool,
+    si_remaining: u32,
+    si_addr: u32,
+    si_dram: u32,
+    si_to_ram: bool,
+    si_io: u32,
 }
 
 impl Ports {
     pub fn new() -> Ports {
-        Ports { pi_remaining: 0, pi_length: 0, pi_to_ram: false }
+        Ports {
+            pi_remaining: 0, pi_length: 0, pi_to_ram: false,
+            si_remaining: 0, si_addr: 0, si_dram: 0, si_to_ram: false, si_io: 0,
+        }
     }
 }
 
@@ -91,12 +101,108 @@ pub fn reset_pi(n64: &mut N64) {
 }
 
 pub fn tick(n64: &mut N64) {
+    tick_si(n64);
     if n64.ports.pi_remaining != 0 {
         n64.ports.pi_remaining = n64.ports.pi_remaining.wrapping_sub(1);
         if n64.ports.pi_remaining == 0 {
             let to_ram = n64.ports.pi_to_ram;
             let length = n64.ports.pi_length;
             finish_pi(n64, to_ram, length);
+        }
+    }
+}
+
+/// UNPINNED packet estimate calibrated against n64-systembench. Account
+/// for five channels at most. A requested byte occupies eight 4 us bits
+/// at 62.5 MHz. Timeout and response times are approximated by packet size.
+/// https://n64brew.dev/wiki/Joybus_Protocol
+fn joybus_clocks(ram: &[u8; 64]) -> u32 {
+    let mut clocks = 15_000u32;
+    let mut channels = 0u32;
+    let mut index = 0usize;
+    for _i in 0u32..63 {
+        if index >= 63 || channels >= 5 { break; }
+        let tag = ram[index];
+        index = index.wrapping_add(1);
+        if tag == JOYBUS_END_MARKER { break; }
+        if tag != JOYBUS_PADDING {
+            channels = channels.wrapping_add(1);
+            if tag == JOYBUS_SKIP_CH || tag == JOYBUS_RESET_CH {
+                clocks = clocks.wrapping_add(1400);
+            } else {
+                if index >= 63 { break; }
+                let rx = ram[index] & 63;
+                let bytes = ((tag & 63) as u32).wrapping_add(rx as u32);
+                index = index.wrapping_add(1).wrapping_add(bytes as usize);
+                if index > 63 { break; }
+                clocks = clocks.wrapping_add(10_000).wrapping_add(bytes.wrapping_mul(2000));
+            }
+        }
+    }
+    clocks
+}
+
+fn finish_si(n64: &mut N64, to_ram: bool, addr: u32) {
+    if to_ram {
+        si_read_dma_n64(n64, addr);
+    } else {
+        si_write_dma_n64(n64, addr);
+    }
+}
+
+/// SI completion is a distinct RCP event from direct PIF RAM access.
+/// UNPINNED transfer and setup times estimated from n64-systembench.
+/// https://n64brew.dev/wiki/Serial_Interface
+pub fn start_si(n64: &mut N64, to_ram: bool, addr: u32) {
+    if !n64.power_on.pipeline_timing {
+        finish_si(n64, to_ram, addr);
+        return;
+    }
+    if n64.ports.si_remaining != 0 {
+        n64.bus.si.status |= 8;
+        return;
+    }
+    let ram = addr & 0x07FF >= 0x07C0;
+    n64.ports.si_remaining = if ram && to_ram && n64.pif_joybus_armed {
+        joybus_clocks(&n64.pif.ram)
+    } else if ram { 4096 } else { 2144 };
+    n64.ports.si_to_ram = to_ram;
+    n64.ports.si_addr = addr;
+    n64.ports.si_dram = n64.bus.si.dram_addr;
+    if to_ram {
+        n64.bus.si.pif_ad_rd64b = addr;
+    } else {
+        n64.bus.si.pif_ad_wr64b = addr;
+    }
+    n64.bus.si.status |= 1;
+}
+
+pub fn direct_pif(n64: &mut N64, write: bool) {
+    if write {
+        n64.ports.si_io = 2150;
+        n64.bus.si.status |= 2;
+    } else {
+        // RCP bus read stalls the CPU, 2 RCP clocks per 3 PClocks.
+        crate::pipeline::stall(n64, 2970);
+    }
+}
+
+fn tick_si(n64: &mut N64) {
+    if n64.ports.si_io != 0 {
+        n64.ports.si_io = n64.ports.si_io.wrapping_sub(1);
+        if n64.ports.si_io == 0 { n64.bus.si.status &= !2u32; }
+    }
+    if n64.ports.si_remaining != 0 {
+        n64.ports.si_remaining = n64.ports.si_remaining.wrapping_sub(1);
+        if n64.ports.si_remaining == 0 {
+            let addr = n64.ports.si_addr;
+            let to_ram = n64.ports.si_to_ram;
+            n64.bus.si.status &= !1u32;
+            // The active request latches its RDRAM address at issue.
+            let programmed = n64.bus.si.dram_addr;
+            n64.bus.si.dram_addr = n64.ports.si_dram;
+            finish_si(n64, to_ram, addr);
+            n64.bus.si.dram_addr = programmed;
         }
     }
 }
