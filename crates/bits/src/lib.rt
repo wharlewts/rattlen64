@@ -23,52 +23,72 @@ pub const FP_EXC_V: u32 = 0x0001_0000;
 pub const FP_EXC_E: u32 = 0x0002_0000;
 
 /// Extract a 6-bit MIPS III primary opcode (bits 31..26).
-pub fn mips_opcode(word: u32) -> u32 {
+pub fn mips_opcode(word: u32) -> u32
+    ensures { result ≡ (word / 67108864) % 64 }
+{
     (word >> 26) & 0x3F
 }
 
 /// Extract the 5-bit `rs` field (bits 25..21).
-pub fn mips_rs(word: u32) -> u32 {
+pub fn mips_rs(word: u32) -> u32
+    ensures { result ≡ (word / 2097152) % 32 }
+{
     (word >> 21) & 0x1F
 }
 
 /// Extract the 5-bit `rt` field (bits 20..16).
-pub fn mips_rt(word: u32) -> u32 {
+pub fn mips_rt(word: u32) -> u32
+    ensures { result ≡ (word / 65536) % 32 }
+{
     (word >> 16) & 0x1F
 }
 
 /// Extract the 5-bit `rd` field (bits 15..11).
-pub fn mips_rd(word: u32) -> u32 {
+pub fn mips_rd(word: u32) -> u32
+    ensures { result ≡ (word / 2048) % 32 }
+{
     (word >> 11) & 0x1F
 }
 
 /// Extract the 5-bit `sa` shift amount (bits 10..6).
-pub fn mips_sa(word: u32) -> u32 {
+pub fn mips_sa(word: u32) -> u32
+    ensures { result ≡ (word / 64) % 32 }
+{
     (word >> 6) & 0x1F
 }
 
 /// Extract the 6-bit `funct` field (bits 5..0).
-pub fn mips_funct(word: u32) -> u32 {
+pub fn mips_funct(word: u32) -> u32
+    ensures { result ≡ word % 64 }
+{
     word & 0x3F
 }
 
 /// Extract the 16-bit immediate field (bits 15..0).
-pub fn mips_imm16(word: u32) -> u32 {
+pub fn mips_imm16(word: u32) -> u32
+    ensures { result ≡ word % 65536 }
+{
     word & 0xFFFF
 }
 
 /// Sign-extend a 32-bit value to 64 bits (canonical MIPS III 32-bit GPR sign-extension).
-pub fn sign_ext32(val: u32) -> u64 {
+pub fn sign_ext32(val: u32) -> u64
+    ensures { result ≡ val + (val / 2147483648) * 18446744069414584320 }
+{
     (val as i32) as i64 as u64
 }
 
 /// Sign-extend a 16-bit immediate to 64 bits.
-pub fn sign_ext16(val: u16) -> u64 {
+pub fn sign_ext16(val: u16) -> u64
+    ensures { result ≡ val + (val / 32768) * 18446744073709486080 }
+{
     (val as i16) as i64 as u64
 }
 
 /// Assemble a big-endian 32-bit word from four bytes (N64 RDRAM is big-endian).
-pub fn be_u32(b0: u8, b1: u8, b2: u8, b3: u8) -> u32 {
+pub fn be_u32(b0: u8, b1: u8, b2: u8, b3: u8) -> u32
+    ensures { result ≡ b0 * 16777216 + b1 * 65536 + b2 * 256 + b3 }
+{
     ((b0 as u32) << 24)
         | ((b1 as u32) << 16)
         | ((b2 as u32) << 8)

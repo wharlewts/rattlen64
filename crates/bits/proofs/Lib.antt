@@ -1,2 +1,49 @@
 -- Turns on the default tactic, which tries to prove every goal that your contracts leave open.
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from RattleGenerated.Prelude use ThisTarget
+from Prim.Native.Nat use ℕ, ◌/◌, ◌*◌, ◌%◌, bit_or
+from native.Bits use bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add
+use Rattle.rattlen64_bits.crate.needs as needs
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mips_opcode-returns {𝓁} : needs.mips_opcode-returns-goal {𝓁}
+mips_opcode-returns known =
+    omega (bit_and-two-pow-sub-one 6 (known.args.word / 67108864))
+
+pub mips_rs-returns {𝓁} : needs.mips_rs-returns-goal {𝓁}
+mips_rs-returns known =
+    omega (bit_and-two-pow-sub-one 5 (known.args.word / 2097152))
+
+pub mips_rt-returns {𝓁} : needs.mips_rt-returns-goal {𝓁}
+mips_rt-returns known =
+    omega (bit_and-two-pow-sub-one 5 (known.args.word / 65536))
+
+pub mips_rd-returns {𝓁} : needs.mips_rd-returns-goal {𝓁}
+mips_rd-returns known =
+    omega (bit_and-two-pow-sub-one 5 (known.args.word / 2048))
+
+pub mips_sa-returns {𝓁} : needs.mips_sa-returns-goal {𝓁}
+mips_sa-returns known =
+    omega (bit_and-two-pow-sub-one 5 (known.args.word / 64))
+
+pub mips_funct-returns {𝓁} : needs.mips_funct-returns-goal {𝓁}
+mips_funct-returns known =
+    omega (bit_and-two-pow-sub-one 6 known.args.word)
+
+pub mips_imm16-returns {𝓁} : needs.mips_imm16-returns-goal {𝓁}
+mips_imm16-returns known =
+    omega (bit_and-two-pow-sub-one 16 known.args.word)
+
+pub be_u32-returns {𝓁} : needs.be_u32-returns-goal {𝓁}
+be_u32-returns known =
+    let a = (known.args.b0 * 16777216) % 4294967296 in
+    let b = (known.args.b1 * 65536) % 4294967296 in
+    let c = (known.args.b2 * 256) % 4294967296 in
+    let d = known.args.b3 in
+    let ab = bit_or a b in
+    let abc = bit_or ab c in
+    let h = bit_or-eq-add a b (bit_and-eq-zero 24 a b (omega) (omega)) in
+    let j = bit_or-eq-add ab c (bit_and-eq-zero 16 ab c (omega) (omega)) in
+    let k = bit_or-eq-add abc d (bit_and-eq-zero 8 abc d (omega) (omega)) in
+    omega

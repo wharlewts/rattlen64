@@ -9,6 +9,7 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 #![total]
+ghost { from native.List use get_elem?, set };
 
 pub mod regs;
 
@@ -103,7 +104,10 @@ impl Bus {
 
     /// Read one byte from physical RDRAM. Out-of-range reads return 0 (no mirroring,
     /// matching real N64 silicon & `nemu64-test`).
-    fn read_rdram_u8(&self, phys: u32) -> u8 {
+    fn read_rdram_u8(&self, phys: u32) -> u8
+        ensures { phys < length self.now.rdram → get_elem? self.now.rdram phys ≡ Some result }
+        ensures { length self.now.rdram ≤ phys → result ≡ 0 }
+    {
         let idx = phys as usize;
         if idx < self.rdram.len() {
             self.rdram[idx]
@@ -113,7 +117,12 @@ impl Bus {
     }
 
     /// Write one byte to physical RDRAM. Out-of-range writes are ignored.
-    fn write_rdram_u8(&mut self, phys: u32, val: u8) {
+    fn write_rdram_u8(&mut self, phys: u32, val: u8)
+        ensures { phys < length self.old.rdram → self.new.rdram ≡ set self.old.rdram phys val }
+        ensures { length self.old.rdram ≤ phys → self.new.rdram ≡ self.old.rdram }
+        ensures { length self.new.rdram ≡ length self.old.rdram }
+        ensures { self.new.rom ≡ self.old.rom }
+    {
         let idx = phys as usize;
         if idx < self.rdram.len() {
             self.rdram[idx] = val;
@@ -193,7 +202,10 @@ impl Bus {
     }
 
     /// Read a byte at physical address `phys` (big-endian N64 memory map).
-    pub fn read_u8(&self, phys: u32) -> u8 {
+    pub fn read_u8(&self, phys: u32) -> u8
+        ensures { phys < 0x03F00000 → phys < length self.now.rdram → get_elem? self.now.rdram phys ≡ Some result }
+        ensures { phys < 0x03F00000 → length self.now.rdram ≤ phys → result ≡ 0 }
+    {
         if phys < RDRAM_REGION_END {
             self.read_rdram_u8(phys)
         } else if phys < 0x0400_0000 {
@@ -249,7 +261,10 @@ impl Bus {
     }
 
     /// Write a byte at physical address `phys`.
-    pub fn write_u8(&mut self, phys: u32, val: u8) {
+    pub fn write_u8(&mut self, phys: u32, val: u8)
+        ensures { phys < 0x03F00000 → phys < length self.old.rdram → self.new.rdram ≡ set self.old.rdram phys val }
+        ensures { phys < 0x03F00000 → length self.old.rdram ≤ phys → self.new.rdram ≡ self.old.rdram }
+    {
         if phys < RDRAM_REGION_END {
             self.write_rdram_u8(phys, val);
         } else if phys < 0x0400_0000 {
