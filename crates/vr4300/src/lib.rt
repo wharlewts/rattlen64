@@ -22,6 +22,7 @@ use rattlen64_bits::{mips_funct, mips_opcode};
 use rattlen64_bus::{kseg_to_phys, Bus};
 
 ghost { from native.List use get_elem? };
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 /// Architectural state of the NEC VR4300i processor core.
 ///
@@ -117,7 +118,23 @@ impl Cpu {
     }
 
     /// Raise a synchronous VR4300i exception (NEC VR4300 Manual §6.3).
-    pub fn raise_exception(&mut self, exc_code: u32, cur_pc: u64, was_delay_slot: bool) {
+    pub fn raise_exception(&mut self, exc_code: u32, cur_pc: u64, was_delay_slot: bool)
+        ensures { self.new.gpr ≡ self.old.gpr × self.new.fpr ≡ self.old.fpr }
+        ensures { self.new.hi ≡ self.old.hi × self.new.lo ≡ self.old.lo }
+        ensures { self.new.in_delay_slot ≡ false }
+        ensures { self.new.next_pc ≡ (self.new.pc + 4) % 0x1_0000_0000_0000_0000 }
+        ensures { self.new.exc_raised ≡ bit_and exc_code 31 }
+        ensures {
+            (s : ℕ) → get_elem? self.old.cop0 12 ≡ Some s →
+            (bit_and s 0x00400000 ≡ 0 → self.new.pc ≡ 0xFFFFFFFF80000180)
+            × (0 < bit_and s 0x00400000 → self.new.pc ≡ 0xFFFFFFFFBFC00380)
+            × (bit_and s 2 ≡ 0 → get_elem? self.new.cop0 12 ≡ Some (bit_or s 2))
+            × (0 < bit_and s 2 → get_elem? self.new.cop0 14 ≡ get_elem? self.old.cop0 14)
+            × (bit_and s 2 ≡ 0 → was_delay_slot ≡ false → get_elem? self.new.cop0 14 ≡ Some cur_pc)
+            × (bit_and s 2 ≡ 0 → was_delay_slot ≡ true →
+                get_elem? self.new.cop0 14 ≡ Some ((cur_pc + 0xFFFF_FFFF_FFFF_FFFC) % 0x1_0000_0000_0000_0000))
+        }
+    {
         let status = self.cop0[cop0::COP0_STATUS];
         if (status & 0x02) == 0 {
             if was_delay_slot {
