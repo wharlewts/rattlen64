@@ -1,2 +1,22 @@
 -- Default proof tactic for rattlen64_rcp_dma.
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from RattleGenerated.Prelude use ThisTarget
+from Prim.Native.Nat use ◌/◌
+from native.Bits use
+    bit_and-two-pow-sub-one
+use Rattle.rattlen64_rcp_dma.crate.needs as needs
+
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub sp-sp_dma_row_len-returns-clause-unnamed-3 {𝓁} : needs.sp-sp_dma_row_len-returns-clause-unnamed-3-goal {𝓁}
+sp-sp_dma_row_len-returns-clause-unnamed-3 known =
+    omega (bit_and-two-pow-sub-one 9 (known.args.val / 8))
+
+pub sp-sp_dma_row_count-returns-clause-unnamed-3 {𝓁} : needs.sp-sp_dma_row_count-returns-clause-unnamed-3-goal {𝓁}
+sp-sp_dma_row_count-returns-clause-unnamed-3 known =
+    omega (bit_and-two-pow-sub-one 8 (known.args.val / 4096))
+
+pub sp-sp_dma_skip-returns-clause-unnamed-2 {𝓁} : needs.sp-sp_dma_skip-returns-clause-unnamed-2-goal {𝓁}
+sp-sp_dma_skip-returns-clause-unnamed-2 known =
+    omega (bit_and-two-pow-sub-one 9 (known.args.val / 8388608))

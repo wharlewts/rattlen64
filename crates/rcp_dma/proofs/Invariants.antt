@@ -1,0 +1,21 @@
+-- Both row and byte steps preserve the source or destination extent.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattlen64_rcp_dma.crate.given use
+    sp-sp_dma_rdram_to_sp-given,
+    sp-sp_dma_sp_to_rdram-given
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub sp-sp_dma_rdram_to_sp {𝓁} : sp-sp_dma_rdram_to_sp-given {𝓁, _}
+sp-sp_dma_rdram_to_sp = record {
+  loop-r = λ now. now.bus.old.rdram ≡ now.args.bus.old.rdram;
+  loop-i = λ now. now.bus.old.rdram ≡ now.args.bus.old.rdram;
+}
+
+abbrev pub sp-sp_dma_sp_to_rdram {𝓁} : sp-sp_dma_sp_to_rdram-given {𝓁, _}
+sp-sp_dma_sp_to_rdram = record {
+  loop-r = λ now. length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
+  loop-i = λ now. length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
+}

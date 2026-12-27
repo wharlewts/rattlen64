@@ -5,10 +5,17 @@
 //! NEC VR4300 User's Manual §11.3.
 #![dialect(Rust)]
 
+ghost { from native.List use get_elem?, length };
+
 use crate::{dcache_index, dcache_line_base, dcache_offset, dcache_tag, peek_rdram_u8, Cache};
 
 /// Write one byte to backing RDRAM (out-of-range writes ignored, no mirroring).
-fn write_rdram_u8(rdram: &mut [u8], paddr: u32, val: u8) {
+fn write_rdram_u8(rdram: &mut [u8], paddr: u32, val: u8)
+    ensures { length rdram.new ≡ length rdram.old }
+    ensures { length rdram.old ≤ paddr → rdram.new ≡ rdram.old }
+    ensures { paddr < length rdram.old → get_elem? rdram.new paddr ≡ Some val }
+    ensures { (i : ℕ) → ¬ (i ≡ paddr) → get_elem? rdram.new i ≡ get_elem? rdram.old i }
+{
     let idx = paddr as usize;
     if idx < rdram.len() {
         rdram[idx] = val;

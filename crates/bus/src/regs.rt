@@ -417,7 +417,14 @@ impl SpRegs {
     /// The skip field survives the last row, count drains to zero and the
     /// 8-byte length counter underflows. Reads of both LEN aliases agree.
     /// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RSP.vhd#L602-L634
-    pub fn finish_dma(&mut self, mem: u32, dram: u32, request: u32) {
+    pub fn finish_dma(&mut self, mem: u32, dram: u32, request: u32)
+        ensures { self.new.current_mem ≡ ((mem / 8) % 1024) * 8 }
+        ensures { self.new.current_dram ≡ ((dram / 8) % 2097152) * 8 }
+        ensures { self.new.rd_len ≡ (request / 8388608) * 8388608 + 4088 }
+        ensures { self.new.wr_len ≡ self.new.rd_len }
+        ensures { self.new.dma_busy ≡ 0 × self.new.dma_full ≡ 0 }
+        ensures { self.new.status ≡ self.old.status × self.new.pc ≡ self.old.pc }
+    {
         self.current_mem = mem & 0x1FF8;
         self.current_dram = dram & 0x00FF_FFF8;
         self.rd_len = (request & 0xFF80_0000) | 0x0FF8;

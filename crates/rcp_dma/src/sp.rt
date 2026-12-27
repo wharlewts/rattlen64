@@ -5,6 +5,8 @@
 //! - https://n64brew.dev/wiki/Reality_Signal_Processor
 #![dialect(Rust)]
 
+ghost { from native.List use length };
+
 use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_SP};
 use crate::{DmaFootprint, DmaLog, DmaSource};
 use rattlen64_bus::Bus;
@@ -13,6 +15,7 @@ use rattlen64_bus::Bus;
 pub fn sp_dma_row_len(val: u32) -> u32
     ensures { 8 ≤ result }
     ensures { result ≤ 4096 }
+    ensures { result ≡ ((val / 8) % 512 + 1) * 8 }
 {
     (((val >> 3) & 0x1FF) + 1) * 8
 }
@@ -21,6 +24,7 @@ pub fn sp_dma_row_len(val: u32) -> u32
 pub fn sp_dma_row_count(val: u32) -> u32
     ensures { 1 ≤ result }
     ensures { result ≤ 256 }
+    ensures { result ≡ (val / 4096) % 256 + 1 }
 {
     ((val >> 12) & 0xFF) + 1
 }
@@ -28,6 +32,7 @@ pub fn sp_dma_row_count(val: u32) -> u32
 /// Decode SP DMA RDRAM skip stride in bytes (`0..=4088`, 8-byte aligned; `RSP.vhd:412,606`).
 pub fn sp_dma_skip(val: u32) -> u32
     ensures { result ≤ 4088 }
+    ensures { result ≡ ((val / 8388608) % 512) * 8 }
 {
     ((val >> 23) & 0x1FF) * 8
 }
@@ -45,7 +50,14 @@ fn read_sp_bank_u8(bus: &Bus, is_imem: bool, off: u32) -> u8 {
 }
 
 /// Write one byte to SP DMEM (`bank == 0`) or SP IMEM (`bank != 0`), wrapped to 4 KiB.
-fn write_sp_bank_u8(bus: &mut Bus, is_imem: bool, off: u32, val: u8) {
+fn write_sp_bank_u8(bus: &mut Bus, is_imem: bool, off: u32, val: u8)
+    ensures { bus.new.rdram ≡ bus.old.rdram }
+    ensures { bus.new.sp ≡ bus.old.sp × bus.new.mi ≡ bus.old.mi }
+    ensures { is_imem ≡ true → bus.new.sp_dmem ≡ bus.old.sp_dmem }
+    ensures { is_imem ≡ false → bus.new.sp_imem ≡ bus.old.sp_imem }
+    ensures { length bus.new.sp_imem ≡ length bus.old.sp_imem }
+    ensures { length bus.new.sp_dmem ≡ length bus.old.sp_dmem }
+{
     let idx = (off & 0x0FFF) as usize;
     if is_imem {
         if idx < bus.sp_imem.len() { bus.sp_imem[idx] = val; }
@@ -63,7 +75,11 @@ pub fn sp_clear_irq(bus: &mut Bus) {
 ///
 /// Reads directly from `bus.rdram` (bypassing VR4300i D-cache!), supports count/skip stride,
 /// updates SP registers, and raises `MI_INTR_SP`. Zero RDRAM write footprint.
-pub fn sp_dma_rdram_to_sp(bus: &mut Bus, rd_len_val: u32) -> u32 {
+pub fn sp_dma_rdram_to_sp(bus: &mut Bus, rd_len_val: u32) -> u32
+    ensures { bus.new.rdram ≡ bus.old.rdram }
+    ensures { bus.new.sp.dma_busy ≡ 0 × bus.new.sp.dma_full ≡ 0 }
+    ensures { bus.new.sp.rd_len ≡ bus.new.sp.wr_len }
+{
     let row_len = sp_dma_row_len(rd_len_val);
     let count = sp_dma_row_count(rd_len_val);
     let skip = sp_dma_skip(rd_len_val);
@@ -94,7 +110,12 @@ pub fn sp_dma_rdram_to_sp(bus: &mut Bus, rd_len_val: u32) -> u32 {
 ///
 /// Writes directly to `bus.rdram` (bypassing VR4300i D-cache!), records each row's exact
 /// `[row_start, row_end)` write footprint in `log`, updates SP registers, and raises `MI_INTR_SP`.
-pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> DmaFootprint {
+pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> DmaFootprint
+    ensures { bus.new.sp_dmem ≡ bus.old.sp_dmem × bus.new.sp_imem ≡ bus.old.sp_imem }
+    ensures { length bus.new.rdram ≡ length bus.old.rdram }
+    ensures { bus.new.sp.dma_busy ≡ 0 × bus.new.sp.dma_full ≡ 0 }
+    ensures { bus.new.sp.rd_len ≡ bus.new.sp.wr_len }
+{
     let row_len = sp_dma_row_len(wr_len_val);
     let count = sp_dma_row_count(wr_len_val);
     let skip = sp_dma_skip(wr_len_val);

@@ -3,7 +3,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from native.List use elements, lengths, get_elem?-eq-get_or, get_or-eq_default
-from native.Bits use bit_and-eq-zero, bit_or-eq-add, bit_and-two-pow-sub-one
+from native.Bits use bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero, mul-two-pow-bit_or, bit_and-bit_not-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-two-pow-sub-one
 from Prim.Native.Nat use ◌*◌, ◌%◌, ◌/◌, bit_or
 use Rattle.rattlen64_bus.crate.needs as needs
 pub ruleset default_tactic = (auto, elements, lengths)
@@ -58,3 +58,25 @@ impl-Bus-write_u64-returns known =
     let m0 = bit_and-two-pow-sub-one 32 known.args.val in
     let m32 = bit_and-two-pow-sub-one 32 (known.args.val / 4294967296) in
     grind default_tactic
+
+pub regs-impl-SpRegs-finish_dma-returns {𝓁} : needs.regs-impl-SpRegs-finish_dma-returns-goal {𝓁}
+regs-impl-SpRegs-finish_dma-returns known =
+    grind (bit_and-div-two-pow 3 known.args.mem 8184,
+           bit_and-mod-two-pow 3 known.args.mem 8184,
+           bit_and-zero (known.args.mem % 8),
+           bit_and-two-pow-sub-one 10 (known.args.mem / 8))
+
+pub regs-impl-SpRegs-finish_dma-returns-clause-unnamed-2 {𝓁} : needs.regs-impl-SpRegs-finish_dma-returns-clause-unnamed-2-goal {𝓁}
+regs-impl-SpRegs-finish_dma-returns-clause-unnamed-2 known =
+    grind (bit_and-div-two-pow 3 known.args.dram 16777208,
+           bit_and-mod-two-pow 3 known.args.dram 16777208,
+           bit_and-zero (known.args.dram % 8),
+           bit_and-two-pow-sub-one 21 (known.args.dram / 8))
+
+pub regs-impl-SpRegs-finish_dma-returns-clause-unnamed-3 {𝓁} : needs.regs-impl-SpRegs-finish_dma-returns-clause-unnamed-3-goal {𝓁}
+regs-impl-SpRegs-finish_dma-returns-clause-unnamed-3 known =
+    grind (bit_and-div-two-pow 23 known.args.request 4286578688,
+           bit_and-mod-two-pow 23 known.args.request 4286578688,
+           bit_and-zero (known.args.request % 8388608),
+           bit_and-two-pow-sub-one 9 (known.args.request / 8388608),
+           mul-two-pow-bit_or 23 (known.args.request / 8388608) 4088 (omega))

@@ -10,6 +10,8 @@
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_instrcache.vhd
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
 #![dialect(Rust)]
+
+ghost { from native.List use get_elem?, length };
 #![targets("x86_64-linux")]
 #![total]
 
@@ -149,7 +151,9 @@ pub fn dcache_tag(paddr: u32) -> u32
 /// Reconstruct 16-byte-aligned writeback physical address from `(tag, index)`.
 /// Per `cpu_datacache.vhd:325` (`tag_compare(19 downto 0) & RW_addr(11 downto 4) & "0000"`),
 /// bit 12 comes from `tag[0]` and bits 11..4 come from `index[7:0]`.
-pub fn dcache_line_base(tag: u32, index: usize) -> u32 {
+pub fn dcache_line_base(tag: u32, index: usize) -> u32
+    ensures { result ≡ (tag % 1048576) * 4096 + (index % 256) * 16 }
+{
     ((tag & 0x000F_FFFF) << 12) | (((index as u32) & 0xFF) << 4)
 }
 
@@ -168,7 +172,9 @@ pub fn icache_offset(paddr: u32) -> usize
 }
 
 /// Reconstruct 32-byte-aligned I-cache writeback physical address from `(tag, index)`.
-pub fn icache_line_base(tag: u32, index: usize) -> u32 {
+pub fn icache_line_base(tag: u32, index: usize) -> u32
+    ensures { result ≡ (tag % 1048576) * 4096 + (index % 128) * 32 }
+{
     ((tag & 0x000F_FFFF) << 12) | (((index as u32) & 0x7F) << 5)
 }
 
@@ -181,31 +187,50 @@ pub fn icache_tag(paddr: u32) -> u32
 
 /// Encode `(valid, dirty, tag)` into VR4300i COP0 `TagLo` (reg 28):
 /// `TagLo[27:8] = PTagLo[19:0]`, `TagLo[7] = Valid`, `TagLo[6] = Dirty` (`cpu_cop0.vhd:456-457`).
-pub fn taglo_encode(valid: bool, dirty: bool, tag: u32) -> u32 {
+pub fn taglo_encode(valid: bool, dirty: bool, tag: u32) -> u32
+    ensures {
+        (result / 256 ≡ tag % 1048576)
+        × (result % 64 ≡ 0)
+        × (valid ≡ false → (result / 128) % 2 ≡ 0)
+        × (valid ≡ true → (result / 128) % 2 ≡ 1)
+        × (dirty ≡ false → (result / 64) % 2 ≡ 0)
+        × (dirty ≡ true → (result / 64) % 2 ≡ 1)
+    }
+{
     let v = if valid { 0x80u32 } else { 0u32 };
     let d = if dirty { 0x40u32 } else { 0u32 };
     ((tag & 0x000F_FFFF) << 8) | v | d
 }
 
 /// Extract Valid bit (`TagLo[7]`) from VR4300i COP0 `TagLo`.
-pub fn taglo_valid(tag_lo: u32) -> bool {
+pub fn taglo_valid(tag_lo: u32) -> bool
+    ensures { (tag_lo / 128) % 2 ≡ 0 → result ≡ false }
+    ensures { (tag_lo / 128) % 2 ≡ 1 → result ≡ true }
+{
     (tag_lo & 0x80) != 0
 }
 
 /// Extract Dirty bit (`TagLo[6]`) from VR4300i COP0 `TagLo`.
-pub fn taglo_dirty(tag_lo: u32) -> bool {
+pub fn taglo_dirty(tag_lo: u32) -> bool
+    ensures { (tag_lo / 64) % 2 ≡ 0 → result ≡ false }
+    ensures { (tag_lo / 64) % 2 ≡ 1 → result ≡ true }
+{
     (tag_lo & 0x40) != 0
 }
 
 /// Extract 20-bit physical tag (`TagLo[27:8]`) from VR4300i COP0 `TagLo`.
 pub fn taglo_addr(tag_lo: u32) -> u32
     ensures { result < 1048576 }
+    ensures { result ≡ (tag_lo / 256) % 1048576 }
 {
     (tag_lo >> 8) & 0x000F_FFFF
 }
 
 /// Side-effect-free backing RDRAM byte read (out-of-range returns 0, no mirroring).
-pub fn peek_rdram_u8(rdram: &[u8], paddr: u32) -> u8 {
+pub fn peek_rdram_u8(rdram: &[u8], paddr: u32) -> u8
+    ensures { length rdram.now ≤ paddr → result ≡ 0 }
+    ensures { paddr < length rdram.now → get_elem? rdram.now paddr ≡ Some result }
+{
     let idx = paddr as usize;
     if idx < rdram.len() {
         rdram[idx]
