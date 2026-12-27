@@ -97,3 +97,22 @@ still passed when a temporary mutation replaced the wrap at PC zero
 with zero. The ninth group caught the error and the smoke target failed.
 All 13 smoke suites passed on the unchanged console. The helper's
 formal contract still omits the non-nested delay-slot case.
+
+## Interrupt masks and floating-point inputs
+
+The [coherence smoke test](../tools/coherence_smoke/src/main.rt) writes
+all 4,096 mask commands against each of 64 initial masks. Pending bits
+start equal to the initial mask. The test compares mask readback,
+pending bit preservation and interrupt eligibility in all 262,144
+combinations. Simultaneous set and clear assume set wins, **UNPINNED**.
+These direct register calls use no CPU steps, ROM or controller.
+Misrouting the DP set bit to PI failed only the new group.
+
+The [pipeline smoke test](../tools/pipeline_smoke/src/main.rt) issues
+one MUL.S with inputs `0x007FFFFF` and `0x40000000` in each timing
+mode with FS clear and set. These synthetic cases use NTSC, 4 MiB,
+no ROM and no controller. The C arithmetic oracle returned `0x00FFFFFE`
+at round-to-nearest in both FS settings. The modeled CPU raised FPE,
+set the unimplemented-operation cause and preserved the destination.
+Bypassing the first operand check left the previous 12 groups green
+and failed this new one. All 13 smoke suites passed without mutations.

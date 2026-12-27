@@ -25,6 +25,21 @@ fn setup(first: u32, second: u32, pipeline: bool) -> N64 {
     n
 }
 
+// MUL.S f6,f2,f4. The value-only oracle can normalize the product,
+// but the COP1 input check must trap before writing a result.
+// https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+fn subnormal_input(fs: u32, pipeline: bool) -> bool {
+    let mut n = setup(0x4604_1182, 0, pipeline);
+    n.cop0.status = 0x2400_0000;
+    n.cpu.fcsr = fs;
+    n.cpu.fpr[2] = 0x007F_FFFF;
+    n.cpu.fpr[4] = 0x4000_0000;
+    n.cpu.fpr[6] = 0x1234_5678;
+    n.step();
+    n.cop0.cause & 0x7C == 0x3C && n.cop0.epc == PC
+        && n.cpu.fcsr & 0x0002_0000 != 0 && n.cpu.fpr[6] == 0x1234_5678
+}
+
 fn dependency(next: u32, delay: u64, value: u64) -> bool {
     let mut n = setup(LW, next, true);
     n.step();
@@ -261,8 +276,11 @@ fn main() {
     let cache = cache_control();
     println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={} fetch={} rectangles={} cop2={} triangles={}",
         dep, uncached, legacy, branch, fault, ram, cache, dma, fetch, rect, cop2, tri);
-    if dep && uncached && legacy && branch && fault && ram && cache && dma && fetch && rect && cop2 && tri {
-        println!("PIPELINE_SMOKE ALL 12/12 PASSED");
+    let cop1 = subnormal_input(0, false) && subnormal_input(0, true)
+        && subnormal_input(0x0100_0000, false) && subnormal_input(0x0100_0000, true);
+    println!("cop1 subnormal input={}", cop1);
+    if cop1 && dep && uncached && legacy && branch && fault && ram && cache && dma && fetch && rect && cop2 && tri {
+        println!("PIPELINE_SMOKE ALL 13/13 PASSED");
     } else {
         println!("PIPELINE_SMOKE FAILED");
     }

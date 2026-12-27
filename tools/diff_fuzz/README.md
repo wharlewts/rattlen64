@@ -60,3 +60,11 @@ Store the reports outside this temporary build directory.
 Each comparison uses `I_synthetic`, one operation per vector, no ROM,
 no controllers and software oracles. The fixed edge cases repeat
 between seeds. The total comparison count includes those repetitions.
+
+### COP1 result scope
+
+The arithmetic track compares result bits. It does not issue guest
+instructions or check FCSR and exception delivery. For example, an
+operation with a subnormal input can yield a normal product in the
+value oracle while COP1 raises an exception before writing the result.
+See the [single-instruction control](../../docs/window15.md#interrupt-masks-and-floating-point-inputs).

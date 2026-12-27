@@ -373,6 +373,32 @@ fn litmus_c07() -> bool {
         && is_coherent_u32(&cache, &bus.rdram, TARGET_PHYS)
 }
 
+// Exhaust the six mask pairs. Set wins on simultaneous commands in
+// this model. That conflict rule remains UNPINNED on hardware.
+// https://n64brew.dev/wiki/MIPS_Interface
+fn mi_mask_commands() -> bool {
+    let mut mi = rattlen64_bus::regs::MiRegs::new();
+    for initial in 0u32..64 {
+        for command in 0u32..4096 {
+            mi.mask = initial;
+            mi.intr = initial;
+            let mut expected = initial;
+            for bit in 0u32..6 {
+                let pair = (command >> bit.wrapping_mul(2)) & 3;
+                let flag = 1u32 << bit;
+                if pair == 1 { expected &= !flag; }
+                if pair >= 2 { expected |= flag; }
+            }
+            mi_write_mask(&mut mi, command);
+            if mi.read(0x0C) != expected || mi.intr != initial
+                || mi_irq_pending(&mi) != ((expected & initial) != 0) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 #[unconfined]
 fn main() {
     let c01 = litmus_c01();
@@ -382,6 +408,7 @@ fn main() {
     let c05 = litmus_c05();
     let c06 = litmus_c06();
     let c07 = litmus_c07();
+    let masks = mi_mask_commands();
 
     println!("C01_CACHED_WRITE_VS_UNCACHED_RDRAM:     {}", c01);
     println!("C02_CONFLICT_EVICTION_INDEX_292:        {}", c02);
@@ -391,7 +418,8 @@ fn main() {
     println!("C06_CACHE_OPS_HIT_INDEX_CDE_ICACHE:     {}", c06);
     println!("C07_MSB_STORE_93_92_NONINTERFERENCE:    {}", c07);
 
-    if c01 && c02 && c03 && c04 && c05 && c06 && c07 {
+    println!("MI_MASK_COMMANDS:                       {}", masks);
+    if c01 && c02 && c03 && c04 && c05 && c06 && c07 && masks {
         println!("ALL_C01_C07_LITMUS_TESTS_PASSED");
     } else {
         println!("COHERENCE_LITMUS_TEST_FAILED");
