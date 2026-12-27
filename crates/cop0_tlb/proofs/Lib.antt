@@ -1,6 +1,25 @@
 -- Default proof tactic for rattlen64_cop0_tlb.
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
-from native.List use elements, get_elem?, lengths
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
-pub ruleset default_tactic = (auto, at_set_same, at_set_other, elements, lengths)
+from RattleGenerated.Prelude use ThisTarget
+from native.Bits use
+    bit_and-two-pow-sub-one
+use Rattle.rattlen64_cop0_tlb.crate.needs as needs
+
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub cop0-next_random-returns {𝓁} : needs.cop0-next_random-returns-goal {𝓁}
+cop0-next_random-returns known =
+    grind (bit_and-two-pow-sub-one 5 known.args.random)
+
+pub cop0-next_random-returns-clause-unnamed-2 {𝓁} : needs.cop0-next_random-returns-clause-unnamed-2-goal {𝓁}
+cop0-next_random-returns-clause-unnamed-2 known =
+    grind (bit_and-two-pow-sub-one 5 known.args.random)
+
+pub cop0-impl-Cop0-set_wired-returns {𝓁} : needs.cop0-impl-Cop0-set_wired-returns-goal {𝓁}
+cop0-impl-Cop0-set_wired-returns known =
+    grind (bit_and-two-pow-sub-one 5 known.args.val)
+
+pub cop0-impl-Cop0-tick_random-returns-clause-unnamed-3 {𝓁} : needs.cop0-impl-Cop0-tick_random-returns-clause-unnamed-3-goal {𝓁}
+cop0-impl-Cop0-tick_random-returns-clause-unnamed-3 known =
+    grind (bit_and-two-pow-sub-one 6 known.wrapping_sub.result)

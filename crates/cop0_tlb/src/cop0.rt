@@ -5,6 +5,7 @@
 //! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 5
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_or };
 
 /// Pipeline model only. The write PClock and the next PClock form an
 /// UNPINNED write window for Count and Compare.
@@ -58,6 +59,8 @@ pub const MODE_USER: u32 = 2;
 /// wraps to `31` (NEC VR4300 Manual §5.3.2; `N64_MiSTer` `cpu_cop0.vhd`).
 pub fn next_random(random: u32, wired: u32) -> u32
     requires { wired ≤ 31 }
+    ensures { random % 32 ≤ wired → result ≡ 31 }
+    ensures { wired < random % 32 → result + 1 ≡ random % 32 }
     ensures { wired ≤ result × result ≤ 31 }
 {
     let r = random & 0x1F;
@@ -147,6 +150,8 @@ impl Cop0 {
 
     /// Set `Wired` (low 5 bits, `0..=31`) and reset `Random = 31` per VR4300i spec.
     pub fn set_wired(&mut self, val: u32)
+        ensures { self.new.wired ≡ val % 32 }
+        ensures { self.new.count ≡ self.old.count × self.new.cause ≡ self.old.cause }
         ensures {
             self.new.wired ≤ 31
                 × self.new.random ≡ 31
@@ -160,6 +165,10 @@ impl Cop0 {
     /// Step the `Random` register by one cycle, staying strictly in `[Wired..=31]`.
     pub fn tick_random(&mut self) -> u32
         requires { self.old.wired ≤ 31 }
+        ensures { self.old.random % 32 ≤ self.old.wired → result ≡ 31 }
+        ensures { self.old.wired < self.old.random % 32 → result + 1 ≡ self.old.random % 32 }
+        ensures { self.new.random_oob ≡ (self.old.random_oob + 63) % 64 }
+        ensures { self.new.count ≡ self.old.count × self.new.cause ≡ self.old.cause }
         ensures {
             self.new.wired ≡ self.old.wired
                 × self.new.wired ≤ result
@@ -206,7 +215,19 @@ impl Cop0 {
 
     /// Advance `Count` by `delta` count ticks; assert `Cause.IP7` if `Compare`
     /// is matched on any tick in `(old_count, old_count + delta]` (mod 2^32).
-    pub fn tick_count_by(&mut self, delta: u32) -> bool {
+    pub fn tick_count_by(&mut self, delta: u32) -> bool
+        ensures { self.new.status ≡ self.old.status × self.new.epc ≡ self.old.epc }
+        ensures { self.new.random ≡ self.old.random × self.new.wired ≡ self.old.wired }
+        ensures { self.new.count ≡ (self.old.count + delta) % 4294967296 }
+        ensures { self.new.compare ≡ self.old.compare × self.new.count_half ≡ self.old.count_half }
+        ensures { self.new.count_write_clocks ≡ self.old.count_write_clocks × self.new.compare_write_clocks ≡ self.old.compare_write_clocks }
+        ensures { result ≡ false → self.new.cause ≡ self.old.cause }
+        ensures { result ≡ true → self.new.cause ≡ bit_or self.old.cause 32768 }
+        ensures { self.old.count < self.old.compare → (result ≡ true → self.old.compare ≤ self.old.count + delta) }
+        ensures { self.old.count < self.old.compare → (self.old.compare ≤ self.old.count + delta → result ≡ true) }
+        ensures { self.old.compare ≤ self.old.count → (result ≡ true → self.old.compare + 4294967296 ≤ self.old.count + delta) }
+        ensures { self.old.compare ≤ self.old.count → (self.old.compare + 4294967296 ≤ self.old.count + delta → result ≡ true) }
+    {
         if delta == 0 {
             return false;
         }
@@ -221,12 +242,34 @@ impl Cop0 {
     }
 
     /// Advance `Count` by 1 tick; assert `Cause.IP7` when `Count == Compare`.
-    pub fn tick_count(&mut self) -> bool {
+    pub fn tick_count(&mut self) -> bool
+        ensures { self.new.compare ≡ self.old.compare }
+        ensures { self.new.count_write_clocks ≡ self.old.count_write_clocks }
+        ensures { self.new.compare_write_clocks ≡ self.old.compare_write_clocks }
+        ensures { self.new.status ≡ self.old.status × self.new.epc ≡ self.old.epc }
+        ensures { result ≡ true → self.new.count ≡ self.old.compare }
+        ensures { result ≡ true → self.new.cause ≡ bit_or self.old.cause 32768 }
+        ensures { result ≡ false → self.new.cause ≡ self.old.cause }
+        ensures { self.new.count ≡ (self.old.count + 1) % 4294967296 }
+        ensures { self.new.count_half ≡ self.old.count_half }
+        ensures { self.new.count ≡ self.old.compare → result ≡ true }
+    {
         self.tick_count_by(1)
     }
 
     /// Advance by 1 VR4300i PClock cycle (`Count` increments every 2 PClock cycles).
-    pub fn tick_pclock(&mut self) -> bool {
+    pub fn tick_pclock(&mut self) -> bool
+        ensures { self.new.compare ≡ self.old.compare }
+        ensures { self.new.count_write_clocks ≡ self.old.count_write_clocks }
+        ensures { self.new.compare_write_clocks ≡ self.old.compare_write_clocks }
+        ensures { self.new.status ≡ self.old.status × self.new.epc ≡ self.old.epc }
+        ensures { result ≡ true → self.new.count ≡ self.old.compare }
+        ensures { result ≡ true → self.new.cause ≡ bit_or self.old.cause 32768 }
+        ensures { result ≡ false → self.new.cause ≡ self.old.cause }
+        ensures { self.old.count_half ≡ false → self.new.count_half ≡ true × self.new.count ≡ self.old.count × result ≡ false }
+        ensures { self.old.count_half ≡ true → self.new.count_half ≡ false × self.new.count ≡ (self.old.count + 1) % 4294967296 }
+        ensures { self.old.count_half ≡ true → self.new.count ≡ self.old.compare → result ≡ true }
+    {
         if self.count_half {
             self.count_half = false;
             self.tick_count()
