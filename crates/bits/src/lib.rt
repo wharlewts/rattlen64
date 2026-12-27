@@ -569,7 +569,13 @@ fn sqrt_step1(r: u64, q: u64, rad: u64) -> (u64, u64, u64)
     }
 }
 
-fn sqrt_step5(r: u64, q: u64, rad: u64) -> (u64, u64, u64) {
+fn sqrt_step5(r: u64, q: u64, rad: u64) -> (u64, u64, u64)
+    ensures {
+        result.2 ≡ (rad * 1024) % 18446744073709551616
+            × ((q < 144115188075855872 × r ≤ 2 * q)
+                → result.0 ≤ 2 * result.1 × 32 * q ≤ result.1 × result.1 ≤ 32 * q + 31)
+    }
+{
     let (r1, q1, d1) = sqrt_step1(r, q, rad);
     let (r2, q2, d2) = sqrt_step1(r1, q1, d1);
     let (r3, q3, d3) = sqrt_step1(r2, q2, d2);
@@ -577,14 +583,26 @@ fn sqrt_step5(r: u64, q: u64, rad: u64) -> (u64, u64, u64) {
     sqrt_step1(r4, q4, d4)
 }
 
-fn sqrt_step11(r: u64, q: u64, rad: u64) -> (u64, u64, u64) {
+fn sqrt_step11(r: u64, q: u64, rad: u64) -> (u64, u64, u64)
+    ensures {
+        result.2 ≡ (rad * 4194304) % 18446744073709551616
+            × ((q < 2251799813685248 × r ≤ 2 * q)
+                → result.0 ≤ 2 * result.1 × 2048 * q ≤ result.1 × result.1 ≤ 2048 * q + 2047)
+    }
+{
     let (r1, q1, d1) = sqrt_step5(r, q, rad);
     let (r2, q2, d2) = sqrt_step5(r1, q1, d1);
     sqrt_step1(r2, q2, d2)
 }
 
 /// Exact 26-bit digit-by-digit binary square root (for `f32_sqrt`).
-fn sqrt_step26(rad: u64) -> (u64, u64, u64) {
+fn sqrt_step26(rad: u64) -> (u64, u64, u64)
+    ensures {
+        result.0 ≤ 2 * result.1
+            × result.1 < 67108864
+            × result.2 ≡ (rad * 4503599627370496) % 18446744073709551616
+    }
+{
     let (r1, q1, d1) = sqrt_step11(0, 0, rad);
     let (r2, q2, d2) = sqrt_step11(r1, q1, d1);
     let (r3, q3, d3) = sqrt_step1(r2, q2, d2);
@@ -594,7 +612,13 @@ fn sqrt_step26(rad: u64) -> (u64, u64, u64) {
 }
 
 /// Exact 55-bit digit-by-digit binary square root (for `f64_sqrt`).
-pub fn sqrt_step55(rad: u64) -> (u64, u64, u64) {
+pub fn sqrt_step55(rad: u64) -> (u64, u64, u64)
+    ensures {
+        result.0 ≤ 2 * result.1
+            × result.1 < 36028797018963968
+            × result.2 ≡ 0
+    }
+{
     let (r1, q1, d1) = sqrt_step11(0, 0, rad);
     let (r2, q2, d2) = sqrt_step11(r1, q1, d1);
     let (r3, q3, d3) = sqrt_step11(r2, q2, d2);
