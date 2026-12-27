@@ -16,9 +16,9 @@ INPUTS = {
 }
 
 
-def connections(source):
+def connections(source, *, boot_count=False):
     drive = dict(clk93="clk", ce="'1'", executeNew="'1'", reset="rst", SS_reset="sr",
-                 DISABLE_BOOTCOUNT="'1'", irqTrigger="irq", writeEnable="we",
+                 DISABLE_BOOTCOUNT="'0'" if boot_count else "'1'", irqTrigger="irq", writeEnable="we",
                  regIndex="idx", writeValue="val", cop0_export="regs")
     pins = []
     for name, mode, kind in re.findall(r"^\s*(\w+)\s*:\s+(in|out)\s+(\w+)",
@@ -52,7 +52,26 @@ def check(log):
     return rows
 
 
-def run(root, ghdl, work):
+def check_boot_count(normal, calibrated):
+    """Only the first Count write may set the boot calibration nibble."""
+    if len(normal) != 86 or len(calibrated) != len(normal):
+        raise ValueError("incomplete paired Count experiment")
+    for edge, (before, after) in enumerate(zip(normal, calibrated), 1):
+        expected = before.split()
+        if len(expected) != 6:
+            raise ValueError(f"malformed baseline at edge {edge}")
+        if 5 <= edge <= 11:
+            # The hidden divider occupies bit zero, so internal [24:21]
+            # maps to [23:20] of the exported Count register.
+            base = 100 if edge <= 9 else 101
+            if expected[2] != f"{base:08X}":
+                raise ValueError(f"unexpected baseline Count at edge {edge}")
+            expected[2] = f"{base | 0x00F00000:08X}"
+        if expected != after.split():
+            raise ValueError(f"unexpected calibration response at edge {edge}")
+
+
+def run(root, ghdl, work, *, boot_count=False):
     for name, digest in INPUTS.items():
         data = (root / "rtl" / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
@@ -64,7 +83,7 @@ def run(root, ghdl, work):
     (work / "stub.vhd").write_text("library ieee; use ieee.std_logic_1164.all;\n" + interface +
         "architecture stub of RamMLAB is begin q <= (others => '0'); end;\n")
     bench = Path(__file__).with_name("cop0_probe.vhd.in").read_text()
-    pins = connections((work / "cpu_cop0.vhd").read_text())
+    pins = connections((work / "cpu_cop0.vhd").read_text(), boot_count=boot_count)
     (work / "tb.vhd").write_text(bench.replace("@PINS@", pins))
     flags = ["--std=08", "-frelaxed"]
     subprocess.run([ghdl, "-a", *flags, "--work=mem", "stub.vhd"], cwd=work, check=True)
@@ -79,7 +98,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
     parser.add_argument("--ghdl", default="ghdl")
+    parser.add_argument("--compare-boot-count", action="store_true",
+                        help="repeat with first-write calibration enabled and check all 86 pairs")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        for i, row in enumerate(run(args.checkout, args.ghdl, Path(tmp)), 1):
-            print(i, row)
+        rows = run(args.checkout, args.ghdl, Path(tmp))
+    if args.compare_boot_count:
+        with tempfile.TemporaryDirectory() as tmp:
+            calibrated = run(args.checkout, args.ghdl, Path(tmp), boot_count=True)
+        check_boot_count(rows, calibrated)
+    for i, row in enumerate(rows, 1):
+        print(i, row)
+        if args.compare_boot_count:
+            print("calibrated", i, calibrated[i-1])

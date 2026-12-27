@@ -265,3 +265,8 @@ the unused TLB RAM, and simulates COP0 in a temporary directory. Output
 columns are rising edge, destination register (zero for no write), data,
 Count and Compare in hex, IP7 and IRQ. See [the report](../../docs/window17.md)
 for assumptions and the separate [VI pattern checks](../../docs/rdp17.md).
+
+Add `--compare-boot-count` to repeat those 86 edges with first-write
+calibration enabled. The [Window 27 source checks](../../docs/window27-reviews.md)
+also cover MiSTer instruction tags and isolated CPU paths from external
+ares and CEN64 checkouts. All three probes run without ROMs.

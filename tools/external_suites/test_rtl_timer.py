@@ -1,7 +1,7 @@
 """Synthetic observation controls for the optional GHDL experiment."""
 import unittest
 
-from rtl_timer import check
+from rtl_timer import check, check_boot_count
 
 
 class RTLProbe(unittest.TestCase):
@@ -24,3 +24,22 @@ class RTLProbe(unittest.TestCase):
             bad[edge-1] = bad[edge-1][:-2] + ("0'" if bad[edge-1].endswith("1'") else "1'")
             with self.subTest(edge=edge), self.assertRaises(ValueError):
                 check("\n".join(bad))
+
+    def test_boot_count(self):
+        rows = ["0 0 00000000 00000000 '0' '0'"] * 86
+        calibrated = rows.copy()
+        for i in range(4, 11):
+            value = 100 if i < 9 else 101
+            rows[i] = f"0 0 {value:08X} 00000000 '0' '0'"
+            calibrated[i] = rows[i].replace("0000006", "00F0006")
+        check_boot_count(rows, calibrated)
+        for edge in (4, 5, 10, 11, 12, 86):
+            altered = calibrated.copy()
+            altered[edge-1] = rows[edge-1] if 5 <= edge <= 11 else calibrated[4]
+            with self.subTest(edge=edge), self.assertRaises(ValueError):
+                check_boot_count(rows, altered)
+        with self.assertRaises(ValueError):
+            check_boot_count(rows, calibrated[:-1])
+        rows[4] = calibrated[4] = ""
+        with self.assertRaisesRegex(ValueError, "malformed baseline"):
+            check_boot_count(rows, calibrated)
