@@ -1,0 +1,41 @@
+{
+  "tree": "dfab75f42deb05bf8c580309e243e80aa9e7ecced26b10b60e3c2cdbd5a929aa",
+  "cases": [
+    {
+      "control": "T56",
+      "expression": "f32_sqrt_ex(0x40800000, 0, false)",
+      "baseline": [
+        1073741824,
+        0
+      ],
+      "mutated": [
+        1073741824,
+        4096
+      ]
+    },
+    {
+      "control": "T57",
+      "expression": "f64_sqrt_ex(0x4010000000000000, 0, false)",
+      "baseline": [
+        4611686018427387904,
+        0
+      ],
+      "mutated": [
+        4614870544263650790,
+        4096
+      ]
+    },
+    {
+      "control": "T58",
+      "expression": "f32_div_ex(0x3f800000, 0x3f800000, 0, false)",
+      "baseline": [
+        1065353216,
+        0
+      ],
+      "mutated": [
+        1069547520,
+        0
+      ]
+    }
+  ]
+}

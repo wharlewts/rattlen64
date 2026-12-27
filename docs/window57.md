@@ -23,3 +23,14 @@ Scope is I_synthetic, 8 MiB, warm reset, FR enabled, no input and a
 [reducer](../tools/window47/division.py) pins image digests. Enabled
 traps, other rounding modes, NaN inputs and cold boots are outside
 this sample. An equivalence claim for the baseline is blocked.
+
+## Correction in 663756d
+
+Handle an infinite dividend before checking for a zero divisor, after
+excluding NaN and invalid operations. The formal helper contract now
+limits the divide-by-zero cause to finite nonzero dividends over zero.
+A fresh warm runner replay matched **216/216** results including FCSR
+in each mode. No discrepancy remains within this sample. The [paired
+data](validation/window57-paired.csv) retain the old and new values
+next to each hardware repetition. Recreate with
+`python3 tools/window47/division.py LAB_ROOT` using private captures.
