@@ -57,6 +57,13 @@ silicon behavior.
 
 ## Release checks
 
+The [clean-room audit](validation/window54.json) covered all twelve
+crates, 25/25 main mutations and 8,711 modules per kernel. Both kernels
+accepted the same freshly rebuilt tree with SHA-256
+`bf9ba62e058ff2f7634820863958b93d8b0d1617b481b840e021e4ab6a16e852`.
+The allowed logical axioms are Prim.Axiom.ac and Prim.Axiom.lem,
+with native char, nat and string. No hardware premise was added.
+
 The audited console source is revision `752911a`. Tools and reports
 added afterwards leave the console crates unchanged.
 
