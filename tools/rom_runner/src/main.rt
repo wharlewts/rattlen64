@@ -42,7 +42,11 @@ fn normalize_rom_endianness(rom: &mut Vec<u8>) {
 }
 
 fn is_self_halt(n64: &N64) -> bool {
-    if n64.cop0.has_pending_interrupt() {
+    // A spinning CPU can still be waiting on a framebuffer DMA or RSP
+    // work. Keep executing until the transfer finishes or the budget ends.
+    if n64.cop0.has_pending_interrupt() || !n64.rsp.halted
+        || n64.bus.pi.status & 1 != 0 || n64.bus.si.status & 3 != 0
+    {
         return false;
     }
     let pc = n64.cpu.pc;
