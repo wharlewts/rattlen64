@@ -401,6 +401,9 @@ impl N64 {
                 if decoded && self.power_on.pipeline_timing {
                     self.decoded_word
                 } else if t.cached && p < RDRAM_REGION_END {
+                    if self.power_on.pipeline_timing {
+                        pipeline::fetch(self, cur_pc, p);
+                    }
                     icache_fetch_u32_vi(&mut self.cache, &self.bus.rdram, cur_pc, p)
                 } else {
                     self.bus.read_u32(p)

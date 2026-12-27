@@ -65,6 +65,7 @@ fn ce(follower: u32, pipeline: bool, expected: u32) -> bool {
 // 24-bit tick and the second just after wrap. FREEZE stops command execution.
 fn rcp_clock() -> bool {
     let mut n = setup(0, true);
+    n.cpu.set_pc(0xFFFF_FFFF_A000_0000); // isolate RCP phase from instruction fills
     n.rdp.clock = 0x00FF_FFFE;
     rdp_write_mmio_n64(&mut n, 12, 8); // SET_FREEZE
     rdp_write_mmio_n64(&mut n, 16, 42); // ignored
@@ -85,6 +86,7 @@ fn rcp_clock() -> bool {
 // including the initially idle phase. A command word costs no extra tick.
 fn dp_reads() -> bool {
     let mut n = setup(0, true);
+    n.cpu.set_pc(0xFFFF_FFFF_A000_0000); // isolate RCP phase from instruction fills
     n.cpu.gpr[1] = 0xFFFF_FFFF_A410_0010;
     n.bus.write_u32(0, 0x8C22_0000);
     n.bus.write_u32(4, 0x8C23_0000);
@@ -101,6 +103,7 @@ fn dp_reads() -> bool {
 // 1 to 2. The second access starts between RCP edges in pipeline mode.
 fn vi_reads(pipeline: bool) -> bool {
     let mut n = setup(0, pipeline);
+    n.cpu.set_pc(0xFFFF_FFFF_A000_0000); // isolate VI phase from instruction fills
     n.cpu.gpr[1] = 0xFFFF_FFFF_A440_0010;
     n.bus.write_u32(0, 0x8C22_0000); // lw v0, 0(at)
     n.bus.write_u32(4, 0x8C23_0000); // lw v1, 0(at)

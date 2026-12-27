@@ -6,7 +6,8 @@
 
 use rattlen64_n64::{N64, PowerOn};
 
-const PC: u64 = 0xFFFF_FFFF_8000_1000;
+// Put issue-only programs on the direct bus. The fill case uses KSEG0.
+const PC: u64 = 0xFFFF_FFFF_A000_1000;
 const DATA: u64 = 0xFFFF_FFFF_8000_2000;
 const LW: u32 = 0x8C22_0000; // lw v0,0(at)
 const UC: u64 = 0x2000_0000;
@@ -121,7 +122,20 @@ fn sp_readback(pipeline: bool) -> bool {
         && n.bus.read_u32(0x0404_000C) == 0x0FF8
 }
 
+fn instruction_fill() -> bool {
+    let mut n = setup(0x3402_0001, 0x3442_0002, true);
+    n.cpu.set_pc(PC & !UC);
+    n.step();
+    let cold = n.cycles == 47 && n.cpu.gpr[2] == 1;
+    n.step();
+    let warm = n.cycles == 48 && n.cpu.gpr[2] == 3;
+    n.cpu.set_pc((PC & !UC).wrapping_add(32));
+    n.step();
+    cold && warm && n.cycles == 95 && n.rdram_service == 92
+}
+
 fn main() {
+    let fetch = instruction_fill();
     let dma = sp_readback(false) && sp_readback(true);
     let dep = dependency(0x3442_0001, 1, 0x1235) // source
         && dependency(0x3402_0001, 1, 1) // integer destination
@@ -134,10 +148,10 @@ fn main() {
     let fault = exception();
     let ram = refresh();
     let cache = cache_control();
-    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={}",
-        dep, uncached, legacy, branch, fault, ram, cache, dma);
-    if dep && uncached && legacy && branch && fault && ram && cache && dma {
-        println!("PIPELINE_SMOKE ALL 8/8 PASSED");
+    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={} fetch={}",
+        dep, uncached, legacy, branch, fault, ram, cache, dma, fetch);
+    if dep && uncached && legacy && branch && fault && ram && cache && dma && fetch {
+        println!("PIPELINE_SMOKE ALL 9/9 PASSED");
     } else {
         println!("PIPELINE_SMOKE FAILED");
     }

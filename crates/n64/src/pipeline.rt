@@ -2,7 +2,7 @@
 //! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
 #![dialect(Rust)]
 use rattlen64_vr4300::cop0::COP0_STATUS;
-use rattlen64_cache::{dcache_index, dcache_tag};
+use rattlen64_cache::{dcache_index, dcache_tag, icache_index, icache_tag};
 use crate::{tick_timers, N64};
 use rattlen64_bits::{mips_opcode, mips_rs, mips_rt};
 
@@ -79,6 +79,19 @@ pub fn cache_op(n64: &mut N64, op: u8) {
     stall(n64, delay);
 }
 
+/// A cold instruction line is eight SysAD words rather than four. Allow
+/// four additional RCP beats over the data-fill cost (UNPINNED).
+/// https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=282
+pub fn fetch(n64: &mut N64, vaddr: u64, phys: u32) {
+    let idx = icache_index(vaddr as u32);
+    if idx < n64.cache.icache.len() {
+        let line = n64.cache.icache[idx];
+        if !line.valid || line.tag != icache_tag(phys) {
+            service(n64, 46);
+        }
+    }
+}
+
 pub fn cached(n64: &mut N64, vaddr: u64, phys: u32) {
     let idx = dcache_index(vaddr as u32);
     if idx < n64.cache.dcache.len() {
@@ -99,6 +112,11 @@ pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
     if video && !fill && same_bank {
         delay = delay.wrapping_add(4);
     }
+    service(n64, delay);
+}
+
+fn service(n64: &mut N64, base: u32) {
+    let mut delay = base;
     // UNPINNED amortized refresh cost, based on occupied bus time.
     // Do not reset the CPU clock phase at transaction completion.
     let service = n64.rdram_service.wrapping_add(delay);
