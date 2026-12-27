@@ -45,7 +45,8 @@ use rattlen64_vi_ai::{Ai, Vi, VI_NTSC_CYCLES_PER_HALFLINE};
 use rattlen64_vr4300::cop0::COP0_STATUS;
 use rattlen64_vr4300::{exec_pure, Cpu};
 
-ghost { from native.List use get_elem? };
+ghost { from native.List use get_elem?, set };
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 /// COP0 `Cause.IP2` bit (bit 10 = `0x0400`) driven by MI `(MI_INTR & MI_INTR_MASK) != 0`.
 pub const CAUSE_IP2: u32 = 0x0000_0400;
@@ -88,7 +89,17 @@ pub struct N64 {
 }
 
 /// Synchronize COP0 `Cause.IP2` with live MI pending status (`MI_INTR & MI_INTR_MASK != 0`).
-pub fn sync_mi_irq(cop0: &mut Cop0, mi: &MiRegs) {
+pub fn sync_mi_irq(cop0: &mut Cop0, mi: &MiRegs)
+    ensures {
+        bit_and (bit_and mi.now.intr mi.now.mask) 63 ≡ 0 →
+        cop0.new.cause ≡ bit_and cop0.old.cause 4294966271
+    }
+    ensures {
+        0 < bit_and (bit_and mi.now.intr mi.now.mask) 63 →
+        cop0.new.cause ≡ bit_or cop0.old.cause 1024
+    }
+    ensures { cop0.new.status ≡ cop0.old.status × cop0.new.count ≡ cop0.old.count }
+{
     if mi_irq_pending(mi) {
         cop0.cause |= CAUSE_IP2;
     } else {
@@ -320,6 +331,9 @@ impl N64 {
     /// Construct a fully initialized N64 machine state from `rom` and explicit `power_on`.
     pub fn power_on(rom: Vec<u8>, power_on: PowerOn) -> N64
         ensures { get_elem? result.cpu.gpr 0 ≡ Some 0 }
+        ensures { result.cycles ≡ 0 × result.vi_ticks ≡ 0 × result.emux_exit ≡ false }
+        ensures { result.controller_poll_count ≡ 0 × result.dp_sync_count ≡ 0 }
+        ensures { result.bus.pif_ram ≡ result.pif.ram × result.power_on ≡ power_on }
     {
         let mut bus = init_bus(rom, power_on);
         let pif = Pif::with_cic_6102_boot();
@@ -377,7 +391,13 @@ impl N64 {
     }
 
     /// Set the 4-byte big-endian `OSContPad` wire word for controller channel `ch` (`0..=3`).
-    pub fn set_controller_pad(&mut self, ch: usize, pad_u32: u32) {
+    pub fn set_controller_pad(&mut self, ch: usize, pad_u32: u32)
+        ensures { ch < 4 → self.new.pif.pads ≡ set self.old.pif.pads ch pad_u32 }
+        ensures { ch < 4 → get_elem? self.new.pif.pads ch ≡ Some pad_u32 }
+        ensures { 4 ≤ ch → self.new.pif.pads ≡ self.old.pif.pads }
+        ensures { self.new.cpu ≡ self.old.cpu × self.new.bus ≡ self.old.bus }
+        ensures { self.new.cycles ≡ self.old.cycles }
+    {
         self.pif.set_controller_pad(ch, pad_u32);
     }
 

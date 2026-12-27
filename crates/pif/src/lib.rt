@@ -19,7 +19,7 @@ pub mod crc;
 pub mod eeprom;
 pub mod joybus;
 
-ghost { from native.List use get_elem? };
+ghost { from native.List use get_elem?, set };
 ghost { from Rattle.rattlen64_pif.types use Eeprom4k };
 
 pub use cic::{cic_6102_boot_pif_ram, cic_boot_pif_ram, cic_boot_word, cic_nus_6105_challenge};
@@ -228,6 +228,7 @@ impl Pif {
     /// Byte order matches `crates/history::m64::OSContPad::to_u32()`:
     /// `[buttons_hi, buttons_lo, stick_x, stick_y]`.
     pub fn set_controller_pad(&mut self, ch: usize, pad_u32: u32)
+        ensures { ch < 4 → self.new.pads ≡ set self.old.pads ch pad_u32 }
         ensures { ch < 4 → get_elem? self.new.pads ch ≡ Some pad_u32 }
         ensures { ¬(ch < 4) → self.new.pads ≡ self.old.pads }
     {
@@ -239,6 +240,7 @@ impl Pif {
     /// Read the 4-byte big-endian `OSContPad` wire word for controller channel `ch`.
     pub fn get_controller_pad(&self, ch: usize) -> u32
         ensures { ch ≥ 4 → result ≡ 0 }
+        ensures { ch < 4 → get_elem? self.now.pads ch ≡ Some result }
     {
         if ch < 4 {
             self.pads[ch]
