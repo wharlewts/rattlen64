@@ -194,3 +194,29 @@ to-int unit span edge limit max bits rm p n flags word =
     × ((0 < e × e ≤ limit × e < edge × allowed ≡ true) →
         (cap < r → bad)
         × (r ≤ cap → signed-result sign r p n × flags ≡ cond (eqb (g % 8) 0) 0 4096))
+
+-- Integer to float. A single division supplies all retained bits plus
+-- the half-way bit. The remainder determines whether the tie is exact.
+-- Adding the rounded integer directly into the encoding accounts for
+-- a carry into the next exponent without a separate carry case.
+abbrev pub from-int : (unit bias p n rm value flags : ℕ) → Type 0
+from-int unit bias p n rm value flags =
+    let magnitude = p + n in
+    let sign = cond (eqb n 0) 0 1 in
+    let h = log2 magnitude in
+    let bits = log2 unit in
+    let base = sign * ((2 * bias + 2) * unit) + (bias + h - 1) * unit in
+    let d = 2 ^ (h - bits - 1) in
+    let g = 4 * (magnitude / d) + cond (eqb (magnitude % d) 0) 0 1 in
+    (magnitude ≡ 0 → value ≡ 0 × flags ≡ 0)
+    × ((0 < magnitude × h ≤ bits) →
+        value ≡ base + magnitude * 2 ^ (bits - h) × flags ≡ 0)
+    × ((0 < magnitude × bits < h) →
+        value ≡ base + rounded sign g rm × flags ≡ cond (eqb (g % 8) 0) 0 4096)
+
+-- The long-input exception API accepts the signed range [-2^55, 2^55).
+abbrev pub from-long : (unit bias p n rm value flags : ℕ) → Type 0
+from-long unit bias p n rm value flags =
+    (36028797018963968 ≤ p → value ≡ 0 × flags ≡ 131072)
+    × (36028797018963968 < n → value ≡ 0 × flags ≡ 131072)
+    × ((p < 36028797018963968 × n ≤ 36028797018963968) → from-int unit bias p n rm value flags)

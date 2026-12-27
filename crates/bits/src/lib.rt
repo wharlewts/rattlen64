@@ -1037,7 +1037,9 @@ pub fn f32_cmp_cond(a: u32, b: u32, cond: u32) -> bool
 }
 
 /// MIPS III `CVT.S.W` returning `(bits, exc_flags)`.
-pub fn f32_cvt_s_w_ex(v: i32, rm: u32) -> (u32, u32) {
+pub fn f32_cvt_s_w_ex(v: i32, rm: u32) -> (u32, u32)
+    ensures { specs.from-int 8388608 127 (positive_part v) (negative_part v) rm result.0 result.1 }
+{
     if v == 0 {
         return (0, 0);
     }
