@@ -2,9 +2,9 @@
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌
-from Prim.Native.Nat use ℕ, ◌≤◌, bit_and, ◌+◌, ◌/◌, ◌*◌, ◌%◌, bit_or
+from Prim.Native.Nat use ℕ, ◌<◌, bit_xor, ◌≤◌, bit_and, ◌+◌, ◌/◌, ◌*◌, ◌%◌, bit_or
 from native.Nat use mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
-from native.Bits use bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
+from native.Bits use zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
 use Rattle.rattlen64_bits.crate.needs as needs
 mod proofs ⦃this_target : ThisTarget⦄ where
 
@@ -253,3 +253,59 @@ f64-div_step1-returns known =
     let shifted = (q * 2) % 18446744073709551616 in
     let low = bit_or-eq-add shifted 1 (bit_and-eq-zero 1 shifted 1 (omega) (omega)) in
     grind (default_tactic, mul_assoc 2 q d, add-mul (2 * q) 1 d)
+
+-- Product and quotient signs are the parity of two independent sign fields.
+sign-parity : (x y : ℕ) → x < 2 → y < 2 → bit_xor x y ≡ (x + y) % 2
+sign-parity x y hx hy = grind (bit_xor_step x y, zero-bit_xor 0)
+
+signed-inf32 : (s : ℕ) →
+    bit_or ((s * 2147483648) % 4294967296) 2139095040 ≡ (s * 2147483648) % 4294967296 + 2139095040
+signed-inf32 s =
+    let hi = (s * 2147483648) % 4294967296 in
+    bit_or-eq-add hi 2139095040 (bit_and-eq-zero 31 hi 2139095040 (omega) (omega))
+
+pub f32_mul_ex-returns-then-f32_is_inf-2 {𝓁} : needs.f32_mul_ex-returns-then-f32_is_inf-2-goal {𝓁}
+f32_mul_ex-returns-then-f32_is_inf-2 known =
+    grind (default_tactic, sign-parity, signed-inf32 known.sign.result)
+
+pub f32_mul_ex-returns-then-f32_is_zero {𝓁} : needs.f32_mul_ex-returns-then-f32_is_zero-goal {𝓁}
+f32_mul_ex-returns-then-f32_is_zero known =
+    grind (default_tactic, sign-parity)
+
+pub f32_div_ex-returns-then-f32_is_zero-2 {𝓁} : needs.f32_div_ex-returns-then-f32_is_zero-2-goal {𝓁}
+f32_div_ex-returns-then-f32_is_zero-2 known =
+    grind (default_tactic, sign-parity, signed-inf32 known.sign.result)
+
+pub f32_div_ex-returns-then-f32_is_inf {𝓁} : needs.f32_div_ex-returns-then-f32_is_inf-goal {𝓁}
+f32_div_ex-returns-then-f32_is_inf known =
+    grind (default_tactic, sign-parity, signed-inf32 known.sign.result)
+
+pub f32_div_ex-returns-then-f32_is_inf-2 {𝓁} : needs.f32_div_ex-returns-then-f32_is_inf-2-goal {𝓁}
+f32_div_ex-returns-then-f32_is_inf-2 known =
+    grind (default_tactic, sign-parity)
+
+signed-inf64 : (s : ℕ) →
+    bit_or ((s * 9223372036854775808) % 18446744073709551616) 9218868437227405312 ≡ (s * 9223372036854775808) % 18446744073709551616 + 9218868437227405312
+signed-inf64 s =
+    let hi = (s * 9223372036854775808) % 18446744073709551616 in
+    bit_or-eq-add hi 9218868437227405312 (bit_and-eq-zero 63 hi 9218868437227405312 (omega) (omega))
+
+pub f64-f64_mul_ex-returns-then-f64_is_inf-2 {𝓁} : needs.f64-f64_mul_ex-returns-then-f64_is_inf-2-goal {𝓁}
+f64-f64_mul_ex-returns-then-f64_is_inf-2 known =
+    grind (default_tactic, sign-parity, signed-inf64 known.sign.result)
+
+pub f64-f64_mul_ex-returns-then-f64_is_zero {𝓁} : needs.f64-f64_mul_ex-returns-then-f64_is_zero-goal {𝓁}
+f64-f64_mul_ex-returns-then-f64_is_zero known =
+    grind (default_tactic, sign-parity)
+
+pub f64-f64_div_ex-returns-then-f64_is_zero-2 {𝓁} : needs.f64-f64_div_ex-returns-then-f64_is_zero-2-goal {𝓁}
+f64-f64_div_ex-returns-then-f64_is_zero-2 known =
+    grind (default_tactic, sign-parity, signed-inf64 known.sign.result)
+
+pub f64-f64_div_ex-returns-then-f64_is_inf {𝓁} : needs.f64-f64_div_ex-returns-then-f64_is_inf-goal {𝓁}
+f64-f64_div_ex-returns-then-f64_is_inf known =
+    grind (default_tactic, sign-parity, signed-inf64 known.sign.result)
+
+pub f64-f64_div_ex-returns-then-f64_is_inf-2 {𝓁} : needs.f64-f64_div_ex-returns-then-f64_is_inf-2-goal {𝓁}
+f64-f64_div_ex-returns-then-f64_is_inf-2 known =
+    grind (default_tactic, sign-parity)
