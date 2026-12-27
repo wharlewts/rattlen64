@@ -18,7 +18,20 @@ from run_external_suites import systemtest_counts
 
 SOURCE = "f53165dafa82e8fccf516527f797e8a7a9e4988d"
 # Features, per-image step limit, category totals, SHA-256.
+QUICK = "base,timing,cycle,cop0hazard,poorly_understood_quirk"
+QUICK_TOTALS = {"Base": 4746, "Timing": 1630, "Cycle": 9, "CP0-hazards": 5,
+                "Poorly-understood-quirk": 5}
 IMAGES = {
+    "all-quick": (QUICK, 2_000_000_000, QUICK_TOTALS,
+                  "b2e4c04c46bf1ea230e91c17345893a1a588bdf6f0047d76bb8e132f812d8899"),
+    "quirks": ("poorly_understood_quirk", 200_000_000, {"Poorly-understood-quirk": 5},
+               "efb2669e34eba933768fd9d04a73ad57ba8e0ad31f0800ea224c0b0ea70b2573"),
+    "all-rdp": (QUICK + ",experimental_rdp", 2_000_000_000, dict(QUICK_TOTALS, Base=4758),
+                "a34d60fe5958b1b3f9abdf9ab0ccab9515c23de0c4c7bad05fce2cc077d8366f"),
+    "triangles": ("base,experimental_rdp", 200_000_000, {"Base": 12},
+                  "846c4a10b5f81947a6968962555b926abf5f5fa0a8f8ae853ac46ce40e9c9945"),
+    "triangles-rgba": ("base,experimental_rdp", 200_000_000, {"Base": 12},
+                       "33e02fe6a9c79f10d6b612b0610da411bb88b8072c8af89f4e5224899b69ad03"),
     "all": ("base,timing,cycle,cop0hazard", 2_000_000_000,
             {"Base": 4746, "Timing": 1630, "Cycle": 9, "CP0-hazards": 5},
             "8536e9b93e62408fe88e377407610e6e93c9f9c11bd7f0e172d50d191a4d3072"),
@@ -36,6 +49,9 @@ IMAGES = {
                         "51e222854a675417c6aa8af49f78f277dfe3de175c8bcaa23200c694069cdb77"),
 }
 GROUPS = {
+    "quick": ("all-quick",),
+    "quirks": ("quirks",),
+    "experimental": ("all-rdp", "triangles", "triangles-rgba"),
     "combined": ("all",),
     "historical": ("cycle_only", "cop0hazard_only", "timing_no_cmp2"),
     "controls": ("fulltiming", "restore-compare", "base,cop0hazard"),
@@ -47,8 +63,38 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def triangle_source(tree, rgba):
+    """Isolate the experimental suite. Optionally repack the test color type."""
+    tests = tree / "src/tests/testlist.rs"
+    old = "let mut result = default_tests();"
+    if (digest(tests) != "c2f1405e390979d6eb189110b7b98d65ebfdffa7ac66adb722657c30ecff21d2"
+            or tests.read_text().count(old) != 1):
+        raise ValueError("unexpected triangle test list")
+    tests.write_text(tests.read_text().replace(old, "let mut result = Vec::new();"))
+    if not rgba:
+        return
+    color = tree / "src/graphics/color.rs"
+    if digest(color) != "8eae1bef4007aa5c368741e44915b0699797a3ba02bad068a9ed0a6dbc3ce1b4":
+        raise ValueError("unexpected test color layout")
+    text = color.read_text()
+    start = text.index("pub struct ARGB8888 {")
+    end = text.index("}", start)
+
+    def rotate(match):
+        lo = (int(match[1]) + 8) % 32
+        return f"bits({lo}..={lo + 7},"
+
+    body, count = re.subn(r"bits\((\d+)\.\.=[0-9]+,", rotate, text[start:end])
+    if count != 4:
+        raise ValueError("expected four color channels")
+    color.write_text(text[:start] + body + text[end:])
+
+
 def prepare_source(tree, name):
-    """Reproduce only the two explicitly labelled diagnostic variants."""
+    """Edit only the explicitly labelled diagnostic variants."""
+    if name in ("triangles", "triangles-rgba"):
+        triangle_source(tree, name == "triangles-rgba")
+        return
     if name == "restore-compare":
         path = tree / "src/tests/cop0/mod.rs"
         expected = "0e30ad6caf4ed73984cc1b0f323c5c12d0cfe6dca1e2327150667a5fc2a3c1c5"
@@ -133,7 +179,7 @@ def run(runner, roms, out, names):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--group", choices=GROUPS, default="combined")
+    parser.add_argument("--group", choices=GROUPS, default="quick")
     parser.add_argument("--roms", required=True, type=Path)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--build-from", type=Path, help="Local source tree containing Cargo.toml")

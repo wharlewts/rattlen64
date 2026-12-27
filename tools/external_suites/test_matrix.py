@@ -25,6 +25,8 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(set(IMAGES), set(GROUPS["everything"]))
         self.assertEqual(sum(sum(IMAGES[n][2].values()) for n in GROUPS["historical"]), 1637)
         self.assertEqual(sum(IMAGES["all"][2].values()), 6390)
+        self.assertEqual(sum(IMAGES["all-quick"][2].values()), 6395)
+        self.assertEqual(sum(IMAGES["all-rdp"][2].values()), 6407)
         for _, _, _, sha in IMAGES.values():
             self.assertRegex(sha, "^[a-f0-9]{64}$")
 
