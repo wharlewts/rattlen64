@@ -22,6 +22,12 @@ class MatrixTests(unittest.TestCase):
                                       still_introduced=1, resolved=1, remaining=1,
                                       new=1, current=2))
 
+    def test_failure_marker_in_label(self):
+        a = "Test 'probe failed: 1' failed: first\n"
+        b = "Test 'probe failed: 2' with unknown arguments failed with exception: second\n"
+        self.assertEqual(occurrences(a + b), {"Test 'probe failed: 1'": 1,
+                                             "Test 'probe failed: 2' with unknown arguments": 1})
+
     def test_groups(self):
         self.assertEqual(set(IMAGES), set(GROUPS["everything"]))
         self.assertEqual(sum(sum(IMAGES[n][2].values()) for n in GROUPS["historical"]), 1637)

@@ -78,6 +78,23 @@ class Capture(unittest.TestCase):
                0x3C08A010, 0x3C09F801,
                0x352907C1, 0xAD090000)
 
+    def test_invalid_origin_never_uses_default_buffer(self):
+        # lui t0,0xA440 / lui t1,0x0080 / sw t1,4(t0) sets VI_ORIGIN to
+        # the first byte outside 8 MiB after filling the fallback buffer.
+        bad = (*self.display, 0x3C08A440, 0x3C090080, 0xAD090004)
+        for mode in (False, True):
+            for opts in ((), ("--vi-rgba",), ("--vi-filter",)):
+                with self.subTest(pipeline=mode, options=opts):
+                    self.capture(bad, pipeline=mode, options=opts, error="invalid framebuffer")
+
+    def test_reserved_scale_bits_do_not_signal_a_render_loop(self):
+        # lui t0,0xA440 / ori t1,zero,1024 / xori t1,t1,0x1000
+        # sw t1,0x34(t0) / beq zero,zero,-3 / nop
+        words = (0x3C08A440, 0x34090400, 0x39291000, 0xAD090034, 0x1000FFFD, 0)
+        for pipeline in (False, True):
+            steps, halt, _ = self.capture(words, pipeline=pipeline, budget=200100)
+            self.assertEqual((steps, halt), (200100, "budget"))
+
     def test_format_is_opt_in(self):
         raw = self.capture(self.display)
         rgba = self.capture(self.display, options=("--vi-rgba",))

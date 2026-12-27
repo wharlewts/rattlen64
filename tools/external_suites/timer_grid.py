@@ -29,13 +29,15 @@ def evaluate(log, offset, limit):
     if reason != "emux_exit" or not 0 < steps <= limit:
         raise ValueError("unexpected termination")
     lines = re.findall(r"^N64P ([0-9a-fA-F]{64})$", log, re.M)
-    if len(lines) != 3:
+    if len(lines) != 3 or len(re.findall(r"^N64P\b", log, re.M)) != 3:
         raise ValueError("missing final N64P record")
     raw = bytes.fromhex("".join(lines))
     words = struct.unpack(">24I", raw)
+    if zlib.crc32(raw[:-4]) != words[23]:
+        raise ValueError("invalid N64P checksum")
     if (words[:3] != (0x4E363450, 1, 96) or words[12:15] != (1, 542, 0)
-            or words[22] != 0x454E4421 or zlib.crc32(raw[:-4]) != words[23]):
-        raise ValueError("invalid N64P case or checksum")
+            or words[22] != 0x454E4421):
+        raise ValueError("invalid N64P case or marker")
     expected, observed, target, count = words[16:20]
     failed = re.findall(r"Timing: Failed ([01]) of 1 tests", log)
     if expected != (offset - 2) // 3 or failed not in (["0"], ["1"]):

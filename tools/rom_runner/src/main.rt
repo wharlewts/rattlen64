@@ -96,7 +96,7 @@ fn execute(n64: &mut N64, max_cycles: usize, field: u64) -> (usize, &'static str
     let mut steps_run: usize = 0;
     let mut halt_reason = "budget";
     let mut self_hits: u32 = 0;
-    let mut last_y_scale: u32 = n64.bus.vi.y_scale;
+    let mut last_y_scale: u32 = n64.vi.y_scale;
     let mut y_scale_toggles: u32 = 0;
 
     while steps_run < max_cycles {
@@ -117,8 +117,8 @@ fn execute(n64: &mut N64, max_cycles: usize, field: u64) -> (usize, &'static str
                 halt_reason = "vi_field";
                 break;
             }
-        } else if steps_run > 200_000 && n64.bus.vi.y_scale != last_y_scale {
-            last_y_scale = n64.bus.vi.y_scale;
+        } else if steps_run > 200_000 && n64.vi.y_scale != last_y_scale {
+            last_y_scale = n64.vi.y_scale;
             y_scale_toggles += 1;
             if y_scale_toggles >= 4 {
                 halt_reason = "vi_loop";
@@ -150,7 +150,8 @@ fn expand_5551(raw: &[u8]) -> Vec<u8> {
 fn dump_frame(n64: &N64, w: usize, h: usize, path: &str, rgba: bool, filter: bool) -> Option<(usize, usize)> {
     let fb_phys = if rgba {
         (n64.vi.origin & 0x00FF_FFFF) as usize
-    } else if n64.bus.vi.origin != 0 && (n64.bus.vi.origin & 0x00FF_FFFF) < 0x0080_0000 {
+    } else if n64.bus.vi.origin != 0 {
+        // Bounds are checked below. Only an unset origin uses the raw default.
         (n64.bus.vi.origin & 0x00FF_FFFF) as usize
     } else {
         0x0010_0000usize

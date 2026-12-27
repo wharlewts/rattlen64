@@ -15,6 +15,8 @@ Also records the full top-level inventory of a local `PeterLemon-N64` checkout.
 from __future__ import annotations
 
 import argparse
+import csv
+import sys
 import hashlib
 import json
 import os
@@ -115,13 +117,24 @@ def finalize_entries(tests):
             det["ref_png_sha256"] = sha256_file(Path(det["ref_png"]))
 
 
+def core_catalog(path: Path) -> list[dict]:
+    """Honor a local catalog override, otherwise use the public metadata."""
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))["tests"]
+    with Path(__file__).with_name("peterlemon_core.csv").open(newline="", encoding="utf-8") as f:
+        return [dict(id=r["id"], rom=r["rom"], category=r["category"],
+                     display=dict(width=int(r["width"]), height=int(r["height"])),
+                     result_signal=dict(medium=r["medium"])) for r in csv.DictReader(f)]
+
+
 def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
     pl_root = refs_root / "repos" / "PeterLemon-N64"
     pl_catalog_path = rattlen64_root / "tests" / "peterlemon_catalog.json"
     extra_cat_path = rattlen64_root / "tests" / "external_suites" / "n64_systembench_and_tests_catalog.json"
     roms_root = rattlen64_root / "tests" / "external_suites" / "roms"
 
-    pl_cat = json.loads(pl_catalog_path.read_text(encoding="utf-8")) if pl_catalog_path.exists() else {"tests": []}
+    pl_cat = core_catalog(pl_catalog_path)
+    missing_core = []
     extra_cat = json.loads(extra_cat_path.read_text(encoding="utf-8")) if extra_cat_path.exists() else {}
 
     tests: list[dict] = []
@@ -130,11 +143,12 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
     # 1. PeterLemon-N64 core (125 ROMs from peterlemon_catalog.json)
     # ------------------------------------------------------------------
     pl_core_roms: set[str] = set()
-    for t in pl_cat["tests"]:
+    for t in pl_cat:
         rel = t["rom"]
         pl_core_roms.add(rel)
         rom_path = pl_root / rel
-        if not rom_path.exists():
+        if not rom_path.is_file():
+            missing_core.append(rel)
             continue
         disp = t.get("display", {})
         w = disp.get("width") or 640
@@ -423,8 +437,9 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
             "peterlemon_disk_inventory": {
                 "total_roms_on_disk": len(all_pl_roms),
                 "core_catalog_roms": len(pl_core_roms),
+                "missing_core_roms": missing_core,
                 "extra_hardware_test_roms": suite_counts.get("peterlemon_extra", 0),
-                "demos_and_other_roms": len(all_pl_roms) - len(pl_core_roms) - suite_counts.get("peterlemon_extra", 0),
+                "demos_and_other_roms": len(all_pl_roms) - suite_counts.get("peterlemon", 0) - suite_counts.get("peterlemon_extra", 0),
                 "by_top_level_dir": dict(sorted(pl_top_counts.items())),
             },
             "n64_tests_total_base_case_vectors": 722_800,
@@ -449,6 +464,10 @@ def main() -> None:
     args = ap.parse_args()
 
     manifest = build_manifest(args.refs_root, args.rattlen64_root)
+    missing = manifest["summary"]["peterlemon_disk_inventory"]["missing_core_roms"]
+    if missing:
+        print(f"Warning: {len(missing)} PeterLemon core images missing. See missing_core_roms in the manifest.",
+              file=sys.stderr)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {args.out}: {manifest['summary']['total_staged_entries']} staged test entries")

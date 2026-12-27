@@ -186,12 +186,17 @@ impl Cop0 {
     pub fn write_compare(&mut self, val: u32)
         ensures {
             self.new.compare ≡ val
+                × self.new.cause ≡ (self.old.cause / 65536) * 65536 + self.old.cause % 32768
+                × (self.new.cause / 32768) % 2 ≡ 0
                 × self.new.wired ≡ self.old.wired
                 × self.new.random ≡ self.old.random
         }
     {
         self.compare = val;
-        self.cause &= !CAUSE_IP7;
+        // Preserve both fields surrounding IP7. The arithmetic form exposes the
+        // cleared bit and the unaffected bits to the integer proof tactic.
+        let upper = (self.cause / 65536).wrapping_mul(65536);
+        self.cause = upper.wrapping_add(self.cause % 32768);
         self.compare_write_clocks = TIMER_WRITE_CLOCKS;
     }
 

@@ -5,17 +5,31 @@ import subprocess
 import tempfile
 import unittest
 
-from audit_proofs import CRATES, MUTANTS, classify_mutant_refusal
+from audit_proofs import strip_antt_comments_and_strings, CRATES, MUTANTS, audit_verdict, classify_mutant_refusal
 
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class AuditTests(unittest.TestCase):
+    def test_partial_audits_cannot_certify_all_checks(self):
+        partial = audit_verdict(True, {"skipped": True})
+        self.assertTrue(partial["requested_checks_passed"])
+        self.assertFalse(partial["overall_passed"])
+        self.assertFalse(audit_verdict(False, {"skipped": True})["requested_checks_passed"])
+        full = dict(all_killed=True, mutants_total=len(MUTANTS), mutants_killed=len(MUTANTS))
+        self.assertTrue(audit_verdict(True, full)["overall_passed"])
+        full["mutants_killed"] -= 1
+        self.assertFalse(audit_verdict(True, full)["requested_checks_passed"])
+
+    def test_quoted_comment_marker(self):
+        source = 'val "--" axiom -- sorry\n"admit" proof'
+        self.assertEqual(strip_antt_comments_and_strings(source).split(), ["val", "axiom", "proof"])
+
     def test_inventory(self):
         crates = {p.parent.name for p in (ROOT / "crates").glob("*/Rattle.json")}
         self.assertCountEqual(CRATES, crates)
-        self.assertCountEqual((m.crate for m in MUTANTS), crates)
+        self.assertCountEqual((m.crate for m in MUTANTS), [*crates, "cop0_tlb", "cop0_tlb"])
         for m in MUTANTS:
             source = (ROOT / "crates" / m.crate / m.rel_path).read_text()
             self.assertEqual(source.count(m.original), 1, m.mutant_id)

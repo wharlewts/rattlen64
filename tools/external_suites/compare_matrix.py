@@ -14,7 +14,7 @@ from systemtest_matrix import GROUPS, IMAGES, outcome
 
 
 def occurrences(log):
-    return Counter(re.findall(r"^(Test '.+?) failed(?: with exception)?:", log, re.M))
+    return Counter(re.findall(r"^(Test '.+?'(?: with unknown arguments)?) failed(?: with exception)?:", log, re.M))
 
 
 def archive(folder, name):

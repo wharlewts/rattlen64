@@ -68,7 +68,7 @@ def inputs(crates):
     return paths
 
 
-def verify_output(log, paths):
+def verify_output(log, paths, file_counts):
     """Require explicit evidence that both kernels visited every input."""
     if not log.rstrip().endswith("\npassed"):
         raise ValueError("missing kernel success marker")
@@ -80,11 +80,16 @@ def verify_output(log, paths):
             if kernel in seen:
                 raise ValueError("duplicate kernel report")
             seen[kernel] = {}
-        match = re.match(r'^"(.+)": (\d+) modules? checked; not checked: (\d+) files? with statements alone', line)
+        match = re.match(r'^"(.+)": (\d+) modules? checked; not checked: (\d+) files? with statements alone, '
+                         r'(\d+) second files? with the same items; not read:', line)
         if match:
-            name, count, skipped = match.groups()
+            name, count, skipped, duplicates = match.groups()
             if kernel is None or name in seen[kernel] or int(skipped):
                 raise ValueError(f"unexpected or incomplete kernel result for {name}")
+            # AnTT coalesces identical items across roots. Include duplicates
+            # for file accounting, but never count them as additional proofs.
+            if int(count) + int(duplicates) != file_counts.get(name):
+                raise ValueError(f"kernel file inventory mismatch for {name}")
             seen[kernel][name] = int(count)
     if set(seen) != {"new", "proved"} or seen["new"] != seen["proved"]:
         raise ValueError("kernel inventories disagree")
@@ -92,19 +97,24 @@ def verify_output(log, paths):
     if set(modules) != set(map(str, paths)):
         raise ValueError("kernel input coverage mismatch")
     for path, count in modules.items():
-        if path.endswith(".theorem.cache") and not count:
-            raise ValueError(f"no theorem modules checked in {path}")
+        if not count:
+            raise ValueError(f"no modules checked in {path}")
     return {Path(p).name: n for p, n in modules.items()}
 
 
 def replay(crates, logdir, jobs):
     paths = inputs(crates)
+    file_counts = {str(p): sum(f.is_file() for f in p.glob("*.oantt")) for p in paths}
+    inventory = {p.name: file_counts[str(p)] for p in paths}
+    if len(inventory) != len(paths):
+        raise ValueError("ambiguous kernel input directory names")
+    (logdir / "input_counts.json").write_text(json.dumps(inventory, indent=2) + "\n")
     cmd = ["antt-core", "--kernel", "both", "-j", str(jobs), "--step-limit", str(STEP_LIMIT),
            "--allow-native-ext", "char,nat,string", "--allow-axioms", ",".join(AXIOMS), *paths]
     logfile = logdir / "kernels.log"
     with logfile.open("wb") as f:
         subprocess.run(cmd, check=True, stdout=f, stderr=subprocess.STDOUT)
-    return verify_output(logfile.read_text(), paths)
+    return verify_output(logfile.read_text(), paths, file_counts)
 
 
 def build(crates, logdir, jobs):

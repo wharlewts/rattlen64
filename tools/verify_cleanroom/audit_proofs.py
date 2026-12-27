@@ -5,8 +5,8 @@ Modeled on `glassbox/proven/tools/break.py` and `ratnes` verification discipline
 
 Key safety guarantees:
   1. NEVER edits any file inside the source repository's `crates/` directory.
-  2. Always copies crates into an isolated `/tmp/rattlen64_audit_<pid>/` workspace
-     (and `/tmp/rattlen64_mutants_<pid>/` for each mutation) with fresh `ANTT_CACHE_DIR`.
+  2. Always copies crates into an isolated `rattlen64_audit_*/` workspace
+     (with a separate subdirectory for each mutation) with fresh `ANTT_CACHE_DIR`.
   3. Cleans up all temporary audit/mutant directories in `finally` blocks.
 
 Checks performed:
@@ -14,7 +14,7 @@ Checks performed:
   2. Proof-kit integrity check (`cargo-rattle prove --check-kit`).
   3. Clean-room `ANTT_CACHE_DIR=<fresh> cargo-rattle prove --no-cache` across each crate.
   4. `antt-core --kernel both` independent slow-kernel verification of the Rattle logic kit.
-  5. 12 surgical mutation-kill tests verifying proofs are non-vacuous.
+  5. 14 surgical mutation-kill tests verifying proofs are non-vacuous.
 """
 
 from __future__ import annotations
@@ -320,7 +320,32 @@ MUTANTS: list[MutantSpec] = [
         original="    ((addr / 8) % 0x0020_0000) * 8\n",
         mutated="    ((addr / 8) % 0x0020_0000) * 8 + 1\n",
     ),
+    MutantSpec(
+        mutant_id="M13_cop0_compare_no_ack",
+        crate="cop0_tlb",
+        rel_path="src/cop0.rt",
+        function="write_compare",
+        invariant_class="explicit_ensures",
+        description="Keep IP7 set on a Compare write",
+        original="self.cause = upper.wrapping_add(self.cause % 32768);",
+        mutated="self.cause = upper.wrapping_add(self.cause % 65536);",
+    ),
+    MutantSpec(
+        mutant_id="M14_cop0_compare_clears_ip6",
+        crate="cop0_tlb",
+        rel_path="src/cop0.rt",
+        function="write_compare",
+        invariant_class="explicit_ensures",
+        description="Clear IP6 as well as IP7 on a Compare write",
+        original="self.cause = upper.wrapping_add(self.cause % 32768);",
+        mutated="self.cause = upper.wrapping_add(self.cause % 16384);",
+    ),
 ]
+
+
+def strip_antt_comments_and_strings(code: str) -> str:
+    """Keep a quoted -- from hiding later proof tokens in the static scan."""
+    return re.sub(r'"(?:\\.|[^"\\\n])*"|--[^\n]*', " ", code)
 
 
 def strip_rust_comments_and_strings(code: str) -> str:
@@ -544,7 +569,7 @@ def audit_static_hygiene(crates_root: pathlib.Path) -> dict[str, Any]:
         # Also check all `.antt` files (proofs, specs, lemmas) for axioms/sorry/admit.
         for f in antt_files:
             raw = f.read_text(encoding="utf-8")
-            clean_antt = "\n".join(line.split("--", 1)[0] for line in raw.splitlines())
+            clean_antt = strip_antt_comments_and_strings(raw)
             counts["axiom"] += len(re.findall(r"\baxiom\b", clean_antt))
             counts["sorry_or_admit"] += len(re.findall(r"\b(sorry|admit)\b", clean_antt))
 
@@ -796,7 +821,7 @@ def run_mutation_suite(
     clean_crates_snapshot: pathlib.Path,
     mutants_root: pathlib.Path,
 ) -> dict[str, Any]:
-    """Run all 12 isolated mutation-kill tests under `mutants_root`."""
+    """Run all 14 isolated mutation-kill tests under `mutants_root`."""
     ledger: list[dict[str, Any]] = []
     killed = 0
     total_sec = 0.0
@@ -874,6 +899,16 @@ def run_mutation_suite(
     }
 
 
+def audit_verdict(base_passed: bool, mutations: dict) -> dict:
+    """Preserve a partial run's CLI result without certifying a complete audit."""
+    skipped = bool(mutations.get("skipped", False))
+    complete = (not skipped and mutations["all_killed"]
+                and mutations["mutants_total"] == mutations["mutants_killed"] == len(MUTANTS))
+    return {"mutations_skipped": skipped,
+            "requested_checks_passed": base_passed and (skipped or complete),
+            "overall_passed": base_passed and complete}
+
+
 def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
     """Execute the full audit locally using isolated `/tmp` staging directories."""
     src_crates = pathlib.Path(args.crates_root).resolve()
@@ -884,20 +919,17 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
     if discovered != set(CRATES):
         raise ValueError(f"Audit crate inventory mismatch: {sorted(discovered ^ set(CRATES))}")
 
-    if sorted(m.crate for m in MUTANTS) != sorted(CRATES):
-        raise ValueError("Expected one mutation per verified crate")
+    if sorted(m.crate for m in MUTANTS) != sorted([*CRATES, "cop0_tlb", "cop0_tlb"]):
+        raise ValueError("Expected one mutation per crate plus two Compare checks")
+    if len({m.mutant_id for m in MUTANTS}) != len(MUTANTS):
+        raise ValueError("Duplicate mutation ID")
 
-    pid = os.getpid()
-    audit_tmp = pathlib.Path(f"/tmp/rattlen64_audit_{pid}")
-    mutants_tmp = pathlib.Path(f"/tmp/rattlen64_mutants_{pid}")
-    staged_crates = audit_tmp / "crates"
-    clean_snapshot = audit_tmp / "clean_snapshot"
-
-    try:
-        shutil.rmtree(audit_tmp, ignore_errors=True)
-        shutil.rmtree(mutants_tmp, ignore_errors=True)
-        audit_tmp.mkdir(parents=True, exist_ok=True)
-        mutants_tmp.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="rattlen64_audit_") as work:
+        audit_tmp = pathlib.Path(work)
+        mutants_tmp = audit_tmp / "mutants"
+        staged_crates = audit_tmp / "crates"
+        clean_snapshot = audit_tmp / "clean_snapshot"
+        mutants_tmp.mkdir()
 
         # Stage an immutable read-only snapshot of all crates (excluding any target/ build dirs).
         clean_snapshot.mkdir(parents=True, exist_ok=True)
@@ -934,7 +966,7 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
         print("=== [4/5] Independent `antt-core --kernel both` Slow-Kernel Check ===", file=sys.stderr, flush=True)
         antt_core = run_antt_core_check(pathlib.Path(args.rattle_dir))
 
-        print("=== [5/5] 12 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
+        print("=== [5/5] 14 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
         if args.skip_mutations:
             mutations = {
                 "mutants_killed": 0,
@@ -947,12 +979,11 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
         else:
             mutations = run_mutation_suite(clean_snapshot, mutants_tmp)
 
-        overall_pass = (
+        base_pass = (
             hygiene["passed"]
             and kit_check["passed"]
             and cleanroom_prove["all_passed"]
             and antt_core["passed"]
-            and (args.skip_mutations or mutations["all_killed"])
         )
 
         report: dict[str, Any] = {
@@ -962,7 +993,7 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
             "source_crates_root": str(src_crates),
             "toolchain": toolchain,
             "summary": {
-                "overall_passed": overall_pass,
+                **audit_verdict(base_pass, mutations),
                 "crates_audited": len(CRATES),
                 "crates_proved": cleanroom_prove["crates_passed"],
                 "total_proved_fns": cleanroom_prove["total_proved_fns"],
@@ -982,9 +1013,6 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
         }
 
         return report
-    finally:
-        shutil.rmtree(audit_tmp, ignore_errors=True)
-        shutil.rmtree(mutants_tmp, ignore_errors=True)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -995,7 +1023,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--crates-root", default=str(default_crates), help="Path to rattlen64/crates directory")
     p.add_argument("--output", default=str(default_out), help="Output JSON report path, or '-' for stdout")
     p.add_argument("--rattle-dir", default=os.environ.get("MARACA_RATTLE_DIR", "/opt/rattle"), help="Rattle toolchain root directory")
-    p.add_argument("--skip-mutations", action="store_true", help="Skip the 12 mutation-kill tests")
+    p.add_argument("--skip-mutations", action="store_true", help="Skip the 14 mutation-kill tests")
     return p.parse_args(argv)
 
 
@@ -1013,6 +1041,8 @@ def main(argv: list[str]) -> int:
         s = report["summary"]
         print(
             f"\n=== AUDIT SUMMARY ===\n"
+            f"requested_checks_passed  : {s['requested_checks_passed']}\n"
+            f"mutations_skipped        : {s['mutations_skipped']}\n"
             f"overall_passed           : {s['overall_passed']}\n"
             f"crates_audited           : {s['crates_audited']}\n"
             f"crates_proved            : {s['crates_proved']}/{s['crates_audited']}\n"
@@ -1026,7 +1056,7 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
 
-    return 0 if report["summary"]["overall_passed"] else 1
+    return 0 if report["summary"]["requested_checks_passed"] else 1
 
 
 if __name__ == "__main__":

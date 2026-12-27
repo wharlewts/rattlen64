@@ -33,7 +33,8 @@ fn next_visible_random(cop0: &Cop0, reset_pending: bool) -> u32 {
     }
 }
 
-/// Capture the pre-write value for the first MFC0 following MTC0 Wired.
+/// Forward the next Random using the previous Wired setting for the first
+/// MFC0 after MTC0 Wired (UNPINNED). See tools/cop0_hazards_smoke.
 pub fn before_write(state: &mut Cop0Hazards, cop0: &Cop0, rd: u32, val: u64) {
     if rd == COP0_WIRED {
         state.random_forward = next_visible_random(cop0, state.wired_steps != 0);

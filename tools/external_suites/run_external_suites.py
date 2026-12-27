@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 import zlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,24 +43,47 @@ def decode_png_rgb(path: str) -> tuple[int, int, bytes]:
     w = h = bit_depth = color_type = 0
     idat = bytearray()
     palette = None
+    ended = False
     while pos < len(raw):
+        if pos + 12 > len(raw):
+            raise ValueError("truncated PNG chunk header")
         length = struct.unpack(">I", raw[pos : pos + 4])[0]
         ctype = raw[pos + 4 : pos + 8]
+        if pos + 12 + length > len(raw):
+            raise ValueError("truncated PNG chunk")
         chunk = raw[pos + 8 : pos + 8 + length]
+        if zlib.crc32(ctype + chunk) != struct.unpack_from(">I", raw, pos + 8 + length)[0]:
+            raise ValueError("invalid PNG chunk CRC")
+        if pos == 8 and ctype != b"IHDR":
+            raise ValueError("missing PNG header")
         pos += 12 + length
         if ctype == b"IHDR":
-            w, h, bit_depth, color_type, _, _, _ = struct.unpack(">IIBBBBB", chunk)
+            if length != 13 or w:
+                raise ValueError("invalid PNG header")
+            w, h, bit_depth, color_type, compression, method, interlace = struct.unpack(">IIBBBBB", chunk)
+            if not w or not h or compression or method or interlace:
+                raise ValueError("invalid dimensions or unsupported PNG encoding")
         elif ctype == b"PLTE":
             palette = chunk
         elif ctype == b"IDAT":
             idat.extend(chunk)
         elif ctype == b"IEND":
+            ended = length == 0 and pos == len(raw)
             break
+    if not ended:
+        raise ValueError("missing or malformed PNG end")
     if bit_depth != 8:
         raise ValueError(f"Unsupported PNG bit_depth={bit_depth} in {path}")
-    bpp = {2: 3, 6: 4, 3: 1, 0: 1}[color_type]
-    decomp = zlib.decompress(bytes(idat))
+    bpp = {2: 3, 6: 4, 3: 1, 0: 1, 4: 2}.get(color_type)
+    if bpp is None:
+        raise ValueError("unsupported PNG color type")
+    if color_type == 3 and (not palette or len(palette) % 3 or len(palette) > 768):
+        raise ValueError("invalid or missing PNG palette")
     stride = w * bpp
+    stream = zlib.decompressobj()
+    decomp = stream.decompress(idat)
+    if not stream.eof or stream.unused_data or len(decomp) != h * (stride + 1):
+        raise ValueError("inconsistent PNG scanlines")
     recon = bytearray(h * stride)
     for y in range(h):
         flt = decomp[y * (stride + 1)]
@@ -96,10 +119,12 @@ def decode_png_rgb(path: str) -> tuple[int, int, bytes]:
     elif color_type == 3 and palette is not None:
         for i in range(w * h):
             idx = recon[i] * 3
+            if idx + 3 > len(palette):
+                raise ValueError("PNG palette index out of range")
             rgb[i * 3 : i * 3 + 3] = palette[idx : idx + 3]
     else:
         for i in range(w * h):
-            v = recon[i]
+            v = recon[i * bpp]
             rgb[i * 3 : i * 3 + 3] = bytes((v, v, v))
     return w, h, bytes(rgb)
 
@@ -485,7 +510,11 @@ def run_one_test(task: dict) -> dict:
             return {"id": t["id"], "suite": t["suite"], "category": t["category"],
                     "status": "ERROR", "detail": "reference PNG changed since staging",
                     "rom_sha256": sha, "elapsed_s": 0.0}
-    result = execute_test(task)
+    try:
+        result = execute_test(task)
+    except (OSError, ValueError, zlib.error, struct.error) as exc:
+        result = {"id": t["id"], "suite": t["suite"], "category": t["category"],
+                  "status": "ERROR", "detail": str(exc), "elapsed_s": 0.0}
     if detection.get("ref_png_sha256"):
         result["ref_png_sha256"] = detection["ref_png_sha256"]
     result["rom_sha256"] = sha
@@ -938,12 +967,14 @@ def main() -> None:
     tot_f = sum(s["fail"] for s in by_suite.values())
     tot_n = sum(s["total"] for s in by_suite.values())
 
+    statuses = Counter(r["status"] for r in results)
     print("\n=== EXTERNAL SUITES SUMMARY ===")
     for sname in sorted(by_suite):
         s = by_suite[sname]
         pct = (100.0 * s["pass"] / s["total"]) if s["total"] else 0.0
         print(f"  {sname:22s}: {s['pass']:3d}/{s['total']:3d} PASS ({pct:5.1f}%)")
-    print(f"  {'TOTAL':22s}: {tot_p:3d}/{tot_n:3d} PASS ({tot_f} FAIL) in {wall_s:.2f}s")
+    detail = ", ".join(f"{statuses[k]} {k}" for k in sorted(statuses) if k != "PASS")
+    print(f"  {'TOTAL':22s}: {tot_p:3d}/{tot_n:3d} PASS ({detail or '0 FAIL'}) in {wall_s:.2f}s")
 
     report = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),
@@ -962,6 +993,7 @@ def main() -> None:
         "total": tot_n,
         "total_pass": tot_p,
         "total_fail": tot_f,
+        "status_counts": dict(statuses),
         "summary_by_suite": dict(by_suite),
         "results": results,
     }

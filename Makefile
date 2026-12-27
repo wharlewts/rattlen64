@@ -69,7 +69,7 @@ recheck:
 audit:
 	python3 tools/verify_cleanroom/audit_proofs.py --crates-root crates
 
-# Host-side regression checks. Use a freshly built runner for the nine
+# Host-side regression checks. Use a freshly built runner for the
 # capture checks so an absent executable cannot turn them into skips.
 runner-tests:
 	python3 -m unittest discover -s tools/verify_cleanroom

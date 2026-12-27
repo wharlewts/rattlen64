@@ -70,6 +70,19 @@ fn random_visibility() -> bool {
     initial == 21 && forwarded == 29 && n64.cpu.gpr[9] == 31
 }
 
+// The early read forwards the next Random under the previous Wired
+// setting before the reset becomes visible. This is UNPINNED.
+fn random_forward_boundary() -> bool {
+    let mut n64 = machine(true);
+    n64.cop0.random = 10;
+    n64.cpu.gpr[8] = 0;
+    issue(&mut n64, MTC0_WIRED);
+    issue(&mut n64, MFC0_RANDOM);
+    let forward = n64.cpu.gpr[9];
+    issue(&mut n64, MFC0_RANDOM);
+    forward == 9 && n64.cpu.gpr[9] == 31
+}
+
 fn count_wrap() -> bool {
     let mut n64 = machine(true);
     n64.cop0.count = 10;
@@ -93,6 +106,28 @@ fn count_wrap() -> bool {
     let after_cause = n64.cop0.cause == (IP7 | 0x100);
     issue(&mut n64, MTC0_COMPARE);
     reads && latched && after_count && after_cause && n64.cop0.cause == 0x100
+}
+
+// Synthetic direct PClock transitions. UNPINNED inhibition window.
+// No CPU steps or instruction issue overhead in this check.
+fn count_zero_equality() -> bool {
+    let mut n64 = machine(true);
+    n64.cop0.compare = 0;
+    n64.cop0.write_reg(9, 0);
+    for _ in 0u32..2 {
+        if n64.cop0.tick_pclock_rtl() || n64.cop0.cause & IP7 != 0 {
+            return false;
+        }
+    }
+    let match_tick = n64.cop0.tick_pclock_rtl();
+    let pending = n64.cop0.cause & IP7 != 0;
+    n64.cop0.write_compare(0);
+    let cleared = n64.cop0.cause & IP7 == 0;
+    let mut legacy = machine(false);
+    legacy.cop0.compare = 0;
+    legacy.cop0.write_reg(9, 0);
+    match_tick && pending && cleared && !legacy.cop0.tick_count_by(1)
+        && legacy.cop0.cause & IP7 == 0
 }
 
 fn timer_acknowledge() -> bool {
@@ -132,16 +167,18 @@ fn software_irq(cancel: bool, timer: bool, pipeline: bool) -> bool {
 #[unconfined]
 fn main() {
     let bounds = random_bounds();
-    let visibility = random_visibility();
+    let visibility = random_visibility() && random_forward_boundary();
     let wrap = count_wrap();
     let ack = timer_acknowledge();
+    let equality = count_zero_equality();
+    println!("Count zero equality={}", equality);
     let sw = software_irq(false, false, true);
     let cancel = software_irq(true, false, true);
     let timer = software_irq(true, true, true);
     let legacy = software_irq(true, false, false);
     println!("Random bounds={} early={} Count wrap={} Compare ack={}", bounds, visibility, wrap, ack);
     println!("Software delayed={} canceled={} concurrent_timer={} legacy={}", sw, cancel, timer, legacy);
-    if bounds && visibility && wrap && ack && sw && cancel && timer && legacy {
+    if equality && bounds && visibility && wrap && ack && sw && cancel && timer && legacy {
         println!("ALL_COP0_HAZARDS_SMOKE_TESTS_PASSED");
     } else {
         println!("COP0_HAZARDS_SMOKE_TEST_FAILED");

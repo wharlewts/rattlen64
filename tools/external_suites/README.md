@@ -4,6 +4,20 @@ Unified staging catalog, ROM builders, and parallel `ProcessPoolExecutor` confor
 
 ---
 
+## Checking coverage
+
+The generator reads core image metadata from `peterlemon_core.csv` unless
+a local `tests/peterlemon_catalog.json` overrides it. It warns on missing
+core images and lists their paths under
+`summary.peterlemon_disk_inventory.missing_core_roms`. Check that list
+before comparing scores across runs. The CSV contains no image data.
+
+Use `status_counts` to distinguish guest outcomes from reference or runner
+errors. The aggregate `total_fail` remains available for compatibility.
+Malformed or unsupported reference PNGs can affect individual cases.
+Preserve the original image and inspect the diagnostic before interpreting
+a mismatch as a console defect.
+
 ## Supported Suites Summary
 
 No ROM binaries are committed to this repository (ignored by `.gitignore` via `*.z64`, `*.n64`, `*.v64`). Clone or build the upstream open-source test suites locally, generate `suite_manifest.json` with `generate_manifest.py`, and run `run_external_suites.py`.

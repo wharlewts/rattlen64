@@ -1,0 +1,80 @@
+# Window 15 verification
+
+The quick suite still passes **6,395/6,395** in pipeline mode. Two
+standalone COP0 checks still see Cause `0x8100` where the guest expects
+`0x0100`. We kept that observation and the default timing model intact.
+
+## Reproduction scope
+
+The [pipeline report](pipeline-validation.md#scope) defines the cold
+`I_boot` states, including the different IPL3 paths, NTSC, 8 MiB RDRAM
+and no controller input. ROM SHA-256 values and step limits are in the
+[matrix](validation/systemtest.csv), [additional cases](validation/additional.csv),
+[probe table](validation/paired.csv), [external inventory](validation/external.csv)
+and [timer sweep](timer-boundary.md). Timing remains **UNPINNED**.
+There were no physical console runs or new proof axioms.
+
+| Build | SHA-256 |
+| --- | --- |
+| Console source tree, replay digest | `85d143ac7a109a9727a5670f874a6d5d023d0b9c739a5410c52794220cc161f7` |
+| nemu64_runner | `f003be0d53f5a32e4f36920cafc3588398797fe720bf6135be7391588c62ee11` |
+| rom_runner | `af5e2c6be629089fc66bd74ad55ae3b414312345a0c4e3433fadac3252dfd905` |
+
+All 16 matrix logs matched the previous runs byte for byte. The
+original three images retain 1,485 failures by default and two with
+`--pipeline`. The experimental triangle slice still fails 11/12.
+The timer sweep reproduced all 5,997 results including six misses at
+offsets 2 and 3. The six extended runs failed again after wraparound.
+Do not add overlapping suites together.
+
+Regenerating the external inventory from public metadata yielded the
+same 249 images. Both modes retained 235 passes and 14 unresolved
+outcomes. The framebuffer checksums were unchanged. Both modes matched
+193 paired probe records each. The pipeline litmus image from the
+[pipeline report](pipeline-validation.md) passed 10/10 in 461,177
+steps under a 50 million step bound.
+
+## Findings and controls
+
+* Writing Compare now has a contract for acknowledging IP7 while
+  preserving all other Cause bits. Two deliberate violations were
+  rejected. The [COP0 fixtures](../tools/cop0_hazards_smoke/src/main.rt)
+  distinguish Count equality at zero from a crossing, and check early
+  Random visibility. These are synthetic states without a ROM or
+  controller. The clock test issues no CPU instructions and the early
+  read test issues three. The correct silicon boundary remains open.
+* Raw capture now rejects a nonzero origin outside installed RDRAM.
+  Reserved Y_SCALE bit changes no longer stop execution early.
+  [Capture fixtures](../tools/rom_runner/test_capture.py) specify the
+  synthetic programs, modes and bounds.
+* The [external runner](../tools/external_suites/README.md) reports
+  missing core images and separate outcome counts. It validates PNG
+  checksums and scanlines. The timer tool checks telemetry length and
+  identity. The matrix comparator preserves labels containing `failed:`.
+* Removing destination matches from the load dependency check for
+  opcodes 8–15, 24–25, 32–39, 48, 52 and 55 caused **21 new failures**
+  in timing_no_cmp2 (previously 0/1,623). For example, LB followed by
+  ADDI to the same register measured two cycles instead of three.
+  Both builds passed cycle_only 9/9 and cop0hazard_only 3/5. All
+  three paired controls used pipeline mode and a one billion step
+  limit per image. The proposed change was discarded.
+* Changing the PI page size exponent from PGS + 2 to PGS + 7 gave
+  the same strict systembench verdicts, 5/6. The RSP slice lacks a
+  timing reference. These results cannot select an exponent. Keep
+  the existing estimate pending a page-crossing test.
+
+## Independent checks
+
+For seed XOR masks 0 through 31, the [differential driver](../tools/diff_fuzz/README.md)
+compared 18,416,928 synthetic vectors with software oracles. There
+were zero mismatches. Repeated inputs can occur across masks.
+These are per-operation checks without guest boot or controllers.
+
+The [clean-room audit](../tools/verify_cleanroom/README.md) passed
+763 functions across 12 crates, rejected 14 mutations and reported
+zero hygiene violations. Three isolated replays checked 8,583 modules
+per kernel. The final replay reconciled checked and duplicate inputs
+across 59 directories. The allowed logic axioms remain `Prim.Axiom.ac`
+and `Prim.Axiom.lem`. The proof scope is the expressed contracts.
+A partial audit with mutations disabled reported successful requested
+checks and left overall certification false.

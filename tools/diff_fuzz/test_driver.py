@@ -5,6 +5,7 @@ from io import StringIO
 import json
 from pathlib import Path
 import tempfile
+from subprocess import CompletedProcess
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +13,23 @@ import run_diff_fuzz as driver
 
 
 class DriverTests(unittest.TestCase):
+    def test_reports_late_opcodes_after_many_failures(self):
+        tags = ["first"] * 201 + ["last"]
+        output = [CompletedProcess([], 0, stdout=s * len(tags)) for s in ("1\n", "2\n")]
+        with patch.object(driver.subprocess, "run", side_effect=output):
+            _, counts, samples = driver._run_shard(("test", 0, "r", "o", ["in"] * len(tags), tags))
+        self.assertEqual(dict(counts), {"first": 201, "last": 1})
+        self.assertEqual([r[0] for r in samples], ["first"] * 5 + ["last"])
+
+    def test_empty_or_incomplete_results_rejected(self):
+        for vectors, tags in (([], []), (["x"], []), (["x"], ["a", "b"])):
+            with self.assertRaises(ValueError):
+                driver.execute_parallel_track("test", "r", "o", vectors, tags, 1)
+        for text in ("", "\n", "ok\nextra\n"):
+            with patch.object(driver.subprocess, "run", return_value=CompletedProcess([], 0, stdout=text)):
+                with self.assertRaises(RuntimeError):
+                    driver._run_shard(("test", 0, "r", "o", ["in"], ["test"]))
+
     def test_existing_directory_survives(self):
         with tempfile.TemporaryDirectory() as tmp:
             marker = Path(tmp) / "keep"

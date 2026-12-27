@@ -184,6 +184,8 @@ def setup_isolated_build(build_dir: str, crates_dir: str, parallel_rsp_dir: str)
 def _run_shard(args):
     """Worker function: runs both rattle_bin and oracle_bin on a shard of vectors and compares bit-for-bit."""
     track, shard_idx, rattle_bin, oracle_bin, vectors, tags = args
+    if len(vectors) != len(tags):
+        raise ValueError("missing opcode tags for shard")
     payload = "\n".join(vectors) + "\n"
     r_proc = subprocess.run([rattle_bin], input=payload, text=True, capture_output=True)
     if r_proc.returncode != 0:
@@ -204,11 +206,15 @@ def _run_shard(args):
     mismatches = []
 
     for vec, tag, got, exp in zip(vectors, tags, r_lines, o_lines):
+        if not got.strip() or not exp.strip():
+            raise RuntimeError(f"[{track} shard {shard_idx}] empty output for {tag}")
         if got == exp:
             per_op_pass[tag] += 1
         else:
             per_op_fail[tag] += 1
-            if len(mismatches) < 200:
+            # Retain examples for late opcodes even when an earlier opcode
+            # has hundreds of failures. The final report uses five per tag.
+            if per_op_fail[tag] <= 5:
                 mismatches.append((tag, vec, exp, got))
 
     return dict(per_op_pass), dict(per_op_fail), mismatches
@@ -217,6 +223,8 @@ def _run_shard(args):
 def execute_parallel_track(track: str, rattle_bin: str, oracle_bin: str, vectors: list, tags: list, workers: int):
     t0 = time.monotonic()
     n = len(vectors)
+    if not n or len(tags) != n or workers < 1:
+        raise ValueError("need nonempty vectors, one opcode tag per vector and positive workers")
     num_shards = min(workers, max(1, n // 256))
     chunk = (n + num_shards - 1) // num_shards
     jobs = []
@@ -241,6 +249,8 @@ def execute_parallel_track(track: str, rattle_bin: str, oracle_bin: str, vectors
     elapsed = time.monotonic() - t0
     total_pass = sum(per_op_pass.values())
     total_fail = sum(per_op_fail.values())
+    if total_pass + total_fail != n:
+        raise RuntimeError(f"[{track}] shard totals do not cover all vectors")
     return {
         "track": track,
         "vectors_tested": n,
