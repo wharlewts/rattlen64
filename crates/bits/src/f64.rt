@@ -542,6 +542,29 @@ pub fn f64_sub(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
     f64_sub_ex(a, b, rm, fs).0
 }
 
+// Experimental MUL boundary from warm tinymuls/tinymuld probes.
+// https://n64brew.dev/wiki/VR4300 • Timing UNPINNED.
+// Below minimum normal, a full-precision carry needs a half-ulp
+// (4 GRS units) at nearest-even, or any residue when rounding outward.
+fn f64_mul_finish(sign: u64, exp: i32, g: u64, rm: u32, fs: bool) -> (u64, u32)
+    ensures {
+        (sign < 2 × 36028797018963968 ≤ g × g < 72057594037927936)
+            → specs.mul-finish 4503599627370496 1023 sign (positive_part exp) (negative_part exp)
+                g rm result.0 result.1 fs
+    }
+{
+    if !fs || exp > 0 {
+        return f64_pack_round_ex(sign, exp, g, rm, fs);
+    }
+    let mode = rm & 3;
+    let nearest = mode == 0 && g >= 72_057_594_037_927_932;
+    let outward = mode == 2u32.wrapping_add(sign as u32) && g >= 72_057_594_037_927_929;
+    if exp == 0 && (nearest || outward) {
+        return ((sign << 63) | 4_503_599_627_370_496, FP_EXC_I);
+    }
+    (f64_flush_tiny(sign, rm), FP_EXC_U | FP_EXC_I)
+}
+
 /// IEEE-754 / VR4300i double-precision multiplication (`MUL.D`) returning `(bits, exc_flags)`.
 pub fn f64_mul_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32)
     ensures {
@@ -584,11 +607,11 @@ pub fn f64_mul_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32)
     if (hi >> 41) != 0 {
         let sticky = if (lo & 0x0003_FFFF_FFFF_FFFF) != 0 { 1u64 } else { 0u64 };
         let sig_grs = (hi << 14) | (lo >> 50) | sticky;
-        f64_pack_round_ex(sign, exp_base.wrapping_add(1), sig_grs, rm, fs)
+        f64_mul_finish(sign, exp_base.wrapping_add(1), sig_grs, rm, fs)
     } else {
         let sticky = if (lo & 0x0001_FFFF_FFFF_FFFF) != 0 { 1u64 } else { 0u64 };
         let sig_grs = (hi << 15) | (lo >> 49) | sticky;
-        f64_pack_round_ex(sign, exp_base, sig_grs, rm, fs)
+        f64_mul_finish(sign, exp_base, sig_grs, rm, fs)
     }
 }
 

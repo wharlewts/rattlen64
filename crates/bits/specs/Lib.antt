@@ -98,6 +98,22 @@ ratio unit bias a b rm value flags fs =
     finite-pair unit width a b →
         finish unit bias sign exp deficit g rm value flags fs
 
+-- Experimental MUL-only FS path. Detect tininess after rounding the
+-- normalized product at full precision, before denormal alignment.
+unfoldable pub mul-finish : (unit bias sign exp deficit g rm value flags : ℕ) (fs : Bool) → Type 0
+mul-finish unit bias sign exp deficit g rm value flags fs =
+    let s = sign * ((2 * bias + 2) * unit) in
+    let normal = finish unit bias sign exp deficit g rm value flags fs in
+    let flushed = s + cond (eqb (rm % 4) (2 + sign)) unit 0 in
+    let tiny-result = value ≡ flushed × flags ≡ 12288 in
+    let r = rounded sign g rm in
+    (fs ≡ false → normal)
+    × (0 < exp → normal)
+    × ((fs ≡ true × exp ≡ 0) →
+        (0 < deficit → tiny-result)
+        × (r < 2 * unit → tiny-result)
+        × ((deficit ≡ 0 × 2 * unit ≤ r) → value ≡ s + unit × flags ≡ 4096))
+
 -- Multiply the significands exactly before narrowing, with one more right
 -- shift and one higher exponent for a product in the upper binade.
 abbrev pub product : (unit bias a b rm value flags : ℕ) (fs : Bool) → Type 0
@@ -112,7 +128,7 @@ product unit bias a b rm value flags fs =
     let deficit = bias + 128 - (ea + eb + cond lower 0 1) in
     let g = jam p (cond lower (unit / 8) (unit / 4)) in
     finite-pair unit width a b →
-        finish unit bias sign exp deficit g rm value flags fs
+        mul-finish unit bias sign exp deficit g rm value flags fs
 
 -- Addition and subtraction may shift the leading bit in either direction.
 -- The alignment target is the hidden bit followed by three rounding bits.
