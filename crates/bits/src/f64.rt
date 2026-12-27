@@ -825,7 +825,9 @@ pub fn f64_cvt_s_d(a: u64, rm: u32, fs: bool) -> u32 {
 }
 
 /// MIPS III `CVT.D.W`: convert signed 32-bit integer to exact IEEE-754 double-precision float.
-pub fn f64_cvt_d_w(v: i32) -> u64 {
+pub fn f64_cvt_d_w(v: i32) -> u64
+    ensures { specs.from-int 4503599627370496 1023 (positive_part v) (negative_part v) 0 result 0 }
+{
     if v == 0 {
         return 0;
     }
@@ -841,7 +843,9 @@ pub fn f64_cvt_d_w(v: i32) -> u64 {
 }
 
 /// MIPS III `CVT.D.L` returning `(bits, exc_flags)` (VR4300i 55-bit range check).
-pub fn f64_cvt_d_l_ex(v: i64, rm: u32) -> (u64, u32) {
+pub fn f64_cvt_d_l_ex(v: i64, rm: u32) -> (u64, u32)
+    ensures { specs.from-long 4503599627370496 1023 (positive_part v) (negative_part v) rm result.0 result.1 }
+{
     if v >= 0x0080_0000_0000_0000i64 || v < -0x0080_0000_0000_0000i64 {
         return (0, FP_EXC_E);
     }
@@ -907,7 +911,9 @@ pub fn f64_cvt_d_l(v: i64, rm: u32) -> u64 {
 }
 
 /// MIPS III `CVT.S.L` returning `(bits, exc_flags)` (VR4300i 55-bit range check).
-pub fn f32_cvt_s_l_ex(v: i64, rm: u32) -> (u32, u32) {
+pub fn f32_cvt_s_l_ex(v: i64, rm: u32) -> (u32, u32)
+    ensures { specs.from-long 8388608 127 (positive_part v) (negative_part v) rm result.0 result.1 }
+{
     if v >= 0x0080_0000_0000_0000i64 || v < -0x0080_0000_0000_0000i64 {
         return (0, FP_EXC_E);
     }
