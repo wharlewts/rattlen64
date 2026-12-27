@@ -2,8 +2,9 @@
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from RattleGenerated.Prelude use ThisTarget
+from Prim.Native.Nat use ◌/◌, ◌%◌
 from native.Bits use
-    bit_and-two-pow-sub-one
+    bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero
 use Rattle.rattlen64_cop0_tlb.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -16,10 +17,70 @@ pub cop0-next_random-returns-clause-unnamed-2 {𝓁} : needs.cop0-next_random-re
 cop0-next_random-returns-clause-unnamed-2 known =
     grind (bit_and-two-pow-sub-one 5 known.args.random)
 
-pub cop0-impl-Cop0-set_wired-returns {𝓁} : needs.cop0-impl-Cop0-set_wired-returns-goal {𝓁}
-cop0-impl-Cop0-set_wired-returns known =
+pub cop0-impl-Cop0-set_wired-returns-clause-unnamed-5 {𝓁} : needs.cop0-impl-Cop0-set_wired-returns-clause-unnamed-5-goal {𝓁}
+cop0-impl-Cop0-set_wired-returns-clause-unnamed-5 known =
     grind (bit_and-two-pow-sub-one 5 known.args.val)
 
 pub cop0-impl-Cop0-tick_random-returns-clause-unnamed-3 {𝓁} : needs.cop0-impl-Cop0-tick_random-returns-clause-unnamed-3-goal {𝓁}
 cop0-impl-Cop0-tick_random-returns-clause-unnamed-3 known =
     grind (bit_and-two-pow-sub-one 6 known.wrapping_sub.result)
+
+pub cop0-impl-Cop0-has_pending_interrupt-returns {𝓁} : needs.cop0-impl-Cop0-has_pending_interrupt-returns-goal {𝓁}
+cop0-impl-Cop0-has_pending_interrupt-returns known =
+    grind (bit_and-two-pow-sub-one 1 known.args.self.now.status,
+           bit_and-div-two-pow 1 known.args.self.now.status 6,
+           bit_and-mod-two-pow 1 known.args.self.now.status 6,
+           bit_and-zero (known.args.self.now.status % 2),
+           bit_and-two-pow-sub-one 2 (known.args.self.now.status / 2))
+
+pub cop0-impl-Cop0-has_pending_interrupt-returns-clause-unnamed-2 {𝓁} : needs.cop0-impl-Cop0-has_pending_interrupt-returns-clause-unnamed-2-goal {𝓁}
+cop0-impl-Cop0-has_pending_interrupt-returns-clause-unnamed-2 known =
+    grind (bit_and-two-pow-sub-one 1 known.args.self.now.status,
+           bit_and-div-two-pow 1 known.args.self.now.status 6,
+           bit_and-mod-two-pow 1 known.args.self.now.status 6,
+           bit_and-zero (known.args.self.now.status % 2),
+           bit_and-two-pow-sub-one 2 (known.args.self.now.status / 2))
+
+pub cop0-impl-Cop0-has_pending_interrupt-returns-clause-unnamed-3 {𝓁} : needs.cop0-impl-Cop0-has_pending_interrupt-returns-clause-unnamed-3-goal {𝓁}
+cop0-impl-Cop0-has_pending_interrupt-returns-clause-unnamed-3 known =
+    grind (bit_and-two-pow-sub-one 1 known.args.self.now.status,
+           bit_and-div-two-pow 1 known.args.self.now.status 6,
+           bit_and-mod-two-pow 1 known.args.self.now.status 6,
+           bit_and-zero (known.args.self.now.status % 2),
+           bit_and-two-pow-sub-one 2 (known.args.self.now.status / 2))
+
+pub cop0-impl-Cop0-has_pending_interrupt-returns-clause-unnamed-4 {𝓁} : needs.cop0-impl-Cop0-has_pending_interrupt-returns-clause-unnamed-4-goal {𝓁}
+cop0-impl-Cop0-has_pending_interrupt-returns-clause-unnamed-4 known =
+    grind (bit_and-two-pow-sub-one 1 known.args.self.now.status,
+           bit_and-div-two-pow 1 known.args.self.now.status 6,
+           bit_and-mod-two-pow 1 known.args.self.now.status 6,
+           bit_and-zero (known.args.self.now.status % 2),
+           bit_and-two-pow-sub-one 2 (known.args.self.now.status / 2))
+
+pub cop0-impl-Cop0-write_reg-returns-clause-unnamed-2 {𝓁} : needs.cop0-impl-Cop0-write_reg-returns-clause-unnamed-2-goal {𝓁}
+cop0-impl-Cop0-write_reg-returns-clause-unnamed-2 known =
+    grind (bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub cop0-impl-Cop0-write_reg-returns-clause-unnamed-3 {𝓁} : needs.cop0-impl-Cop0-write_reg-returns-clause-unnamed-3-goal {𝓁}
+cop0-impl-Cop0-write_reg-returns-clause-unnamed-3 known =
+    grind (bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub cop0-impl-Cop0-write_reg-returns-clause-unnamed-4 {𝓁} : needs.cop0-impl-Cop0-write_reg-returns-clause-unnamed-4-goal {𝓁}
+cop0-impl-Cop0-write_reg-returns-clause-unnamed-4 known =
+    grind (bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub cop0-impl-Cop0-write_reg-returns-clause-unnamed-5 {𝓁} : needs.cop0-impl-Cop0-write_reg-returns-clause-unnamed-5-goal {𝓁}
+cop0-impl-Cop0-write_reg-returns-clause-unnamed-5 known =
+    grind (bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub cop0-impl-Cop0-write_reg-returns-clause-unnamed-6 {𝓁} : needs.cop0-impl-Cop0-write_reg-returns-clause-unnamed-6-goal {𝓁}
+cop0-impl-Cop0-write_reg-returns-clause-unnamed-6 known =
+    grind (bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub cop0-impl-Cop0-write_reg-returns-clause-unnamed-7 {𝓁} : needs.cop0-impl-Cop0-write_reg-returns-clause-unnamed-7-goal {𝓁}
+cop0-impl-Cop0-write_reg-returns-clause-unnamed-7 known =
+    grind (bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub cop0-impl-Cop0-write_reg-returns-clause-unnamed-8 {𝓁} : needs.cop0-impl-Cop0-write_reg-returns-clause-unnamed-8-goal {𝓁}
+cop0-impl-Cop0-write_reg-returns-clause-unnamed-8 known =
+    grind (bit_and-two-pow-sub-one 5 known.args.reg)

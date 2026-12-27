@@ -5,7 +5,7 @@
 //! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) Chapter 5
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
 #![dialect(Rust)]
-ghost { from Prim.Native.Nat use bit_or };
+ghost { from Prim.Native.Nat use bit_or, bit_and };
 
 /// Pipeline model only. The write PClock and the next PClock form an
 /// UNPINNED write window for Count and Compare.
@@ -150,6 +150,10 @@ impl Cop0 {
 
     /// Set `Wired` (low 5 bits, `0..=31`) and reset `Random = 31` per VR4300i spec.
     pub fn set_wired(&mut self, val: u32)
+        ensures { self.new.status ≡ self.old.status × self.new.epc ≡ self.old.epc }
+        ensures { self.new.latch ≡ self.old.latch }
+        ensures { self.new.count_write_clocks ≡ self.old.count_write_clocks × self.new.count_half ≡ self.old.count_half }
+        ensures { self.new.compare_write_clocks ≡ self.old.compare_write_clocks × self.new.compare ≡ self.old.compare }
         ensures { self.new.wired ≡ val % 32 }
         ensures { self.new.count ≡ self.old.count × self.new.cause ≡ self.old.cause }
         ensures {
@@ -193,6 +197,8 @@ impl Cop0 {
     /// Write `Compare` (COP0 reg 11) and clear `Cause.IP7` (bit 15).
     /// Per NEC VR4300 Manual §5.3.10 & `N64_MiSTer` `cpu_cop0.vhd`.
     pub fn write_compare(&mut self, val: u32)
+        ensures { self.new.status ≡ self.old.status × self.new.epc ≡ self.old.epc }
+        ensures { self.new.latch ≡ self.old.latch }
         ensures {
             self.new.compare ≡ val
                 × self.new.compare_write_clocks ≡ 2
@@ -285,6 +291,8 @@ impl Cop0 {
     /// writes never clear a previously latched timer interrupt.
     /// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
     pub fn tick_pclock_rtl(&mut self) -> bool
+        ensures { self.new.status ≡ self.old.status × self.new.epc ≡ self.old.epc }
+        ensures { self.new.latch ≡ self.old.latch }
         ensures {
             self.new.compare ≡ self.old.compare
                 × (0 < self.old.compare_write_clocks →
@@ -333,7 +341,12 @@ impl Cop0 {
 
     /// Returns true iff an unmasked interrupt (including `IP7`) is currently pending.
     /// Per NEC VR4300 Manual §6.3.1 & `N64_MiSTer` `cpu_cop0.vhd`.
-    pub fn has_pending_interrupt(&self) -> bool {
+    pub fn has_pending_interrupt(&self) -> bool
+        ensures { result ≡ true → (self.now.status % 8 ≡ 1 × 0 < bit_and (bit_and self.now.status self.now.cause) 65280) }
+        ensures { (self.now.status % 8 ≡ 1 × 0 < bit_and (bit_and self.now.status self.now.cause) 65280) → result ≡ true }
+        ensures { result ≡ false → ¬ (self.now.status % 8 ≡ 1 × 0 < bit_and (bit_and self.now.status self.now.cause) 65280) }
+        ensures { ¬ (self.now.status % 8 ≡ 1 × 0 < bit_and (bit_and self.now.status self.now.cause) 65280) → result ≡ false }
+    {
         let ie = (self.status & STATUS_IE) != 0;
         let exl_or_erl = (self.status & (STATUS_EXL | STATUS_ERL)) != 0;
         let active = (self.status & self.cause & CAUSE_IP_MASK) != 0;
@@ -413,6 +426,14 @@ impl Cop0 {
     /// `Wired` -> `Random = 31`, `Compare` -> clear `Cause.IP7`, and internal COP0 latch.
     pub fn write_reg(&mut self, reg: u32, val: u64)
         requires { self.old.wired ≤ 31 × self.old.wired ≤ self.old.random × self.old.random ≤ 31 }
+        ensures { self.new.latch ≡ val }
+        ensures { reg % 32 ≡ 9 → self.new.count ≡ val % 4294967296 × self.new.count_write_clocks ≡ 2 × self.new.count_half ≡ false }
+        ensures { ¬ (reg % 32 ≡ 9) → self.new.count ≡ self.old.count × self.new.count_write_clocks ≡ self.old.count_write_clocks × self.new.count_half ≡ self.old.count_half }
+        ensures { reg % 32 ≡ 11 → self.new.compare ≡ val % 4294967296 × self.new.compare_write_clocks ≡ 2 }
+        ensures { ¬ (reg % 32 ≡ 11) → self.new.compare ≡ self.old.compare × self.new.compare_write_clocks ≡ self.old.compare_write_clocks }
+        ensures { reg % 32 ≡ 11 → self.new.cause ≡ (self.old.cause / 65536) * 65536 + self.old.cause % 32768 }
+        ensures { ¬ (reg % 32 ≡ 11) → ¬ (reg % 32 ≡ 13) → self.new.cause ≡ self.old.cause }
+        ensures { reg % 32 ≡ 13 → self.new.cause ≡ bit_or (bit_and self.old.cause 4294966527) (bit_and (val % 4294967296) 768) }
         ensures { self.new.wired ≤ 31 × self.new.wired ≤ self.new.random × self.new.random ≤ 31 }
     {
         self.latch = val;
