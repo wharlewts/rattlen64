@@ -346,3 +346,51 @@ impl Bus {
         self.write_u32(phys.wrapping_add(4), (val & 0xFFFF_FFFF) as u32);
     }
 }
+
+// Compositional checks for ordinary RDRAM. No cache, MMIO or DMA may
+// intervene between the two accesses. https://n64brew.dev/wiki/Memory_map
+impl Bus {
+    /// Store and read back one physically addressed byte.
+    pub fn rdram_byte_roundtrip(&mut self, phys: u32, val: u8) -> u8
+        requires { phys + 1 ≤ 0x03F00000 }
+        requires { phys + 1 ≤ length self.old.rdram }
+        ensures { result ≡ val }
+        ensures { length self.new.rdram ≡ length self.old.rdram }
+    {
+        self.write_u8(phys, val);
+        self.read_u8(phys)
+    }
+
+    /// Store and read back one physically addressed halfword.
+    pub fn rdram_halfword_roundtrip(&mut self, phys: u32, val: u16) -> u16
+        requires { phys + 2 ≤ 0x03F00000 }
+        requires { phys + 2 ≤ length self.old.rdram }
+        ensures { result ≡ val }
+        ensures { length self.new.rdram ≡ length self.old.rdram }
+    {
+        self.write_u16(phys, val);
+        self.read_u16(phys)
+    }
+
+    /// Store and read back one physically addressed word.
+    pub fn rdram_word_roundtrip(&mut self, phys: u32, val: u32) -> u32
+        requires { phys + 4 ≤ 0x03F00000 }
+        requires { phys + 4 ≤ length self.old.rdram }
+        ensures { result ≡ val }
+        ensures { length self.new.rdram ≡ length self.old.rdram }
+    {
+        self.write_u32(phys, val);
+        self.read_u32(phys)
+    }
+
+    /// Store and read back one physically addressed doubleword.
+    pub fn rdram_doubleword_roundtrip(&mut self, phys: u32, val: u64) -> u64
+        requires { phys + 8 ≤ 0x03F00000 }
+        requires { phys + 8 ≤ length self.old.rdram }
+        ensures { result ≡ val }
+        ensures { length self.new.rdram ≡ length self.old.rdram }
+    {
+        self.write_u64(phys, val);
+        self.read_u64(phys)
+    }
+}
