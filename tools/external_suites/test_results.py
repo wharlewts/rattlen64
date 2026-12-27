@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from generate_manifest import finalize_entries, peterlemon_budgets
-from run_external_suites import n64_test_passed, run_one_test, step_budget
+from run_external_suites import n64_test_passed, read_hex_count, run_one_test, step_budget
 
 
 DONE = "NEMU64_DONE reason=emux_exit steps=350776672 epc=0xFFFFFFFFFFFFFFFF\n"
@@ -44,6 +44,22 @@ class Inventory(unittest.TestCase):
             result = run_one_test({"test": test})
             launch.assert_not_called()
         self.assertEqual(result["status"], "ERROR")
+
+
+class TimingGlyphs(unittest.TestCase):
+    def test_complete_tiles_only(self):
+        frame = bytearray(640 * 480 * 4)
+        glyphs = {}
+        for index, digit in enumerate("1234ABCD"):
+            line = bytes([index + 1]) * 32
+            glyphs[line * 8] = digit
+            for y in range(24, 32):
+                start = 4 * (y * 640 + 448 + index * 8)
+                frame[start:start + 32] = line
+        self.assertEqual(read_hex_count(frame, glyphs, 0), 0x1234ABCD)
+        frame[start + 31] ^= 1
+        with self.assertRaises(ValueError):
+            read_hex_count(frame, glyphs, 0)
 
 
 class GuestRegister(unittest.TestCase):

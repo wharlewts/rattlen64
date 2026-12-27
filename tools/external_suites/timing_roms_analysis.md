@@ -48,3 +48,21 @@ The experimental model uses one VI timing unit per elapsed CPU clock, including 
 A sensitivity run using 3,093 video clocks per scanline and the nominal 48,681,812 Hz video clock extended the window to about 1,524,841 CPU clocks. That increased mean absolute error to 362 CPU and 634 CP1 iterations. Both images still failed every comparison. Two other trials added fixed delays of 22 and 23 CPU clocks to each VI read with the nominal 1,523,712-clock window. Neither passed a comparison.
 
 The residuals differ substantially across instruction families. In particular the current model gives the same 27-clock loop to two CP1 groups with distinct guest targets. Next measure bus arbitration, issue overlap and VI fetch timing independently across several operands and initial phases. The guest targets alone cannot resolve their contributions. The [VI](https://n64brew.dev/wiki/Video_Interface) and [VR4300](https://n64brew.dev/wiki/VR4300) references describe the interfaces. These emulator runs do not establish silicon equivalence.
+
+## Pipeline rerun at ee01991
+
+The runner now checks the two pinned images by decoding all eight
+hexadecimal digits per row in addition to the guest PASS/FAIL markers.
+A partial glyph, missing instruction row or premature capture fails the
+check. The JSON `timing_counts` array records each target, actual count
+and signed difference. This adds an independent way to detect changes
+that a binary pass count would hide.
+
+With the same images and boot assumptions above, the 180 million step
+pipeline runs stopped at `vi_loop` after 13,266,531 CPU and 12,977,393
+CP1 steps. Mean absolute errors were 322.24 and 593.67 iterations. The
+`pipeline_ee01991` column contains the measurements. The 90 million step
+default reruns reproduced all 82 values in the original `default` column.
+The capture runner SHA-256 was
+`4f04a6363183baff0e7181d57b161ded22e31ce0f3ce8764bf2528e6912515f4`.
+All 82 comparisons remain open in each mode.

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import csv
 import hashlib
 import json
 import os
@@ -110,6 +111,41 @@ def fb_rgba_to_rgb(fb: bytes, w: int, h: int) -> bytes:
     rgb[1::3] = mv[1::4]
     rgb[2::3] = mv[2::4]
     return bytes(rgb)
+
+
+TIMING_IMAGES = {
+    "3ca89bda16376f8796825b4f29d8f91b35bc4cff0cc10519dc7d040596269e35": ("CPU", 42),
+    "c558d6f0a1684681a6e3494441d31c3b1215ace23ec46e6c1d9e88d04b1dc354": ("CP1", 40),
+}
+
+
+def read_hex_count(frame, glyphs, row):
+    """Read all eight hex digits at x=448, y=24 + 8*row, matching full RGBA tiles."""
+    digits = []
+    for x in range(448, 512, 8):
+        start = 4 * ((24 + row * 8) * 640 + x)
+        tile = b"".join(frame[i:i + 32] for i in range(start, start + 8 * 2560, 2560))
+        char = glyphs.get(tile)
+        if len(tile) != 256 or not char or char not in "0123456789ABCDEF":
+            raise ValueError(f"invalid hex glyph at row {row}, x={x}")
+        digits.append(char)
+    return int("".join(digits), 16)
+
+
+def timing_counts(frame, font, image):
+    """Use only the target column. Earlier emulator measurements are diagnostics."""
+    family, n = TIMING_IMAGES[image]
+    with Path(__file__).with_name("timing_roms_counts.csv").open(newline="") as f:
+        rows = [r for r in csv.DictReader(f) if r["rom"] == family]
+    if len(frame) != 640 * 480 * 4 or len(rows) != n or len({r["op"] for r in rows}) != n:
+        raise ValueError("mismatched timing image geometry or instruction inventory")
+    glyphs = load_single_font(str(font))
+    result = []
+    for i, row in enumerate(rows):
+        actual = read_hex_count(frame, glyphs, i)
+        target = int(row["target"])
+        result.append(dict(op=row["op"], target=target, actual=actual, delta=actual - target))
+    return result
 
 
 def load_single_font(font_path: str) -> dict[bytes, str]:
@@ -700,7 +736,19 @@ def execute_test(task: dict) -> dict:
             else:
                 ok, detail = False, f"PASS={gp} FAIL={rf}"
 
+    observations = {}
+    if t["sha256"] in TIMING_IMAGES:
+        try:
+            rows = timing_counts(fb, Path(rom_path).with_name("FontBlack8x8.bin"), t["sha256"])
+            matched = sum(r["delta"] == 0 for r in rows)
+            observations["timing_counts"] = rows
+            detail += f" exact_counts={matched}/{len(rows)}"
+            ok = ok and matched == len(rows) and "halt=vi_loop" in out.split()
+        except (OSError, ValueError) as exc:
+            ok, detail = False, f"invalid timing count capture ({exc})"
+
     return {
+        **observations,
         "id": t["id"],
         "suite": t["suite"],
         "category": t["category"],
