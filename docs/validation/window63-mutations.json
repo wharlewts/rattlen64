@@ -1,0 +1,77 @@
+{
+  "tree": "a24b8a5a775743277937ecdecad4a33c90e10981f7a45c846fa3e7c41da885dd",
+  "cases": [
+    {
+      "crate": "vr4300",
+      "function": "raise_exception",
+      "rejected": true,
+      "window": 47
+    },
+    {
+      "crate": "rcp_dma",
+      "function": "vi_advance_line",
+      "rejected": true,
+      "window": 48
+    },
+    {
+      "crate": "rcp_dma",
+      "function": "sp_dma_sp_to_rdram",
+      "rejected": true,
+      "window": 49
+    },
+    {
+      "crate": "bits",
+      "function": "f32_cmp_eq",
+      "rejected": true,
+      "window": 50
+    },
+    {
+      "crate": "rsp",
+      "function": "exec_vsar",
+      "rejected": true,
+      "window": 51
+    },
+    {
+      "crate": "n64",
+      "function": "sample_interrupt",
+      "rejected": true,
+      "window": 52
+    },
+    {
+      "crate": "n64",
+      "function": "sync_after_sp_dma",
+      "rejected": true,
+      "control": "T53"
+    },
+    {
+      "crate": "n64",
+      "function": "try_interrupt",
+      "rejected": true,
+      "control": "T54"
+    },
+    {
+      "crate": "cop0_tlb",
+      "function": "eret",
+      "rejected": true,
+      "control": "T55"
+    },
+    {
+      "crate": "bits",
+      "function": "f32_sqrt_ex",
+      "rejected": true,
+      "control": "T56"
+    },
+    {
+      "crate": "bits",
+      "function": "f64_sqrt_ex",
+      "rejected": true,
+      "control": "T57"
+    },
+    {
+      "crate": "bits",
+      "function": "f32_div_ex",
+      "rejected": true,
+      "control": "T58"
+    }
+  ]
+}
