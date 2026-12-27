@@ -607,6 +607,15 @@ def sha256_or_none(path: str) -> str | None:
     return h.hexdigest()
 
 
+def step_budget(test: dict, pipeline: bool, override: int) -> int:
+    """Preserve explicit limits and the default for older manifests."""
+    if override > 0:
+        return override
+    if pipeline and "pipeline_cycles" in test:
+        return test["pipeline_cycles"]
+    return test.get("default_cycles", 20_000_000)
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parents[2]
     ap = argparse.ArgumentParser(description=__doc__)
@@ -696,7 +705,7 @@ def main() -> None:
             "test": t,
             "runner_bin": rbin,
             "runner_mode": rmode,
-            "cycles": args.cycles if args.cycles > 0 else t.get("default_cycles", 20_000_000),
+            "cycles": step_budget(t, args.pipeline, args.cycles),
             "timeout": args.timeout,
             "pipeline": args.pipeline,
             "strict_timing": args.strict_timing,
@@ -715,7 +724,8 @@ def main() -> None:
     )
 
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
-        for res in pool.map(run_one_test, tasks):
+        for task, res in zip(tasks, pool.map(run_one_test, tasks)):
+            res["step_budget"] = task["cycles"]
             results.append(res)
             mark = "PASS" if res["status"] == "PASS" else res["status"]
             print(

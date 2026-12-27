@@ -3,7 +3,8 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from run_external_suites import run_one_test
+from generate_manifest import peterlemon_budgets
+from run_external_suites import run_one_test, step_budget
 
 
 DONE = "NEMU64_DONE reason=emux_exit steps=350776672 epc=0xFFFFFFFFFFFFFFFF\n"
@@ -18,6 +19,27 @@ def result(out, rc=0, bench=False, strict=False, pipeline=False):
                 cycles=500_000_000, timeout=1, strict_timing=strict, pipeline=pipeline)
     with patch("subprocess.run", return_value=subprocess.CompletedProcess([], rc, out, "")):
         return run_one_test(task)
+
+
+class StepBudgets(unittest.TestCase):
+    def test_timer_and_vi_group(self):
+        for name in ("COP0Cause", "ExceptionCompareDisabled", "ExceptionCompareRegisters",
+                     "ExceptionVIIntrDisabled", "CP1TIMINGNTSC", "CPUTIMINGNTSC"):
+            with self.subTest(name=name):
+                test = peterlemon_budgets(name, "timer")
+                self.assertEqual(step_budget(test, False, 0), 90_000_000)
+                self.assertEqual(step_budget(test, True, 0), 180_000_000)
+                for pipeline in (False, True):
+                    self.assertEqual(step_budget(test, pipeline, 42), 42)
+
+    def test_unchanged_limits(self):
+        normal = peterlemon_budgets("fixture", "cp0")
+        fractal = peterlemon_budgets("fixture", "cp1_fractal")
+        for pipeline in (False, True):
+            self.assertEqual(step_budget(normal, pipeline, 0), 8_000_000)
+            self.assertEqual(step_budget(fractal, pipeline, 0), 400_000_000)
+            self.assertEqual(step_budget({"default_cycles": 51}, pipeline, 0), 51)
+            self.assertEqual(step_budget({}, pipeline, 0), 20_000_000)
 
 
 class Results(unittest.TestCase):

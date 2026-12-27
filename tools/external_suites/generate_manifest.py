@@ -86,6 +86,19 @@ def subsystems_for_peterlemon(cat: str, rel: str) -> list[str]:
     return ["CPU", "VI", "RDRAM"]
 
 
+def peterlemon_budgets(test_id: str, category: str) -> dict[str, int]:
+    """Step limits for core ROMs. Count advances every other pipeline PClock."""
+    if category == "cp1_fractal":
+        return {"default_cycles": 400_000_000}
+    if test_id in (
+        "COP0Cause", "ExceptionCompareDisabled", "ExceptionCompareRegisters",
+        "ExceptionVIIntrDisabled", "CP1TIMINGNTSC", "CPUTIMINGNTSC",
+    ):
+        # Four waits of 2**24 Count ticks alone require 2**27 PClocks.
+        return {"default_cycles": 90_000_000, "pipeline_cycles": 180_000_000}
+    return {"default_cycles": 8_000_000}
+
+
 def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
     pl_root = refs_root / "repos" / "PeterLemon-N64"
     pl_catalog_path = rattlen64_root / "tests" / "peterlemon_catalog.json"
@@ -124,13 +137,6 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
         else:
             mech = "framebuffer_pass_fail"
 
-        cycles = 400_000_000 if tcat == "cp1_fractal" else (
-            90_000_000 if t["id"] in (
-                "COP0Cause", "ExceptionCompareDisabled", "ExceptionCompareRegisters",
-                "ExceptionVIIntrDisabled", "CP1TIMINGNTSC", "CPUTIMINGNTSC",
-            ) else 8_000_000
-        )
-
         tests.append({
             "id": f"peterlemon/{t['id']}",
             "short_id": t["id"],
@@ -143,7 +149,7 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
             "entry_point": read_rom_entry_point(rom_path),
             "subsystems": subsystems_for_peterlemon(tcat, rel),
             "recommended_runner": "rom_runner",
-            "default_cycles": cycles,
+            **peterlemon_budgets(t["id"], tcat),
             "detection": {
                 "mechanism": mech,
                 "width": w,

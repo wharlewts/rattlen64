@@ -60,6 +60,12 @@ python3 tools/external_suites/run_external_suites.py \
 ```
 
 
+## Pipeline step limits
+
+Regenerate the manifest to enable the 180 million step limit for the six PeterLemon timer and VI ROMs under `--pipeline`. The default stays at 90 million steps without that flag. The pipeline increments Count every two PClocks. For example, the four waits in `ExceptionCompareDisabled` require 134,217,728 PClocks before setup and display work.
+
+A positive `--cycles` value overrides both limits. Manifests without `pipeline_cycles` keep their existing `default_cycles`. Each JSON result records the selected `step_budget`.
+
 ## Reading systemtest results
 
 Regenerate older manifests to use the 500 million step default for nemu64-test. The previous 200 million step budget ended before the full base suite completed. The runner requires one complete category summary and one subsequent EMUX exit. It reports failed and total counts per category, rejects incomplete logs and propagates process errors. A benchmark with no timing measurements fails under `--strict-timing`.
