@@ -38,7 +38,8 @@ pub struct PowerOn {
     pub count_step: u32,
     /// Experimental VR4300 issue and stall timing in PClocks (UNPINNED).
     pub pipeline_timing: bool,
-    /// Steps between `VI_CURRENT` scanline advances (`0` = disabled). UNPINNED.
+    /// UNPINNED legacy VI/AI pacing. Zero disables both. In pipeline mode
+    /// VI consumes one CPU cycle per PClock and AI retains legacy pacing.
     pub vi_line_period: u32,
     /// Bytes copied by IPL3 from ROM offset `0x1000` into RDRAM at `boot_pc`.
     pub ipl3_copy_bytes: usize,

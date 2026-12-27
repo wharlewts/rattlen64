@@ -186,7 +186,9 @@ fn tick_timers(n64: &mut N64) {
     }
     let step_cyc = vi_step_cycles(n64.power_on.vi_line_period);
     if step_cyc > 0 {
-        if n64.vi.step_vi(step_cyc) {
+        // Pipeline stalls already contribute to elapsed CPU time.
+        let vi_cyc = if n64.power_on.pipeline_timing { 1 } else { step_cyc };
+        if n64.vi.step_vi(vi_cyc) {
             mi_raise_intr(&mut n64.bus.mi, MI_INTR_VI);
             n64.vi_intr_count = n64.vi_intr_count.wrapping_add(1);
         }

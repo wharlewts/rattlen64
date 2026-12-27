@@ -166,7 +166,15 @@ fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32 {
             }
             rdp_read_mmio_n64(n64, aligned & 0x1F)
         }
-        0x4 => n64.vi.read_mmio(aligned & 0x3F),
+        0x4 => {
+            // UNPINNED: VI reads synchronize to an RCP edge, then block
+            // for 14 RCP clocks. https://n64brew.dev/wiki/Video_Interface
+            if n64.power_on.pipeline_timing {
+                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
+                crate::pipeline::stall(n64, 21);
+            }
+            n64.vi.read_mmio(aligned & 0x3F)
+        }
         0x5 => n64.ai.read_mmio(aligned & 0x1F),
         _ => n64.bus.read_u32(aligned),
     }

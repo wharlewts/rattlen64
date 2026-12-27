@@ -97,6 +97,27 @@ fn dp_reads() -> bool {
     distinct && n.rdp.commands_executed == 1 && n.bus.dp.clock == clock
 }
 
+// Two independent VI_CURRENT reads straddle the transition from half-line
+// 1 to 2. The second access starts between RCP edges in pipeline mode.
+fn vi_reads(pipeline: bool) -> bool {
+    let mut n = setup(0, pipeline);
+    n.cpu.gpr[1] = 0xFFFF_FFFF_A440_0010;
+    n.bus.write_u32(0, 0x8C22_0000); // lw v0, 0(at)
+    n.bus.write_u32(4, 0x8C23_0000); // lw v1, 0(at)
+    n.vi.v_sync = 525;
+    n.vi.half_line = 1;
+    n.vi.cycle_accum = 2954; // 22 PClocks before the half-line edge
+    n.step();
+    n.step();
+    if pipeline {
+        n.cycles == 45 && n.vi.cycle_accum == 23 && n.cpu.gpr[2] == 0
+            && n.cpu.gpr[3] == 2 && n.bus.vi.v_current == 2
+    } else {
+        n.cycles == 2 && n.vi.cycle_accum == 2964 && n.cpu.gpr[2] == 0
+            && n.cpu.gpr[3] == 0 && n.bus.vi.v_current == 0
+    }
+}
+
 fn main() {
     let store = uncached(20, true, 9) && uncached(24, true, 7) && uncached(24, false, 9);
     let wb = writeback(20, 9) && writeback(24, 7);
@@ -106,9 +127,10 @@ fn main() {
     println!("CYCLE_SMOKE uncached={} writeback={} invalidate={} ce={}", store, wb, inv, fpe);
     let clock = rcp_clock();
     let dp = dp_reads();
-    println!("CYCLE_SMOKE rcp_clock={} dp_reads={}", clock, dp);
-    if store && wb && inv && fpe && clock && dp {
-        println!("CYCLE_SMOKE ALL 6/6 PASSED");
+    let vi = vi_reads(true) && vi_reads(false);
+    println!("CYCLE_SMOKE rcp_clock={} dp_reads={} vi_reads={}", clock, dp, vi);
+    if store && wb && inv && fpe && clock && dp && vi {
+        println!("CYCLE_SMOKE ALL 7/7 PASSED");
     } else {
         println!("CYCLE_SMOKE FAILED");
     }
