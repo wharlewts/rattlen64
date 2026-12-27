@@ -109,3 +109,40 @@ pipeline keeps the two-clock window. Distinguishing these hypotheses
 requires independent evidence for the Count phase and pending IP7
 around the write, including a bounded poll that can report a missed
 interrupt without waiting for wraparound.
+
+## Window 16 clock samples
+
+A diagnostic build of `5553ece` recorded Count, divider half, both
+write waits and IP7 before the timer tick, then the comparator result
+and IP7 after the tick. It sampled clocks with equality or a pending
+write wait. The runner SHA-256 was
+`35f1074ef16c18f59a6512664ae50f32f5734997551f53bda965001351b9acc8`.
+All nine runs below used the [probe table](validation/timer-boundary.csv)
+inputs at five million steps in the same cold pipeline domain as above.
+Their guest logs and instruction-level traces matched the uninstrumented
+core with `--timer-trace`. The two wait columns show **Count minus
+Compare** at the start of each inhibited clock, before the divider can
+advance. A dash indicates no observed hit before the step bound.
+
+| Offset | Modes | Wait 2 | Wait 1 | Divider half at first hit after write | Result |
+| ---: | --- | ---: | ---: | --- | --- |
+| 2 | 0, 1 | +1 | +1 | — | budget |
+| 2 | 2 | +1 | +2 | — | budget |
+| 3 | 0, 1 | 0 | 0 | — | budget |
+| 3 | 2 | 0 | +1 | — | budget |
+| 4 | 0, 1 | −1 | −1 | first | pass |
+| 4 | 2 | −1 | 0 | second | pass |
+
+Offset 2 is already late at the start of the first inhibited clock.
+Offset 3 encounters equality only during inhibition. At offset 4 all
+three layouts still see equality on the first eligible clock.
+
+The same build ran [standalone COP0 and restore-compare](validation/systemtest.csv)
+and [count-last](validation/additional.csv), each bounded at 200 million
+steps. The three guest logs and all 74 instruction-level trace rows
+were unchanged. In standalone COP0, steps 33,736,476 and 33,736,477
+sampled Count and Compare both zero with Count waits of two and one.
+Step 33,736,478 at `0x800C267C` sampled equality with both waits zero
+and raised IP7. The next half tick also matched with IP7 already set.
+The two standalone Cause failures and six early misses remain unresolved
+on hardware. This trace explains the software model only.
