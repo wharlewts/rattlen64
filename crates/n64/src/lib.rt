@@ -433,6 +433,10 @@ fn init_bus(rom: Vec<u8>, power_on: PowerOn) -> Bus {
 
 impl N64 {
     /// Construct a fully initialized N64 machine state from `rom` and explicit `power_on`.
+    /// Operand history affects reserved vector results in either clock mode.
+    /// The issue schedule still follows power_on.pipeline_timing. UNPINNED
+    /// outside the controls in docs/window30.md and docs/window56.md.
+    /// https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
     pub fn power_on(rom: Vec<u8>, power_on: PowerOn) -> N64
         ensures { get_elem? result.cpu.gpr 0 ≡ Some 0 }
         ensures { result.cycles ≡ 0 × result.vi_ticks ≡ 0 × result.emux_exit ≡ false }
@@ -443,7 +447,6 @@ impl N64 {
         let mut bus = init_bus(rom, power_on);
         let pif = Pif::with_cic_6102_boot();
         bus.pif_ram = pif.ram;
-
         let cop0 = init_cop0(power_on);
         let mut cpu = Cpu::new(power_on.boot_pc);
         cpu.gpr[11] = power_on.boot_pc;
@@ -456,10 +459,6 @@ impl N64 {
         cpu.cop0[COP0_STATUS] = cop0.status as u64;
         cpu.fcsr = power_on.fcsr_init;
         let mut rsp = Rsp::new();
-        // Operand history affects reserved vector results in either clock mode.
-        // The issue schedule still follows power_on.pipeline_timing. UNPINNED
-        // outside the controls in docs/window30.md and docs/window56.md.
-        // https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
         rsp.pipeline_timing = true;
         cpu.gpr[0] = 0;
 
