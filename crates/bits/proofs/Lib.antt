@@ -583,3 +583,20 @@ f64-f64_mul_ex-returns known =
     let unpack : norm → (known.f64_unpack_norm-ea.result.1 ≡ x × known.f64_unpack_norm-eb.result.1 ≡ y) =
         grind default_tactic in
     grind (default_tactic, sign-parity, wide-jam49, wide-jam50) steps 8200000
+
+pub f64-f64_cvt_d_s-returns-then-f32_is_inf {𝓁} : needs.f64-f64_cvt_d_s-returns-then-f32_is_inf-goal {𝓁}
+f64-f64_cvt_d_s-returns-then-f32_is_inf known =
+    grind (default_tactic, signed-inf64 known.f32_sign.result)
+
+pub f64-f64_cvt_s_d_ex-returns-then-f64_is_inf {𝓁} : needs.f64-f64_cvt_s_d_ex-returns-then-f64_is_inf-goal {𝓁}
+f64-f64_cvt_s_d_ex-returns-then-f64_is_inf known =
+    grind (default_tactic, signed-inf32 known.sign.result)
+
+join-fraction : (a b : ℕ) → a % 4503599627370496 ≡ 0 → b < 4503599627370496 →
+    bit_or a b ≡ a + b
+join-fraction a b h k = bit_or-eq-add a b (bit_and-eq-zero 52 a b h k)
+
+pub f64-f64_cvt_d_s-returns {𝓁} : needs.f64-f64_cvt_d_s-returns-goal {𝓁}
+f64-f64_cvt_d_s-returns known =
+    grind (default_tactic, high64, join-fraction,
+           bit_and-two-pow-sub-one 23 known.f32_unpack_norm-ea.result.1)
