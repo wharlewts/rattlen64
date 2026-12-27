@@ -296,13 +296,25 @@ impl Bus {
     }
 
     /// Write a big-endian 16-bit halfword at physical address `phys`.
-    pub fn write_u16(&mut self, phys: u32, val: u16) {
+    pub fn write_u16(&mut self, phys: u32, val: u16)
+        ensures {
+            phys + 2 ≤ 0x03F00000 → phys + 2 ≤ length self.old.rdram →
+            self.new.rdram ≡ (set (set self.old.rdram (phys + 0) ((val / 256) % 256)) (phys + 1) ((val / 1) % 256))
+        }
+        ensures { phys + 2 ≤ 0x03F00000 → length self.new.rdram ≡ length self.old.rdram }
+    {
         self.write_u8(phys, ((val >> 8) & 0xFF) as u8);
         self.write_u8(phys.wrapping_add(1), (val & 0xFF) as u8);
     }
 
     /// Write a big-endian 32-bit word at physical address `phys`.
-    pub fn write_u32(&mut self, phys: u32, val: u32) {
+    pub fn write_u32(&mut self, phys: u32, val: u32)
+        ensures {
+            phys + 4 ≤ 0x03F00000 → phys + 4 ≤ length self.old.rdram →
+            self.new.rdram ≡ (set (set (set (set self.old.rdram (phys + 0) ((val / 16777216) % 256)) (phys + 1) ((val / 65536) % 256)) (phys + 2) ((val / 256) % 256)) (phys + 3) ((val / 1) % 256))
+        }
+        ensures { phys + 4 ≤ 0x03F00000 → length self.new.rdram ≡ length self.old.rdram }
+    {
         if phys >= 0x0404_0000 && phys < 0x0490_0000 {
             self.write_mmio_u32(phys, val);
             return;
@@ -323,7 +335,13 @@ impl Bus {
     }
 
     /// Write a big-endian 64-bit doubleword at physical address `phys`.
-    pub fn write_u64(&mut self, phys: u32, val: u64) {
+    pub fn write_u64(&mut self, phys: u32, val: u64)
+        ensures {
+            phys + 8 ≤ 0x03F00000 → phys + 8 ≤ length self.old.rdram →
+            self.new.rdram ≡ (set (set (set (set (set (set (set (set self.old.rdram (phys + 0) ((val / 72057594037927936) % 256)) (phys + 1) ((val / 281474976710656) % 256)) (phys + 2) ((val / 1099511627776) % 256)) (phys + 3) ((val / 4294967296) % 256)) (phys + 4) ((val / 16777216) % 256)) (phys + 5) ((val / 65536) % 256)) (phys + 6) ((val / 256) % 256)) (phys + 7) ((val / 1) % 256))
+        }
+        ensures { phys + 8 ≤ 0x03F00000 → length self.new.rdram ≡ length self.old.rdram }
+    {
         self.write_u32(phys, ((val >> 32) & 0xFFFF_FFFF) as u32);
         self.write_u32(phys.wrapping_add(4), (val & 0xFFFF_FFFF) as u32);
     }
