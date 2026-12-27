@@ -15,6 +15,8 @@ use crate::{
     FP_EXC_O, FP_EXC_U, FP_EXC_V, FP_EXC_Z,
 };
 
+ghost { from RattleIntegers.Integer use positive_part };
+
 /// Canonical MIPS III / VR4300i double-precision quiet NaN (bit 51 = 0, legacy IEEE-754-1985).
 pub const F64_QNAN: u64 = 0x7FF7_FFFF_FFFF_FFFF;
 
@@ -237,7 +239,14 @@ fn f64_flush_tiny(sign: u64, rm: u32) -> u64
 }
 
 /// Round and pack a normalized f64 significand into IEEE-754 double precision with flags.
-fn f64_pack_round_ex(sign: u64, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> (u64, u32) {
+fn f64_pack_round_ex(sign: u64, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> (u64, u32)
+    ensures {
+        (positive_part exp_in ≡ 0 → result.1 ≡ 12288)
+            × (2047 ≤ positive_part exp_in → result.1 ≡ 20480)
+            × ((0 < positive_part exp_in × positive_part exp_in < 2046 × sig_grs % 8 ≡ 0) → result.1 ≡ 0)
+            × ((0 < positive_part exp_in × positive_part exp_in < 2046 × 0 < sig_grs % 8) → result.1 ≡ 4096)
+    }
+{
     if exp_in <= 0 {
         let shift_u = (1i32.wrapping_sub(exp_in)) as u32;
         let shifted = shr_sticky_u64(sig_grs, shift_u);

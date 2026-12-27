@@ -11,6 +11,8 @@
 pub mod f64;
 pub use f64::*;
 
+ghost { from RattleIntegers.Integer use positive_part };
+
 /// Canonical MIPS III / VR4300i quiet NaN bit pattern (bit 22 = 0 per IEEE-754-1985 MIPS).
 pub const F32_QNAN: u32 = 0x7FBF_FFFF;
 
@@ -349,7 +351,14 @@ fn f32_flush_tiny(sign: u32, rm: u32) -> u32
 /// Round and pack a normalized significand (bit 26 = implicit 1, bits 25..3 = frac,
 /// bit 2 = guard, bits 1..0 = round/sticky) into IEEE-754 single precision, returning
 /// `(bits, fcsr_cause_flags)`.
-pub fn f32_pack_round_ex(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> (u32, u32) {
+pub fn f32_pack_round_ex(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> (u32, u32)
+    ensures {
+        (positive_part exp_in ≡ 0 → result.1 ≡ 12288)
+            × (255 ≤ positive_part exp_in → result.1 ≡ 20480)
+            × ((0 < positive_part exp_in × positive_part exp_in < 254 × sig_grs % 8 ≡ 0) → result.1 ≡ 0)
+            × ((0 < positive_part exp_in × positive_part exp_in < 254 × 0 < sig_grs % 8) → result.1 ≡ 4096)
+    }
+{
     if exp_in <= 0 {
         let shift_u = (1i32.wrapping_sub(exp_in)) as u32;
         let shifted = shr_sticky_u64(sig_grs, shift_u);
