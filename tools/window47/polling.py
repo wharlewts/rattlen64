@@ -20,7 +20,10 @@ IMAGES = {
 }
 
 
-def records(root, profile, mode, seen, *, images=IMAGES, runner=RUNNER, engine=None):
+def records(root, profile, mode, seen, *, images=IMAGES, runner=RUNNER, engine=None, width=9):
+    if width not in (3, 9):
+        raise ValueError("unknown record layout")
+    cases = 108 // width
     name = f'{profile}-{mode}'
     path = root/name
     m = json.loads((path/'manifest.json').read_text())
@@ -42,8 +45,8 @@ def records(root, profile, mode, seen, *, images=IMAGES, runner=RUNNER, engine=N
         for file in ('manifest.json', 'run_report.json', 'records.jsonl', 'window-a.bin', 'window-b.bin'):
             if sha256((path/file).read_bytes()).hexdigest() != seal['artifacts'][file]:
                 raise ValueError(f'artifact mismatch {name} {file}')
-        if (not seal['expansion_pak'] or seal['unresolved_count'] or report['expected_pass_count'] != 12
-                or report['discovery_count'] != 96 or report['domain'] != 'console'):
+        if (not seal['expansion_pak'] or seal['unresolved_count'] or report['expected_pass_count'] != cases
+                or report['discovery_count'] != 108 - cases or report['domain'] != 'console'):
             raise ValueError(f'invalid capture {name}')
     elif (report['mode'] != (engine or mode) or report["runner_sha256"] != runner
           or report['max_steps'] != 50000000 or report['domain'] != 'emulator'):
@@ -53,7 +56,7 @@ def records(root, profile, mode, seen, *, images=IMAGES, runner=RUNNER, engine=N
         raise ValueError(f'incomplete trial {name}')
     for j, r in enumerate(rows):
         if (r['failed'] or r['nonce'] != m['nonce'] or
-                (r['seq'], r['id'], r['index']) != (j+1, 3200+j//9, j%9)):
+                (r['seq'], r['id'], r['index']) != (j+1, 3200+j//width, j%width)):
             raise ValueError(f'invalid record {j} in {name}')
     return rows
 

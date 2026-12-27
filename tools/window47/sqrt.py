@@ -18,6 +18,7 @@ def main():
         work = Path(tmp)
         for module in ('lib', 'f64'):
             text = (HERE.parents[1]/'crates/bits/src'/(module+'.rt')).read_text()
+            text = re.sub(r"(?m)^ghost \{ from [^{}]*\};\n", "", text)
             text = re.sub(r'(?m)^#!\[.*?\]\n|^ +ensures \{[^{}]*\}\n', '', text)
             if module == 'lib':
                 text += '\n' + (HERE/'sqrt.rs').read_text()
