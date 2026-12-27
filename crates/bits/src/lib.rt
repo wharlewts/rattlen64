@@ -809,9 +809,9 @@ pub fn f32_div_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
                 → result.0 ≡ 2143289343 × result.1 ≡ 65536)
             × ((a % 2147483648 ≡ 0 × b % 2147483648 ≡ 0)
                 → result.0 ≡ 2143289343 × result.1 ≡ 65536)
-            × ((0 < a % 2147483648 × a % 2147483648 ≤ 2139095040 × b % 2147483648 ≡ 0)
+            × ((0 < a % 2147483648 × a % 2147483648 < 2139095040 × b % 2147483648 ≡ 0)
                 → result.0 ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 + 2139095040 × result.1 ≡ 32768)
-            × ((a % 2147483648 ≡ 2139095040 × 0 < b % 2147483648 × b % 2147483648 < 2139095040)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 < 2139095040)
                 → result.0 ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 + 2139095040 × result.1 ≡ 0)
             × ((a % 2147483648 ≡ 0 × 0 < b % 2147483648 × b % 2147483648 ≤ 2139095040)
                 → result.0 ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 × result.1 ≡ 0)
@@ -827,11 +827,13 @@ pub fn f32_div_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
     if (f32_is_inf(a) && f32_is_inf(b)) || (f32_is_zero(a) && f32_is_zero(b)) {
         return (F32_QNAN, FP_EXC_V);
     }
-    if f32_is_zero(b) {
-        return ((sign << 31) | 0x7F80_0000, FP_EXC_Z);
-    }
+    // Warm VR4300 probes in docs/window57.md. Infinity over signed zero leaves Z clear.
+    // https://n64brew.dev/wiki/VR4300
     if f32_is_inf(a) {
         return ((sign << 31) | 0x7F80_0000, 0);
+    }
+    if f32_is_zero(b) {
+        return ((sign << 31) | 0x7F80_0000, FP_EXC_Z);
     }
     if f32_is_zero(a) || f32_is_inf(b) {
         return (sign << 31, 0);
