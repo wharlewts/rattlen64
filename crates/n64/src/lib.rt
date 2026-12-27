@@ -282,6 +282,12 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
 /// Initialize `Cop0` from explicit `PowerOn` parameters.
 fn init_cop0(power_on: PowerOn) -> Cop0 {
     let mut cop0 = Cop0::new();
+    // UNPINNED post-IPL3 assumption: Compare has just been acknowledged.
+    // Avoid synthesizing IP7 from the initial zero timer pair. An explicit
+    // cause_init still wins. https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+    if power_on.pipeline_timing && power_on.ipl3_copy_bytes != 0 {
+        cop0.write_compare(0);
+    }
     cop0.status = power_on.status_init;
     cop0.cause = power_on.cause_init;
     cop0.epc = power_on.epc_init;

@@ -1,0 +1,117 @@
+//! I_synthetic, no ROM, NTSC 4 MiB, no controller, k <= 50 CPU steps.
+//! Regression checks for UNPINNED timing assumptions, with no silicon oracle.
+//! Encodings: https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const PC: u64 = 0xFFFF_FFFF_8000_1000;
+const DATA: u64 = 0xFFFF_FFFF_8000_2000;
+const LW: u32 = 0x8C22_0000; // lw v0,0(at)
+const UC: u64 = 0x2000_0000;
+
+fn setup(first: u32, second: u32, pipeline: bool) -> N64 {
+    let mut p = PowerOn::ntsc_4mb(PC as u32);
+    p.pipeline_timing = pipeline;
+    if pipeline { p.count_step = 0; }
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    n.bus.write_u32(0x1000, first);
+    n.bus.write_u32(0x1004, second);
+    n.bus.write_u32(0x2000, 0x1234);
+    n.cpu.gpr[1] = DATA;
+    n
+}
+
+fn dependency(next: u32, delay: u64, value: u64) -> bool {
+    let mut n = setup(LW, next, true);
+    n.step();
+    let miss = n.cycles == 41 && n.cpu.gpr[2] == 0x1234;
+    n.step();
+    miss && n.cycles == 42u64.wrapping_add(delay) && n.cpu.gpr[2] == value
+        && n.cpu.gpr[0] == 0 && n.cop0.cause & 0x8000 == 0
+}
+
+fn zero_and_legacy() -> bool {
+    let mut n = setup(0x8C20_0000, 0, true); // lw zero,0(at)
+    n.step();
+    n.step();
+    let zero = n.cycles == 42 && n.cpu.gpr[0] == 0;
+    let mut m = setup(LW, 0x3442_0001, false);
+    m.step();
+    m.step();
+    zero && m.cycles == 2 && m.cpu.gpr[2] == 0x1235 && m.cop0.count == 2
+}
+
+fn likely() -> bool {
+    let mut n = setup(0x5020_0002, 0x3402_0001, true); // beql at,zero,+2
+    n.step();
+    let skipped = n.cycles == 2 && n.cpu.pc == PC.wrapping_add(8) && !n.cpu.in_delay_slot;
+    let mut m = setup(0x5420_0002, 0x3402_0001, true); // bnel at,zero,+2
+    m.step();
+    let taken = m.cycles == 1 && m.cpu.in_delay_slot;
+    m.step();
+    skipped && taken && m.cycles == 2 && m.cpu.gpr[2] == 1 && m.cpu.pc == PC.wrapping_add(12)
+}
+
+fn exception() -> bool {
+    let mut n = setup(0x4502_0002, 0, true); // bc1fl with CU1 clear
+    n.cop0.status &= !0x2000_0000;
+    n.step();
+    let unusable = n.cycles == 4 && n.cop0.cause & 0x7C == 44;
+    let mut m = setup(LW | 1, 0, true); // unaligned
+    m.step();
+    unusable && m.cycles == 5 && m.cop0.cause & 0x7C == 16 && m.pending_load == 0
+        && m.cop0.bad_vaddr == DATA.wrapping_add(1) && m.rdram_service == 0
+}
+
+fn load_cost(base: u64, ctrl: u32, origin: u32, expected: u64) -> bool {
+    let mut n = setup(LW, 0, true);
+    n.cpu.gpr[1] = base;
+    n.bus.vi.ctrl = ctrl;
+    n.bus.vi.origin = origin;
+    n.step();
+    n.cycles == expected && n.cpu.gpr[2] == 0x1234
+}
+
+fn refresh() -> bool {
+    let mut n = setup(0, 0, true);
+    n.cpu.gpr[1] = DATA | UC;
+    // Use independent load destinations to isolate the service counter.
+    for i in 0u32..50 {
+        n.bus.write_u32(0x1000u32.wrapping_add(i << 2), 0x8C20_0000);
+    }
+    for _i in 0u32..50 { n.step(); }
+    n.cycles == 1660 && n.rdram_service == 50 && n.cop0.count == 830
+}
+
+fn cache_control() -> bool {
+    let mut n = setup(LW, 0xBC31_0000, true); // Hit Invalidate D
+    n.bus.write_u32(0x1008, LW);
+    n.step();
+    n.step();
+    let invalidate = n.cycles == 46;
+    n.step();
+    invalidate && n.cycles == 87 && n.rdram_service == 80
+}
+
+fn main() {
+    let dep = dependency(0x3442_0001, 1, 0x1235) // source
+        && dependency(0x3402_0001, 1, 1) // integer destination
+        && dependency(0x8C23_0000, 0, 0x1234); // same line, unrelated register
+    let uncached = load_cost(DATA | UC, 0, 0, 32)
+        && load_cost(DATA | UC, 2, 0, 36)
+        && load_cost(DATA | UC, 2, 0x0010_0000, 32);
+    let legacy = zero_and_legacy();
+    let branch = likely();
+    let fault = exception();
+    let ram = refresh();
+    let cache = cache_control();
+    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={}",
+        dep, uncached, legacy, branch, fault, ram, cache);
+    if dep && uncached && legacy && branch && fault && ram && cache {
+        println!("PIPELINE_SMOKE ALL 7/7 PASSED");
+    } else {
+        println!("PIPELINE_SMOKE FAILED");
+    }
+}
