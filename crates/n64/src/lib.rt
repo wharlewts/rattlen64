@@ -409,8 +409,7 @@ impl N64 {
     {
         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
         self.decoded_valid = false;
-        sync_mi_irq(&mut self.cop0, &self.bus.mi);
-        if cop0_hazards::pending_interrupt(self) {
+        if cop0_hazards::sample_interrupt(self) {
             let cur_pc = self.cpu.pc;
             let was_ds = self.cpu.in_delay_slot;
             self.pending_load = 0;
