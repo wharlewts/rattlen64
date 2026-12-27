@@ -1001,8 +1001,8 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
     if discovered != set(CRATES):
         raise ValueError(f"Audit crate inventory mismatch: {sorted(discovered ^ set(CRATES))}")
 
-    if sorted(m.crate for m in MUTANTS) != sorted([*CRATES, "rdp"] + ["cop0_tlb"] * 7):
-        raise ValueError("Expected one mutation per crate plus seven COP0 checks and a scissor check")
+    if sorted(m.crate for m in MUTANTS) != sorted([*CRATES, "rdp", "cache"] + ["cop0_tlb"] * 7):
+        raise ValueError("Expected one mutation per crate plus seven COP0, one scissor and one cache check")
     if len({m.mutant_id for m in MUTANTS}) != len(MUTANTS):
         raise ValueError("Duplicate mutation ID")
 
