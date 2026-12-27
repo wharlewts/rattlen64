@@ -901,6 +901,12 @@ def classify_mutant_refusal(returncode: int, combined_output: str, crate: str) -
         goal_errors.extend(line for line in diagnostics if re.match(
             r"^error: `omega`: the part `\.[01]` of the goal does not follow from what it read\. "
             r"All of that holds, and the part fails, at .*known\.args\.paddr", line))
+    # M24 uses an explicit grind proof. Require the failed instruction
+    # witness and the exact proof expression in addition to the diagnostic.
+    if (crate == "rsp" and returncode == 101 and len(diagnostics) == 2
+            and "grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.word)" in combined_output
+            and re.search(r"the goal fails, .*?at `known.args.word` = `(?:55|63)`", combined_output)):
+        goal_errors.extend(line for line in diagnostics if line.endswith("`grind` found no proof."))
     theorem_error = f"error: the theorem of `rattlen64_{crate}` failed, so nothing is proved"
     if not goal_errors or theorem_error not in diagnostics:
         return False, f"NON_PROOF_FAILURE (rc={returncode})", diagnostics[:12]

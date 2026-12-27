@@ -57,6 +57,16 @@ class AuditTests(unittest.TestCase):
         self.assertFalse(classify_mutant_refusal(1, proof, "cache")[0])
         self.assertFalse(classify_mutant_refusal(101, proof, "bus")[0])
 
+    def test_vector_identity_failure_requires_witness(self):
+        output = """error: explicit tactic `grind` found no proof.
+53 | grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.word)
+the goal fails, where it asks for equality, at `known.args.word` = `55`
+error: the theorem of `rattlen64_rsp` failed, so nothing is proved"""
+        self.assertTrue(classify_mutant_refusal(101, output, "rsp")[0])
+        for bad in (output.replace("55", "54"), output.replace("default_tactic", "other"),
+                    output + "\nerror: syntax failure"):
+            self.assertFalse(classify_mutant_refusal(101, bad, "rsp")[0])
+
     def test_smoke_propagates_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             runner = Path(tmp) / "cargo-rattle"
