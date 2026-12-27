@@ -43,15 +43,65 @@ pub fn rdp_read_mmio_n64(n64: &N64, offset: u32) -> u32 {
     n64.rdp.read_mmio(offset)
 }
 
+// Integer-coordinate, full-coverage rectangles only. Primitive Z occupies
+// bits 17..3. The RDRAM halfword holds an exponent, 11 mantissa bits and
+// the high two dz bits. Hidden coverage and dz storage remain unmodeled.
+// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_Zbuffer.vhd
+fn packed_depth(z: u32, dz: u16) -> u16 {
+    let mut exp = 0u16;
+    let mut probe = z;
+    for _i in 0u32..7 {
+        if probe & 0x20000 == 0 { break; }
+        exp = exp.wrapping_add(1);
+        probe = probe << 1;
+    }
+    let shift = if exp < 6 { 6u16.wrapping_sub(exp) } else { 0 };
+    let mantissa = (z >> shift) as u16 & 0x7FF;
+    let dz_hi = if dz >= 4096 { 3 } else if dz >= 256 { 2 } else if dz >= 16 { 1 } else { 0 };
+    (exp << 13) | (mantissa << 2) | dz_hi
+}
+
+// Opaque, full coverage selects the nearer fragment or the clear value.
+// Quantization rounds stored Z down. Compare before updating either image.
+fn primitive_visible(n64: &mut N64, idx: u32) -> bool {
+    let modes = n64.rdp.other_modes;
+    if modes & 0x30 == 0 { return true; }
+    let addr = n64.rdp.depth_image_addr.wrapping_add(idx << 1);
+    if addr.wrapping_add(1) as usize >= n64.bus.rdram.len() { return false; }
+    let z = ((n64.rdp.prim_depth_z as u32) & 0x7FFF) << 3;
+    let packed = packed_depth(z, n64.rdp.prim_depth_dz);
+    if modes & 0x10 != 0 {
+        let old = n64.bus.read_u16(addr) & 0xFFFC;
+        if old != 0xFFFC && (packed & 0xFFFC) >= old { return false; }
+    }
+    if modes & 0x20 != 0 { n64.bus.write_u16(addr, packed); }
+    true
+}
+
+// A one-cycle, unblended first input of BLEND uses the blend register RGB.
+// Restrict this path to opaque z-mode without alpha compare or antialias.
+// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_command.vhd
+fn opaque_blend_rect(modes: u64) -> bool {
+    ((modes >> 52) & 3) == 0 && ((modes >> 30) & 3) == 2
+        && (modes & 0x4C0B) == 0 && (modes & 0x30 == 0 || modes & 4 != 0)
+}
+
+fn rect_color(rgb: u32, size: u8) -> u32 {
+    if size == 3 { return (rgb & 0xFFFF_FF00) | 0xE0; }
+    let px = ((rgb >> 16) & 0xF800) | ((rgb >> 13) & 0x07C0) | ((rgb >> 10) & 0x003E) | 1;
+    (px << 16) | px
+}
+
 /// Write a single pixel inside `FillRectangle` to `bus.rdram` (16-bit RGBA5551 or 32-bit RGBA8888).
-fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32) {
+fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool) {
     let fb_addr = n64.rdp.color_image_addr;
     let fb_w = (n64.rdp.color_image_width as u32).wrapping_add(1);
     let fb_size = n64.rdp.color_image_size;
-    let color = n64.rdp.fill_color;
+
     let idx = y.wrapping_mul(fb_w).wrapping_add(x);
+    if opaque && !primitive_visible(n64, idx) { return; }
     if fb_size == 2 {
-        let px = if (x & 1) == 0 { (color >> 16) & 0xFFFF } else { color & 0xFFFF };
+        let px = if (idx & 1) == 0 { (color >> 16) & 0xFFFF } else { color & 0xFFFF };
         let dst = fb_addr.wrapping_add(idx << 1) as usize;
         if dst.wrapping_add(1) < n64.bus.rdram.len() {
             n64.bus.rdram[dst] = ((px >> 8) & 0xFF) as u8;
@@ -74,14 +124,24 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64) {
     let yh = (((cmd >> 32) & 0x0FFF) as u32) >> 2;
     let xl = (((cmd >> 12) & 0x0FFF) as u32) >> 2;
     let yl = ((cmd & 0x0FFF) as u32) >> 2;
-    let y_end = if yh >= yl { yh.wrapping_sub(yl).wrapping_add(1) } else { 0 };
-    let x_end = if xh >= xl { xh.wrapping_sub(xl).wrapping_add(1) } else { 0 };
-    let y_cap = if y_end > 512 { 512 } else { y_end };
-    let x_cap = if x_end > 640 { 640 } else { x_end };
-    for dy in 0u32..y_cap {
-        let y = yl.wrapping_add(dy);
-        for dx in 0u32..x_cap {
-            rdp_write_fill_pixel(n64, xl.wrapping_add(dx), y);
+    let opaque = opaque_blend_rect(n64.rdp.other_modes);
+    let color = if opaque { rect_color(n64.rdp.blend_color, n64.rdp.color_image_size) }
+        else { n64.rdp.fill_color };
+    // Fill includes the last column and row. One-cycle rectangles and
+    // scissor bounds are half-open. Preserve the unset-scissor boot path.
+    // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd
+    let extra = if opaque { 0 } else { 1 };
+    let clip = n64.rdp.scissor_xl != 0 || n64.rdp.scissor_yl != 0;
+    for y in yl..yh.wrapping_add(extra) {
+        if clip && ((y << 2) < n64.rdp.scissor_yh as u32 || (y << 2) >= n64.rdp.scissor_yl as u32) {
+            continue;
+        }
+        if n64.rdp.scissor_field && ((y & 1) != 0) != n64.rdp.scissor_odd { continue; }
+        for x in xl..xh.wrapping_add(extra) {
+            if clip && ((x << 2) < n64.rdp.scissor_xh as u32 || (x << 2) >= n64.rdp.scissor_xl as u32) {
+                continue;
+            }
+            rdp_write_fill_pixel(n64, x, y, color, opaque);
         }
     }
 }

@@ -538,6 +538,8 @@ def run_one_test(task: dict) -> dict:
         }
 
     # --- Framebuffer runner (`rom_runner`: n64-tests, peterlemon, peterlemon_extra) ---
+    if mech == "framebuffer_ref_png":
+        flags.append("--vi-rgba")
     w = det.get("width", 640)
     h = det.get("height", 480)
     with tempfile.NamedTemporaryFile(prefix="ext_fb_", suffix=".rgba", delete=False) as tf:

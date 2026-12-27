@@ -134,7 +134,46 @@ fn instruction_fill() -> bool {
     cold && warm && n.cycles == 95 && n.rdram_service == 92
 }
 
+// I_synthetic, no CPU steps. Drive complete DP words through the MMIO path.
+// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_command.vhd
+fn draw(n: &mut N64, z: u16, color: u32) {
+    n.rdp.prim_depth_z = z;
+    n.rdp.blend_color = color;
+    n.bus.write_u32(0x3000, 0x3600_C008); // bottom right (3, 2)
+    n.bus.write_u32(0x3004, 0);
+    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 0, 0x3000);
+    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 4, 0x3008);
+}
+
+fn rectangles() -> bool {
+    let mut n = setup(0, 0, true);
+    n.rdp.color_image_addr = 0x4000;
+    n.rdp.depth_image_addr = 0x5000;
+    n.rdp.color_image_width = 3;
+    n.rdp.color_image_size = 2;
+    n.rdp.scissor_xh = 4;
+    n.rdp.scissor_xl = 16;
+    n.rdp.scissor_yl = 12;
+    n.rdp.other_modes = 3u64 << 52;
+    n.rdp.fill_color = 0x1234_5678;
+    draw(&mut n, 0, 0);
+    let fill = n.bus.read_u32(0x4000) == 0x0000_5678 && n.bus.read_u32(0x4014) == 0x1234_5678;
+    n.bus.write_u32(0x5000, 0xFFFF_FFFF);
+    n.rdp.other_modes = 0x8000_0034;
+    draw(&mut n, 80, 0x00FF_00FF);
+    let first = n.bus.read_u32(0x4000) == 0x0000_07C1 && n.bus.read_u32(0x5000) == 0xFFFF_0028;
+    draw(&mut n, 128, 0xFF00_00FF);
+    let behind = n.bus.read_u16(0x4002) == 0x07C1 && n.bus.read_u16(0x5002) == 0x28;
+    draw(&mut n, 16, 0x0000_FFFF);
+    let front = n.bus.read_u16(0x4002) == 0x003F && n.bus.read_u16(0x5002) == 8;
+    n.rdp.other_modes = 0x8000_0024;
+    draw(&mut n, 0x4000, 0xFFFF_FFFF);
+    fill && first && behind && front && n.bus.read_u16(0x5002) == 0x2000
+        && n.bus.read_u16(0x4006) == 0x5678 && n.bus.read_u16(0x4012) == 0x5678
+}
+
 fn main() {
+    let rect = rectangles();
     let fetch = instruction_fill();
     let dma = sp_readback(false) && sp_readback(true);
     let dep = dependency(0x3442_0001, 1, 0x1235) // source
@@ -148,10 +187,10 @@ fn main() {
     let fault = exception();
     let ram = refresh();
     let cache = cache_control();
-    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={} fetch={}",
-        dep, uncached, legacy, branch, fault, ram, cache, dma, fetch);
-    if dep && uncached && legacy && branch && fault && ram && cache && dma && fetch {
-        println!("PIPELINE_SMOKE ALL 9/9 PASSED");
+    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={} fetch={} rectangles={}",
+        dep, uncached, legacy, branch, fault, ram, cache, dma, fetch, rect);
+    if dep && uncached && legacy && branch && fault && ram && cache && dma && fetch && rect {
+        println!("PIPELINE_SMOKE ALL 10/10 PASSED");
     } else {
         println!("PIPELINE_SMOKE FAILED");
     }
