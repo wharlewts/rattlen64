@@ -348,6 +348,10 @@ fn f64_unpack_norm(bits: u64) -> (i32, u64)
                 → positive_part result.0 ≡ 0 × negative_part result.0 < 52
                 × 4503599627370496 ≤ result.1 × result.1 < 9007199254740992
                 × result.1 ≡ bits % 4503599627370496 * 2 ^ (negative_part result.0 + 1))
+            × (0 < bits % 9223372036854775808
+                → 64 + positive_part result.0 ≡ specs.exp64 4503599627370496 2048 bits + negative_part result.0
+                × result.1 ≡ specs.mantissa 4503599627370496 2048 bits
+                × 4503599627370496 ≤ result.1 × result.1 < 9007199254740992)
     }
 {
     let exp = f64_exp(bits);

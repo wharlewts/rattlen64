@@ -1,7 +1,7 @@
 -- A normalized significand g has three extra low positions. For nearest-even,
 -- add three plus the parity of the retained integer. A half-way residue of
 -- four then carries exactly when the retained integer was odd.
-from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌, ◌+◌, ◌/◌, ◌%◌
+from Prim.Native.Nat use log2, ◌^◌, ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌, ◌+◌, ◌/◌, ◌%◌
 from native.Bool use eqb, ltb
 from std.Bool use cond
 from std.Path use ◌≡◌
@@ -10,6 +10,19 @@ abbrev pub rounded : (sign g rm : ℕ) → ℕ
 rounded sign g rm =
     cond (eqb (rm % 4) 0) ((g + 3 + (g / 8) % 2) / 8)
         (cond (eqb (rm % 4) (2 + sign)) ((g + 7) / 8) (g / 8))
+
+-- Add 64 to biased exponents so that even a minimum subnormal can
+-- be normalized in the natural numbers. The fraction's leading one
+-- determines its shift, independently of the machine's CLZ routine.
+abbrev pub exp64 : (unit width a : ℕ) → ℕ
+exp64 unit width a =
+    let field = a / unit % width in
+    cond (eqb field 0) (65 - (log2 unit - log2 (a % unit))) (64 + field)
+
+abbrev pub mantissa : (unit width a : ℕ) → ℕ
+mantissa unit width a =
+    let frac = a % unit in
+    cond (eqb (a / unit % width) 0) (frac * 2 ^ (log2 unit - log2 frac)) (unit + frac)
 
 -- The biased exponent of a positive normal is e = a / unit. An even
 -- biased exponent gives an odd unbiased exponent, hence an extra doubling.

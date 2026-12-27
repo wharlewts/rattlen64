@@ -473,6 +473,10 @@ pub fn f32_unpack_norm(bits: u32) -> (i32, u32)
                 → positive_part result.0 ≡ 0 × negative_part result.0 < 23
                 × 8388608 ≤ result.1 × result.1 < 16777216
                 × result.1 ≡ bits % 8388608 * 2 ^ (negative_part result.0 + 1))
+            × (0 < bits % 2147483648
+                → 64 + positive_part result.0 ≡ specs.exp64 8388608 256 bits + negative_part result.0
+                × result.1 ≡ specs.mantissa 8388608 256 bits
+                × 8388608 ≤ result.1 × result.1 < 16777216)
     }
 {
     let exp = f32_exp(bits);
