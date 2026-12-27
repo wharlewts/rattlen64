@@ -4,6 +4,8 @@
 #![dialect(Rust)]
 
 use crate::N64;
+ghost { from Prim.Native.Nat use bit_and };
+ghost { from native.Bits use bit_not };
 use rattlen64_cop0_tlb::{Cop0, CAUSE_IP_MASK, COP0_CAUSE, COP0_RANDOM, COP0_WIRED};
 
 /// Count the Wired write and its successor as two instructions (UNPINNED).
@@ -67,7 +69,29 @@ pub fn tick_random(n64: &mut N64) {
 
 /// Defer newly asserted software IP bits at one instruction boundary
 /// (UNPINNED). An unrelated active interrupt remains immediately eligible.
-pub fn pending_interrupt(n64: &mut N64) -> bool {
+pub fn pending_interrupt(n64: &mut N64) -> bool
+    ensures { n64.new.cop0_hazards.defer_sw ≡ 0 }
+    ensures { n64.new.cop0 ≡ n64.old.cop0 × n64.new.cpu ≡ n64.old.cpu }
+    ensures { n64.new.cycles ≡ n64.old.cycles × n64.new.bus ≡ n64.old.bus }
+    ensures { result ≡ true → n64.old.cop0.status % 8 ≡ 1 }
+    ensures { result ≡ true → 0 < bit_and (bit_and n64.old.cop0.status n64.old.cop0.cause) 65280 }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ true →
+        0 < bit_and (bit_and (bit_and n64.old.cop0.status n64.old.cop0.cause) 65280)
+            (bit_not 32 n64.old.cop0_hazards.defer_sw)
+    }
+    ensures {
+        n64.old.cop0.status % 8 ≡ 1 →
+        0 < bit_and (bit_and n64.old.cop0.status n64.old.cop0.cause) 65280 →
+        n64.old.power_on.pipeline_timing ≡ false → result ≡ true
+    }
+    ensures {
+        n64.old.cop0.status % 8 ≡ 1 →
+        0 < bit_and (bit_and n64.old.cop0.status n64.old.cop0.cause) 65280 →
+        0 < bit_and (bit_and (bit_and n64.old.cop0.status n64.old.cop0.cause) 65280)
+            (bit_not 32 n64.old.cop0_hazards.defer_sw) → result ≡ true
+    }
+{
     let defer = n64.cop0_hazards.defer_sw;
     n64.cop0_hazards.defer_sw = 0;
     n64.cop0.has_pending_interrupt()

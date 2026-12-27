@@ -13,6 +13,7 @@ use crate::Cpu;
 use rattlen64_bits::{mips_imm16, mips_opcode, mips_rd, mips_rs, mips_rt, sign_ext16};
 
 ghost { from native.List use get_elem? };
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 /// Apply a MIPS III PC-relative branch with exact delay-slot / branch-likely nullification
 /// (including delay-slot cascades where `cpu.pc` is the outer branch target).
@@ -65,7 +66,19 @@ pub fn exec_jr_jalr(cpu: &mut Cpu, word: u32, cur_pc: u64)
 }
 
 /// Execute primary-opcode jumps (J, JAL) and branches (BEQ/BNE/BLEZ/BGTZ and *-L variants).
-pub fn exec_primary_branch_jump(cpu: &mut Cpu, word: u32, cur_pc: u64) {
+pub fn exec_primary_branch_jump(cpu: &mut Cpu, word: u32, cur_pc: u64)
+    ensures {
+        2 ≤ word / 67108864 → word / 67108864 ≤ 3 →
+        cpu.new.pc ≡ cpu.old.pc × cpu.new.branch_pc ≡ cur_pc × cpu.new.in_delay_slot ≡ true
+        × cpu.new.next_pc ≡ bit_or (bit_and cpu.old.pc 0xFFFFFFFFF0000000) ((word % 67108864) * 4)
+    }
+    ensures { word / 67108864 ≡ 2 → cpu.new.gpr ≡ cpu.old.gpr }
+    ensures {
+        word / 67108864 ≡ 3 →
+        get_elem? cpu.new.gpr 31 ≡ Some ((cpu.old.pc + 4) % 0x1_0000_0000_0000_0000)
+        × ((i : ℕ) → i ≢ 31 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+    }
+{
     let op = mips_opcode(word);
     let rs = cpu.read_gpr(mips_rs(word));
     let rt = cpu.read_gpr(mips_rt(word));

@@ -456,4 +456,23 @@ impl N64 {
         tick_timers(self);
         self.cpu.gpr[0] = 0;
     }
+
+    /// One controller sample per architectural step, independent of VI cadence.
+    /// The two failure exits witness violations of the composed contracts.
+    pub fn check_pad_trace(&mut self, ch: usize, pads: &[u32]) -> bool
+        ensures { result ≡ true }
+    {
+        for i in 0..pads.len() {
+            let pad = pads[i];
+            self.set_controller_pad(ch, pad);
+            if ch < 4 && self.pif.pads[ch] != pad {
+                return false;
+            }
+            self.step();
+            if self.cpu.gpr[0] != 0 {
+                return false;
+            }
+        }
+        true
+    }
 }

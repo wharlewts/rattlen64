@@ -399,6 +399,22 @@ fn mi_mask_commands() -> bool {
     true
 }
 
+// Two 8-byte rows cross the 24-bit boundary. The aggregate bounds
+// both rows while the log excludes the gap between them.
+fn wrapped_sp_rows(skip: u32) -> bool {
+    let mut bus = Bus::new_4mb(vec![0u8; 4096]);
+    let mut log = DmaLog::new();
+    put_be32(&mut bus.sp_dmem, 8, 0xDEAD_BEEF);
+    bus.sp.mem_addr = 0;
+    bus.sp.dram_addr = 0x00FF_FFF8;
+    let fp = sp_dma_sp_to_rdram(&mut bus, &mut log, 0x1007 | (skip << 20));
+    fp.start == skip && fp.end == 0x0100_0000
+        && bus.read_u32(skip) == 0xDEAD_BEEF
+        && log.entries.len() == 2 && log.total_bytes_written == 16
+        && log.any_overlaps(skip, 8) && log.any_overlaps(0x00FF_FFF8, 8)
+        && !log.any_overlaps(64, 8)
+}
+
 #[unconfined]
 fn main() {
     let c01 = litmus_c01();
@@ -409,6 +425,8 @@ fn main() {
     let c06 = litmus_c06();
     let c07 = litmus_c07();
     let masks = mi_mask_commands();
+    let wrapped = wrapped_sp_rows(0) && wrapped_sp_rows(8);
+    println!("SP_WRAPPED_ROWS: {}", wrapped);
 
     println!("C01_CACHED_WRITE_VS_UNCACHED_RDRAM:     {}", c01);
     println!("C02_CONFLICT_EVICTION_INDEX_292:        {}", c02);
@@ -419,7 +437,7 @@ fn main() {
     println!("C07_MSB_STORE_93_92_NONINTERFERENCE:    {}", c07);
 
     println!("MI_MASK_COMMANDS:                       {}", masks);
-    if c01 && c02 && c03 && c04 && c05 && c06 && c07 && masks {
+    if c01 && c02 && c03 && c04 && c05 && c06 && c07 && masks && wrapped {
         println!("ALL_C01_C07_LITMUS_TESTS_PASSED");
     } else {
         println!("COHERENCE_LITMUS_TEST_FAILED");
