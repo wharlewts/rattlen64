@@ -370,3 +370,27 @@ f64-f64_pack_round_ex-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 1 (known.args.sig_grs / 4),
            bit_and-two-pow-sub-one 2 known.args.sig_grs, bit_or-eq-zero_iff,
            bit_and-two-pow-sub-one 1, high64, low64)
+
+pub f32_unpack_add-returns {𝓁} : needs.f32_unpack_add-returns-goal {𝓁}
+f32_unpack_add-returns known =
+    let frac = known.f32_frac-frac.result in
+    let disjoint = bit_and-eq-zero 23 8388608 frac (omega) (omega) in
+    grind (default_tactic, bit_or-eq-add 8388608 frac disjoint)
+
+pub f32_unpack_norm-returns {𝓁} : needs.f32_unpack_norm-returns-goal {𝓁}
+f32_unpack_norm-returns known =
+    let frac = known.f32_frac-frac.result in
+    let disjoint = bit_and-eq-zero 23 8388608 frac (omega) (omega) in
+    grind (default_tactic, bit_or-eq-add 8388608 frac disjoint)
+
+pub f64-f64_unpack_add-returns {𝓁} : needs.f64-f64_unpack_add-returns-goal {𝓁}
+f64-f64_unpack_add-returns known =
+    let frac = known.f64_frac-frac.result in
+    let disjoint = bit_and-eq-zero 52 4503599627370496 frac (omega) (omega) in
+    grind (default_tactic, bit_or-eq-add 4503599627370496 frac disjoint)
+
+pub f64-f64_unpack_norm-returns {𝓁} : needs.f64-f64_unpack_norm-returns-goal {𝓁}
+f64-f64_unpack_norm-returns known =
+    let frac = known.f64_frac-frac.result in
+    let disjoint = bit_and-eq-zero 52 4503599627370496 frac (omega) (omega) in
+    grind (default_tactic, bit_or-eq-add 4503599627370496 frac disjoint)

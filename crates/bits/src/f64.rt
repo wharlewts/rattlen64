@@ -315,7 +315,13 @@ fn f64_norm_and_pack_ex(sign: u64, exp_in: i32, sig: u64, rm: u32, fs: bool) -> 
 }
 
 /// Unpack a finite non-zero f64 without normalizing subnormals (for add/sub).
-fn f64_unpack_add(bits: u64) -> (i32, u64) {
+fn f64_unpack_add(bits: u64) -> (i32, u64)
+    ensures {
+        (0 < ((bits / 4503599627370496) % 2048) → result.0 ≡ pos ((bits / 4503599627370496) % 2048))
+            × (0 < ((bits / 4503599627370496) % 2048) → result.1 ≡ 4503599627370496 + bits % 4503599627370496)
+            × (((bits / 4503599627370496) % 2048) ≡ 0 → result.0 ≡ pos 1 × result.1 ≡ bits % 4503599627370496)
+    }
+{
     let exp = f64_exp(bits);
     let frac = f64_frac(bits);
     if exp == 0 {
@@ -326,7 +332,12 @@ fn f64_unpack_add(bits: u64) -> (i32, u64) {
 }
 
 /// Normalize a finite non-zero f64 operand so bit 52 is always set (for mul/div/sqrt/cvt).
-fn f64_unpack_norm(bits: u64) -> (i32, u64) {
+fn f64_unpack_norm(bits: u64) -> (i32, u64)
+    ensures {
+        (0 < ((bits / 4503599627370496) % 2048) → result.0 ≡ pos ((bits / 4503599627370496) % 2048))
+            × (0 < ((bits / 4503599627370496) % 2048) → result.1 ≡ 4503599627370496 + bits % 4503599627370496)
+    }
+{
     let exp = f64_exp(bits);
     let frac = f64_frac(bits);
     if exp != 0 {
