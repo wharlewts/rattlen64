@@ -1,2 +1,40 @@
--- Default proof tactic for rattlen64_bus.
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.List use elements, lengths, get_elem?-eq-get_or, get_or-eq_default
+from native.Bits use bit_and-eq-zero, bit_or-eq-add
+from Prim.Native.Nat use ◌*◌, ◌%◌, bit_or
+use Rattle.rattlen64_bus.crate.needs as needs
+pub ruleset default_tactic = (auto, elements, lengths)
+
+pub impl-Bus-read_u16-returns {𝓁} : needs.impl-Bus-read_u16-returns-goal {𝓁}
+impl-Bus-read_u16-returns known =
+    let a = (known.b0.result * 256) % 65536 in
+    let b = known.b1.result in
+    let h = bit_or-eq-add a b (bit_and-eq-zero 8 a b (omega) (omega)) in
+    grind default_tactic
+
+pub impl-Bus-read_u32-returns {𝓁} : needs.impl-Bus-read_u32-returns-goal {𝓁}
+impl-Bus-read_u32-returns known =
+    let a = (known.b0.result * 16777216) % 4294967296 in
+    let b = (known.b1.result * 65536) % 4294967296 in
+    let c = (known.b2.result * 256) % 4294967296 in
+    let d = known.b3.result in
+    let ab = bit_or a b in
+    let abc = bit_or ab c in
+    let h = bit_or-eq-add a b (bit_and-eq-zero 24 a b (omega) (omega)) in
+    let j = bit_or-eq-add ab c (bit_and-eq-zero 16 ab c (omega) (omega)) in
+    let k = bit_or-eq-add abc d (bit_and-eq-zero 8 abc d (omega) (omega)) in
+    grind default_tactic
+
+pub impl-Bus-read_u64-returns {𝓁} : needs.impl-Bus-read_u64-returns-goal {𝓁}
+impl-Bus-read_u64-returns known =
+    let a = (known.hi.result * 4294967296) % 18446744073709551616 in
+    let b = known.lo.result in
+    let h = bit_or-eq-add a b (bit_and-eq-zero 32 a b (omega) (omega)) in
+    grind default_tactic
+
+pub impl-Bus-read_rdram_u8-returns {𝓁} : needs.impl-Bus-read_rdram_u8-returns-goal {𝓁}
+impl-Bus-read_rdram_u8-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, get_or-eq_default)

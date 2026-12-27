@@ -9,7 +9,7 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 #![total]
-ghost { from native.List use get_elem?, set };
+ghost { from native.List use get_elem?, set, get_or };
 
 pub mod regs;
 
@@ -105,6 +105,7 @@ impl Bus {
     /// Read one byte from physical RDRAM. Out-of-range reads return 0 (no mirroring,
     /// matching real N64 silicon & `nemu64-test`).
     fn read_rdram_u8(&self, phys: u32) -> u8
+        ensures { result ≡ get_or self.now.rdram phys 0 }
         ensures { phys < length self.now.rdram → get_elem? self.now.rdram phys ≡ Some result }
         ensures { length self.now.rdram ≤ phys → result ≡ 0 }
     {
@@ -203,6 +204,7 @@ impl Bus {
 
     /// Read a byte at physical address `phys` (big-endian N64 memory map).
     pub fn read_u8(&self, phys: u32) -> u8
+        ensures { phys < 0x03F00000 → result ≡ get_or self.now.rdram phys 0 }
         ensures { phys < 0x03F00000 → phys < length self.now.rdram → get_elem? self.now.rdram phys ≡ Some result }
         ensures { phys < 0x03F00000 → length self.now.rdram ≤ phys → result ≡ 0 }
     {
@@ -232,14 +234,18 @@ impl Bus {
     }
 
     /// Read a big-endian 16-bit halfword at physical address `phys`.
-    pub fn read_u16(&self, phys: u32) -> u16 {
+    pub fn read_u16(&self, phys: u32) -> u16
+        ensures { phys + 2 ≤ 0x03F00000 → result ≡ get_or self.now.rdram (phys + 0) 0 * 256 + get_or self.now.rdram (phys + 1) 0 * 1 }
+    {
         let b0 = self.read_u8(phys) as u16;
         let b1 = self.read_u8(phys.wrapping_add(1)) as u16;
         (b0 << 8) | b1
     }
 
     /// Read a big-endian 32-bit word at physical address `phys`.
-    pub fn read_u32(&self, phys: u32) -> u32 {
+    pub fn read_u32(&self, phys: u32) -> u32
+        ensures { phys + 4 ≤ 0x03F00000 → result ≡ get_or self.now.rdram (phys + 0) 0 * 16777216 + get_or self.now.rdram (phys + 1) 0 * 65536 + get_or self.now.rdram (phys + 2) 0 * 256 + get_or self.now.rdram (phys + 3) 0 * 1 }
+    {
         if phys >= RDRAM_REGION_END && phys < 0x0400_0000 {
             return Bus::read_rdram_reg_u32(phys);
         }
@@ -254,7 +260,9 @@ impl Bus {
     }
 
     /// Read a big-endian 64-bit doubleword at physical address `phys`.
-    pub fn read_u64(&self, phys: u32) -> u64 {
+    pub fn read_u64(&self, phys: u32) -> u64
+        ensures { phys + 8 ≤ 0x03F00000 → result ≡ get_or self.now.rdram (phys + 0) 0 * 72057594037927936 + get_or self.now.rdram (phys + 1) 0 * 281474976710656 + get_or self.now.rdram (phys + 2) 0 * 1099511627776 + get_or self.now.rdram (phys + 3) 0 * 4294967296 + get_or self.now.rdram (phys + 4) 0 * 16777216 + get_or self.now.rdram (phys + 5) 0 * 65536 + get_or self.now.rdram (phys + 6) 0 * 256 + get_or self.now.rdram (phys + 7) 0 * 1 }
+    {
         let hi = self.read_u32(phys) as u64;
         let lo = self.read_u32(phys.wrapping_add(4)) as u64;
         (hi << 32) | lo
@@ -262,6 +270,7 @@ impl Bus {
 
     /// Write a byte at physical address `phys`.
     pub fn write_u8(&mut self, phys: u32, val: u8)
+        ensures { phys < 0x03F00000 → length self.new.rdram ≡ length self.old.rdram }
         ensures { phys < 0x03F00000 → phys < length self.old.rdram → self.new.rdram ≡ set self.old.rdram phys val }
         ensures { phys < 0x03F00000 → length self.old.rdram ≤ phys → self.new.rdram ≡ self.old.rdram }
     {
