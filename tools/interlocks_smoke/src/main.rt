@@ -79,6 +79,41 @@ fn dependencies() -> bool {
     unary && gap && branch && transfer && load
 }
 
+// FR=0 pairs fs and transfer targets. The arithmetic ft index stays raw.
+fn paired_registers() -> bool {
+    let mut cpu = setup();
+    let mut p = Interlocks::new();
+    cpu.cop0[COP0_STATUS] = 0x2000_0000;
+    cpu.fpr[3] = 0x4000_0000; // power of two, unlike F2
+    let paired = p.issue(0x4604_1982, 0, &cpu) == 4 // MUL.S F6, F3, F4
+        && p.issue(0x4603_1182, 5, &cpu) == 1; // MUL.S F6, F2, F3
+    let transfer = p.issue(0xC403_0000, 7, &cpu) == 0 // LWC1 F3
+        && p.issue(0x4405_1000, 8, &cpu) == 1; // MFC1 $5, F2
+    cpu.cop0[COP0_STATUS] = 0x2400_0000;
+    let separate = p.issue(0xC403_0000, 10, &cpu) == 0
+        && p.issue(0x4405_1000, 11, &cpu) == 0;
+    let store = p.issue(0xD402_0000, 12, &cpu) == 0 // LDC1 F2
+        && p.issue(0xF402_0000, 13, &cpu) == 1; // SDC1 F2
+    paired && transfer && separate && store
+}
+
+fn exceptional_inputs() -> bool {
+    let mut cpu = setup();
+    let mut p = Interlocks::new();
+    cpu.fpr[2] = 0x8000_0000;
+    let neg_zero = p.issue(0x4604_1180, 0, &cpu) == 1; // ADD.S
+    cpu.fpr[2] = 0x7FF0_0000_0000_0000;
+    cpu.fpr[4] = 0x4000_0000_0000_0000;
+    let infinity = p.issue(0x4624_1183, 2, &cpu) == 1; // DIV.D
+    cpu.fpr[2] = 0x7FF8_0000_0000_0001;
+    let nan = p.issue(0x4620_1184, 4, &cpu) == 1; // SQRT.D
+    cpu.fpr[2] = 1;
+    let subnormal = p.issue(0x4620_1188, 6, &cpu) == 1; // ROUND.L.D
+    cpu.fpr[2] = 0;
+    let zero = p.issue(0x4620_1188, 8, &cpu) == 4;
+    neg_zero && infinity && nan && subnormal && zero
+}
+
 #[unconfined]
 fn main() {
     let i = integer();
@@ -86,7 +121,10 @@ fn main() {
     let c = conversions();
     let d = dependencies();
     println!("integer {} arithmetic {} conversions {} dependencies {}", i, a, c, d);
-    if i && a && c && d {
+    let r = paired_registers();
+    let x = exceptional_inputs();
+    println!("paired registers {} exceptional inputs {}", r, x);
+    if i && a && c && d && r && x {
         println!("ALL_INTERLOCKS_TESTS_PASSED");
     } else {
         println!("INTERLOCKS_TEST_FAILED");
