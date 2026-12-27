@@ -112,6 +112,13 @@ pub fn sync_mi_irq(cop0: &mut Cop0, mi: &MiRegs)
 /// Raise an exact VR4300i exception via `cop0_tlb::raise_exception` and redirect `cpu.pc`.
 /// In a delay-slot cascade, `EPC` points to `cpu.branch_pc` (the inner branch/jump).
 pub fn raise_n64_exc(n64: &mut N64, pc: u64, in_ds: bool, exc: ExcCode, bad_vaddr: u64)
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.power_on ≡ n64.old.power_on }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cycles ≡ n64.old.cycles }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.pending_load ≡ n64.old.pending_load }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cop0.count_half ≡ n64.old.cop0.count_half }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cpu.in_delay_slot ≡ false }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cpu.next_pc ≡ (n64.new.cpu.pc + 4) % 18446744073709551616 }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 2 ≡ 0 → n64.new.cop0.status ≡ bit_or n64.old.cop0.status 2 }
     ensures {
         n64.old.power_on.pipeline_timing ≡ false →
         n64.new.cop0.count ≡ n64.old.cop0.count
@@ -200,30 +207,18 @@ fn step_rsp_n64(n64: &mut N64) {
 
 /// Advance VR4300i `Random`, `Count`/`Compare` (`IP7`), `VI` (`MI_INTR_VI`), and `AI` (`MI_INTR_AI`).
 fn tick_timers(n64: &mut N64)
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cpu ≡ n64.old.cpu }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.pending_load ≡ n64.old.pending_load }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cycles ≡ (n64.old.cycles + 1) % 18446744073709551616 }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cop0.epc ≡ n64.old.cop0.epc }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cop0.status ≡ n64.old.cop0.status }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cop0.compare ≡ n64.old.cop0.compare }
     ensures {
         n64.old.power_on.pipeline_timing ≡ false →
-        n64.new.cycles ≡ (n64.old.cycles + 1) % 18446744073709551616
-    }
+        n64.old.power_on.count_step ≡ 0 → n64.old.cop0.count_half ≡ false → n64.new.cop0.count ≡ n64.old.cop0.count × n64.new.cop0.count_half ≡ true }
     ensures {
         n64.old.power_on.pipeline_timing ≡ false →
-        n64.new.cop0.epc ≡ n64.old.cop0.epc
-    }
-    ensures {
-        n64.old.power_on.pipeline_timing ≡ false →
-        n64.new.cop0.status ≡ n64.old.cop0.status
-    }
-    ensures {
-        n64.old.power_on.pipeline_timing ≡ false →
-        n64.new.cop0.compare ≡ n64.old.cop0.compare
-    }
-    ensures {
-        n64.old.power_on.pipeline_timing ≡ false →
-        n64.old.power_on.count_step ≡ 0 → n64.old.cop0.count_half ≡ false → n64.new.cop0.count ≡ n64.old.cop0.count × n64.new.cop0.count_half ≡ true
-    }
-    ensures {
-        n64.old.power_on.pipeline_timing ≡ false →
-        n64.old.power_on.count_step ≡ 0 → n64.old.cop0.count_half ≡ true → n64.new.cop0.count ≡ (n64.old.cop0.count + 1) % 4294967296 × n64.new.cop0.count_half ≡ false
-    }
+        n64.old.power_on.count_step ≡ 0 → n64.old.cop0.count_half ≡ true → n64.new.cop0.count ≡ (n64.old.cop0.count + 1) % 4294967296 × n64.new.cop0.count_half ≡ false }
     ensures {
         n64.old.power_on.pipeline_timing ≡ false →
         0 < n64.old.power_on.count_step → n64.new.cop0.count ≡ (n64.old.cop0.count + n64.old.power_on.count_step) % 4294967296
@@ -263,6 +258,60 @@ fn tick_timers(n64: &mut N64)
         }
     }
     sync_mi_irq(&mut n64.cop0, &n64.bus.mi);
+}
+
+/// Sample the interrupt lines, enter the handler and retire a timer tick on acceptance.
+/// NEC VR4300 manual §6.3. Pipeline stalls have separate timing obligations.
+fn try_interrupt(n64: &mut N64) -> bool
+    ensures { result ≡ true → get_elem? n64.new.cpu.gpr 0 ≡ Some 0 }
+    ensures { result ≡ true → n64.old.cop0.status % 8 ≡ 1 }
+    ensures { result ≡ false → n64.new.cpu ≡ n64.old.cpu × n64.new.cycles ≡ n64.old.cycles }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.pending_load ≡ 0 × n64.new.cpu.in_delay_slot ≡ false
+    }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.cpu.next_pc ≡ (n64.new.cpu.pc + 4) % 18446744073709551616
+    }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.cop0.status ≡ bit_or n64.old.cop0.status 2
+    }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+        n64.old.cpu.in_delay_slot ≡ true → n64.new.cop0.epc ≡ n64.old.cpu.branch_pc
+    }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+        n64.old.cpu.in_delay_slot ≡ false → n64.new.cop0.epc ≡ n64.old.cpu.pc
+    }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.cycles ≡ (n64.old.cycles + 1) % 18446744073709551616
+    }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+        0 < n64.old.power_on.count_step →
+        n64.new.cop0.count ≡ (n64.old.cop0.count + n64.old.power_on.count_step) % 4294967296
+    }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.power_on.count_step ≡ 0 →
+        n64.old.cop0.count_half ≡ false → n64.new.cop0.count ≡ n64.old.cop0.count
+    }
+    ensures {
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.power_on.count_step ≡ 0 →
+        n64.old.cop0.count_half ≡ true → n64.new.cop0.count ≡ (n64.old.cop0.count + 1) % 4294967296
+    }
+{
+    if !cop0_hazards::sample_interrupt(n64) { return false; }
+    let cur_pc = n64.cpu.pc;
+    let was_ds = n64.cpu.in_delay_slot;
+    n64.pending_load = 0;
+    raise_n64_exc(n64, cur_pc, was_ds, ExcCode::Interrupt, 0);
+    tick_timers(n64);
+    n64.cpu.gpr[0] = 0;
+    true
 }
 
 /// True iff `word` is a 64-bit integer/memory instruction reserved in 32-bit non-kernel mode.
@@ -457,13 +506,7 @@ impl N64 {
     {
         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
         self.decoded_valid = false;
-        if cop0_hazards::sample_interrupt(self) {
-            let cur_pc = self.cpu.pc;
-            let was_ds = self.cpu.in_delay_slot;
-            self.pending_load = 0;
-            raise_n64_exc(self, cur_pc, was_ds, ExcCode::Interrupt, 0);
-            tick_timers(self);
-            self.cpu.gpr[0] = 0;
+        if try_interrupt(self) {
             return;
         }
 

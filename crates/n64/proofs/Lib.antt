@@ -2,5 +2,21 @@
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from native.List use elements, get_elem?, lengths
+from RattleGenerated.Prelude use ThisTarget
+from Prim.Native.Nat use ◌/◌, ◌%◌
+from native.Bits use
+    bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero
+use Rattle.rattlen64_n64.crate.needs as needs
+
+
+mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub ruleset default_tactic = (auto, at_set_same, at_set_other, elements, lengths)
+
+pub cop0_hazards-pending_interrupt-returns-clause-unnamed-3 {𝓁} :
+    needs.cop0_hazards-pending_interrupt-returns-clause-unnamed-3-goal {𝓁}
+cop0_hazards-pending_interrupt-returns-clause-unnamed-3 known =
+    grind (bit_and-div-two-pow 1 known.args.n64.old.cop0.status 2,
+           bit_and-mod-two-pow 1 known.args.n64.old.cop0.status 2,
+           bit_and-zero (known.args.n64.old.cop0.status % 2),
+           bit_and-two-pow-sub-one 1 (known.args.n64.old.cop0.status / 2))

@@ -70,6 +70,9 @@ pub fn tick_random(n64: &mut N64) {
 /// Defer newly asserted software IP bits at one instruction boundary
 /// (UNPINNED). An unrelated active interrupt remains immediately eligible.
 pub fn pending_interrupt(n64: &mut N64) -> bool
+    ensures { n64.new.power_on ≡ n64.old.power_on }
+    ensures { n64.new.cop0.count_half ≡ n64.old.cop0.count_half }
+    ensures { result ≡ true → bit_and n64.old.cop0.status 2 ≡ 0 }
     ensures { n64.new.cop0_hazards.defer_sw ≡ 0 }
     ensures { n64.new.cop0 ≡ n64.old.cop0 × n64.new.cpu ≡ n64.old.cpu }
     ensures { n64.new.cycles ≡ n64.old.cycles × n64.new.bus ≡ n64.old.bus }
@@ -102,6 +105,9 @@ pub fn pending_interrupt(n64: &mut N64) -> bool
 /// Synchronize MI before testing the CPU mask. Software deferrals are
 /// consumed once even when an exception level prevents delivery.
 pub fn sample_interrupt(n64: &mut N64) -> bool
+    ensures { n64.new.power_on ≡ n64.old.power_on }
+    ensures { n64.new.cop0.count_half ≡ n64.old.cop0.count_half }
+    ensures { result ≡ true → bit_and n64.old.cop0.status 2 ≡ 0 }
     ensures { n64.new.cop0_hazards.defer_sw ≡ 0 }
     ensures { n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus }
     ensures { n64.new.cycles ≡ n64.old.cycles × n64.new.cop0.count ≡ n64.old.cop0.count }
