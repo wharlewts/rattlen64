@@ -1,0 +1,94 @@
+//! Synthetic issue-level regression checks. No ROM, controller input or
+//! hardware calibration. Return values are stalls beyond one issue cycle.
+//! NEC VR4300 User's Manual, tables 7-13 and 7-14 (UNPINNED timing model).
+//! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=230
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::interlocks::Interlocks;
+use rattlen64_vr4300::cop0::COP0_STATUS;
+use rattlen64_vr4300::Cpu;
+
+fn setup() -> Cpu {
+    let mut cpu = Cpu::new(0);
+    cpu.cop0[COP0_STATUS] = 0x2400_0000;
+    cpu.fpr[2] = 0x4040_0000; // 3.0 single
+    cpu.fpr[4] = 0x40A0_0000; // 5.0 single
+    cpu
+}
+
+fn integer() -> bool {
+    let cpu = setup();
+    let mut p = Interlocks::new();
+    p.issue(0x0044_0018, 0, &cpu) == 4      // MULT
+        && p.issue(0x0000_1812, 5, &cpu) == 0    // MFLO
+        && p.issue(0x0044_001D, 6, &cpu) == 7    // DMULTU
+        && p.issue(0x0044_001B, 14, &cpu) == 36  // DIVU
+        && p.issue(0x0044_001E, 51, &cpu) == 68  // DDIV
+        && p.issue(0x0000_1810, 120, &cpu) == 0  // MFHI
+}
+
+fn arithmetic() -> bool {
+    let mut cpu = setup();
+    let mut p = Interlocks::new();
+    let normal = p.issue(0x4604_1182, 0, &cpu) == 4; // MUL.S
+    cpu.fpr[4] = 0x4000_0000;
+    let pow2 = p.issue(0x4604_1182, 5, &cpu) == 1;
+    let div = p.issue(0x4604_1183, 7, &cpu) == 28;
+    cpu.fpr[2] = 0xBFC0_0000;
+    let negative = p.issue(0x4600_1184, 36, &cpu) == 1; // SQRT.S
+    cpu.fpr[2] = 0x4008_0000_0000_0000;
+    cpu.fpr[4] = 0x4014_0000_0000_0000;
+    let wide = p.issue(0x4624_1182, 38, &cpu) == 7
+        && p.issue(0x4624_1183, 46, &cpu) == 57;
+    cpu.cop0[COP0_STATUS] = 0;
+    let unusable = p.issue(0x4624_1183, 104, &cpu) == 0;
+    normal && pow2 && div && negative && wide && unusable
+}
+
+fn conversions() -> bool {
+    let mut cpu = setup();
+    let mut p = Interlocks::new();
+    cpu.fpr[2] = 0x4F00_0000; // 2^31 overflows ROUND.W.S late
+    let late = p.issue(0x4600_118C, 0, &cpu) == 4;
+    cpu.fpr[2] = 0x4F80_0000; // 2^32 detected early
+    let early = p.issue(0x4600_118C, 5, &cpu) == 1;
+    cpu.fpr[2] = 0;
+    let zero = p.issue(0x46A0_11A0, 7, &cpu) == 1; // CVT.S.L
+    cpu.fpr[2] = 1;
+    let one = p.issue(0x46A0_11A0, 9, &cpu) == 4;
+    let invalid = p.issue(0x46A4_1180, 14, &cpu) == 1 // ADD.L
+        && p.issue(0x46A4_1190, 16, &cpu) == 0; // reserved function
+    late && early && zero && one && invalid
+}
+
+fn dependencies() -> bool {
+    let cpu = setup();
+    let mut p = Interlocks::new();
+    // ADD.S writes F0. MOV.S reads F2 but also interlocks on its ft field.
+    let unary = p.issue(0x4604_1000, 0, &cpu) == 2
+        && p.issue(0x4600_1186, 3, &cpu) == 1;
+    let gap = p.issue(0x4604_1000, 5, &cpu) == 2
+        && p.issue(0x4600_1186, 9, &cpu) == 0;
+    let branch = p.issue(0x4604_1032, 10, &cpu) == 0 // C.EQ.S
+        && p.issue(0x4501_0000, 11, &cpu) == 1; // BC1T
+    let transfer = p.issue(0x4480_1000, 13, &cpu) == 0 // MTC1 F2
+        && p.issue(0x4604_1000, 14, &cpu) == 2;
+    let load = p.issue(0xC402_0000, 0xFFFF_FFFF_FFFF_FFFF, &cpu) == 0 // LWC1 F2
+        && p.issue(0x4604_1000, 0, &cpu) == 3;
+    unary && gap && branch && transfer && load
+}
+
+#[unconfined]
+fn main() {
+    let i = integer();
+    let a = arithmetic();
+    let c = conversions();
+    let d = dependencies();
+    println!("integer {} arithmetic {} conversions {} dependencies {}", i, a, c, d);
+    if i && a && c && d {
+        println!("ALL_INTERLOCKS_TESTS_PASSED");
+    } else {
+        println!("INTERLOCKS_TEST_FAILED");
+    }
+}

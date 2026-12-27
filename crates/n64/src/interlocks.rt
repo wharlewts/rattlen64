@@ -1,0 +1,154 @@
+//! Optional VR4300 arithmetic timing (UNPINNED). All times are PClock cycles.
+//! NEC VR4300 User's Manual, integer execution and FPU tables 7-13, 7-14:
+//! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=76
+//! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=230
+#![dialect(Rust)]
+
+use rattlen64_bits::{mips_funct, mips_opcode, mips_rd, mips_rs, mips_rt, mips_sa};
+use rattlen64_vr4300::cop0::COP0_STATUS;
+use rattlen64_vr4300::Cpu;
+
+// FPR numbers include F0. Keep the condition bit and empty state distinct.
+const CONDITION: u32 = 32;
+const NONE: u32 = 33;
+
+/// A dependent FPU consumer immediately after a computational instruction or
+/// load waits one more cycle. An intervening instruction consumes that slot.
+pub struct Interlocks {
+    pending: u32,
+    ready_after: u64,
+}
+
+// The entire pipeline stalls, so MFHI/MFLO need no separate waiting period.
+// https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=76
+fn integer_stalls(fun: u32) -> u32 {
+    match fun {
+        0x18 | 0x19 => 4,
+        0x1A | 0x1B => 36,
+        0x1C | 0x1D => 7,
+        0x1E | 0x1F => 68,
+        _ => 0,
+    }
+}
+
+struct Operand {
+    negative: bool,
+    exp: u32,
+    fraction: bool,
+    special: bool,
+}
+
+fn classify(raw: u64, double: bool) -> Operand {
+    let exp = if double { (raw >> 52) & 2047 } else { (raw >> 23) & 255 };
+    let max = if double { 2047 } else { 255 };
+    let mask = if double { 0x000F_FFFF_FFFF_FFFFu64 } else { 0x007F_FFFFu64 };
+    let sign = if double { raw >> 63 } else { (raw >> 31) & 1 };
+    Operand {
+        negative: sign != 0,
+        exp: exp as u32,
+        fraction: (raw & mask) != 0,
+        special: exp == 0 || exp == max,
+    }
+}
+
+// UNPINNED early exits for zero, exceptional operands and powers of two.
+// https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=232
+fn float_cycles(fun: u32, lhs: u64, rhs: u64, double: bool) -> u32 {
+    let a = classify(lhs, double);
+    let b = classify(rhs, double);
+    let special = a.special || b.special;
+    let iterative = if double { 58 } else { 29 };
+    match fun {
+        0 | 1 => if special { 2 } else { 3 },
+        2 => {
+            if special || !a.fraction || !b.fraction { 2 }
+            else if double { 8 } else { 5 }
+        }
+        3 => if special { 2 } else { iterative },
+        4 => if a.special || a.negative { 2 } else { iterative },
+        8..=15 | 0x24 | 0x25 => {
+            // A zero input still takes the normal conversion path. Word
+            // overflow in the 2^31..2^32 bin is detected late (UNPINNED).
+            let bias: u32 = if double { 1023 } else { 127 };
+            let limit = if fun < 12 || fun == 0x25 { 53 } else { 32 };
+            if a.exp >= bias.wrapping_add(limit) || (a.exp == 0 && a.fraction) { 2 }
+            else { 5 }
+        }
+        0x20 => if double { 2 } else { 1 },
+        _ => 1,
+    }
+}
+
+// Long sources outside the implemented range trap early. Use the same bounds
+// as f32_cvt_s_l_ex / f64_cvt_d_l_ex. Timing UNPINNED, manual section 7.5.6.
+fn convert_cycles(fmt: u32, fun: u32, raw: u64) -> u32 {
+    // UNPINNED: a decoded multi-cycle operation with a bad format takes
+    // the early exit. Reserved function codes fault in the first cycle.
+    match fun {
+        0..=4 | 8..=15 | 0x24 | 0x25 => return 2,
+        0x20 | 0x21 => {}
+        _ => return 1,
+    }
+    let v = if fmt == 20 { (raw as u32) as i64 } else { raw as i64 };
+    if v == 0 || v >= 0x0080_0000_0000_0000i64 || v < -0x0080_0000_0000_0000i64 {
+        2
+    } else {
+        5
+    }
+}
+
+fn read_raw(cpu: &Cpu, index: u32) -> u64 {
+    let i = index as usize;
+    if i < 32 { cpu.fpr[i] } else { 0 }
+}
+
+impl Interlocks {
+    pub fn new() -> Interlocks {
+        Interlocks { pending: NONE, ready_after: 0 }
+    }
+
+    /// Extra cycles beyond the caller's normal issue cycle, before execution.
+    /// The caller supplies the current COP0 Status in the CPU mirror.
+    pub fn issue(&mut self, word: u32, now: u64, cpu: &Cpu) -> u32 {
+        let prior = if now == self.ready_after { self.pending } else { NONE };
+        self.pending = NONE;
+        let op = mips_opcode(word);
+        if op == 0 { return integer_stalls(mips_funct(word)); }
+        let status = cpu.cop0[COP0_STATUS];
+        if (status & 0x2000_0000) == 0 { return 0; }
+        // FR=0 pairs transfers and fs, but ft and fd use raw indices.
+        // Match crates/vr4300/src/cop1.rt, https://n64brew.dev/wiki/VR4300
+        let mask = if (status & 0x0400_0000) == 0 { 30 } else { 31 };
+        let ft = mips_rt(word);
+        if op == 0x31 || op == 0x35 {
+            self.pending = ft & mask;
+            self.ready_after = now.wrapping_add(1);
+            return 0;
+        }
+        if op == 0x39 || op == 0x3D { return (prior == (ft & mask)) as u32; }
+        if op != 0x11 { return 0; }
+        let fmt = mips_rs(word);
+        let fs = mips_rd(word) & mask;
+        match fmt {
+            0 | 1 => (prior == fs) as u32,
+            8 => (prior == CONDITION) as u32,
+            16 | 17 | 20 | 21 => {
+                // Both fields participate in the interlock even for unary
+                // instructions. MTC1 and DMTC1 have no load delay slot.
+                let wait = (prior == fs || prior == ft) as u32;
+                let fun = mips_funct(word);
+                let lhs = read_raw(cpu, fs);
+                let cycles = if fmt == 16 || fmt == 17 {
+                    float_cycles(fun, lhs, read_raw(cpu, ft), fmt == 17)
+                } else {
+                    convert_cycles(fmt, fun, lhs)
+                };
+                self.pending = if fun >= 0x30 { CONDITION } else { mips_sa(word) };
+                let cost = cycles.wrapping_add(wait);
+                self.ready_after = now.wrapping_add(cost as u64);
+                cost.wrapping_sub(1)
+            }
+            _ => 0,
+        }
+    }
+}
