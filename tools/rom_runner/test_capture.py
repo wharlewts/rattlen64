@@ -17,7 +17,7 @@ COPY = (0x3C08A460, 0x3C090010, 0xAD090000, 0x3C091000,
 
 @unittest.skipUnless(RUNNER.is_file(), "Build rom_runner --release or set ROM_RUNNER")
 class Capture(unittest.TestCase):
-    def capture(self, words, pipeline=True, budget=20_000):
+    def capture(self, words, pipeline=True, budget=20_000, options=(), error=None):
         data = bytearray(0x1108)
         data[:4] = bytes.fromhex("80371240")
         struct.pack_into(">I", data, 8, 0x80001000)
@@ -30,7 +30,11 @@ class Capture(unittest.TestCase):
             cmd = [RUNNER.resolve(), rom, str(budget), fb, "2", "1"]
             if pipeline:
                 cmd.append("--pipeline")
-            output = subprocess.check_output(cmd, text=True, timeout=10)
+            output = subprocess.check_output([*cmd, *options], text=True, timeout=10)
+            if error is not None:
+                self.assertIn("ROM_ERROR " + error, output)
+                self.assertFalse(fb.exists())
+                return
             result = re.search(r"steps=(\d+) halt=(\w+)", output)
             self.assertIsNotNone(result, output)
             return int(result[1]), result[2], fb.read_bytes()
@@ -57,6 +61,33 @@ class Capture(unittest.TestCase):
         steps, reason, _ = self.capture(words)
         self.assertEqual(reason, "self_loop")
         self.assertGreater(steps, 32)
+
+    # VI_CTRL=RGBA5551, width=2, V_SYNC=525. Write one red and one green pixel.
+    display = (0x3C08A440, 0x34090002, 0xAD090000, 0xAD090008,
+               0x3409020D, 0xAD090018, 0x3C090010, 0xAD090004,
+               0x3C08A010, 0x3C09F801,
+               0x352907C1, 0xAD090000)
+
+    def test_format_is_opt_in(self):
+        raw = self.capture(self.display)
+        rgba = self.capture(self.display, options=("--vi-rgba",))
+        self.assertEqual(raw[:2], rgba[:2])
+        self.assertEqual(raw[2], bytes.fromhex("f80107c100000000"))
+        self.assertEqual(rgba[2], bytes.fromhex("ff0000ff00ff00ff"))
+
+    def test_field_target_and_budget(self):
+        options = ("--vi-field", "1", "--vi-rgba")
+        self.capture(self.display, options=options, error="vi field not reached")
+        steps, reason, fb = self.capture(self.display, options=options, budget=2_000_000)
+        self.assertEqual(reason, "vi_field")
+        self.assertGreater(steps, 1_000_000)
+        self.assertEqual(fb, bytes.fromhex("ff0000ff00ff00ff"))
+
+    def test_invalid_arguments(self):
+        for options in [("--vi-field",), ("--vi-field", "0"), ("--vi-field", "bad"),
+                        ("--vi-rgba", "--vi-rgba"), ("--pipeline",)]:
+            with self.subTest(options=options):
+                self.capture(self.display, options=options, error="invalid options")
 
 
 if __name__ == "__main__":

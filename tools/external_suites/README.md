@@ -83,3 +83,11 @@ The v2 slice reports `SP_STATUS` after the microcode halts. The checker requires
 The framebuffer runner reports the live VI control, width, video windows and scale registers as `VI_GEOMETRY`. Native PNG comparisons still check the entire framebuffer. A vertically doubled reference must match both copies of every row.
 
 For a different display size, the checker accepts only unambiguous progressive RGBA32 geometry with zero subpixel offsets, an exact source stride and an integral number of active rows. It compares the VI active area directly or maps it to the full horizontal video span and twice the allocated height by sampling pixel centers. Every reference RGB pixel is checked exactly. Unsupported dimensions, downscaling, missing register data and color differences fail the comparison. This checks framebuffer content and display dimensions. VI filtering, coverage reconstruction and frame phase remain unresolved.
+
+### Diagnostic captures
+
+After the five positional arguments to `rom_runner`, use `--vi-field N` to stop at the first instruction boundary at or beyond positive VI field number N. This overrides the early self-loop and Y-scale stopping rules. The step budget still applies. If the target is missed, the runner emits `ROM_ERROR` without writing a frame.
+
+Use `--vi-rgba` to read the live VI origin and format, expanding RGBA5551 into RGBA8888 or preserving RGBA8888. The requested width must equal the VI stride. This diagnostic does not emulate coverage or display filtering. Both flags work with `--pipeline`. The external suite uses neither flag, so alternate phase and pixel format experiments cannot change its strict results.
+
+Run `python3 tools/rom_runner/test_capture.py` after a release build to check DMA and RSP completion, field limits and RGBA5551 expansion on synthetic programs.

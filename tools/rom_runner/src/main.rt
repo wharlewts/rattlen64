@@ -3,7 +3,7 @@
 //! Bus, and non-coherent RCP DMA (PI/SI/SP/MI/VI).
 //!
 //! Usage:
-//!   rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height]
+//!   rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height] [--pipeline] [--vi-field N] [--vi-rgba]
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -67,11 +67,115 @@ fn parse_usize_arg(args: &[String], idx: usize, default_val: usize) -> usize {
     }
 }
 
+fn parse_modes(args: &[String]) -> Option<(bool, u64, bool)> {
+    let mut pipeline = false;
+    let mut field = 0u64;
+    let mut rgba = false;
+    let mut idx = 6usize;
+    while idx < args.len() {
+        let flag = args[idx].as_str();
+        if flag == "--pipeline" && !pipeline {
+            pipeline = true;
+        } else if flag == "--vi-rgba" && !rgba {
+            rgba = true;
+        } else if flag == "--vi-field" && field == 0 {
+            idx = idx.wrapping_add(1);
+            field = parse_usize_arg(args, idx, 0) as u64;
+            if field == 0 { return None; }
+        } else {
+            return None;
+        }
+        idx = idx.wrapping_add(1);
+    }
+    Some((pipeline, field, rgba))
+}
+
+fn execute(n64: &mut N64, max_cycles: usize, field: u64) -> (usize, &'static str) {
+    let mut steps_run: usize = 0;
+    let mut halt_reason = "budget";
+    let mut self_hits: u32 = 0;
+    let mut last_y_scale: u32 = n64.bus.vi.y_scale;
+    let mut y_scale_toggles: u32 = 0;
+
+    while steps_run < max_cycles {
+        if field == 0 && is_self_halt(n64) {
+            self_hits += 1;
+            if self_hits >= 2 {
+                halt_reason = "self_loop";
+                break;
+            }
+        } else if !n64.cpu.in_delay_slot {
+            self_hits = 0;
+        }
+        n64.step();
+        steps_run += 1;
+
+        if field != 0 {
+            if n64.vi.frame_count >= field {
+                halt_reason = "vi_field";
+                break;
+            }
+        } else if steps_run > 200_000 && n64.bus.vi.y_scale != last_y_scale {
+            last_y_scale = n64.bus.vi.y_scale;
+            y_scale_toggles += 1;
+            if y_scale_toggles >= 4 {
+                halt_reason = "vi_loop";
+                break;
+            }
+        }
+    }
+
+    (steps_run, halt_reason)
+}
+
+// Big-endian RDRAM pixels. This view does not perform analog VI filtering.
+// https://n64brew.dev/wiki/Video_Interface
+fn expand_5551(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for i in 0usize..(raw.len() / 2) {
+        let p = i << 1;
+        let pixel = ((raw[p] as u16) << 8) | raw[p + 1] as u16;
+        for shift in [11u32, 6, 1] {
+            let channel = ((pixel >> shift) & 31) as u8;
+            out.push((channel << 3) | (channel >> 2));
+        }
+        out.push(if pixel & 1 != 0 { 255 } else { 0 });
+    }
+    out
+}
+
+#[unconfined]
+fn dump_frame(n64: &N64, w: usize, h: usize, path: &str, rgba: bool) -> Option<(usize, usize)> {
+    let fb_phys = if rgba {
+        (n64.vi.origin & 0x00FF_FFFF) as usize
+    } else if n64.bus.vi.origin != 0 && (n64.bus.vi.origin & 0x00FF_FFFF) < 0x0080_0000 {
+        (n64.bus.vi.origin & 0x00FF_FFFF) as usize
+    } else {
+        0x0010_0000usize
+    };
+    let mode = n64.vi.ctrl & 3;
+    if rgba && (mode < 2 || n64.vi.width as usize != w) { return None; }
+    let bpp = if rgba && mode == 2 { 2usize } else { 4usize };
+    let len = n64.bus.rdram.len();
+    if fb_phys >= len || w == 0 || h == 0 || h > (len - fb_phys) / bpp / w { return None; }
+    let raw = &n64.bus.rdram[fb_phys..fb_phys + w * h * bpp];
+    let expanded = if bpp == 2 { expand_5551(raw) } else { Vec::new() };
+    let pixels = if bpp == 2 { expanded.as_slice() } else { raw };
+    let mut nonbg = 0usize;
+    for i in 0usize..(pixels.len() / 4) {
+        let p = i << 2;
+        let px = be_u32(pixels[p], pixels[p + 1], pixels[p + 2], pixels[p + 3]);
+        if px != 0 && px != 0xFF { nonbg += 1; }
+    }
+    if path.len() > 0 && path != "-" && fs::write(path, pixels).is_err() { return None; }
+    Some((fb_phys, nonbg))
+}
+
 #[unconfined]
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
-        println!("USAGE: rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height] [--pipeline]");
+        println!("USAGE: rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height] [--pipeline] [--vi-field N] [--vi-rgba]");
         return;
     }
     let rom_path = &args[1];
@@ -94,86 +198,35 @@ fn main() {
     normalize_rom_endianness(&mut rom);
     let boot_pc = be_u32(rom[8], rom[9], rom[10], rom[11]);
     let mut power_on = PowerOn::ntsc_8mb(boot_pc);
-    if args.len() > 7 || (args.len() > 6 && args[6].as_str() != "--pipeline") {
-        println!("ROM_ERROR unknown option");
-        return;
-    }
-    if args.len() == 7 {
+    let (pipeline, field, rgba) = match parse_modes(&args) {
+        Some(options) => options,
+        None => { println!("ROM_ERROR invalid options"); return; }
+    };
+    if pipeline {
         println!("RATTLEN64_PIPELINE enabled");
         power_on.pipeline_timing = true;
         power_on.count_step = 0;
     }
     let mut n64 = N64::power_on(rom, power_on);
-
-    let mut steps_run: usize = 0;
-    let mut halt_reason = "budget";
-    let mut self_hits: u32 = 0;
-    let mut last_y_scale: u32 = n64.bus.vi.y_scale;
-    let mut y_scale_toggles: u32 = 0;
-
-    while steps_run < max_cycles {
-        if is_self_halt(&n64) {
-            self_hits += 1;
-            if self_hits >= 2 {
-                halt_reason = "self_loop";
-                break;
-            }
-        } else if !n64.cpu.in_delay_slot {
-            self_hits = 0;
-        }
-        n64.step();
-        steps_run += 1;
-
-        if steps_run > 200_000 && n64.bus.vi.y_scale != last_y_scale {
-            last_y_scale = n64.bus.vi.y_scale;
-            y_scale_toggles += 1;
-            if y_scale_toggles >= 4 {
-                halt_reason = "vi_loop";
-                break;
-            }
+    let (steps_run, halt_reason) = execute(&mut n64, max_cycles, field);
+    if field != 0 || rgba {
+        println!("VI_DIAGNOSTIC requested={} actual={} rgba={}", field, n64.vi.frame_count, rgba);
+        if field > n64.vi.frame_count {
+            println!("ROM_ERROR vi field not reached steps={}", steps_run);
+            return;
         }
     }
-
-    let fb_phys = if n64.bus.vi.origin != 0 && (n64.bus.vi.origin & 0x00FF_FFFF) < 0x0080_0000 {
-        (n64.bus.vi.origin & 0x00FF_FFFF) as usize
-    } else {
-        0x0010_0000usize
+    let (fb_phys, nonbg) = match dump_frame(&n64, fb_w, fb_h, dump_path, rgba) {
+        Some(pair) => pair,
+        None => { println!("ROM_ERROR invalid framebuffer or write error"); return; }
     };
-    let fb_bytes = fb_w * fb_h * 4;
-    let mut nonbg: usize = 0;
-    if fb_phys + fb_bytes <= n64.bus.rdram.len() {
-        let mut p: usize = 0;
-        while p < fb_bytes {
-            let px = be_u32(
-                n64.bus.rdram[fb_phys + p],
-                n64.bus.rdram[fb_phys + p + 1],
-                n64.bus.rdram[fb_phys + p + 2],
-                n64.bus.rdram[fb_phys + p + 3],
-            );
-            if px != 0 && px != 0x0000_00FF {
-                nonbg += 1;
-            }
-            p += 4;
-        }
-        if dump_path.len() > 0 && dump_path != "-" {
-            let slice = &n64.bus.rdram[fb_phys..fb_phys + fb_bytes];
-            let _ = fs::write(dump_path, slice);
-        }
-    }
-
     println!(
         "VI_GEOMETRY ctrl={} width={} h_start={} v_start={} x_scale={} y_scale={}",
         n64.vi.ctrl, n64.vi.width, n64.vi.h_start, n64.vi.v_start, n64.vi.x_scale, n64.vi.y_scale
     );
     println!(
         "ROM_RESULT boot_pc=0x{:08X} final_pc=0x{:016X} steps={} halt={} vi_origin=0x{:08X} vi_width={} fb_phys=0x{:06X} fb_nonbg={}",
-        boot_pc,
-        n64.cpu.pc,
-        steps_run,
-        halt_reason,
-        n64.bus.vi.origin,
-        n64.bus.vi.width,
-        fb_phys,
-        nonbg
+        boot_pc, n64.cpu.pc, steps_run, halt_reason,
+        n64.bus.vi.origin, n64.bus.vi.width, fb_phys, nonbg
     );
 }
