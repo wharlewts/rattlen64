@@ -39,6 +39,16 @@ class Capture(unittest.TestCase):
             self.assertIsNotNone(result, output)
             return int(result[1]), result[2], fb.read_bytes()
 
+    def test_expansion_boundary(self):
+        # KSEG1 base = 0xA0800000. Store matching nonzero words on either
+        # side of the 8 MiB boundary and copy both readbacks to the dump.
+        words = (0x3C08A080, 0x3C09ABCD, 0x35294567, 0xAD09FFFC, 0xAD090000,
+                 0x8D0AFFFC, 0x8D0B0000, 0x3C0CA010, 0xAD8A0000, 0xAD8B0004)
+        for pipeline in (False, True):
+            _, reason, raw = self.capture(words, pipeline)
+            self.assertEqual(reason, "self_loop")
+            self.assertEqual(raw, bytes.fromhex("abcd456700000000"))
+
     def test_pi(self):
         for pipeline in (False, True):
             with self.subTest(pipeline=pipeline):
