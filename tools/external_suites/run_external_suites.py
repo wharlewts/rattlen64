@@ -349,6 +349,29 @@ def systemtest_counts(output: str) -> dict[str, dict[str, int]]:
     return counts
 
 
+def check_rsp_slice(out: str, benches: list[dict], pipeline: bool) -> str:
+    """Verify completion independently of timing accuracy."""
+    if "[slice:rsp] v2 is alive" not in out:
+        return "Legacy or missing RSP protocol. Rebuild sysbench_rsp.z64 and regenerate the manifest."
+    if len(benches) != 1 or benches[0].get("found_cop0", 0) <= 0:
+        return "Missing RSP loop measurement"
+    states = re.findall(r"^SP_STATUS: (\d+)$", out, re.M)
+    clocks = re.findall(r"^DP_CLOCK:\s+(\d+) ->\s+(\d+) \(delta (\d+)\)$", out, re.M)
+    if len(states) != 1 or len(clocks) != 1:
+        return "Missing or duplicated RSP completion witness"
+    status = int(states[0])
+    start, end, delta = map(int, clocks[0])
+    benches[0].update(sp_status=status, dp_start=start, dp_end=end, dp_delta=delta)
+    # HALT and BROKE set, SINGLE_STEP clear. A halt alone can mean one step.
+    if status & 0x23 != 3:
+        return f"RSP did not complete with BREAK (SP_STATUS={status:#x})"
+    if max(start, end) > 0xFFFFFF or (end - start) & 0xFFFFFF != delta:
+        return "Inconsistent 24-bit DP clock samples"
+    if pipeline and delta == 0:
+        return "RSP pipeline clock did not advance"
+    return ""
+
+
 def run_one_test(task: dict) -> dict:
     t = task["test"]
     runner_bin = task["runner_bin"]
@@ -432,6 +455,14 @@ def run_one_test(task: dict) -> dict:
                     m_rsp = re.match(r"^RSP loop:\s+(\d+)\s+COP0 cycles", line.strip())
                     if m_rsp:
                         cur["found_cop0"] = int(m_rsp.group(1))
+            if t["category"] == "rsp":
+                error = check_rsp_slice(out, benches, pipeline)
+                if error:
+                    return {
+                        "id": t["id"], "suite": t["suite"], "category": t["category"],
+                        "status": "ERROR", "detail": error, "elapsed_s": elapsed,
+                        "benchmarks": benches, "tail": out[-1024:],
+                    }
             within_30 = sum(1 for b in benches if "diff_pct" in b and abs(b["diff_pct"]) < 30.0)
             within_10 = sum(1 for b in benches if "diff_pct" in b and abs(b["diff_pct"]) < 10.0)
             expected_n = t.get("expected_benchmarks", 1)

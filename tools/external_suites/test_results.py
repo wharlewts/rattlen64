@@ -11,9 +11,9 @@ DONE = "NEMU64_DONE reason=emux_exit steps=350776672 epc=0xFFFFFFFFFFFFFFFF\n"
 BASE = "Finished in 7.44s. Base: Failed 0 of 4742 tests (100% success rate)\n"
 
 
-def result(out, rc=0, bench=False, strict=False, pipeline=False):
+def result(out, rc=0, bench=False, strict=False, pipeline=False, category="fixture"):
     mech = "isviewer_systembench" if bench else "emux_xlog_and_isviewer"
-    test = dict(id="fixture", suite="fixture", category="fixture",
+    test = dict(id="fixture", suite="fixture", category=category,
                 detection={"mechanism": mech}, rom_path=__file__)
     task = dict(test=test, runner_bin="fixture", runner_mode="nemu64_runner",
                 cycles=500_000_000, timeout=1, strict_timing=strict, pipeline=pipeline)
@@ -77,3 +77,41 @@ class Results(unittest.TestCase):
         self.assertEqual(result(bench, bench=True, strict=True)["status"], "FAIL")
         timed = bench.replace("Benchmarks done", "Diff: +1 (+1.0%)\nBenchmarks done")
         self.assertEqual(result(timed, bench=True, strict=True)["status"], "PASS")
+
+
+class RspCompletion(unittest.TestCase):
+    def run_slice(self, log, pipeline=False, strict=False):
+        prefix = "RATTLEN64_PIPELINE enabled\n" if pipeline else ""
+        return result(prefix + log + "Benchmarks done\n" + DONE, bench=True,
+                      strict=strict, pipeline=pipeline, category="rsp")
+
+    completed = ("n64-systembench [slice:rsp] v2 is alive\n"
+                 "*** RSP bench_rsp [2097152]\nRSP loop:    6291474 COP0 cycles\n"
+                 "DP_CLOCK:    16777215 ->       1 (delta 2)\nSP_STATUS: 67\n")
+
+    def test_completion_and_wrap(self):
+        report = self.run_slice(self.completed, pipeline=True)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["benchmarks"][0]["dp_delta"], 2)
+        self.assertEqual(self.run_slice(self.completed, strict=True)["status"], "FAIL")
+
+    def test_legacy_rom_requires_rebuild(self):
+        legacy = self.completed.replace(" v2", "").replace("SP_STATUS: 67\n", "")
+        report = self.run_slice(legacy)
+        self.assertEqual(report["status"], "ERROR")
+        self.assertIn("Rebuild sysbench_rsp.z64", report["detail"])
+
+    def test_invalid_witness(self):
+        for log in (self.completed.replace("67\n", "1\n"),
+                    self.completed.replace("67\n", "99\n"),
+                    self.completed.replace("SP_STATUS: 67\n", ""),
+                    self.completed + "SP_STATUS: 67\n",
+                    self.completed.replace("delta 2", "delta 1"),
+                    self.completed.replace("6291474", "0")):
+            with self.subTest(log=log):
+                self.assertEqual(self.run_slice(log)["status"], "ERROR")
+
+    def test_non_pipeline_clock(self):
+        log = self.completed.replace("16777215 ->       1 (delta 2)", "0 -> 0 (delta 0)")
+        self.assertEqual(self.run_slice(log)["status"], "PASS")
+        self.assertEqual(self.run_slice(log, pipeline=True)["status"], "ERROR")

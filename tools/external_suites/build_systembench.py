@@ -425,8 +425,10 @@ void rsp_load(const rsp_ucode_t *ucode) {
 
 void rsp_run_async(void) {
     SP_SEMAPHORE = 0u;
-    /* Clear HALT (bit 0) and BROKE (bit 2), set INT_ON_BREAK (bit 6) */
-    SP_STATUS = 0x00000045u;
+    /* SP_STATUS writes use commands, not the state bits returned by reads.
+     * CLR_HALT | CLR_BROKE | CLR_SSTEP | SET_INTR_BREAK.
+     * https://n64brew.dev/wiki/Reality_Signal_Processor/Interface */
+    SP_STATUS = 0x00000125u;
     /* Poll until RSP halts (supports environments without SP IRQ wiring) */
     while ((SP_STATUS & 1u) == 0u) {}
     if (g_sp_handler) {
@@ -724,6 +726,7 @@ RSP_SLICE_MAIN_C = r"""
 DEFINE_RSP_UCODE(rsp_bench);
 
 #define SP_DMEM ((volatile uint32_t *)0xA4000000u)
+#define SP_STATUS (*(volatile uint32_t *)0xA4040010u)
 
 static volatile uint32_t g_rsp_t1 = 0;
 static volatile bool g_rsp_finish = false;
@@ -737,7 +740,7 @@ int main(void) {
     rsp_init();
     debug_init_isviewer();
     debug_init_usblog();
-    debugf("n64-systembench [slice:rsp] is alive\n");
+    debugf("n64-systembench [slice:rsp] v2 is alive\n");
 
     disable_interrupts();
     register_SP_handler(sp_done);
@@ -748,11 +751,13 @@ int main(void) {
     while (!g_rsp_finish) {}
 
     unregister_SP_handler(sp_done);
+    uint32_t status = SP_STATUS;
     uint32_t dp0 = SP_DMEM[0];
     uint32_t dp1 = SP_DMEM[1];
     debugf("*** RSP bench_rsp [2097152]\n");
     debugf("RSP loop:    %7ld COP0 cycles\n", (long)TICKS_DISTANCE(t0, g_rsp_t1));
-    debugf("DP_CLOCK:    %7ld -> %7ld (delta %ld)\n", (long)dp0, (long)dp1, (long)(dp1 - dp0));
+    debugf("DP_CLOCK:    %7ld -> %7ld (delta %ld)\n", (long)dp0, (long)dp1, (long)((dp1 - dp0) & 0xFFFFFFu));
+    debugf("SP_STATUS: %u\n", (unsigned)status);
     debugf("Benchmarks done\n");
     sysbench_finish();
     return 0;

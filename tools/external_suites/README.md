@@ -71,3 +71,9 @@ A positive `--cycles` value overrides both limits. Manifests without `pipeline_c
 Regenerate older manifests to use the 500 million step default for nemu64-test. The previous 200 million step budget ended before the full base suite completed. The runner requires one complete category summary and one subsequent EMUX exit. It reports failed and total counts per category, rejects incomplete logs and propagates process errors. A benchmark with no timing measurements fails under `--strict-timing`.
 
 Run the parser regressions without ROMs using `python3 -m unittest discover -s tools/external_suites`.
+
+## RSP slice protocol v2
+
+Rebuild the benchmark ROMs with `python3 tools/external_suites/build_systembench.py --src /path/to/n64-systembench` and regenerate the manifest. The earlier RSP slice set single-step mode and could report completion after one instruction. Its output is rejected.
+
+The v2 slice reports `SP_STATUS` after the microcode halts. The checker requires HALT and BROKE with single-step clear, a positive Count measurement and a consistent pair of 24-bit DP clock samples. Pipeline runs also require a nonzero DP clock delta. The default model advances this clock on DP commands only. The slice has no independent timing target, so `--strict-timing` continues to fail it even on successful completion.
