@@ -949,3 +949,29 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     );
     n64.cop0.tag_lo = next_tag;
 }
+
+/// Experimental CU2-enabled memory transfers. Check alignment on the
+/// requested address before sampling the containing doubleword. The latch
+/// width and low-word SWC2 source (especially offset zero) are UNPINNED.
+/// https://github.com/thelemmy/nemu64-test/blob/f53165dafa82e8fccf516527f797e8a7a9e4988d/src/tests/cop_unusable/mod.rs#L1028
+/// https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+pub(crate) fn cop2_transfer(n64: &mut N64, word: u32, pc: u64, ds: bool) {
+    let op = mips_opcode(word);
+    let addr = n64.cpu.read_gpr(mips_rs(word)).wrapping_add(sign_ext16(mips_imm16(word) as u16));
+    let store = op == 0x3A || op == 0x3E;
+    let align = if op == 0x36 || op == 0x3E { 7 } else { 3 };
+    let (ok, t) = translate_access(n64, addr, align, store, pc, ds);
+    if !ok { return; }
+    let latch = n64.cop2_latch;
+    match op {
+        0x32 | 0x36 => {
+            n64.cop2_latch = vi_read_u64(n64, addr & !7u64, t.phys & !7u32, t.cached);
+        }
+        0x3A => {
+            let phys = if n64.cop0.is_reverse_endian() { t.phys ^ 4 } else { t.phys };
+            vi_write_u32(n64, addr, phys, latch as u32, t.cached);
+        }
+        0x3E => vi_write_u64(n64, addr, t.phys, latch, t.cached),
+        _ => {}
+    }
+}

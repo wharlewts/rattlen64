@@ -172,7 +172,46 @@ fn rectangles() -> bool {
         && n.bus.read_u16(0x4006) == 0x5678 && n.bus.read_u16(0x4012) == 0x5678
 }
 
+// I_synthetic COP2 latch hypothesis. Check that fault paths preserve
+// the latch and memory, including disabled CU2 and a branch delay slot.
+// https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+fn transfer_fault(word: u32, enabled: bool, ds: bool, cause: u32) -> bool {
+    let mut n = setup(if ds { 0x1000_0001 } else { word }, word, true);
+    if enabled { n.cop0.status |= 0x4000_0000; }
+    n.cop2_latch = 0x1122_3344_5566_7788;
+    n.cpu.gpr[1] = DATA | UC;
+    if ds { n.step(); }
+    n.step();
+    n.cop0.cause == cause && n.cop0.epc == PC
+        && n.cop2_latch == 0x1122_3344_5566_7788 && n.bus.read_u32(0x2000) == 0x1234
+        && (!enabled || n.cop0.bad_vaddr == (DATA | UC).wrapping_add((word & 7) as u64))
+}
+
+fn cop2_memory() -> bool {
+    let mut n = setup(0xC829_0004, 0xF82A_0008, true); // lwc2 +4, sdc2 +8
+    n.cpu.gpr[1] = DATA | UC;
+    n.cop0.status |= 0x4000_0000;
+    n.bus.write_u32(0x2004, 0x7654_3210);
+    n.bus.write_u32(0x1008, 0xD82B_0008); // ldc2 +8
+    n.bus.write_u32(0x100C, 0xE82C_0000); // swc2 +0
+    n.bus.write_u32(0x1010, 0xE82D_0004); // swc2 +4
+    n.step();
+    let wide = n.cop2_latch == 0x1234_7654_3210;
+    n.step();
+    n.cop2_latch = 0;
+    n.bus.write_u32(0x2004, 0);
+    n.step();
+    n.step();
+    n.step();
+    wide && n.cop2_latch == 0x1234_7654_3210
+        && n.bus.read_u32(0x2000) == 0x7654_3210 && n.bus.read_u32(0x2004) == 0x7654_3210
+        && transfer_fault(0xC829_0002, true, false, 0x10)
+        && transfer_fault(0xF829_0004, true, true, 0x8000_0014)
+        && transfer_fault(0xF829_0004, false, false, 0x2000_002C)
+}
+
 fn main() {
+    let cop2 = cop2_memory();
     let rect = rectangles();
     let fetch = instruction_fill();
     let dma = sp_readback(false) && sp_readback(true);
@@ -187,10 +226,10 @@ fn main() {
     let fault = exception();
     let ram = refresh();
     let cache = cache_control();
-    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={} fetch={} rectangles={}",
-        dep, uncached, legacy, branch, fault, ram, cache, dma, fetch, rect);
-    if dep && uncached && legacy && branch && fault && ram && cache && dma && fetch && rect {
-        println!("PIPELINE_SMOKE ALL 10/10 PASSED");
+    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={} fetch={} rectangles={} cop2={}",
+        dep, uncached, legacy, branch, fault, ram, cache, dma, fetch, rect, cop2);
+    if dep && uncached && legacy && branch && fault && ram && cache && dma && fetch && rect && cop2 {
+        println!("PIPELINE_SMOKE ALL 11/11 PASSED");
     } else {
         println!("PIPELINE_SMOKE FAILED");
     }

@@ -14,7 +14,7 @@ fn dependency(word: u32, reg: u32) -> bool {
     match mips_opcode(word) {
         2 | 3 => false,
         0x11 | 0x12 => rs <= 6 && rt == reg,
-        0x31 | 0x35 | 0x39 | 0x3D => rs == reg,
+        0x31 | 0x32 | 0x35 | 0x36 | 0x39 | 0x3A | 0x3D | 0x3E => rs == reg,
         _ => rs == reg || rt == reg,
     }
 }

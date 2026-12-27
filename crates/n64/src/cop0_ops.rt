@@ -127,6 +127,10 @@ pub fn exec_cop2_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     }
     let op = mips_opcode(word);
     if op != 0x12 {
+        if n64.power_on.pipeline_timing {
+            crate::mem::cop2_transfer(n64, word, cur_pc, was_ds);
+            return;
+        }
         raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0);
         n64.cop0.cause = (n64.cop0.cause & !0x3000_0000) | 0x2000_0000;
         return;
