@@ -1,0 +1,16 @@
+# Pass via CMAKE_PROJECT_INCLUDE to the pinned paraLLEl-RDP checkout.
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+  function(add_n64_differential)
+    target_compile_options(SPIRV PRIVATE -include cstdint)
+    foreach(t granite-ui granite-input granite-event granite-renderer granite-vulkan granite-application-global-init
+              granite-application granite-filesystem granite-util rdp-utils parallel-rdp)
+      if(TARGET ${t})
+        target_compile_options(${t} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-include>" "$<$<COMPILE_LANGUAGE:CXX>:cstdint>")
+      endif()
+    endforeach()
+    add_granite_offline_tool(n64-differential "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/offline.cpp")
+    target_include_directories(n64-differential PRIVATE "${CMAKE_SOURCE_DIR}")
+    target_link_libraries(n64-differential PRIVATE rdp-utils)
+  endfunction()
+  cmake_language(DEFER CALL add_n64_differential)
+endif()
