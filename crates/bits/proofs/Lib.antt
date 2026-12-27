@@ -2,9 +2,9 @@
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌
-from Prim.Native.Nat use ℕ, ◌+◌, ◌/◌, ◌*◌, ◌%◌, bit_or
-from native.Nat use mul_assoc, mul_left_comm, add-mul, mul-add
-from native.Bits use bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
+from Prim.Native.Nat use ℕ, ◌≤◌, bit_and, ◌+◌, ◌/◌, ◌*◌, ◌%◌, bit_or
+from native.Nat use mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
+from native.Bits use bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
 use Rattle.rattlen64_bits.crate.needs as needs
 mod proofs ⦃this_target : ThisTarget⦄ where
 
@@ -198,3 +198,50 @@ sqrt_step26-returns known = grind (default_tactic, square-next)
 
 pub sqrt_step55-returns {𝓁} : needs.sqrt_step55-returns-goal {𝓁}
 sqrt_step55-returns known = grind (default_tactic, square-next)
+
+pub f32_sqrt_ex-returns-then-f32_is_zero {𝓁} : needs.f32_sqrt_ex-returns-then-f32_is_zero-goal {𝓁}
+f32_sqrt_ex-returns-then-f32_is_zero known =
+    grind (default_tactic, bit_and-two-pow-sub-one 31 known.args.a,
+           bit_and-bit_not-add 32 known.args.a 2147483647)
+
+pub f64-f64_sqrt_ex-returns-then-f64_is_zero {𝓁} : needs.f64-f64_sqrt_ex-returns-then-f64_is_zero-goal {𝓁}
+f64-f64_sqrt_ex-returns-then-f64_is_zero known =
+    grind (default_tactic, bit_and-two-pow-sub-one 63 known.args.a,
+           bit_and-bit_not-add 64 known.args.a 9223372036854775807)
+
+-- Split a 64-bit multiplication into four unsigned 32-bit partial products.
+limb-bound : (x y : ℕ) → x ≤ 4294967295 → y ≤ 4294967295 →
+    x * y ≤ 4294967295 * 4294967295
+limb-bound x y h k = mul-le-mul h k
+
+limb-expansion : (x y u v : ℕ) →
+    (x + 4294967296 * y) * (u + 4294967296 * v)
+    ≡ x * u + 4294967296 * (x * v + y * u) + 18446744073709551616 * (y * v)
+limb-expansion x y u v =
+    let w : ℕ = 4294967296 in
+    omega (add-mul x (w * y) (u + w * v),
+           mul-add x u (w * v), mul-add (w * y) u (w * v),
+           mul_left_comm x w v, mul_assoc w y u,
+           mul_assoc w y (w * v), mul_left_comm y w v)
+
+pub f64-mul64_wide_u-returns {𝓁} : needs.f64-mul64_wide_u-returns-goal {𝓁}
+f64-mul64_wide_u-returns known =
+    let x = known.a_lo.result in
+    let y = known.a_hi.result in
+    let u = known.b_lo.result in
+    let v = known.b_hi.result in
+    let a = bit_and-two-pow-sub-one 32 known.args.a in
+    let b = bit_and-two-pow-sub-one 32 known.args.b in
+    let p = limb-bound x u (omega) (omega) in
+    let q = limb-bound x v (omega) (omega) in
+    let r = limb-bound y u (omega) (omega) in
+    let t = limb-bound y v (omega) (omega) in
+    let u0 = bit_and-two-pow-sub-one 32 known.wrapping_mul-p0.result in
+    let u1 = bit_and-two-pow-sub-one 32 known.wrapping_mul-p1.result in
+    let u2 = bit_and-two-pow-sub-one 32 known.wrapping_mul-p2.result in
+    let um = bit_and-two-pow-sub-one 32 known.wrapping_add-mid.result in
+    let lo = bit_and known.wrapping_mul-p0.result 4294967295 in
+    let hi = (bit_and known.wrapping_add-mid.result 4294967295 * 4294967296) % 18446744073709551616 in
+    let disjoint = bit_and-eq-zero 32 hi lo (omega) (omega) in
+    grind (default_tactic, bit_or_comm lo hi, bit_or-eq-add hi lo disjoint,
+           limb-expansion x y u v)
