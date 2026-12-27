@@ -356,6 +356,8 @@ def run_one_test(task: dict) -> dict:
     cycles = task["cycles"]
     timeout_s = task["timeout"]
     strict_timing = task["strict_timing"]
+    pipeline = task.get("pipeline", False)
+    flags = ["--pipeline"] if pipeline else []
 
     det = t["detection"]
     mech = det["mechanism"]
@@ -376,7 +378,7 @@ def run_one_test(task: dict) -> dict:
     if runner_mode == "nemu64_runner":
         try:
             proc = subprocess.run(
-                [runner_bin, rom_path, str(cycles)],
+                [runner_bin, rom_path, str(cycles), *flags],
                 capture_output=True,
                 text=True,
                 timeout=timeout_s,
@@ -393,6 +395,9 @@ def run_one_test(task: dict) -> dict:
                 "elapsed_s": round(time.monotonic() - t0, 3),
             }
 
+        if out.startswith("RATTLEN64_PIPELINE enabled\n") != pipeline:
+            return {"id": t["id"], "suite": t["suite"], "category": t["category"],
+                    "status": "ERROR", "detail": "runner timing mode mismatch", "elapsed_s": elapsed}
         if proc.returncode or "NEMU64_ERROR" in out or "Exception storm detected" in out:
             return {
                 "id": t["id"], "suite": t["suite"], "category": t["category"],
@@ -476,7 +481,7 @@ def run_one_test(task: dict) -> dict:
     try:
         try:
             proc = subprocess.run(
-                [runner_bin, rom_path, str(cycles), fb_path, str(w), str(h)],
+                [runner_bin, rom_path, str(cycles), fb_path, str(w), str(h), *flags],
                 capture_output=True,
                 text=True,
                 timeout=timeout_s,
@@ -493,6 +498,10 @@ def run_one_test(task: dict) -> dict:
                 "elapsed_s": round(time.monotonic() - t0, 3),
             }
 
+        if proc.returncode or out.startswith("RATTLEN64_PIPELINE enabled\n") != pipeline:
+            return {"id": t["id"], "suite": t["suite"], "category": t["category"],
+                    "status": "ERROR", "detail": "runner failed or timing mode mismatch",
+                    "elapsed_s": elapsed, "tail": (proc.stderr or out)[-1024:]}
         fb = Path(fb_path).read_bytes() if os.path.exists(fb_path) else b""
     finally:
         if os.path.exists(fb_path):
@@ -647,6 +656,7 @@ def main() -> None:
         help="For n64-systembench, require all benchmarks within +/-30%% of real N64 cycle counts to PASS",
     )
     ap.add_argument("--json-out", default="", help="Write structured JSON report to this path")
+    ap.add_argument("--pipeline", action="store_true", help="Use experimental PClock timing")
     args = ap.parse_args()
 
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
@@ -688,6 +698,7 @@ def main() -> None:
             "runner_mode": rmode,
             "cycles": args.cycles if args.cycles > 0 else t.get("default_cycles", 20_000_000),
             "timeout": args.timeout,
+            "pipeline": args.pipeline,
             "strict_timing": args.strict_timing,
         })
 
@@ -738,6 +749,7 @@ def main() -> None:
         "manifest": args.manifest,
         "suites_requested": sorted(selected_suites),
         "workers": workers,
+        "pipeline": args.pipeline,
         "strict_timing": args.strict_timing,
         "rom_runner": args.runner or args.rom_runner,
         "nemu_runner": args.runner or args.nemu_runner,

@@ -6,7 +6,7 @@
 //! cleanly on EMUX `XIOCTL_EXIT` (`0x4200_006C`) or step budget.
 //!
 //! Usage:
-//!   nemu64_runner [rom_path] [max_cycles]
+//!   nemu64_runner [rom_path] [max_steps] [--pipeline]
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -56,7 +56,12 @@ fn main() {
     };
 
     let mut config = PowerOn::ipl3_8mb();
-    if args.len() > 3 && args[3].as_str() == "--pipeline" {
+    if args.len() > 4 || (args.len() > 3 && args[3].as_str() != "--pipeline") {
+        println!("NEMU64_ERROR unknown option");
+        return;
+    }
+    if args.len() == 4 {
+        println!("RATTLEN64_PIPELINE enabled");
         config.pipeline_timing = true;
         config.count_step = 0;
     }

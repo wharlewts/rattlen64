@@ -67,7 +67,7 @@ fn parse_usize_arg(args: &[String], idx: usize, default_val: usize) -> usize {
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
-        println!("USAGE: rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height]");
+        println!("USAGE: rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height] [--pipeline]");
         return;
     }
     let rom_path = &args[1];
@@ -89,7 +89,16 @@ fn main() {
     }
     normalize_rom_endianness(&mut rom);
     let boot_pc = be_u32(rom[8], rom[9], rom[10], rom[11]);
-    let power_on = PowerOn::ntsc_8mb(boot_pc);
+    let mut power_on = PowerOn::ntsc_8mb(boot_pc);
+    if args.len() > 7 || (args.len() > 6 && args[6].as_str() != "--pipeline") {
+        println!("ROM_ERROR unknown option");
+        return;
+    }
+    if args.len() == 7 {
+        println!("RATTLEN64_PIPELINE enabled");
+        power_on.pipeline_timing = true;
+        power_on.count_step = 0;
+    }
     let mut n64 = N64::power_on(rom, power_on);
 
     let mut steps_run: usize = 0;

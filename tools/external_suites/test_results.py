@@ -10,17 +10,23 @@ DONE = "NEMU64_DONE reason=emux_exit steps=350776672 epc=0xFFFFFFFFFFFFFFFF\n"
 BASE = "Finished in 7.44s. Base: Failed 0 of 4742 tests (100% success rate)\n"
 
 
-def result(out, rc=0, bench=False, strict=False):
+def result(out, rc=0, bench=False, strict=False, pipeline=False):
     mech = "isviewer_systembench" if bench else "emux_xlog_and_isviewer"
     test = dict(id="fixture", suite="fixture", category="fixture",
                 detection={"mechanism": mech}, rom_path=__file__)
     task = dict(test=test, runner_bin="fixture", runner_mode="nemu64_runner",
-                cycles=500_000_000, timeout=1, strict_timing=strict)
+                cycles=500_000_000, timeout=1, strict_timing=strict, pipeline=pipeline)
     with patch("subprocess.run", return_value=subprocess.CompletedProcess([], rc, out, "")):
         return run_one_test(task)
 
 
 class Results(unittest.TestCase):
+    def test_pipeline_acknowledgement(self):
+        marked = "RATTLEN64_PIPELINE enabled\n" + BASE + DONE
+        self.assertEqual(result(marked, pipeline=True)["status"], "PASS")
+        self.assertEqual(result(marked)["status"], "ERROR")
+        self.assertEqual(result(BASE + DONE, pipeline=True)["status"], "ERROR")
+
     def test_separate_base_totals(self):
         for total in (4742, 4746):
             report = result(BASE.replace("4742", str(total)) + DONE)

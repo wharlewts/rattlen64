@@ -98,7 +98,7 @@ def decode(group, nonce, log):
     return int(end[1]), rows
 
 
-def run(runner, group, suffix, out, nonce):
+def run(runner, group, suffix, out, nonce, pipeline=False):
     name = group + suffix
     rom = (BUILD / (name + ".z64")).read_bytes()
     if rom[:4] != bytes.fromhex("80371240") or len(rom) != 0x101000:
@@ -109,14 +109,19 @@ def run(runner, group, suffix, out, nonce):
             f.write(rom)
             f.seek(0x03F00FC0)
             f.write(nonce.to_bytes(8, "big"))
-        meta = dict(profile=name, nonce=f"{nonce:016x}", domain="I_boot", reset="cold",
+        meta = dict(profile=name, pipeline=pipeline, nonce=f"{nonce:016x}", domain="I_boot", reset="cold",
                     memory_bytes=8 << 20, controllers="none", max_steps=LIMIT,
                     runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
                     rom_sha256=hashlib.sha256(rom).hexdigest())
         (out / (name + ".json")).write_text(json.dumps(meta, indent=2) + "\n")
-        proc = subprocess.run([runner, boot, str(LIMIT)], stdout=subprocess.PIPE, timeout=120)
+        cmd = [runner, boot, str(LIMIT)]
+        if pipeline:
+            cmd.append("--pipeline")
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, timeout=120)
         (out / (name + ".log")).write_bytes(proc.stdout)
         proc.check_returncode()
+        if proc.stdout.startswith(b"RATTLEN64_PIPELINE enabled\n") != pipeline:
+            raise ValueError(f"{name} runner timing mode mismatch")
         steps, rows = decode(group, nonce, proc.stdout)
     meta.update(steps=steps, records=rows)
     (out / (name + ".json")).write_text(json.dumps(meta, indent=2) + "\n")
@@ -126,10 +131,12 @@ def run(runner, group, suffix, out, nonce):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner", type=Path, required=True)
+    parser.add_argument("--pipeline", action="store_true", help="Use experimental PClock timing")
     args = parser.parse_args()
     out = Path(tempfile.mkdtemp(dir=BUILD, prefix="runs-"))
     print(f"Evidence directory {out}", flush=True)
     used = {0}
+    mismatches = []
     for group in GROUPS:
         variants = []
         for suffix in ("", "-silent"):
@@ -137,11 +144,13 @@ def main():
             while nonce in used:
                 nonce = secrets.randbits(64)
             used.add(nonce)
-            variants.append(run(args.runner.resolve(), group, suffix, out, nonce))
-        for normal, silent in zip(*variants):
-            if normal != silent:
-                raise ValueError(f"{group} observer drift {normal} vs {silent}")
-        print(f"{group} matched {len(variants[0])} records")
+            variants.append(run(args.runner.resolve(), group, suffix, out, nonce, args.pipeline))
+        drift = [(a, b) for a, b in zip(*variants, strict=True) if a != b]
+        for normal, silent in drift:
+            mismatches.append(f"{group} observer drift {normal} vs {silent}")
+        print(f"{group} matched {len(variants[0]) - len(drift)}/{len(variants[0])} records")
+    if mismatches:
+        raise ValueError("\n".join(mismatches))
 
 
 if __name__ == "__main__":
