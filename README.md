@@ -14,17 +14,20 @@
 
 | Check | Result | Pass or match rate |
 |---|---:|---:|
-| [Audited console crates](docs/window26.md#proof-and-regression-gates) | 12 / 12 | 100% |
-| [Mutation checks](docs/window26.md#proof-and-regression-gates) | 20 / 20 | 100% |
+| [Audited console crates](docs/window34.md#proof-and-release-checks) | 12 / 12 | 100% |
+| [Mutation checks](docs/window34.md#proof-and-release-checks) | 21 / 21 | 100% |
 | [Quick suite](docs/pipeline-validation.md), pipeline | 6,395 / 6,395 | 100% |
-| [External images](docs/validation/external.csv), pipeline | 237 / 249 | 95.2% |
+| [External images](docs/validation/external.csv), pipeline | 240 / 249 | 96.4% |
 | External images, default | 235 / 249 | 94.4% |
 | [Differential software vectors](tools/diff_fuzz/README.md), 64 masks | 36,833,856 / 36,833,856 | 100% |
-| [Warm RSP schedules](docs/window24.md), pipeline | 19 / 19 | 100% |
-| [Warm COP2 attempts](docs/window23.md), pipeline, complete records | 12 / 66 | 18.2% |
-| [Warm timer attempts](docs/window22.md), pipeline, complete records | 0 / 42 | 0% |
+| [Warm RSP schedules](docs/window30.md), pipeline | 104 / 104 | 100% |
+| [Window 23 warm COP2 attempts](docs/window23.md), pipeline, complete records | 12 / 66 | 18.2% |
+| [Window 22 warm timer attempts](docs/window22.md), pipeline, complete records | 0 / 42 | 0% |
+| [Warm triangle records](docs/window31.md), both modes | 315 / 315 | 100% |
+| [Warm DMA timing records](docs/window32.md), either mode | 0 / 36 | 0% |
+| [Window 28 warm timer traces](docs/window28.md), pipeline | 0 / 45 | 0% |
 
-The warm COP2 and timer probes target known discrepancies. A single differing field counts as a failed attempt. [See the full validation report](docs/window26.md).
+The warm probes target known discrepancies. One differing field counts as a failed complete trace. [See the validation report](docs/window34.md).
 
 ## Overview
 
@@ -57,7 +60,7 @@ weighted equally. It measures completed proof milestones. The effort required fo
 
 | Proof milestone | Status | Evidence or work remaining |
 |---|---|---|
-| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 765 functions, 20/20 mutation checks and 8,592 modules replayed per kernel |
+| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 766 functions, 21/21 mutation checks and 8,592 modules replayed per kernel |
 | Specify observable hardware behavior independently | Partial | Define the reference state, allowed inputs, reset classes, undefined values and timing tolerances |
 | Establish the reference against silicon | Partial | Reconcile timer, COP2 and rendering discrepancies and repeat selected probes from physical cold boot |
 | Prove subsystem equivalence | Open | Relate the initial states and show each modeled transition preserves the reference relation |
@@ -70,15 +73,17 @@ the IP7 observation after a Count restore in [Window 22](docs/window22.md).
 
 ### Interpreting the results
 
-The RSP change
-improved the measured schedules from 10/19 to 19/19, with all 741
-records matching over three warm repetitions per image. The broader
-image scores stayed unchanged.
+The [RSP update](docs/window30.md) improved the expanded warm set
+from 50/104 to 104/104 tasks per repetition. All 3,192 records matched.
+Three additional external images now pass. The [triangle correction](docs/window31.md)
+matched the physical AA controls and exposed two guest expectations
+that disagree with the console.
 
-See [Window 26](docs/window26.md) for the audited revisions, hashes,
-bounds, assumptions, release checks and remaining failures. The
-[hardware and FPGA comparison](docs/reference-review.md) and
-[source review](docs/window19-recommendations.md) describe independent controls.
+See [Windows 27–34](docs/window34.md) for revisions, image hashes,
+bounds and remaining failures. The [100 source reviews](docs/window27-reviews.md)
+and [CPU comparison](tools/cpu_diff/README.md) show where upstream
+implementations disagree. The [COP2 investigation](docs/window29.md)
+links earlier variable results to the preceding checkpoint.
 
 - The [pinned upstream base suite](tools/nemu64_runner/README.md) passed 4,742 cases. The combined build passed 4,746 Base cases.
 - The historical pipeline comparison cleared 1,483 of 1,485 failure occurrences (99.9%). Two standalone COP0 failures remain.
@@ -87,8 +92,8 @@ bounds, assumptions, release checks and remaining failures. The
 
 ### Open problems
 
-Two NTSC timing images, four reserved RSP probes and six display or
-memory images still fail with `--pipeline`. Default mode also fails VACC and VSAC. The experimental triangle tests also expose
+Two NTSC timing images, V073 and six display or memory images still fail
+with `--pipeline`. Default mode also fails VACC, VSAC, VEXTN, VEXTQ and VEXTT. The experimental triangle tests also expose
 a color-layout disagreement. Hardware timing and the COP2 latch model
 remain unpinned. The engine is headless, with partial RDP rasterization
 and no desktop audio or video output.

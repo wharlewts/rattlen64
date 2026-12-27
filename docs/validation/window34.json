@@ -1,0 +1,49 @@
+{
+  "audit": {
+    "mutations_skipped": false,
+    "requested_checks_passed": true,
+    "overall_passed": true,
+    "crates_audited": 12,
+    "crates_proved": 12,
+    "total_proved_fns": 766,
+    "hygiene_violations": 0,
+    "kit_check_passed": true,
+    "antt_core_passed": true,
+    "mutants_killed": 21,
+    "mutants_total": 21,
+    "total_cleanroom_prove_sec": 189.335,
+    "total_mutation_sec": 242.663
+  },
+  "replay": {
+    "crates_sha256": "0883c3b2503756447b6d59ed8181c464a3d1b6e76b2f147dd58562953ca95829",
+    "crates": [
+      "bits",
+      "bus",
+      "cop0_tlb",
+      "cache",
+      "rdp",
+      "pif",
+      "vi_ai",
+      "history",
+      "vr4300",
+      "rcp_dma",
+      "rsp",
+      "n64"
+    ],
+    "allowed_axioms": [
+      "Prim.Axiom.ac",
+      "Prim.Axiom.lem"
+    ],
+    "allowed_native": [
+      "char",
+      "nat",
+      "string"
+    ],
+    "kernels": [
+      "new",
+      "proved"
+    ],
+    "checked": 8592,
+    "step_limit": 500000000
+  }
+}
