@@ -780,15 +780,26 @@ def main():
     ap.add_argument("--build-dir", default=f"/tmp/diff_fuzz_build_{os.getpid()}")
     ap.add_argument("--report", default=os.path.join(SCRIPT_DIR, "diff_fuzz_report.json"))
     ap.add_argument("--rsp-per-op", type=int, default=3000)
+    ap.add_argument("--seed-xor", type=lambda n: int(n, 0), default=0,
+                    help="XOR a 32-bit integer into each track seed (default preserves the original streams)")
     ap.add_argument("--keep-build", action="store_true")
     args = ap.parse_args()
 
+    if not 0 <= args.seed_xor <= 0xFFFFFFFF or min(args.workers, args.rsp_per_op) < 1:
+        ap.error("need a 32-bit unsigned seed mask, positive workers and positive vectors per op")
+    seeds = {"rsp_vu": 0x52535001 ^ args.seed_xor, "cop1_fpu": 0x46505502 ^ args.seed_xor,
+             "vr4300_cpu": 0x43505503 ^ args.seed_xor}
+    # Only remove the private directory we successfully created ourselves.
+    try:
+        os.makedirs(args.build_dir, exist_ok=False)
+    except FileExistsError:
+        ap.error("--build-dir must point to a new directory")
     t_start = time.monotonic()
     try:
         bins = setup_isolated_build(args.build_dir, args.crates_dir, args.parallel_rsp_dir)
 
         print(f"[track1] Generating RSP VU vectors ({len(RSP_OPCODES)} opcodes x {args.rsp_per_op})...", flush=True)
-        rsp_vecs, rsp_tags = generate_rsp_vectors(per_op=args.rsp_per_op)
+        rsp_vecs, rsp_tags = generate_rsp_vectors(seed=seeds["rsp_vu"], per_op=args.rsp_per_op)
         t1 = execute_parallel_track("rsp_vu", bins["rattle_rsp"], bins["oracle_rsp"], rsp_vecs, rsp_tags, args.workers)
         # Format minimal reproducers per failing opcode
         t1_repros = defaultdict(list)
@@ -803,7 +814,7 @@ def main():
         )
 
         print("[track2] Generating VR4300i COP1 f32/f64 soft-float vectors...", flush=True)
-        fpu_vecs, fpu_tags = generate_fpu_vectors()
+        fpu_vecs, fpu_tags = generate_fpu_vectors(seed=seeds["cop1_fpu"])
         t2 = execute_parallel_track("cop1_fpu", bins["rattle_fpu"], bins["oracle_fpu"], fpu_vecs, fpu_tags, args.workers)
         t2_repros = defaultdict(list)
         for tag, vec, exp, got in t2.pop("raw_mismatches"):
@@ -817,7 +828,7 @@ def main():
         )
 
         print("[track3] Generating VR4300i CPU unaligned L/S + 64-bit ALU/shift/mul/div vectors...", flush=True)
-        cpu_vecs, cpu_tags = generate_cpu_vectors()
+        cpu_vecs, cpu_tags = generate_cpu_vectors(seed=seeds["vr4300_cpu"])
         t3 = execute_parallel_track("vr4300_cpu", bins["rattle_cpu"], bins["oracle_cpu"], cpu_vecs, cpu_tags, args.workers)
         t3_repros = defaultdict(list)
         for tag, vec, exp, got in t3.pop("raw_mismatches"):
@@ -835,6 +846,9 @@ def main():
         report = {
             "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "workers": args.workers,
+            "seed_xor": args.seed_xor,
+            "seeds": seeds,
+            "rsp_per_op": args.rsp_per_op,
             "total_vectors_tested": total_vec,
             "total_passed": total_vec - total_mis,
             "total_mismatches": total_mis,
@@ -849,6 +863,8 @@ def main():
         with open(args.report, "w") as f:
             json.dump(report, f, indent=2)
         print(f"[report] Wrote {args.report} (total={total_vec}, mismatches={total_mis})", flush=True)
+        if total_mis:
+            raise SystemExit(1)
     finally:
         if not args.keep_build and os.path.exists(args.build_dir):
             shutil.rmtree(args.build_dir, ignore_errors=True)

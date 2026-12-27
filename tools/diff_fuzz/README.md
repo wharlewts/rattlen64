@@ -32,3 +32,31 @@ python3 tools/diff_fuzz/run_diff_fuzz.py \
 - `rsp_oracle.cpp` / `rattle_rsp_fuzz.rt` — Track 1 (`parallel-rsp` C++ oracle & Rattle harness).
 - `fpu_oracle.c` / `rattle_fpu_fuzz.rt` — Track 2 (C `<fenv.h>`/SSE2 FTZ oracle & Rattle harness).
 - `cpu_oracle.c` / `rattle_cpu_fuzz.rt` — Track 3 (VR4300i/`ares` C oracle & Rattle harness).
+
+## Repeat with different seeds
+
+The default mask is zero. The runner XORs `--seed-xor` into the
+original RSP, COP1 and CPU seed values and writes all three resulting
+seeds into the JSON report. Keep one report per run. To reproduce a
+specific run, use its mask and `rsp_per_op` value with the same sources
+and toolchain. The revised synthetic COP1 operands preserve the number
+of cases per operation but change the input stream. Historical COP1
+digests apply only to the generator revision used for those runs.
+
+```sh
+reports=$(mktemp -d)
+for mask in $(seq 0 15); do
+  python3 tools/diff_fuzz/run_diff_fuzz.py --workers 8 \
+    --parallel-rsp-dir /path/to/parallel-rsp --rsp-per-op 3000 \
+    --seed-xor "$mask" --report "$reports/$mask.json" || exit 1
+done
+```
+
+A mismatch exits 1 after writing the report. Infrastructure errors also
+exit nonzero. If you specify `--build-dir`, supply a new directory name.
+The runner removes the directory it creates unless you use `--keep-build`.
+Store the reports outside this temporary build directory.
+
+Each comparison uses `I_synthetic`, one operation per vector, no ROM,
+no controllers and software oracles. The fixed edge cases repeat
+between seeds. The total comparison count includes those repetitions.

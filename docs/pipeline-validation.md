@@ -212,6 +212,14 @@ that the hardware follows the model.
 
 All 13 smoke tools passed. The [differential runs](../tools/diff_fuzz/README.md)
 used `I_synthetic`, no ROM or controller input and one operation per
-vector. The 192,596 RSP, 249,433 COP1 and 133,500 integer CPU checks
-produced zero mismatches against the software oracles. The emulator
-still lacks an independent silicon reference for the disputed cases.
+vector. Each of [16 seed masks](validation/differential.csv) ran 192,596
+RSP, 249,433 COP1 and 133,500 integer CPU comparisons. All **9,208,464**
+comparisons agreed with the software oracles. Fixed edge cases repeat
+between seeds. The emulator still lacks an independent silicon
+reference for the disputed cases.
+
+The 58 host checks in `make runner-tests` also passed. A second
+execution of all 16 matrix images reproduced the guest logs byte for
+byte, including the known failures. The [inventory](validation/external.csv)
+matched the observed image hashes, PNG hashes, step budgets and
+verdicts for both timing modes.
