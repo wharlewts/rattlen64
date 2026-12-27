@@ -1174,6 +1174,30 @@ probe_tm_case:
  *   param 2: 64-iteration RSP SLL loop timed by CPU Count until SP_STATUS.HALT
  *            val0 = count_delta, val1 = timed_out, val2 = sp_status, val3 = dmem_witness
  * ========================================================================= */
+/* Align both clocks before the measurement, with no retry loop. Under
+ * the UNPINNED 2:3 RCP:CPU model, an odd DPC tick needs one extra CPU
+ * cycle. Then correct Count half-phase by three cycles to preserve the
+ * selected RCP phase. Keep alignment padding outside both branch spans.
+ * Only t0/t1 are scratch. Neither sample is subtracted from the result. */
+.macro TM_CLOCK_PHASE
+    lui   $t0, DPC_REG_HI
+    lw    $t0, 0x0010($t0)
+    andi  $t0, $t0, 1
+    beq   $t0, $zero, 1f
+    nop
+    nop
+1:
+    mfc0  $t0, $9
+    mfc0  $t1, $9
+    beq   $t0, $t1, 2f
+    nop
+    nop
+    nop
+    nop
+2:
+    .balign 32
+.endm
+
 .Lcase_1017:
     beq   $s2, $zero, .L1017_p0
     nop
@@ -1189,12 +1213,7 @@ probe_tm_case:
     lui   $t4, DPC_REG_HI           /* 0xA410_0000 */
     ori   $s3, $zero, 2
 .L1017_p0_pass:
-    mfc0  $t0, $9
-    mfc0  $t1, $9
-    beq   $t0, $t1, .L1017_p0_hot
-    nop
-    nop
-    .balign 32
+    TM_CLOCK_PHASE
 .L1017_p0_hot:
     mfc0  $t2, $9                   /* c0 */
     lw    $t5, 0x0010($t4)          /* d0 = DPC_CLOCK */
@@ -1239,12 +1258,7 @@ probe_tm_case:
 
     ori   $s3, $zero, 2
 .L1017_p1_pass:
-    mfc0  $t0, $9
-    mfc0  $t1, $9
-    beq   $t0, $t1, .L1017_p1_hot
-    nop
-    nop
-    .balign 32
+    TM_CLOCK_PHASE
 .L1017_p1_hot:
     lw    $t5, 0x0010($t4)          /* before */
     xor   $t7, $t5, $t9
@@ -1324,12 +1338,7 @@ probe_tm_case:
     sw    $zero, 0x0100($t5)        /* clear DMEM[0x100] witness */
     sw    $zero, 0x0000($s5)        /* SP_PC = 0 */
 
-    mfc0  $t0, $9
-    mfc0  $t1, $9
-    beq   $t0, $t1, .L1017_p2_hot
-    nop
-    nop
-    .balign 32
+    TM_CLOCK_PHASE
 .L1017_p2_hot:
     ori   $t9, $zero, SP_STATUS_RUN
     lui   $t7, 0x0003
