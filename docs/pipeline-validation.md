@@ -69,6 +69,11 @@ in an exception storm. The upstream 4,742-case base, combined 4,746-case
 base and compact 4,746-case image each completed cleanly. All three
 focused timer variants passed their seven checks.
 
+A separate [timer boundary sweep](timer-boundary.md) passed 5,991
+of 5,997 points. All six misses were at offsets 2 and 3, below the
+minimum original offset. Extending the budget to eight billion steps
+confirmed six guest failures after Count wrapped.
+
 ### Why two standalone checks remain
 
 The standalone IPL3 writes zero to Compare at PC `0xA4000074`,
