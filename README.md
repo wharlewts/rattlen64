@@ -14,10 +14,10 @@
 
 | Check | Result | Rate |
 |---|---:|---:|
-| [Audited console crates](docs/window58.md#release-checks) | 12 / 12 | 100% |
-| [Mutation checks](docs/window58.md#release-checks) | 25 / 25 | 100% |
-| [Functions with explicit postconditions](docs/window58.md#formal-scope) | 304 / 787 | 38.6% |
-| [Supplemental formal mutation diagnostics](docs/validation/window58-mutations.json) | 9 / 12 | 75% |
+| [Audited console crates](docs/window63-arithmetic.md#release-checks) | 12 / 12 | 100% |
+| [Mutation checks](docs/window63-arithmetic.md#release-checks) | 25 / 25 | 100% |
+| [Functions with explicit postconditions](docs/window63-arithmetic.md#release-checks) | 312 / 787 | 39.6% |
+| [Supplemental formal mutation diagnostics](docs/validation/window63-mutations.json) | 12 / 12 | 100% |
 | [Quick suite](docs/pipeline-validation.md), pipeline | 6,395 / 6,395 | 100% |
 | [External images](docs/validation/external.csv), pipeline | 240 / 249 | 96.4% |
 | External images, default | 240 / 249 | 96.4% |
@@ -32,6 +32,7 @@
 | [Warm signed division, both modes](docs/window57.md) | 216 / 216 | 100% |
 | [Warm underflow and cancellation, both modes](docs/window62.md) | 732 / 864 | 84.7% |
 
+[Window 63](docs/window63-arithmetic.md) covers all 32 arithmetic helpers called directly by COP1.
 [Window 58](docs/window58.md) corrected RSP operand history in the default
 mode and fixed the divide-by-zero flag for infinity divided by signed zero.
 [Earlier work](docs/windows53-54.md) fixed two SP state transitions.
@@ -71,7 +72,7 @@ weighted equally. It measures completed proof milestones. The effort required fo
 
 | Proof milestone | Status | Evidence or work remaining |
 |---|---|---|
-| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 787 functions, 25/25 mutation checks and 8,722 modules replayed per kernel |
+| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 787 functions, 25/25 mutation checks and 8,721 modules replayed per kernel |
 | Specify observable hardware behavior independently | Partial | Define the reference state, allowed inputs, reset classes, undefined values and timing tolerances |
 | Establish the reference against silicon | Partial | Reconcile timer, COP2 and rendering discrepancies and repeat selected probes from physical cold boot |
 | Prove subsystem equivalence | Open | Relate the initial states and show each modeled transition preserves the reference relation |

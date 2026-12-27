@@ -90,5 +90,27 @@ The classifier checks the failing proof location, tactic diagnostic and
 crate verdict. Renamed fields, unrelated errors and tactic limits invalidate
 the control. A tactic failure does not establish that the mutant is false.
 The separate executable witnesses check the changed value or cause bits on
-specific reachable arithmetic inputs. Release validation still requires
-whole-program checks and independent kernel replay.
+specific reachable arithmetic inputs. The release checks below cover the integrated build.
+
+## Release checks
+
+The [fresh audit](validation/window63.json) at `b17ca3b` verified
+12/12 crates, 25/25 main mutations and 8,721 modules per kernel.
+Both kernels accepted console tree SHA-256
+`a24b8a5a775743277937ecdecad4a33c90e10981f7a45c846fa3e7c41da885dd`.
+The allowed logical axioms are Prim.Axiom.ac and Prim.Axiom.lem,
+with native char, nat and string. No hardware axiom was added.
+
+The [inventory](validation/windows61-63.csv) records 826 postcondition
+blocks on 312 of 787 functions. The remaining 475 have no explicit
+postcondition. Coverage measures annotations. A partial contract counts
+once, and a verified helper may implement a policy that disagrees with
+hardware. The [tiny-result measurements](window62.md) show this directly.
+
+The [supplemental run](validation/window63-mutations.json) rejected
+12/12 mutations, including the three previously inconclusive probes.
+See [independent executable witnesses](validation/window63-witnesses.json).
+Both 249-image inventories and all seven system-test groups reproduced
+[Window 58](window58.md), excluding wall time. The 64 masks passed all
+36,833,856 software comparisons. All 100 previous emulator probe replays
+matched. Nine external images still fail in each mode.
