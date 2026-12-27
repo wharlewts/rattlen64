@@ -405,7 +405,33 @@ def check_rsp_slice(out: str, benches: list[dict], pipeline: bool) -> str:
     return ""
 
 
+def within_percent(row, threshold):
+    """Judge unrounded counts. A printed percentage alone cannot pass."""
+    expected = row.get("expected", 0)
+    if expected <= 0 or "found" not in row or row.get("unit") != row.get("found_unit"):
+        return False
+    diff = row["found"] - expected
+    return (row.get("diff") == diff and "diff_pct" in row
+            and abs(row["diff_pct"] - 100 * diff / expected) <= 0.1
+            and abs(diff) * 100 < expected * threshold)
+
+
 def run_one_test(task: dict) -> dict:
+    t = task["test"]
+    try:
+        sha = sha256_or_none(t["rom_path"])
+    except OSError:
+        sha = None
+    if not sha or sha != t.get("sha256"):
+        return {"id": t["id"], "suite": t["suite"], "category": t["category"],
+                "status": "ERROR", "detail": "unreadable ROM or manifest SHA-256 mismatch",
+                "rom_sha256": sha, "elapsed_s": 0.0}
+    result = execute_test(task)
+    result["rom_sha256"] = sha
+    return result
+
+
+def execute_test(task: dict) -> dict:
     t = task["test"]
     runner_bin = task["runner_bin"]
     runner_mode = task["runner_mode"]
@@ -463,8 +489,9 @@ def run_one_test(task: dict) -> dict:
 
         if mech == "isviewer_systembench":
             done_seen = det.get("done_marker", "Benchmarks done") in out
-            emux_exit = "reason=emux_exit" in out
-            no_exc = "epc=0xFFFFFFFFFFFFFFFF" in out
+            exits = re.findall(r"^NEMU64_DONE .*", out, re.M)
+            emux_exit = len(exits) == 1 and exits[0].startswith("NEMU64_DONE reason=emux_exit ")
+            no_exc = emux_exit and "epc=0xFFFFFFFFFFFFFFFF" in exits[0].split()
             benches = []
             cur = None
             for line in out.splitlines():
@@ -480,6 +507,7 @@ def run_one_test(task: dict) -> dict:
                         cur["unit"] = m_exp.group(2)
                     m_fnd = re.match(r"^Found:\s+(\d+)\s+(\w+)\s+cycles", line.strip())
                     if m_fnd:
+                        cur["found_unit"] = m_fnd.group(2)
                         cur["found"] = int(m_fnd.group(1))
                     m_dif = re.match(r"^Diff:\s+([+-]?\d+)\s+\(([+-]?[\d.]+)%\)", line.strip())
                     if m_dif:
@@ -496,10 +524,11 @@ def run_one_test(task: dict) -> dict:
                         "status": "ERROR", "detail": error, "elapsed_s": elapsed,
                         "benchmarks": benches, "tail": out[-1024:],
                     }
-            within_30 = sum(1 for b in benches if "diff_pct" in b and abs(b["diff_pct"]) < 30.0)
-            within_10 = sum(1 for b in benches if "diff_pct" in b and abs(b["diff_pct"]) < 10.0)
+            within_30 = sum(1 for b in benches if within_percent(b, 30))
+            within_10 = sum(1 for b in benches if within_percent(b, 10))
             expected_n = t.get("expected_benchmarks", 1)
-            functional_ok = done_seen and emux_exit and no_exc and len(benches) >= expected_n
+            functional_ok = done_seen and emux_exit and no_exc and len(benches) == expected_n
+            missing_reference = sum("expected" not in row for row in benches)
             if strict_timing:
                 ok = functional_ok and (within_30 == len(benches))
             else:
@@ -507,7 +536,7 @@ def run_one_test(task: dict) -> dict:
             detail = (
                 f"benches={len(benches)}/{expected_n} done={int(done_seen)} "
                 f"emux_exit={int(emux_exit)} no_exc={int(no_exc)} "
-                f"within10%={within_10} within30%={within_30}"
+                f"within10%={within_10} within30%={within_30} missing_reference={missing_reference}"
             )
             return {
                 "id": t["id"],
@@ -823,6 +852,7 @@ def main() -> None:
     report = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "manifest": args.manifest,
+        "manifest_sha256": sha256_or_none(args.manifest),
         "suites_requested": sorted(selected_suites),
         "workers": workers,
         "pipeline": args.pipeline,

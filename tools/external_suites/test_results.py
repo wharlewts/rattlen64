@@ -1,4 +1,6 @@
 """Regression tests for runner outcome parsing without external ROMs."""
+import hashlib
+from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -14,7 +16,8 @@ BASE = "Finished in 7.44s. Base: Failed 0 of 4742 tests (100% success rate)\n"
 def result(out, rc=0, bench=False, strict=False, pipeline=False, category="fixture"):
     mech = "isviewer_systembench" if bench else "emux_xlog_and_isviewer"
     test = dict(id="fixture", suite="fixture", category=category,
-                detection={"mechanism": mech}, rom_path=__file__)
+                detection={"mechanism": mech}, rom_path=__file__,
+                sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
     task = dict(test=test, runner_bin="fixture", runner_mode="nemu64_runner",
                 cycles=500_000_000, timeout=1, strict_timing=strict, pipeline=pipeline)
     with patch("subprocess.run", return_value=subprocess.CompletedProcess([], rc, out, "")):
@@ -76,7 +79,20 @@ class Results(unittest.TestCase):
         self.assertEqual(result(bench, bench=True)["status"], "PASS")
         self.assertEqual(result(bench, bench=True, strict=True)["status"], "FAIL")
         timed = bench.replace("Benchmarks done", "Diff: +1 (+1.0%)\nBenchmarks done")
+        self.assertEqual(result(timed, bench=True, strict=True)["status"], "FAIL")
+        timed = timed.replace("Diff:", "Expected: 100 CPU cycles\nFound: 101 CPU cycles\nDiff:")
         self.assertEqual(result(timed, bench=True, strict=True)["status"], "PASS")
+        for bad in (timed.replace("101 CPU", "101 RCP"), timed + DONE,
+                    timed.replace("+1.0%", "+9.0%"), timed.replace("101", "199")):
+            self.assertEqual(result(bad, bench=True, strict=True)["status"], "FAIL")
+
+    def test_changed_rom_rejected_before_execution(self):
+        test = dict(id="stale", suite="fixture", category="fixture", rom_path=__file__, sha256="0" * 64)
+        with patch("subprocess.run") as launch:
+            result = run_one_test({"test": test})
+            launch.assert_not_called()
+        self.assertEqual(result["status"], "ERROR")
+        self.assertEqual(result["rom_sha256"], hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
 
 
 class RspCompletion(unittest.TestCase):
