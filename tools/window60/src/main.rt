@@ -1,0 +1,134 @@
+//! Original guest observer for tools/window60/check.py. Timing UNPINNED.
+//! https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_rsp::Rsp;
+use std::env;
+use std::fs;
+
+#[unconfined]
+fn lanes(n: &N64, row: u32, phase: u16, step: u32) {
+    let s = &n.rsp;
+    for i in 0usize..8 {
+        let p = 2 * i + 48;
+        let store = ((s.dmem[p] as u16) << 8) | s.dmem[p + 1] as u16;
+        println!("lane {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+                 row, phase, step, i, s.imem[11], s.vpr[0][i], s.vpr[1][i],
+                 s.acc_hi[i], s.acc_mid[i], s.acc_lo[i], store, s.vco, s.vcc, s.vce);
+    }
+}
+
+// In this image the VR4300 compares 64-bit observed and reference values
+// using BNE t0,t1. Read the backing instruction bytes without a bus access.
+#[unconfined]
+fn compare(n: &N64, row: u32, step: u32) -> bool {
+    let pc = n.cpu.pc as u32;
+    if pc < 0x80001000 || pc >= 0x8001CC00 { return false; }
+    let p = (pc & 0x1FFF_FFFF) as usize;
+    let ram = &n.bus.rdram;
+    if ram[p] == 0x15 && ram[p+1] == 9 {
+        println!("compare {} {} {} {} {} {}", row, step, pc, n.cpu.read_gpr(4),
+                 n.cpu.read_gpr(8), n.cpu.read_gpr(9));
+        return n.cpu.read_gpr(8) != n.cpu.read_gpr(9);
+    }
+    false
+}
+
+#[unconfined]
+fn trace(n: &mut N64) {
+    let mut row = 0u32;
+    let mut toggles = 0u32;
+    let mut scale = n.vi.y_scale;
+    let mut after_delay = 0xFFFF_FFFFu32;
+    for step in 0u32..20_000_000 {
+        if step == after_delay {
+            println!("target {} {} {}", row, step, n.cpu.pc as u32);
+        }
+        if compare(n, row, step) { after_delay = step + 2; }
+        let before = n.rsp.pc;
+        let running = !n.rsp.halted;
+        n.step();
+        if running && before != n.rsp.pc {
+            if n.rsp.pc == 8 || n.rsp.pc == 12 || n.rsp.pc == 36 || n.rsp.pc == 40 {
+                lanes(n, row, n.rsp.pc, step + 1);
+            }
+            if n.rsp.halted {
+                lanes(n, row, n.rsp.pc, step + 1);
+                row += 1;
+            }
+        }
+        if step + 1 > 200_000 && n.vi.y_scale != scale {
+            scale = n.vi.y_scale;
+            toggles += 1;
+            if toggles == 4 {
+                println!("end {} {}", row, step + 1);
+                return;
+            }
+        }
+    }
+}
+
+// I_synthetic. VNULL, VSAR low, SQV. Poison the store destination with
+// the complement of its expected value so a missing store fails every lane.
+fn reduced(seed: u16, history: bool) -> bool {
+    let mut s = Rsp::new();
+    s.unhalt();
+    s.pipeline_timing = history;
+    s.write_imem_u32(0, 0x4A00_003F);
+    s.write_imem_u32(4, 0x4B40_001D);
+    s.write_imem_u32(8, 0xE800_2003);
+    s.vco = 0xABCD;
+    s.vcc = 0x1234;
+    s.vce = 0x5A;
+    for i in 0usize..8 {
+        let value = seed.wrapping_add((i as u16).wrapping_mul(0x2223));
+        s.acc_lo[i] = value;
+        s.vpr[0][i] = !value;
+        s.acc_mid[i] = 0x5678;
+        s.acc_hi[i] = 0x1234;
+        s.write_dmem_u16(48 + 2 * i as u32, !value);
+    }
+    if s.run(1) != 1 { return false; }
+    for i in 0usize..8 {
+        let value = seed.wrapping_add((i as u16).wrapping_mul(0x2223));
+        if s.acc_lo[i] != value || s.vpr[0][i] != !value
+            || s.acc_mid[i] != 0x5678 || s.acc_hi[i] != 0x1234 { return false; }
+    }
+    if s.run(2) != 2 { return false; }
+    for i in 0usize..8 {
+        let value = seed.wrapping_add((i as u16).wrapping_mul(0x2223));
+        if s.vpr[0][i] != value || s.read_dmem_u16(48 + 2 * i as u32) != value {
+            return false;
+        }
+    }
+    s.vco == 0xABCD && s.vcc == 0x1234 && s.vce == 0x5A
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.len() == 2 && args[1] == "--reduced" {
+        let mut passed = 0u32;
+        for seed in 0u32..65536 {
+            if reduced(seed as u16, false) && reduced(seed as u16, true) {
+                passed += 1;
+            }
+        }
+        println!("paired {}", passed);
+        return;
+    }
+    if args.len() != 3 || (args[2] != "default" && args[2] != "pipeline") { return; }
+    let rom = match fs::read(&args[1]) {
+        Ok(data) => data,
+        Err(_) => { return; }
+    };
+    let mut power = PowerOn::ntsc_8mb(0x80001000);
+    if args[2] == "pipeline" {
+        power.pipeline_timing = true;
+        power.count_step = 0;
+    }
+    let mut n = N64::power_on(rom, power);
+    trace(&mut n);
+}
