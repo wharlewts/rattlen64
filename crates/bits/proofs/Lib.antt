@@ -7,8 +7,8 @@ from native.Bool use eqb, ltb
 from std.Bool use cond
 from std.Logic use ◌⊎◌
 from RattleIntegers.Integer use positive_part, negative_part
-unfoldable from Rattle.rattlen64_bits.specs use exp64, mantissa
-from Rattle.rattlen64_bits.specs use rounded, shifted, finite-pair, radicand, finish, jam
+unfoldable from Rattle.rattlen64_bits.specs use exp64, mantissa, normalized, finish
+from Rattle.rattlen64_bits.specs use rounded, shifted, finite-pair, radicand, jam
 from native.Nat use div-le_self, mod-add-div', div-div-eq-div-mul, mul_comm, pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
 from native.Bits use two-pow-lt-two-pow, log2_self-le, lt-log2_self, two-pow-le-two-pow, two-pow-pos, bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
 use Rattle.rattlen64_bits.crate.needs as needs
@@ -362,6 +362,7 @@ low32 a b h =
     omega (bit_or-eq-add a lo (bit_and-eq-zero 23 a lo h (omega)))
 
 pub f32_pack_round_ex-returns {𝓁} : needs.f32_pack_round_ex-returns-goal {𝓁}
+unfolding finish
 f32_pack_round_ex-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 1 (known.args.sig_grs / 4),
            bit_and-two-pow-sub-one 2 known.args.sig_grs, bit_or-eq-zero_iff,
@@ -382,6 +383,7 @@ low64 a b h =
     omega (bit_or-eq-add a lo (bit_and-eq-zero 52 a lo h (omega)))
 
 pub f64-f64_pack_round_ex-returns {𝓁} : needs.f64-f64_pack_round_ex-returns-goal {𝓁}
+unfolding finish
 f64-f64_pack_round_ex-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 1 (known.args.sig_grs / 4),
            bit_and-two-pow-sub-one 2 known.args.sig_grs, bit_or-eq-zero_iff,
@@ -687,12 +689,14 @@ f64-clz64-returns known =
            clz-scale known.args.x k, leading-one known.args.x (63 - k))
 
 pub f32_pack_round_ex-returns-then-rounded-ge8388608 {𝓁} : needs.f32_pack_round_ex-returns-then-rounded-ge8388608-goal {𝓁}
+unfolding finish
 f32_pack_round_ex-returns-then-rounded-ge8388608 known =
     let g = known.shr_sticky_u64-shifted.result in
     grind (default_tactic, bit_and-two-pow-sub-one 1, bit_and-two-pow-sub-one 2 g,
            bit_and-two-pow-sub-one 23, high32)
 
 pub f32_pack_round_ex-returns-then-exp_in-le0 {𝓁} : needs.f32_pack_round_ex-returns-then-exp_in-le0-goal {𝓁}
+unfolding finish
 f32_pack_round_ex-returns-then-exp_in-le0 known =
     let g = known.shr_sticky_u64-shifted.result in
     let sg = known.args.sign in
@@ -707,12 +711,14 @@ f32_pack_round_ex-returns-then-exp_in-le0 known =
            known.if-exp_in-le0, bit_and-two-pow-sub-one 23 v, high32)
 
 pub f64-f64_pack_round_ex-returns-then-rounded-ge4503599627370496 {𝓁} : needs.f64-f64_pack_round_ex-returns-then-rounded-ge4503599627370496-goal {𝓁}
+unfolding finish
 f64-f64_pack_round_ex-returns-then-rounded-ge4503599627370496 known =
     let g = known.shr_sticky_u64-shifted.result in
     grind (default_tactic, bit_and-two-pow-sub-one 1, bit_and-two-pow-sub-one 2 g,
            bit_and-two-pow-sub-one 52, high64)
 
 pub f64-f64_pack_round_ex-returns-then-exp_in-le0 {𝓁} : needs.f64-f64_pack_round_ex-returns-then-exp_in-le0-goal {𝓁}
+unfolding finish
 f64-f64_pack_round_ex-returns-then-exp_in-le0 known =
     let g = known.shr_sticky_u64-shifted.result in
     let sg = known.args.sign in
@@ -742,3 +748,40 @@ f64-f64_cvt_s_d_ex-returns known =
         g known.args.rm packed.0 packed.1 known.args.fs =
         grind only (default_tactic, fields, known.f32_pack_round_ex.ensures.value) in
     grind default_tactic
+
+-- When no carry bit is present, align the most significant one at k.
+align-left : (x k : ℕ) → 0 < x → x < 2 ^ (k + 1) →
+    log2 x ≤ k × 2 ^ k ≤ x * 2 ^ (k - log2 x) × x * 2 ^ (k - log2 x) < 2 ^ (k + 1)
+align-left x k h u =
+    let i = log2 x in
+    let shift = k - i in
+    let bound : i ≤ k = grind (log2_self-le x h, two-pow-le-two-pow (k + 1) i) in
+    let low = mul-le-mul_right (2 ^ shift) (log2_self-le x h) in
+    let high = mul-lt-mul_of_pos_right (lt-log2_self x) (two-pow-pos shift) in
+    grind (pow-add 2 i shift, pow-add 2 (i + 1) shift)
+
+pub f32_norm_and_pack_ex-returns {𝓁} : needs.f32_norm_and_pack_ex-returns-goal {𝓁}
+unfolding normalized
+f32_norm_and_pack_ex-returns known =
+    let x = known.args.sig in
+    let l = align-left x 26 in
+    let r = leading-one x 27 in
+    let middle = leading-one x 26 in
+    grind (default_tactic, l, r, middle, bit_and-two-pow-sub-one 5) steps 8000000
+
+pub f64-f64_norm_and_pack_ex-returns {𝓁} : needs.f64-f64_norm_and_pack_ex-returns-goal {𝓁}
+unfolding normalized
+f64-f64_norm_and_pack_ex-returns known =
+    let x = known.args.sig in
+    let l = align-left x 55 in
+    let r = leading-one x 56 in
+    let middle = leading-one x 55 in
+    grind (default_tactic, l, r, middle, bit_and-two-pow-sub-one 6) steps 8000000
+
+pub f32_pack_round_ex-returns-then-exp_in-ge {𝓁} : needs.f32_pack_round_ex-returns-then-exp_in-ge-goal {𝓁}
+unfolding finish
+f32_pack_round_ex-returns-then-exp_in-ge known = grind default_tactic
+
+pub f64-f64_pack_round_ex-returns-then-exp_in-ge {𝓁} : needs.f64-f64_pack_round_ex-returns-then-exp_in-ge-goal {𝓁}
+unfolding finish
+f64-f64_pack_round_ex-returns-then-exp_in-ge known = grind default_tactic

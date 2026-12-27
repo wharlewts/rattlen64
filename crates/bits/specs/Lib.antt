@@ -62,7 +62,7 @@ tiny unit sign deficit g rm fs =
 -- A nonpositive biased exponent is represented by its deficit below
 -- zero. A positive exponent has deficit zero. The normal and overflow
 -- paths can be specified by comparing the rounded encoding to infinity.
-abbrev pub finish : (unit bias sign exp deficit g rm value flags : ℕ) (fs : Bool) → Type 0
+unfoldable pub finish : (unit bias sign exp deficit g rm value flags : ℕ) (fs : Bool) → Type 0
 finish unit bias sign exp deficit g rm value flags fs =
     let top = 2 * bias + 1 in
     let s = sign * ((top + 1) * unit) in
@@ -113,3 +113,13 @@ product unit bias a b rm value flags fs =
     let g = jam p (cond lower (unit / 8) (unit / 4)) in
     finite-pair unit width a b →
         finish unit bias sign exp deficit g rm value flags fs
+
+-- Addition and subtraction may shift the leading bit in either direction.
+-- The alignment target is the hidden bit followed by three rounding bits.
+unfoldable pub normalized : (unit bias sign e x rm value flags : ℕ) (fs : Bool) → Type 0
+normalized unit bias sign e x rm value flags fs =
+    let shift = log2 (8 * unit) - log2 x in
+    let below-carry = ltb x (16 * unit) in
+    let g = cond below-carry (x * 2 ^ shift) (jam x 2) in
+    let exp = e + cond below-carry 0 1 - shift in
+    finish unit bias sign exp (shift - e) g rm value flags fs
