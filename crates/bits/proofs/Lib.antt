@@ -7,8 +7,8 @@ from native.Bool use eqb, ltb
 from std.Bool use cond
 from RattleIntegers.Integer use positive_part
 from Rattle.rattlen64_bits.specs use radicand, finish, jam
-from native.Nat use pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
-from native.Bits use two-pow-pos, bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
+from native.Nat use mul_comm, pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
+from native.Bits use two-pow-le-two-pow, two-pow-pos, bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
 use Rattle.rattlen64_bits.crate.needs as needs
 mod proofs ⦃this_target : ThisTarget⦄ where
 
@@ -391,11 +391,20 @@ f32_unpack_add-returns known =
     let disjoint = bit_and-eq-zero 23 8388608 frac (omega) (omega) in
     grind (default_tactic, bit_or-eq-add 8388608 frac disjoint)
 
+subnormal32 : (x k : ℕ) → x < 8388608 → k < 32 →
+    2 ^ (31 - k) ≤ x → 2147483648 ≤ x * 2 ^ k → x * 2 ^ k < 4294967296 →
+    8 < k × 8388608 ≤ x * 2 ^ (k - 8) × x * 2 ^ (k - 8) < 16777216
+subnormal32 x k small range low below above =
+    let step = two-pow-le-two-pow 23 (31 - k) in
+    let v = 2 ^ (k - 8) in
+    grind (step, pow-add 2 8 (k - 8), mul_left_comm x 256 v)
+
 pub f32_unpack_norm-returns {𝓁} : needs.f32_unpack_norm-returns-goal {𝓁}
 f32_unpack_norm-returns known =
     let frac = known.f32_frac-frac.result in
     let disjoint = bit_and-eq-zero 23 8388608 frac (omega) (omega) in
-    grind (default_tactic, bit_or-eq-add 8388608 frac disjoint)
+    grind (default_tactic, bit_or-eq-add 8388608 frac disjoint,
+           bit_and-two-pow-sub-one 5, subnormal32 frac)
 
 pub f64-f64_unpack_add-returns {𝓁} : needs.f64-f64_unpack_add-returns-goal {𝓁}
 f64-f64_unpack_add-returns known =
@@ -403,11 +412,20 @@ f64-f64_unpack_add-returns known =
     let disjoint = bit_and-eq-zero 52 4503599627370496 frac (omega) (omega) in
     grind (default_tactic, bit_or-eq-add 4503599627370496 frac disjoint)
 
+subnormal64 : (x k : ℕ) → x < 4503599627370496 → k < 64 →
+    2 ^ (63 - k) ≤ x → 9223372036854775808 ≤ x * 2 ^ k → x * 2 ^ k < 18446744073709551616 →
+    11 < k × 4503599627370496 ≤ x * 2 ^ (k - 11) × x * 2 ^ (k - 11) < 9007199254740992
+subnormal64 x k small range low below above =
+    let step = two-pow-le-two-pow 52 (63 - k) in
+    let v = 2 ^ (k - 11) in
+    grind (step, pow-add 2 11 (k - 11), mul_left_comm x 2048 v)
+
 pub f64-f64_unpack_norm-returns {𝓁} : needs.f64-f64_unpack_norm-returns-goal {𝓁}
 f64-f64_unpack_norm-returns known =
     let frac = known.f64_frac-frac.result in
     let disjoint = bit_and-eq-zero 52 4503599627370496 frac (omega) (omega) in
-    grind (default_tactic, bit_or-eq-add 4503599627370496 frac disjoint)
+    grind (default_tactic, bit_or-eq-add 4503599627370496 frac disjoint,
+           bit_and-two-pow-sub-one 6, subnormal64 frac)
 
 pub f32_sqrt_ex-returns {𝓁} : needs.f32_sqrt_ex-returns-goal {𝓁}
 f32_sqrt_ex-returns known =

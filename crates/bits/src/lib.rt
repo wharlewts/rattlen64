@@ -11,7 +11,7 @@
 pub mod f64;
 pub use f64::*;
 
-ghost { from RattleIntegers.Integer use positive_part };
+ghost { from RattleIntegers.Integer use positive_part, negative_part };
 ghost { from Prim.Native.Nat use ◌^◌ };
 
 /// Canonical MIPS III / VR4300i quiet NaN bit pattern (bit 22 = 0 per IEEE-754-1985 MIPS).
@@ -468,6 +468,10 @@ pub fn f32_unpack_norm(bits: u32) -> (i32, u32)
     ensures {
         (0 < ((bits / 8388608) % 256) → result.0 ≡ pos ((bits / 8388608) % 256))
             × (0 < ((bits / 8388608) % 256) → result.1 ≡ 8388608 + bits % 8388608)
+            × ((0 < bits % 8388608 × bits % 2147483648 < 8388608)
+                → positive_part result.0 ≡ 0 × negative_part result.0 < 23
+                × 8388608 ≤ result.1 × result.1 < 16777216
+                × result.1 ≡ bits % 8388608 * 2 ^ (negative_part result.0 + 1))
     }
 {
     let exp = f32_exp(bits);
