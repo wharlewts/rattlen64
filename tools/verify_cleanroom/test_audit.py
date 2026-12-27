@@ -29,7 +29,7 @@ class AuditTests(unittest.TestCase):
     def test_inventory(self):
         crates = {p.parent.name for p in (ROOT / "crates").glob("*/Rattle.json")}
         self.assertCountEqual(CRATES, crates)
-        self.assertCountEqual((m.crate for m in MUTANTS), [*crates, "rdp", "cache"] + ["cop0_tlb"] * 7)
+        self.assertCountEqual((m.crate for m in MUTANTS), [*crates, "rdp", "cache", "bits", "bus", "rsp", "n64"] + ["cop0_tlb"] * 7)
         for m in MUTANTS:
             source = (ROOT / "crates" / m.crate / m.rel_path).read_text()
             self.assertEqual(source.count(m.original), 1, m.mutant_id)

@@ -14,7 +14,7 @@ Checks performed:
   2. Proof-kit integrity check (`cargo-rattle prove --check-kit`).
   3. Clean-room `ANTT_CACHE_DIR=<fresh> cargo-rattle prove --no-cache` across each crate.
   4. `antt-core --kernel both` independent slow-kernel verification of the Rattle logic kit.
-  5. 21 surgical mutation-kill tests verifying proofs are non-vacuous.
+  5. 25 surgical mutation-kill tests verifying proofs are non-vacuous.
 """
 
 from __future__ import annotations
@@ -97,16 +97,8 @@ MUTANTS: list[MutantSpec] = [
         function="Bus::read_rdram_u8",
         invariant_class="total_slice_bounds",
         description="Off-by-one RDRAM bounds check (idx <= rdram.len()), permitting OOB read panic",
-        original=(
-            "    fn read_rdram_u8(&self, phys: u32) -> u8 {\n"
-            "        let idx = phys as usize;\n"
-            "        if idx < self.rdram.len() {"
-        ),
-        mutated=(
-            "    fn read_rdram_u8(&self, phys: u32) -> u8 {\n"
-            "        let idx = phys as usize;\n"
-            "        if idx <= self.rdram.len() {"
-        ),
+        original="        let idx = phys as usize;\n        if idx < self.rdram.len() {\n            self.rdram[idx]\n",
+        mutated="        let idx = phys as usize;\n        if idx <= self.rdram.len() {\n            self.rdram[idx]\n",
     ),
     MutantSpec(
         mutant_id="M03_vr4300_r0_nonzero",
@@ -179,22 +171,8 @@ MUTANTS: list[MutantSpec] = [
         function="sp_dma_row_len",
         invariant_class="explicit_ensures",
         description="Drop + 1 in SP DMA row length decode (allowing 0 bytes), breaking ensures { 8 <= result }",
-        original=(
-            "pub fn sp_dma_row_len(val: u32) -> u32\n"
-            "    ensures { 8 ≤ result }\n"
-            "    ensures { result ≤ 4096 }\n"
-            "{\n"
-            "    (((val >> 3) & 0x1FF) + 1) * 8\n"
-            "}"
-        ),
-        mutated=(
-            "pub fn sp_dma_row_len(val: u32) -> u32\n"
-            "    ensures { 8 ≤ result }\n"
-            "    ensures { result ≤ 4096 }\n"
-            "{\n"
-            "    ((val >> 3) & 0x1FF) * 8\n"
-            "}"
-        ),
+        original="    (((val >> 3) & 0x1FF) + 1) * 8",
+        mutated="    ((val >> 3) & 0x1FF) * 8",
     ),
     MutantSpec(
         mutant_id="M07_rsp_r0_nonzero",
@@ -225,30 +203,8 @@ MUTANTS: list[MutantSpec] = [
         function="exec_sync_full",
         invariant_class="explicit_ensures",
         description="Leave rdp.pipe_busy = true on SyncFull, breaking ensures { rdp.new.pipe_busy == false }",
-        original=(
-            "pub fn exec_sync_full(rdp: &mut Rdp)\n"
-            "    ensures { rdp.new.sync_full_irq ≡ true }\n"
-            "    ensures { rdp.new.pipe_busy ≡ false }\n"
-            "    ensures { rdp.new.cmd_busy ≡ false }\n"
-            "    ensures { rdp.new.start_gclk ≡ false }\n"
-            "    ensures { rdp.new.pipebusy ≡ 0 }\n"
-            "    ensures { rdp.new.bufbusy ≡ 0 }\n"
-            "    ensures { rdp.new.current ≡ rdp.old.current }\n"
-            "{\n"
-            "    rdp.pipe_busy = false;"
-        ),
-        mutated=(
-            "pub fn exec_sync_full(rdp: &mut Rdp)\n"
-            "    ensures { rdp.new.sync_full_irq ≡ true }\n"
-            "    ensures { rdp.new.pipe_busy ≡ false }\n"
-            "    ensures { rdp.new.cmd_busy ≡ false }\n"
-            "    ensures { rdp.new.start_gclk ≡ false }\n"
-            "    ensures { rdp.new.pipebusy ≡ 0 }\n"
-            "    ensures { rdp.new.bufbusy ≡ 0 }\n"
-            "    ensures { rdp.new.current ≡ rdp.old.current }\n"
-            "{\n"
-            "    rdp.pipe_busy = true;"
-        ),
+        original='    rdp.pipe_busy = false;\n    rdp.pipebusy = 0;\n    rdp.cmd_busy = false;',
+        mutated='    rdp.pipe_busy = true;\n    rdp.pipebusy = 0;\n    rdp.cmd_busy = false;',
     ),
     MutantSpec(
         mutant_id="M09_history_pages_equal_unsound",
@@ -422,6 +378,46 @@ MUTANTS: list[MutantSpec] = [
             "}"
         ),
     ),
+    MutantSpec(
+        mutant_id="M22_bits_decoder_roundtrip",
+        crate="bits",
+        rel_path="src/lib.rt",
+        function="decoder_roundtrip",
+        invariant_class="explicit_ensures",
+        description="Corrupt decoder_roundtrip by one",
+        original='high.wrapping_add(mid).wrapping_add(low)',
+        mutated='high.wrapping_add(mid).wrapping_add(low).wrapping_add(1)',
+    ),
+    MutantSpec(
+        mutant_id="M23_bus_rdram_word_roundtrip",
+        crate="bus",
+        rel_path="src/lib.rt",
+        function="rdram_word_roundtrip",
+        invariant_class="explicit_ensures",
+        description="Corrupt rdram_word_roundtrip by one",
+        original='self.write_u32(phys, val);\n        self.read_u32(phys)',
+        mutated='self.write_u32(phys, val);\n        self.read_u32(phys).wrapping_add(1)',
+    ),
+    MutantSpec(
+        mutant_id="M24_rsp_exec_cop2_compute",
+        crate="rsp",
+        rel_path="src/valu.rt",
+        function="exec_cop2_compute",
+        invariant_class="explicit_ensures",
+        description="Corrupt accumulator on a vector no-op",
+        original='0x37 | 0x3F => {} // VNOP / VNULL',
+        mutated='0x37 | 0x3F => { rsp.acc_lo[0] = 0; } // VNOP / VNULL',
+    ),
+    MutantSpec(
+        mutant_id="M25_n64_set_controller_pad",
+        crate="n64",
+        rel_path="src/lib.rt",
+        function="set_controller_pad",
+        invariant_class="explicit_ensures",
+        description="Corrupt set_controller_pad by one",
+        original='self.pif.set_controller_pad(ch, pad_u32);',
+        mutated='self.pif.set_controller_pad(ch, pad_u32.wrapping_add(1));',
+    ),
 ]
 
 
@@ -516,8 +512,14 @@ def scan_functions(clean_code: str) -> list[dict[str, Any]]:
                     break
             k += 1
         body_open = None
+        array_depth = 0
         while k < len(clean_code):
-            if clean_code[k] == ";":
+            # Array return types contain a semicolon before the body.
+            if clean_code[k] == "[":
+                array_depth += 1
+            elif clean_code[k] == "]":
+                array_depth -= 1
+            if clean_code[k] == ";" and not array_depth:
                 break
             km = re.match(r"\s*(requires|ensures|decreases|invariant|ghost|where)\b", clean_code[k:])
             if km:
@@ -909,7 +911,7 @@ def run_mutation_suite(
     clean_crates_snapshot: pathlib.Path,
     mutants_root: pathlib.Path,
 ) -> dict[str, Any]:
-    """Run all 21 isolated mutation-kill tests under `mutants_root`."""
+    """Run all 25 isolated mutation-kill tests under `mutants_root`."""
     ledger: list[dict[str, Any]] = []
     killed = 0
     total_sec = 0.0
@@ -1007,7 +1009,7 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
     if discovered != set(CRATES):
         raise ValueError(f"Audit crate inventory mismatch: {sorted(discovered ^ set(CRATES))}")
 
-    if sorted(m.crate for m in MUTANTS) != sorted([*CRATES, "rdp", "cache"] + ["cop0_tlb"] * 7):
+    if sorted(m.crate for m in MUTANTS) != sorted([*CRATES, "rdp", "cache", "bits", "bus", "rsp", "n64"] + ["cop0_tlb"] * 7):
         raise ValueError("Expected one mutation per crate plus seven COP0, one scissor and one cache check")
     if len({m.mutant_id for m in MUTANTS}) != len(MUTANTS):
         raise ValueError("Duplicate mutation ID")
@@ -1054,7 +1056,7 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
         print("=== [4/5] Independent `antt-core --kernel both` Slow-Kernel Check ===", file=sys.stderr, flush=True)
         antt_core = run_antt_core_check(pathlib.Path(args.rattle_dir))
 
-        print("=== [5/5] 21 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
+        print("=== [5/5] 25 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
         if args.skip_mutations:
             mutations = {
                 "mutants_killed": 0,
@@ -1111,7 +1113,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--crates-root", default=str(default_crates), help="Path to rattlen64/crates directory")
     p.add_argument("--output", default=str(default_out), help="Output JSON report path, or '-' for stdout")
     p.add_argument("--rattle-dir", default=os.environ.get("MARACA_RATTLE_DIR", "/opt/rattle"), help="Rattle toolchain root directory")
-    p.add_argument("--skip-mutations", action="store_true", help="Skip the 21 mutation-kill tests")
+    p.add_argument("--skip-mutations", action="store_true", help="Skip the 25 mutation-kill tests")
     return p.parse_args(argv)
 
 

@@ -80,3 +80,10 @@ regs-impl-SpRegs-finish_dma-returns-clause-unnamed-3 known =
            bit_and-zero (known.args.request % 8388608),
            bit_and-two-pow-sub-one 9 (known.args.request / 8388608),
            mul-two-pow-bit_or 23 (known.args.request / 8388608) 4088 (omega))
+
+pub kseg_to_phys-returns {𝓁} : needs.kseg_to_phys-returns-goal {𝓁}
+kseg_to_phys-returns known =
+    let low = bit_and-two-pow-sub-one 32 known.args.vaddr in
+    let segment = bit_and-bit_not-two-pow-sub-one 32 30 known.v32.result (omega) in
+    let phys = bit_and-two-pow-sub-one 29 known.v32.result in
+    grind default_tactic

@@ -41,7 +41,12 @@ pub const PIF_RAM_END: u32 = 0x1FC0_07FF;
 /// Accepts both sign-extended 64-bit MIPS III addresses (`0xFFFF_FFFF_8000_0000`)
 /// and 32-bit zero-extended addresses (`0x8000_0000`). Direct physical / KUSEG
 /// addresses pass through their low 32 bits until `crates/cop0_tlb` is attached.
-pub fn kseg_to_phys(vaddr: u64) -> u32 {
+pub fn kseg_to_phys(vaddr: u64) -> u32
+    ensures {
+        ((vaddr % 4294967296) / 1073741824 ≡ 2 → result ≡ vaddr % 536870912)
+        × (¬((vaddr % 4294967296) / 1073741824 ≡ 2) → result ≡ vaddr % 4294967296)
+    }
+{
     let v32 = (vaddr & 0xFFFF_FFFF) as u32;
     if (v32 & 0xC000_0000) == 0x8000_0000 {
         v32 & 0x1FFF_FFFF
