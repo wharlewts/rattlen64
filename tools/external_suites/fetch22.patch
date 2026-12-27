@@ -1,0 +1,15 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -47,8 +47,12 @@
+     let half = n.cop0.count_half;
+     let pending = n.cop0.cause & 0x8000;
+     let cycles = n.cycles;
++    let ready = n.cache.icache[90].valid && n.cache.icache[90].tag == 0;
+     n.step();
+     let c = &n.cop0;
++    if (pc as u32) >= 0x80000b00 && (pc as u32) <= 0x80000b48 {
++        eprintln!("FETCH pc={:08X} ready_b40={} cycles={} elapsed={} count={} half={} next={} t2={:08X}", pc as u32, ready, cycles, n.cycles.wrapping_sub(cycles), count, half, c.count, n.cpu.gpr[10] as u32);
++    }
+     if compare != c.compare || pending != c.cause & 0x8000
+         || c.compare_write_clocks != 0 || c.count_write_clocks != 0 {
+         if rows == 256 {

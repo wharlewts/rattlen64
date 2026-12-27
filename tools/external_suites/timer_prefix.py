@@ -37,11 +37,14 @@ KEYS = (
 )
 
 
-def decode(raw, nonce, checkpoint=False, *, warm=False):
+TIMER_RECORDS = tuple((case, index, 0) for case, index in KEYS)
+
+
+def decode(raw, nonce, checkpoint=False, *, warm=False, records=TIMER_RECORDS):
     if len(raw) < 56 or len(nonce) != 8 or not any(nonce):
         raise ValueError("short block or invalid nonce")
     count = (len(raw) - 56) // 40
-    if not 1 <= count <= 92 or (not checkpoint and count != 92):
+    if not 1 <= count <= len(records) or (not checkpoint and count != len(records)):
         raise ValueError("incomplete record set")
     header = struct.pack(
         ">III8s7I",
@@ -62,15 +65,15 @@ def decode(raw, nonce, checkpoint=False, *, warm=False):
     if raw[-8:] != struct.pack(">II", 0x454E4421, zlib.crc32(raw[:-4])):
         raise ValueError("completion or checksum failure")
     rows = []
-    for seq, (case, index) in enumerate(KEYS[:count], 1):
+    for seq, (case, index, expected) in enumerate(records[:count], 1):
         fields = struct.unpack_from(">8I8s", raw, 48 + 40 * (seq - 1))
-        if fields[:6] != (seq, case, index, 0, 0, 0) or fields[-1] != nonce:
+        if fields[:6] != (seq, case, index, 0, expected, expected) or fields[-1] != nonce:
             raise ValueError("unexpected record")
         rows.append(fields[6:8])
     return rows
 
 
-def parse(log, nonce, pipeline, silent, *, warm=False):
+def parse(log, nonce, pipeline, silent, *, warm=False, records=TIMER_RECORDS):
     primers = re.findall(rb"^RATTLEN64_WARM_PRIMER steps=(\d+)$", log, re.MULTILINE)
     if len(primers) != int(warm) or (warm and not 0 < int(primers[0]) <= LIMIT):
         raise ValueError("warm primer mismatch")
@@ -89,7 +92,7 @@ def parse(log, nonce, pipeline, silent, *, warm=False):
             if not re.fullmatch(rb"N64[PC] (?:[0-9a-fA-F]{2}){1,32}", line):
                 raise ValueError("malformed telemetry")
             parts[line[:4]].extend(bytes.fromhex(line[5:].decode()))
-    rows = decode(parts[b"N64P"], nonce, warm=warm)
+    rows = decode(parts[b"N64P"], nonce, warm=warm, records=records)
     data = parts[b"N64C"]
     if bool(data) == silent:
         raise ValueError("observer configuration")
@@ -98,7 +101,7 @@ def parse(log, nonce, pipeline, silent, *, warm=False):
         size = int.from_bytes(data[8:12], "big")
         if not 56 <= size <= len(data):
             raise ValueError("checkpoint size")
-        prefix = decode(data[:size], nonce, True, warm=warm)
+        prefix = decode(data[:size], nonce, True, warm=warm, records=records)
         if len(prefix) <= prior or prefix != rows[: len(prefix)]:
             raise ValueError("inconsistent checkpoint")
         prior = len(prefix)
@@ -111,7 +114,7 @@ def run(runner, root, k, pipeline, silent, *, warm=False):
     return replay(runner, root / name, IMAGES[name], pipeline, silent, warm=warm)
 
 
-def replay(runner, path, digest, pipeline, silent, *, warm=False):
+def replay(runner, path, digest, pipeline, silent, *, warm=False, records=TIMER_RECORDS):
     base = path.read_bytes()
     if hashlib.sha256(base).hexdigest() != digest:
         raise ValueError("wrong ROM " + str(path))
@@ -124,7 +127,7 @@ def replay(runner, path, digest, pipeline, silent, *, warm=False):
             f.write(nonce)
         cmd = [runner, boot, str(LIMIT)] + (["--pipeline"] if pipeline else [])
         log = subprocess.check_output(cmd, timeout=120)
-        return parse(log, nonce, pipeline, silent, warm=warm)
+        return parse(log, nonce, pipeline, silent, warm=warm, records=records)
 
 
 def main():
