@@ -250,6 +250,9 @@ fn f64_flush_tiny(sign: u64, rm: u32) -> u64
 fn f64_pack_round_ex(sign: u64, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> (u64, u32)
     ensures {
         (positive_part exp_in ≡ 0 → result.1 ≡ 12288)
+            × ((sign < 2 × positive_part exp_in ≡ 0 × sig_grs < 72057594037927936)
+                → result.0 ≡ sign * 9223372036854775808
+                    + specs.tiny 4503599627370496 sign (negative_part exp_in) sig_grs rm fs)
             × (2047 ≤ positive_part exp_in → result.1 ≡ 20480)
             × ((0 < positive_part exp_in × positive_part exp_in < 2046 × sig_grs % 8 ≡ 0) → result.1 ≡ 0)
             × ((0 < positive_part exp_in × positive_part exp_in < 2046 × 0 < sig_grs % 8) → result.1 ≡ 4096)

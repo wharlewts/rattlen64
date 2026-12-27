@@ -242,6 +242,7 @@ pub fn shr_sticky_u64(val: u64, shift: u32) -> u64
             × ((64 ≤ shift × val ≡ 0) → result ≡ 0)
             × ((64 ≤ shift × 0 < val) → result ≡ 1)
             × (shift < 64 → result ≡ specs.jam val (2 ^ shift))
+            × result ≡ specs.shifted val shift × result ≤ val + 1
     }
 {
     if shift == 0 {
@@ -369,6 +370,9 @@ fn f32_flush_tiny(sign: u32, rm: u32) -> u32
 pub fn f32_pack_round_ex(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> (u32, u32)
     ensures {
         (positive_part exp_in ≡ 0 → result.1 ≡ 12288)
+            × ((sign < 2 × positive_part exp_in ≡ 0 × sig_grs < 134217728)
+                → result.0 ≡ sign * 2147483648
+                    + specs.tiny 8388608 sign (negative_part exp_in) sig_grs rm fs)
             × (255 ≤ positive_part exp_in → result.1 ≡ 20480)
             × ((0 < positive_part exp_in × positive_part exp_in < 254 × sig_grs % 8 ≡ 0) → result.1 ≡ 0)
             × ((0 < positive_part exp_in × positive_part exp_in < 254 × 0 < sig_grs % 8) → result.1 ≡ 4096)

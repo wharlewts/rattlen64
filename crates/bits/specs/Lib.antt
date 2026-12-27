@@ -3,7 +3,7 @@
 -- four then carries exactly when the retained integer was odd.
 from Prim.Native.Nat use log2, ◌^◌, ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌, ◌+◌, ◌/◌, ◌%◌
 from native.Bool use eqb, ltb
-from std.Bool use cond
+from std.Bool use Bool, cond
 from std.Path use ◌≡◌
 
 abbrev pub rounded : (sign g rm : ℕ) → ℕ
@@ -82,6 +82,19 @@ ratio unit bias a b rm value flags =
 -- Keep the high bits and jam every lower bit into a single sticky bit.
 abbrev pub jam : (x divisor : ℕ) → ℕ
 jam x divisor = 2 * (x / (2 * divisor)) + cond (eqb (x % (2 * divisor)) 0) 0 1
+
+abbrev pub shifted : (x count : ℕ) → ℕ
+shifted x count =
+    cond (ltb count 64) (jam x (2 ^ count)) (cond (eqb x 0) 0 1)
+
+-- A zero or negative biased exponent needs one extra shift to move
+-- the leading one into the fraction. Directed flush may yield the
+-- minimum normal, as can rounding across the normal boundary.
+abbrev pub tiny : (unit sign deficit g rm : ℕ) (fs : Bool) → ℕ
+tiny unit sign deficit g rm fs =
+    let m = rounded sign (shifted g (1 + deficit)) rm in
+    let flushed = cond (eqb (rm % 4) (2 + sign)) unit 0 in
+    cond (ltb m unit) (cond fs flushed m) unit
 
 -- Multiply the significands exactly before narrowing, with one more right
 -- shift and one higher exponent for a product in the upper binade.
