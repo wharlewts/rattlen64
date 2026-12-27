@@ -1,4 +1,4 @@
-//! I_synthetic, 1024 independent unshaded DP commands with a fixed seed.
+//! I_synthetic, 1024 paired unshaded DP commands with a fixed seed.
 //! Compare spans to point tests on all eight staggered sample positions.
 //! https://hcs64.com/files/RDP_COMMANDS.pdf#page=13
 //! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd
@@ -49,7 +49,8 @@ fn covered(n: &N64, t: &Shape, x: i32, y: i32) -> bool {
     if (x << 2) < n.rdp.scissor_xh as i32 || (y << 2) < n.rdp.scissor_yh as i32 {
         return false;
     }
-    for k in 0i32..8 {
+    let samples = if n.rdp.other_modes & 8 != 0 { 8 } else { 1 };
+    for k in 0i32..samples {
         let sy = (y << 2).wrapping_add(k >> 1);
         let sx = (x << 2).wrapping_add((k & 1) << 1).wrapping_add(sy & 1);
         if sy < t.top || sy >= t.bottom || sy >= n.rdp.scissor_yl as i32
@@ -82,11 +83,15 @@ fn command(n: &mut N64, t: &Shape) {
 }
 
 pub fn check(n: &mut N64) -> bool {
+    check_mode(n, 0x8000_0200) && check_mode(n, 0x8000_0208)
+}
+
+fn check_mode(n: &mut N64, modes: u64) -> bool {
     let mut seed = 42u32;
     n.rdp.color_image_addr = 0x4000;
     n.rdp.color_image_width = 7;
     n.rdp.color_image_size = 3;
-    n.rdp.other_modes = 0x8000_0200;
+    n.rdp.other_modes = modes;
     n.rdp.blend_color = 0x4567_89FF;
     for case in 0u32..1024 {
         let t = shape(&mut seed);

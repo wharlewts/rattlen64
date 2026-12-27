@@ -20,9 +20,9 @@ def check(rows):
                 if 1 <= q < min(yl, clip) and left <= sample < 919850:
                     bits |= 1 << bit
             masks.append(bits)
-        occupied = sum(1 << i for i, mask in enumerate(masks) if mask)
+        occupied = sum(1 << i for i, mask in enumerate(masks) if mask & 1)
         expected['rdp', ym, yl, clip] = dict(
-            words=[occupied, 65504 if masks[48] else 0], first_column_masks=masks[::8])
+            words=[occupied, 65504 if masks[48] & 1 else 0], first_column_masks=masks[::8])
 
     for lead in (1, 2, 3):
         for gap in (0, 1, 2):

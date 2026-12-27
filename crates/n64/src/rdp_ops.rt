@@ -161,19 +161,27 @@ fn y_coord(w: u64) -> i32 {
     ((w as i32) << 18) >> 18
 }
 
-// Two staggered samples per quarter scanline. With CVG_DST_ZAP,
-// any covered sample writes full coverage, so repeated writes of the
-// same unblended color have no effect on the result.
+// Non-AA writes require the upper-left sample. With AA, test all
+// eight staggered positions. CVG_DST_ZAP makes a repeated write of
+// the same forced blend color idempotent. See docs/window31.md and
+// https://n64brew.dev/wiki/Reality_Display_Processor
 fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32) {
+    let aa = n64.rdp.other_modes & 8 != 0;
+    if !aa && y & 3 != 0 { return; }
     let clip = (n64.rdp.scissor_xh as i32).wrapping_add(3) & !3;
     let end = n64.rdp.scissor_xl as i32;
     let mut a = left.wrapping_add(0x3FFF) >> 14;
     let mut b = right.wrapping_add(0x3FFF) >> 14;
     if a < clip { a = clip; }
     if b > end { b = end; }
-    a = a.wrapping_add((a ^ y) & 1);
     b = b.wrapping_sub(1);
-    b = b.wrapping_sub((b ^ y) & 1);
+    if aa {
+        a = a.wrapping_add((a ^ y) & 1);
+        b = b.wrapping_sub((b ^ y) & 1);
+    } else {
+        a = a.wrapping_add(3) & !3;
+        b = b & !3;
+    }
     if a > b { return; }
     let first = (a as u32) >> 2;
     let stop = ((b as u32) >> 2).wrapping_add(1);
@@ -184,7 +192,7 @@ fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32) {
 
 fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64) {
     let m = n64.rdp.other_modes;
-    if !opaque_blend_rect(m) || m & 0x330 != 0x200 || n64.rdp.color_image_format != 0 { return; }
+    if !opaque_blend_rect(m & !8) || m & 0x330 != 0x200 || n64.rdp.color_image_format != 0 { return; }
     let color = rect_color(n64.rdp.blend_color, n64.rdp.color_image_size);
     let (xl, dl) = edge(n64, addr.wrapping_add(8));
     let (mut xh, dh) = edge(n64, addr.wrapping_add(16));
