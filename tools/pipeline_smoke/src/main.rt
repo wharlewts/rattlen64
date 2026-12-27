@@ -4,6 +4,7 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
+mod triangle_checks;
 use rattlen64_n64::{N64, PowerOn};
 
 // Put issue-only programs on the direct bus. The fill case uses KSEG0.
@@ -210,7 +211,39 @@ fn cop2_memory() -> bool {
         && transfer_fault(0xF829_0004, false, false, 0x2000_002C)
 }
 
+// A four-word left-major triangle with a split at y=1. An incomplete
+// command must remain buffered and must not emit any pixels.
+// https://hcs64.com/files/RDP_COMMANDS.pdf#page=13
+fn triangles() -> bool {
+    let mut n = setup(0, 0, true);
+    n.rdp.color_image_addr = 0x4000;
+    n.rdp.color_image_width = 3;
+    n.rdp.color_image_size = 3;
+    n.rdp.scissor_xl = 16;
+    n.rdp.scissor_yl = 16;
+    n.rdp.other_modes = 0x8000_0200;
+    n.rdp.blend_color = 0x1122_33FF;
+    n.bus.write_u32(0x3000, 0x0880_000C);
+    n.bus.write_u32(0x3004, 0x0004_0000);
+    n.bus.write_u32(0x3008, 3u32 << 16);
+    n.bus.write_u32(0x3014, 1u32 << 16);
+    n.bus.write_u32(0x3018, 2u32 << 16);
+    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(&mut n, 0, 0x3000);
+    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(&mut n, 4, 0x3018);
+    let buffered = n.rdp.current == 0x3000 && n.bus.read_u32(0x4000) == 0;
+    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(&mut n, 4, 0x3020);
+    let mut mask = 0u32;
+    for i in 0u32..16 {
+        let v = n.bus.read_u32(0x4000u32.wrapping_add(i << 2));
+        if v == 0x1122_33E0 { mask |= 1u32 << i; }
+        else if v != 0 { return false; }
+    }
+    buffered && n.rdp.current == 0x3020 && n.rdp.triangles_count == 1 && mask == 0x0463
+}
+
 fn main() {
+    let mut dp = setup(0, 0, true);
+    let tri = triangles() && triangle_checks::check(&mut dp);
     let cop2 = cop2_memory();
     let rect = rectangles();
     let fetch = instruction_fill();
@@ -226,10 +259,10 @@ fn main() {
     let fault = exception();
     let ram = refresh();
     let cache = cache_control();
-    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={} fetch={} rectangles={} cop2={}",
-        dep, uncached, legacy, branch, fault, ram, cache, dma, fetch, rect, cop2);
-    if dep && uncached && legacy && branch && fault && ram && cache && dma && fetch && rect && cop2 {
-        println!("PIPELINE_SMOKE ALL 11/11 PASSED");
+    println!("PIPELINE_SMOKE dep={} uncached={} legacy={} branch={} fault={} refresh={} cache={} dma={} fetch={} rectangles={} cop2={} triangles={}",
+        dep, uncached, legacy, branch, fault, ram, cache, dma, fetch, rect, cop2, tri);
+    if dep && uncached && legacy && branch && fault && ram && cache && dma && fetch && rect && cop2 && tri {
+        println!("PIPELINE_SMOKE ALL 12/12 PASSED");
     } else {
         println!("PIPELINE_SMOKE FAILED");
     }

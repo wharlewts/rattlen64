@@ -1,0 +1,110 @@
+//! I_synthetic, 1024 independent unshaded DP commands with a fixed seed.
+//! Compare spans to point tests on all eight staggered sample positions.
+//! https://hcs64.com/files/RDP_COMMANDS.pdf#page=13
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd
+#![dialect(Rust)]
+
+use rattlen64_n64::{N64, rdp_ops::rdp_write_mmio_n64};
+
+struct Edge {
+    x: i32,
+    slope: i32,
+}
+
+struct Shape {
+    top: i32,
+    split: i32,
+    bottom: i32,
+    major: Edge,
+    upper: Edge,
+    lower: Edge,
+    flip: bool,
+}
+
+fn next(seed: &mut u32) -> u32 {
+    let value = (*seed).wrapping_mul(1664525).wrapping_add(1013904223);
+    *seed = value;
+    value >> 8
+}
+
+fn edge(seed: &mut u32) -> Edge {
+    let x = ((next(seed) % 393216) as i32).wrapping_sub(65536) << 1;
+    let slope = ((next(seed) % 16385) as i32).wrapping_sub(8192) << 3;
+    Edge { x, slope }
+}
+
+fn shape(seed: &mut u32) -> Shape {
+    let top = ((next(seed) % 24) as i32).wrapping_sub(8);
+    let split = top.wrapping_add((next(seed) % 16) as i32);
+    let bottom = split.wrapping_add((next(seed) % 24) as i32);
+    Shape { top, split, bottom, major: edge(seed), upper: edge(seed),
+        lower: edge(seed), flip: next(seed) & 1 != 0 }
+}
+
+fn point(e: &Edge, rows: i32) -> i32 {
+    e.x.wrapping_add((e.slope >> 2).wrapping_mul(rows))
+}
+
+fn covered(n: &N64, t: &Shape, x: i32, y: i32) -> bool {
+    if (x << 2) < n.rdp.scissor_xh as i32 || (y << 2) < n.rdp.scissor_yh as i32 {
+        return false;
+    }
+    for k in 0i32..8 {
+        let sy = (y << 2).wrapping_add(k >> 1);
+        let sx = (x << 2).wrapping_add((k & 1) << 1).wrapping_add(sy & 1);
+        if sy < t.top || sy >= t.bottom || sy >= n.rdp.scissor_yl as i32
+            || sx >= n.rdp.scissor_xl as i32 { continue; }
+        let dy = sy.wrapping_sub(t.top & !3);
+        let a = point(&t.major, dy);
+        let b = if sy < t.split { point(&t.upper, dy) }
+            else { point(&t.lower, sy.wrapping_sub(t.split)) };
+        let sample = sx << 14;
+        if t.flip && a <= sample && sample < b { return true; }
+        if !t.flip && b <= sample && sample < a { return true; }
+    }
+    false
+}
+
+fn write_edge(n: &mut N64, addr: u32, e: &Edge) {
+    n.bus.write_u32(addr, e.x as u32);
+    n.bus.write_u32(addr.wrapping_add(4), e.slope as u32);
+}
+
+fn command(n: &mut N64, t: &Shape) {
+    let dir = (t.flip as u32) << 23;
+    n.bus.write_u32(0x3000, 0x0800_0000 | dir | (t.bottom as u32 & 0x3FFF));
+    n.bus.write_u32(0x3004, ((t.split as u32 & 0x3FFF) << 16) | (t.top as u32 & 0x3FFF));
+    write_edge(n, 0x3008, &t.lower);
+    write_edge(n, 0x3010, &t.major);
+    write_edge(n, 0x3018, &t.upper);
+    rdp_write_mmio_n64(n, 0, 0x3000);
+    rdp_write_mmio_n64(n, 4, 0x3020);
+}
+
+pub fn check(n: &mut N64) -> bool {
+    let mut seed = 42u32;
+    n.rdp.color_image_addr = 0x4000;
+    n.rdp.color_image_width = 7;
+    n.rdp.color_image_size = 3;
+    n.rdp.other_modes = 0x8000_0200;
+    n.rdp.blend_color = 0x4567_89FF;
+    for case in 0u32..1024 {
+        let t = shape(&mut seed);
+        n.rdp.scissor_xh = (next(&mut seed) % 12) as u16;
+        n.rdp.scissor_yh = (next(&mut seed) % 12) as u16;
+        n.rdp.scissor_xl = 32u16.wrapping_sub((next(&mut seed) % 12) as u16);
+        n.rdp.scissor_yl = 32u16.wrapping_sub((next(&mut seed) % 12) as u16);
+        command(n, &t);
+        for i in 0u32..64 {
+            let addr = 0x4000u32.wrapping_add(i << 2);
+            let hit = covered(n, &t, (i & 7) as i32, (i >> 3) as i32);
+            let expected = if hit { 0x4567_89E0 } else { 0 };
+            if n.bus.read_u32(addr) != expected {
+                println!("TRIANGLE ERROR case={} pixel={}", case, i);
+                return false;
+            }
+            n.bus.write_u32(addr, 0);
+        }
+    }
+    true
+}

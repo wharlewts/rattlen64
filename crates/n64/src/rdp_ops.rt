@@ -10,7 +10,7 @@
 use crate::N64;
 use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
 use rattlen64_rdp::{
-    align_dp_addr, fetch_cmd_word, DPC_CLR_FREEZE, OP_FILL_RECT, STEP_EXECUTED,
+    align_dp_addr, fetch_cmd_word, DPC_CLR_FREEZE, OP_FILL_RECT, OP_TRI_UNSHADED, STEP_EXECUTED,
 };
 
 /// Mirror `n64.rdp` DP MMIO state into `n64.bus.dp` and `n64.rsp.cop0[8..16]`.
@@ -146,6 +146,71 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64) {
     }
 }
 
+// Edge coefficients for a four-word, unshaded triangle.
+// https://hcs64.com/files/RDP_COMMANDS.pdf#page=13
+// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd
+fn edge(n64: &N64, addr: u32) -> (i32, i32) {
+    let w = fetch_cmd_word(n64.rdp.xbus_dmem_dma, addr, &n64.bus.rdram, &n64.bus.sp_dmem);
+    // Retain the signed 28-bit edge and advance once per quarter scanline.
+    let base = ((w >> 32) as i32 & !1) << 4;
+    let slope = (w as i32) << 2;
+    (base >> 4, (slope >> 4) & !1)
+}
+
+fn y_coord(w: u64) -> i32 {
+    ((w as i32) << 18) >> 18
+}
+
+// Two staggered samples per quarter scanline. With CVG_DST_ZAP,
+// any covered sample writes full coverage, so repeated writes of the
+// same unblended color have no effect on the result.
+fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32) {
+    let clip = (n64.rdp.scissor_xh as i32).wrapping_add(3) & !3;
+    let end = n64.rdp.scissor_xl as i32;
+    let mut a = left.wrapping_add(0x3FFF) >> 14;
+    let mut b = right.wrapping_add(0x3FFF) >> 14;
+    if a < clip { a = clip; }
+    if b > end { b = end; }
+    a = a.wrapping_add((a ^ y) & 1);
+    b = b.wrapping_sub(1);
+    b = b.wrapping_sub((b ^ y) & 1);
+    if a > b { return; }
+    let first = (a as u32) >> 2;
+    let stop = ((b as u32) >> 2).wrapping_add(1);
+    for x in first..stop {
+        rdp_write_fill_pixel(n64, x, (y as u32) >> 2, color, false);
+    }
+}
+
+fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64) {
+    let m = n64.rdp.other_modes;
+    if !opaque_blend_rect(m) || m & 0x330 != 0x200 || n64.rdp.color_image_format != 0 { return; }
+    let color = rect_color(n64.rdp.blend_color, n64.rdp.color_image_size);
+    let (xl, dl) = edge(n64, addr.wrapping_add(8));
+    let (mut xh, dh) = edge(n64, addr.wrapping_add(16));
+    let (mut xm, mut dm) = edge(n64, addr.wrapping_add(24));
+    let yh = y_coord(cmd);
+    let ym = y_coord(cmd >> 16);
+    let yl = y_coord(cmd >> 32);
+    let left = (cmd >> 55) & 1 != 0;
+    let clip = (n64.rdp.scissor_yh as i32).wrapping_add(3) & !3;
+    let end = n64.rdp.scissor_yl as i32;
+    // Edges start at the integer scanline containing YH. Switching at
+    // YM happens even when that subrow lies above the visible scissor.
+    for row in 0u32..16384 {
+        let y = (yh & !3).wrapping_add(row as i32);
+        if y >= yl || y >= end { break; }
+        if y == ym { xm = xl; dm = dl; }
+        let field = !n64.rdp.scissor_field || ((y & 4) != 0) == n64.rdp.scissor_odd;
+        if y >= yh && y >= clip && field {
+            if left { zap_span(n64, y, xh, xm, color); }
+            else { zap_span(n64, y, xm, xh, color); }
+        }
+        xh = (xh.wrapping_add(dh) << 4) >> 4;
+        xm = (xm.wrapping_add(dm) << 4) >> 4;
+    }
+}
+
 /// Drain all complete queued RDP commands from `[rdp.current, rdp.end)` (bounded for totality),
 /// executing `FillRectangle` pixel fills and raising `MI_INTR_DP` on `SyncFull` (`0x29`).
 pub fn rdp_run_commands(n64: &mut N64) {
@@ -173,6 +238,8 @@ pub fn rdp_run_commands(n64: &mut N64) {
         }
         if op == OP_FILL_RECT {
             rdp_exec_fill_rect(n64, w0);
+        } else if op == OP_TRI_UNSHADED {
+            unshaded_triangle(n64, cmd_addr, w0);
         }
         if n64.rdp.take_sync_full_irq() {
             mi_raise_intr(&mut n64.bus.mi, MI_INTR_DP);
