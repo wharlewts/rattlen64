@@ -137,6 +137,28 @@ fn exec_special_trap(cpu: &mut Cpu, funct: u32, rs: u64, rt: u64, cur_pc: u64, w
     }
 }
 
+fn exec_word_add(cpu: &mut Cpu, rs: u64, rt: u64, rd: u32, cur_pc: u64, was_delay_slot: bool) {
+    let a = rs as u32;
+    let b = rt as u32;
+    let sum = a.wrapping_add(b);
+    if ((a ^ sum) & (b ^ sum) & 0x8000_0000) != 0 {
+        cpu.raise_exception(12, cur_pc, was_delay_slot);
+    } else {
+        cpu.write_gpr(rd, sign_ext32(sum));
+    }
+}
+
+fn exec_word_sub(cpu: &mut Cpu, rs: u64, rt: u64, rd: u32, cur_pc: u64, was_delay_slot: bool) {
+    let a = rs as u32;
+    let b = rt as u32;
+    let diff = a.wrapping_sub(b);
+    if ((a ^ b) & (a ^ diff) & 0x8000_0000) != 0 {
+        cpu.raise_exception(12, cur_pc, was_delay_slot);
+    } else {
+        cpu.write_gpr(rd, sign_ext32(diff));
+    }
+}
+
 /// Execute SPECIAL integer arithmetic and logical instructions.
 pub fn exec_special_alu(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
     ensures {
@@ -161,27 +183,9 @@ pub fn exec_special_alu(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: b
     let rt = cpu.read_gpr(mips_rt(word));
     let rd = mips_rd(word);
     match funct {
-        0x20 => {
-            let a = rs as u32;
-            let b = rt as u32;
-            let sum = a.wrapping_add(b);
-            if ((a ^ sum) & (b ^ sum) & 0x8000_0000) != 0 {
-                cpu.raise_exception(12, cur_pc, was_delay_slot);
-            } else {
-                cpu.write_gpr(rd, sign_ext32(sum));
-            }
-        }
+        0x20 => exec_word_add(cpu, rs, rt, rd, cur_pc, was_delay_slot),
         0x21 => cpu.write_gpr(rd, sign_ext32((rs as u32).wrapping_add(rt as u32))),
-        0x22 => {
-            let a = rs as u32;
-            let b = rt as u32;
-            let diff = a.wrapping_sub(b);
-            if ((a ^ b) & (a ^ diff) & 0x8000_0000) != 0 {
-                cpu.raise_exception(12, cur_pc, was_delay_slot);
-            } else {
-                cpu.write_gpr(rd, sign_ext32(diff));
-            }
-        }
+        0x22 => exec_word_sub(cpu, rs, rt, rd, cur_pc, was_delay_slot),
         0x23 => cpu.write_gpr(rd, sign_ext32((rs as u32).wrapping_sub(rt as u32))),
         0x24 => cpu.write_gpr(rd, rs & rt),
         0x25 => cpu.write_gpr(rd, rs | rt),
