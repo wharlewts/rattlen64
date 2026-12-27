@@ -14,12 +14,12 @@ rounded sign g rm =
 -- Add 64 to biased exponents so that even a minimum subnormal can
 -- be normalized in the natural numbers. The fraction's leading one
 -- determines its shift, independently of the machine's CLZ routine.
-abbrev pub exp64 : (unit width a : ℕ) → ℕ
+unfoldable pub exp64 : (unit width a : ℕ) → ℕ
 exp64 unit width a =
     let field = a / unit % width in
     cond (eqb field 0) (65 - (log2 unit - log2 (a % unit))) (64 + field)
 
-abbrev pub mantissa : (unit width a : ℕ) → ℕ
+unfoldable pub mantissa : (unit width a : ℕ) → ℕ
 mantissa unit width a =
     let frac = a % unit in
     cond (eqb (a / unit % width) 0) (frac * 2 ^ (log2 unit - log2 frac)) (unit + frac)
@@ -58,19 +58,25 @@ finish unit bias sign exp g rm value flags =
     × ((0 < exp × exp < top) → value ≡ amount
         × flags ≡ cond (eqb amount inf) 20480 (cond (eqb (g % 8) 0) 0 4096))
 
+abbrev pub finite-pair : (unit width a b : ℕ) → Type 0
+finite-pair unit width a b =
+    let span = width * unit in
+    let inf = span - unit in
+    0 < a % span × a % span < inf × 0 < b % span × b % span < inf
+
 abbrev pub ratio : (unit bias a b rm value flags : ℕ) → Type 0
 ratio unit bias a b rm value flags =
     let width = 2 * bias + 2 in
     let sign = (a / (width * unit) + b / (width * unit)) % 2 in
-    let ea = a / unit % width in
-    let eb = b / unit % width in
-    let ma = unit + a % unit in
-    let mb = unit + b % unit in
+    let ea = exp64 unit width a in
+    let eb = exp64 unit width b in
+    let ma = mantissa unit width a in
+    let mb = mantissa unit width b in
     let small = ltb ma mb in
     let exp = ea + bias - (eb + cond small 1 0) in
     let num = (4 * unit) * cond small (2 * ma) ma in
     let g = 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1 in
-    (0 < ea × ea < width - 1 × 0 < eb × eb < width - 1) →
+    finite-pair unit width a b →
         finish unit bias sign exp g rm value flags
 
 -- Keep the high bits and jam every lower bit into a single sticky bit.
@@ -83,11 +89,11 @@ abbrev pub product : (unit bias a b rm value flags : ℕ) → Type 0
 product unit bias a b rm value flags =
     let width = 2 * bias + 2 in
     let sign = (a / (width * unit) + b / (width * unit)) % 2 in
-    let ea = a / unit % width in
-    let eb = b / unit % width in
-    let p = (unit + a % unit) * (unit + b % unit) in
+    let ea = exp64 unit width a in
+    let eb = exp64 unit width b in
+    let p = (mantissa unit width a) * (mantissa unit width b) in
     let lower = ltb p (2 * unit * unit) in
-    let exp = ea + eb + cond lower 0 1 - bias in
+    let exp = ea + eb + cond lower 0 1 - (bias + 128) in
     let g = jam p (cond lower (unit / 8) (unit / 4)) in
-    (0 < ea × ea < width - 1 × 0 < eb × eb < width - 1) →
+    finite-pair unit width a b →
         finish unit bias sign exp g rm value flags

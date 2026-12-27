@@ -476,6 +476,7 @@ pub fn f32_unpack_norm(bits: u32) -> (i32, u32)
             × (0 < bits % 2147483648
                 → 64 + positive_part result.0 ≡ specs.exp64 8388608 256 bits + negative_part result.0
                 × result.1 ≡ specs.mantissa 8388608 256 bits
+                × 42 ≤ specs.exp64 8388608 256 bits × specs.exp64 8388608 256 bits < 320
                 × 8388608 ≤ result.1 × result.1 < 16777216)
     }
 {
