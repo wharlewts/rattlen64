@@ -243,6 +243,7 @@ pub fn shr_sticky_u64(val: u64, shift: u32) -> u64
             × ((64 ≤ shift × 0 < val) → result ≡ 1)
             × (shift < 64 → result ≡ specs.jam val (2 ^ shift))
             × result ≡ specs.shifted val shift × result ≤ val + 1
+            × (0 < shift → result ≤ val / 2 + 1)
     }
 {
     if shift == 0 {

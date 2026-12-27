@@ -9,7 +9,7 @@ from std.Logic use ◌⊎◌
 from RattleIntegers.Integer use positive_part, negative_part
 unfoldable from Rattle.rattlen64_bits.specs use exp64, mantissa, normalized, finish
 from Rattle.rattlen64_bits.specs use rounded, shifted, finite-pair, radicand, jam
-from native.Nat use div-le_self, mod-add-div', div-div-eq-div-mul, mul_comm, pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
+from native.Nat use mul-le-mul_left, div-mul-le_self, div-le_self, mod-add-div', div-div-eq-div-mul, mul_comm, pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
 from native.Bits use two-pow-lt-two-pow, log2_self-le, lt-log2_self, two-pow-le-two-pow, two-pow-pos, bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
 use Rattle.rattlen64_bits.crate.needs as needs
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -568,6 +568,16 @@ jam-tail x d sticky h a b =
     grind (default_tactic, double-mod x d, div-div-eq-div-mul x d 2,
            mul_comm d 2, bit_or-zero q, force-low q)
 
+-- A smaller addend aligned by at least one bit cannot overtake a
+-- normalized operand. Only the single sticky bit can round upward.
+jam-upper : (x k : ℕ) → 0 < k → jam x (2 ^ k) ≤ x / 2 + 1
+jam-upper x k pos =
+    let d = 2 ^ k in
+    let q = (x / 2) / d in
+    let step = two-pow-le-two-pow 1 k pos in
+    let h = mul-le-mul_left q step in
+    grind (default_tactic, div-div-eq-div-mul x 2 d, div-mul-le_self (x / 2) d)
+
 pub shr_sticky_u64-returns {𝓁} : needs.shr_sticky_u64-returns-goal {𝓁}
 shr_sticky_u64-returns known =
     let x = known.args.val in
@@ -575,7 +585,7 @@ shr_sticky_u64-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 6 k,
            two-pow-pos k, two-pow-lt-two-pow k 64,
            div-div-eq-div-mul x 2 (2 ^ k), div-le_self (x / 2) (2 ^ k),
-           bit_and-two-pow-sub-one k x, jam-tail x (2 ^ k))
+           bit_and-two-pow-sub-one k x, jam-tail x (2 ^ k), jam-upper x k)
 
 -- Independent product bounds keep the guard/round/sticky fields normalized.
 product-bounds : (u x y : ℕ) → u ≤ x → u ≤ y → x < 2 * u → y < 2 * u →
