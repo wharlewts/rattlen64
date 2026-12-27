@@ -270,6 +270,9 @@ fn cart_consume_latch(n64: &mut N64) -> (bool, u32) {
 /// When MI Repeat is armed, route any dirty victim through MI before filling
 /// the requested line. Aligned loads and stores never span two cache lines.
 fn prepare_dcache_access(n64: &mut N64, vaddr: u64, phys: u32) {
+    if n64.power_on.pipeline_timing {
+        crate::pipeline::cached(n64, vaddr, phys);
+    }
     if (n64.bus.mi.mode & 0x80) != 0 {
         dcache_ensure_line_vi_mi(
             &mut n64.cache, &mut n64.bus.rdram, vaddr, phys, &mut n64.bus.mi.mode,
@@ -455,8 +458,20 @@ fn translate_data(
     }
 }
 
+/// Charge the data transfer once, including split reads. CACHE instructions
+/// translate an address too, but use a separate cache-controller latency.
+fn translate_access(
+    n64: &mut N64, vaddr: u64, align: u64, write: bool, pc: u64, ds: bool,
+) -> (bool, Translation) {
+    let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
+    if ok && n64.power_on.pipeline_timing && !write && !t.cached && t.phys < RDRAM_REGION_END {
+        crate::pipeline::rdram(n64, t.phys, false);
+    }
+    (ok, t)
+}
+
 fn exec_lwl_lwr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64, was_ds: bool) {
-    let (ok, t) = translate_data(n64, vaddr, 0, false, cur_pc, was_ds);
+    let (ok, t) = translate_access(n64, vaddr, 0, false, cur_pc, was_ds);
     if !ok { return; }
     let re = n64.cop0.is_reverse_endian();
     let old = n64.cpu.read_gpr(rt);
@@ -485,7 +500,7 @@ fn exec_lwl_lwr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
 }
 
 fn exec_ldl_ldr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64, was_ds: bool) {
-    let (ok, t) = translate_data(n64, vaddr, 0, false, cur_pc, was_ds);
+    let (ok, t) = translate_access(n64, vaddr, 0, false, cur_pc, was_ds);
     if !ok { return; }
     let re = n64.cop0.is_reverse_endian();
     let old = n64.cpu.read_gpr(rt);
@@ -586,13 +601,13 @@ pub fn exec_load_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
         0x34 | 0x37 => 7,
         _ => 0,
     };
-    let (ok, t) = translate_data(n64, vaddr, align, false, cur_pc, was_ds);
+    let (ok, t) = translate_access(n64, vaddr, align, false, cur_pc, was_ds);
     if !ok { return; }
     exec_aligned_load(n64, op, rt, vaddr, t.phys, t.cached);
 }
 
 fn exec_swl_swr(n64: &mut N64, vaddr: u64, val: u64, is_right: bool, cur_pc: u64, was_ds: bool) {
-    let (ok, t) = translate_data(n64, vaddr, 0, true, cur_pc, was_ds);
+    let (ok, t) = translate_access(n64, vaddr, 0, true, cur_pc, was_ds);
     if !ok { return; }
     let re = n64.cop0.is_reverse_endian();
     let vbase = vaddr & !3u64;
@@ -678,7 +693,7 @@ fn repeat_partial_double(n64: &mut N64, base: u32, n: u32, val: u64, right: bool
 }
 
 fn exec_sdl_sdr(n64: &mut N64, vaddr: u64, val: u64, is_right: bool, cur_pc: u64, was_ds: bool) {
-    let (ok, t) = translate_data(n64, vaddr, 0, true, cur_pc, was_ds);
+    let (ok, t) = translate_access(n64, vaddr, 0, true, cur_pc, was_ds);
     if !ok { return; }
     let re = n64.cop0.is_reverse_endian();
     let vbase = vaddr & !7u64;
@@ -808,7 +823,7 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
         0x3C | 0x3F => 7,
         _ => 0,
     };
-    let (ok, t) = translate_data(n64, vaddr, align, true, cur_pc, was_ds);
+    let (ok, t) = translate_access(n64, vaddr, align, true, cur_pc, was_ds);
     if !ok { return; }
     let re = n64.cop0.is_reverse_endian();
     let p = match op {
@@ -859,7 +874,7 @@ pub fn exec_cop1_mem_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     let vaddr = base.wrapping_add(sign_ext16(mips_imm16(word) as u16));
     let is_write = op == 0x39 || op == 0x3D;
     let align: u64 = if op == 0x35 || op == 0x3D { 7 } else { 3 };
-    let (ok, t) = translate_data(n64, vaddr, align, is_write, cur_pc, was_ds);
+    let (ok, t) = translate_access(n64, vaddr, align, is_write, cur_pc, was_ds);
     if !ok { return; }
     let re = n64.cop0.is_reverse_endian();
     match op {
@@ -893,6 +908,9 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     let (ok, t) = translate_data(n64, vaddr, 3, false, cur_pc, was_ds);
     if !ok {
         return;
+    }
+    if n64.power_on.pipeline_timing {
+        crate::pipeline::cache_op(n64, op);
     }
     let next_tag = cache_op_vi_mi(
         &mut n64.cache, &mut n64.bus.rdram, op, vaddr, t.phys, n64.cop0.tag_lo, &mut n64.bus.mi.mode,

@@ -55,7 +55,12 @@ fn main() {
         }
     };
 
-    let mut n64 = N64::power_on(rom, PowerOn::ipl3_8mb());
+    let mut config = PowerOn::ipl3_8mb();
+    if args.len() > 3 && args[3].as_str() == "--pipeline" {
+        config.pipeline_timing = true;
+        config.count_step = 0;
+    }
+    let mut n64 = N64::power_on(rom, config);
     let mut steps: usize = 0;
     let mut reason = "budget";
 

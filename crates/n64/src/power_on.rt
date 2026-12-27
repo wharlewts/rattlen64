@@ -36,6 +36,8 @@ pub struct PowerOn {
     pub pi_wr_len_init: u32,
     /// `Count` ticks per `N64::step` (`0` = PClock/2 half-rate; `1` = 1 tick/step). UNPINNED.
     pub count_step: u32,
+    /// Experimental VR4300 issue and stall timing in PClocks (UNPINNED).
+    pub pipeline_timing: bool,
     /// Steps between `VI_CURRENT` scanline advances (`0` = disabled). UNPINNED.
     pub vi_line_period: u32,
     /// Bytes copied by IPL3 from ROM offset `0x1000` into RDRAM at `boot_pc`.
@@ -70,6 +72,7 @@ impl PowerOn {
             pi_rd_len_init: 0x7F,
             pi_wr_len_init: 0x7F,
             count_step: 1,
+            pipeline_timing: false,
             vi_line_period: 512,
             ipl3_copy_bytes: 0x0010_0000,
         }

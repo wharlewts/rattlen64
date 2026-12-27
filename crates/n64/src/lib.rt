@@ -17,6 +17,8 @@
 pub mod cop0_ops;
 pub mod mem;
 pub mod power_on;
+mod pipeline;
+pub mod interlocks;
 pub mod rdp_ops;
 pub mod rsp_ops;
 
@@ -73,6 +75,9 @@ pub struct N64 {
     pub emux_exit: bool,
     pub emux_log: Vec<u8>,
     pub cop2_latch: u64,
+    pub pending_load: u32,
+    pub rdram_service: u32,
+    pub interlocks: interlocks::Interlocks,
 }
 
 /// Synchronize COP0 `Cause.IP2` with live MI pending status (`MI_INTR & MI_INTR_MASK != 0`).
@@ -90,6 +95,9 @@ pub fn raise_n64_exc(n64: &mut N64, pc: u64, in_ds: bool, exc: ExcCode, bad_vadd
     let epc_arg = if in_ds { n64.cpu.branch_pc.wrapping_add(4) } else { pc };
     let vec = raise_exception(&mut n64.cop0, epc_arg, in_ds, exc, bad_vaddr);
     n64.cpu.set_pc(vec);
+    if n64.power_on.pipeline_timing {
+        pipeline::exception(n64);
+    }
 }
 
 /// Map a 5-bit `vr4300` synchronous `exc_raised` code to `cop0_tlb::ExcCode`.
@@ -148,10 +156,12 @@ fn vi_step_cycles(vi_line_period: u32) -> u32 {
 /// Advance VR4300i `Random`, `Count`/`Compare` (`IP7`), `VI` (`MI_INTR_VI`), and `AI` (`MI_INTR_AI`).
 fn tick_timers(n64: &mut N64) {
     n64.cycles = n64.cycles.wrapping_add(1);
-    if n64.cop0.wired <= 31 {
+    if !n64.power_on.pipeline_timing && n64.cop0.wired <= 31 {
         let _ = n64.cop0.tick_random();
     }
-    if n64.power_on.count_step == 0 {
+    if n64.power_on.pipeline_timing {
+        let _ = n64.cop0.tick_pclock_rtl();
+    } else if n64.power_on.count_step == 0 {
         let _ = n64.cop0.tick_pclock();
     } else {
         let _ = n64.cop0.tick_count_by(n64.power_on.count_step);
@@ -201,6 +211,22 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
         raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0);
         return;
     }
+    let after_slot = n64.cpu.next_pc;
+    if n64.power_on.pipeline_timing {
+        pipeline::issue(n64, word);
+    }
+    execute(n64, word, cur_pc, was_ds);
+    if n64.power_on.pipeline_timing && n64.cop0.wired <= 31 {
+        let _ = n64.cop0.tick_random();
+    }
+    if n64.power_on.pipeline_timing && !n64.cpu.in_delay_slot
+        && n64.cpu.pc == after_slot && pipeline::likely(word)
+    {
+        tick_timers(n64);
+    }
+}
+
+fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     let op = mips_opcode(word);
     match op {
         0x10 => exec_cop0_n64(n64, word, cur_pc, was_ds),
@@ -301,6 +327,9 @@ impl N64 {
             emux_exit: false,
             emux_log: Vec::new(),
             cop2_latch: 0,
+            pending_load: 0,
+            rdram_service: 0,
+            interlocks: interlocks::Interlocks::new(),
         }
     }
 
@@ -319,6 +348,7 @@ impl N64 {
         if self.cop0.has_pending_interrupt() {
             let cur_pc = self.cpu.pc;
             let was_ds = self.cpu.in_delay_slot;
+            self.pending_load = 0;
             raise_n64_exc(self, cur_pc, was_ds, ExcCode::Interrupt, 0);
             tick_timers(self);
             self.cpu.gpr[0] = 0;
@@ -338,6 +368,7 @@ impl N64 {
             }
             TranslateResult::Fault(err) => {
                 let fva = fault_vaddr(&self.cop0, cur_pc);
+                self.pending_load = 0;
                 raise_n64_exc(self, cur_pc, was_ds, translate_err_to_exc(err, false), fva);
                 tick_timers(self);
                 self.cpu.gpr[0] = 0;

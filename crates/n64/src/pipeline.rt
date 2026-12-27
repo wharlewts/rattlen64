@@ -1,0 +1,110 @@
+//! Experimental VR4300 pipeline timing. All latencies are UNPINNED.
+//! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+#![dialect(Rust)]
+use rattlen64_vr4300::cop0::COP0_STATUS;
+use rattlen64_cache::{dcache_index, dcache_tag};
+use crate::{tick_timers, N64};
+use rattlen64_bits::{mips_opcode, mips_rs, mips_rt};
+
+/// The scoreboard compares encoded fields, including integer destinations
+/// and the REGIMM subopcode. COP1 transfers use the integer port separately.
+fn dependency(word: u32, reg: u32) -> bool {
+    let rs = mips_rs(word);
+    let rt = mips_rt(word);
+    match mips_opcode(word) {
+        2 | 3 => false,
+        0x11 | 0x12 => rs <= 6 && rt == reg,
+        0x31 | 0x35 | 0x39 | 0x3D => rs == reg,
+        _ => rs == reg || rt == reg,
+    }
+}
+
+pub fn likely(word: u32) -> bool {
+    match mips_opcode(word) {
+        1 => (mips_rt(word) & 0x0E) == 2,
+        0x11 => mips_rs(word) == 8 && (mips_rt(word) & 2) != 0,
+        0x14..=0x17 => true,
+        _ => false,
+    }
+}
+
+pub fn issue(n64: &mut N64, word: u32) {
+    let reg = n64.pending_load;
+    if reg != 0 && dependency(word, reg) {
+        tick_timers(n64);
+    }
+    let rs = mips_rs(word);
+    if mips_opcode(word) == 0x10 && (rs == 4 || rs == 5) {
+        tick_timers(n64);
+    }
+    n64.pending_load = match mips_opcode(word) {
+        0x10 => if rs <= 1 { mips_rt(word) } else { 0 },
+        0x1A | 0x1B | 0x20..=0x27 | 0x30 | 0x34 | 0x37 => mips_rt(word),
+        _ => 0,
+    };
+    n64.cpu.cop0[COP0_STATUS] = n64.cop0.status as u64;
+    let delay = n64.interlocks.issue(word, n64.cycles, &n64.cpu);
+    stall(n64, delay);
+    if word == 0x4200_0018 {
+        tick_timers(n64);
+    }
+}
+
+pub fn exception(n64: &mut N64) {
+    n64.pending_load = 0;
+    let code = (n64.cop0.cause >> 2) & 31;
+    let delay = match code {
+        8..=11 => 3u32,
+        _ => 4u32,
+    };
+    stall(n64, delay);
+}
+
+pub fn stall(n64: &mut N64, delay: u32) {
+    for _i in 0..delay {
+        tick_timers(n64);
+    }
+}
+
+/// https://n64brew.dev/wiki/VR4300#Cache
+/// UNPINNED base service costs. Tag transfers and I-cache operations
+/// need an extra clock, and creating a dirty line requires tag setup.
+pub fn cache_op(n64: &mut N64, op: u8) {
+    let delay = match op {
+        0x04 | 0x08 | 0x0D => 6u32,
+        0x00 | 0x05 | 0x09 | 0x10 | 0x14 | 0x18 => 5u32,
+        0x01 | 0x11 | 0x15 | 0x19 => 4u32,
+        _ => 0u32,
+    };
+    stall(n64, delay);
+}
+
+pub fn cached(n64: &mut N64, vaddr: u64, phys: u32) {
+    let idx = dcache_index(vaddr as u32);
+    if idx < n64.cache.dcache.len() {
+        let line = n64.cache.dcache[idx];
+        if !line.valid || line.tag != dcache_tag(phys) {
+            rdram(n64, phys, true);
+        }
+    }
+}
+
+/// UNPINNED RDRAM approximation. A line fill has a longer transfer than
+/// an uncached read. VI fetches contend for the bank containing VI_ORIGIN.
+/// https://n64brew.dev/wiki/RDRAM_Interface
+pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
+    let video = n64.bus.vi.ctrl & 3 >= 2;
+    let same_bank = (n64.bus.vi.origin ^ phys) & 0x0070_0000 == 0;
+    let mut delay = if fill { 40u32 } else { 31u32 };
+    if video && !fill && same_bank {
+        delay = delay.wrapping_add(4);
+    }
+    // UNPINNED amortized refresh cost, based on occupied bus time.
+    // Do not reset the CPU clock phase at transaction completion.
+    let service = n64.rdram_service.wrapping_add(delay);
+    n64.rdram_service = service % 1500;
+    if service >= 1500 {
+        delay = delay.wrapping_add(60);
+    }
+    stall(n64, delay);
+}

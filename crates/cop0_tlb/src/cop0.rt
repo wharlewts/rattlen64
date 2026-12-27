@@ -82,6 +82,7 @@ pub struct Cop0 {
     pub bad_vaddr: u64,
     pub count: u32,
     pub count_half: bool,
+    pub compare_written: bool,
     pub entry_hi: u64,
     pub compare: u32,
     pub status: u32,
@@ -118,6 +119,7 @@ impl Cop0 {
             bad_vaddr: 0,
             count: 0,
             count_half: false,
+            compare_written: false,
             entry_hi: 0,
             compare: 0,
             status: 0x3400_0000,
@@ -184,6 +186,7 @@ impl Cop0 {
     {
         self.compare = val;
         self.cause &= !CAUSE_IP7;
+        self.compare_written = true;
     }
 
     /// Advance `Count` by `delta` count ticks; assert `Cause.IP7` if `Compare`
@@ -216,6 +219,27 @@ impl Cop0 {
             self.count_half = true;
             false
         }
+    }
+
+    /// Advance by 1 VR4300i PClock cycle using RTL level-compare semantics:
+    /// checks `Count == Compare` on every PClock except the `MTC0 Compare`
+    /// write cycle itself (`compare_written`), then advances the 33-bit PClock
+    /// counter (`N64_MiSTer/rtl/cpu_cop0.vhd` lines 619-629 & 722-724).
+    pub fn tick_pclock_rtl(&mut self) -> bool {
+        let mut hit = false;
+        if self.compare_written {
+            self.compare_written = false;
+        } else if self.count == self.compare {
+            self.cause |= CAUSE_IP7;
+            hit = true;
+        }
+        if self.count_half {
+            self.count_half = false;
+            self.count = self.count.wrapping_add(1);
+        } else {
+            self.count_half = true;
+        }
+        hit
     }
 
     /// Returns true iff an unmasked interrupt (including `IP7`) is currently pending.
