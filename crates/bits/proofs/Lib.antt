@@ -2,13 +2,13 @@
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, bit_xor, ◌≤◌, bit_and, ◌+◌, ◌/◌, ◌*◌, ◌%◌, bit_or
+from Prim.Native.Nat use ℕ, ◌^◌, ◌-◌, ◌<◌, bit_xor, ◌≤◌, bit_and, ◌+◌, ◌/◌, ◌*◌, ◌%◌, bit_or
 from native.Bool use eqb, ltb
 from std.Bool use cond
 from RattleIntegers.Integer use positive_part
 from Rattle.rattlen64_bits.specs use radicand, finish, jam
-from native.Nat use le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
-from native.Bits use bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
+from native.Nat use pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
+from native.Bits use two-pow-pos, bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
 use Rattle.rattlen64_bits.crate.needs as needs
 mod proofs ⦃this_target : ThisTarget⦄ where
 
@@ -600,3 +600,18 @@ pub f64-f64_cvt_d_s-returns {𝓁} : needs.f64-f64_cvt_d_s-returns-goal {𝓁}
 f64-f64_cvt_d_s-returns known =
     grind (default_tactic, high64, join-fraction,
            bit_and-two-pow-sub-one 23 known.f32_unpack_norm-ea.result.1)
+
+-- Upper-word bounds shift by 32 places. The zero upper-word branch
+-- moves the count by 32 instead, leaving the value bounds unchanged.
+clz-scale : (x k : ℕ) → k < 64 → 2 ^ (63 - k) ≤ x → x < 2 ^ (64 - k) →
+    9223372036854775808 ≤ x * 2 ^ k × x * 2 ^ k < 18446744073709551616
+clz-scale x k h low high =
+    let a = mul-le-mul_right (2 ^ k) low in
+    let b = mul-lt-mul_of_pos_right high (two-pow-pos k) in
+    grind (pow-add 2 (63 - k) k, pow-add 2 (64 - k) k)
+
+pub f64-clz64-returns {𝓁} : needs.f64-clz64-returns-goal {𝓁}
+f64-clz64-returns known =
+    let k = known.if-hi-ne0.value in
+    grind (default_tactic, pow-add 2 32 (31 - k), pow-add 2 32 (32 - k),
+           clz-scale known.args.x k)
