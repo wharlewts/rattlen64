@@ -12,9 +12,12 @@ HERE = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--products', action='store_true', help='test normal operands with exact rational MUL/DIV controls')
+    parser.add_argument('--subnormal', action='store_true', help='force at least one subnormal product or quotient operand')
     parser.add_argument('--full', action='store_true', help='all positive finite nonzero binary32 inputs')
     parser.add_argument('--build-only', type=Path, help='write a standalone executable for a worker')
     args = parser.parse_args()
+    if args.subnormal and not args.products:
+        parser.error('--subnormal requires --products')
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for module in ('lib', 'f64'):
@@ -31,7 +34,8 @@ def main():
                 out.write((work/'sqrt').read_bytes())
             args.build_only.chmod(0o700)
         else:
-            subprocess.run([work/'sqrt'] + (['--full'] if args.full else []), check=True)
+            subprocess.run([work/'sqrt'] + (['--full'] if args.full else [])
+                           + (['--subnormal'] if args.subnormal else []), check=True)
 
 
 if __name__ == '__main__':

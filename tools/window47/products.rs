@@ -1,4 +1,4 @@
-// Normal operands only. Keep the exact rational until the final rounding.
+// Finite nonzero operands. Keep the exact rational until the final rounding.
 // Tiny results follow this model's pre-rounding U|I convention even when
 // the subnormal significand would be exact. This is not a silicon oracle.
 fn rational(p: u32, bias: i32, a: u64, b: u64, div: bool, rm: u32, fs: bool) -> (u64, u32) {
@@ -7,10 +7,18 @@ fn rational(p: u32, bias: i32, a: u64, b: u64, div: bool, rm: u32, fs: bool) -> 
     let inf = (max as u64) << p;
     let sign = (a ^ b) & (inf + unit);
     let outward = rm == 2 + u32::from(sign != 0);
-    let ea = ((a >> p) & max as u64) as i32;
-    let eb = ((b >> p) & max as u64) as i32;
-    let x = u128::from(unit + a % unit);
-    let y = u128::from(unit + b % unit);
+    let normalize = |v: u64| {
+        let e = ((v >> p) & max as u64) as i32;
+        let m = v % unit;
+        if e == 0 {
+            let shift = p - m.ilog2();
+            (1 - shift as i32, u128::from(m) << shift)
+        } else {
+            (e, u128::from(unit + m))
+        }
+    };
+    let (ea, x) = normalize(a);
+    let (eb, y) = normalize(b);
     let (n, d, exp) = if div {
         let adjust = i32::from(x < y);
         (x << (p + adjust as u32), y, ea - eb + bias - adjust)
@@ -52,16 +60,24 @@ fn sample(state: &mut u64, p: u32, bias: i32) -> u64 {
 }
 
 fn main() {
-    let full = std::env::args().nth(1).as_deref() == Some("--full");
+    let full = std::env::args().any(|arg| arg == "--full");
+    let tiny = std::env::args().any(|arg| arg == "--subnormal");
     let pairs = if full { 1 << 20 } else { 1 << 12 };
     std::thread::scope(|scope| {
         for lane in 0..8 {
             scope.spawn(move || {
                 let mut seed = 0x5733_e102_4290_a81f ^ lane;
                 for (p, bias) in [(23, 127), (52, 1023)] {
-                    for _ in 0..pairs / 8 {
+                    for index in 0..pairs / 8 {
                         let a = sample(&mut seed, p, bias);
                         let b = sample(&mut seed, p, bias);
+                        let sub = |x: u64| {
+                            let sign_bit = ((2 * bias as u64) + 2) << p;
+                            let shift = (index / 3) % p;
+                            (x & sign_bit) | ((x & ((1u64 << p) - 1)) >> shift).max(1)
+                        };
+                        let a = if tiny && index % 3 != 1 { sub(a) } else { a };
+                        let b = if tiny && index % 3 != 0 { sub(b) } else { b };
                         for div in [false, true] {
                             for rm in 0..4 {
                                 for fs in [false, true] {

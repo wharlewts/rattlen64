@@ -4,7 +4,9 @@ import csv
 from pathlib import Path
 import sys
 
-from polling import records
+from polling import records, RUNNER
+
+FIXED = "fa7cfec7ad38520db045318b2916f1e8bef875a09ff76615ba35cd5b1fe6ed5e"
 
 IMAGES = {
     'fpdivs': '5d8a4ba4afadcf1df677b1ce877f05ff5d6cb2f880ad066e2dfd7626ec1c2cc1',
@@ -12,11 +14,13 @@ IMAGES = {
 }
 
 
-def compare(root, modes=('default', 'pipeline', '1', '2', '3')):
+def compare(root, modes=('default', 'pipeline', 'new-default', 'new-pipeline', '1', '2', '3')):
     seen = set()
     yield ['image', 'packet'] + [m+'_'+k for m in modes for k in ('hi', 'lo', 'fcsr')]
     for image in IMAGES:
-        runs = [records(root, image, m, seen, images=IMAGES, width=3) for m in modes]
+        runs = [records(root, image, m, seen, images=IMAGES, width=3,
+                        runner=FIXED if m.startswith('new-') else RUNNER,
+                        engine=m.removeprefix('new-')) for m in modes]
         for j in range(0, 108, 3):
             label = runs[0][j]['name'].split('::')[0]
             values = []
