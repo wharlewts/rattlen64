@@ -233,8 +233,8 @@ fn main() {
         n64.vi.ctrl, n64.vi.width, n64.vi.h_start, n64.vi.v_start, n64.vi.x_scale, n64.vi.y_scale
     );
     println!(
-        "ROM_RESULT boot_pc=0x{:08X} final_pc=0x{:016X} steps={} halt={} vi_origin=0x{:08X} vi_width={} fb_phys=0x{:06X} fb_nonbg={}",
+        "ROM_RESULT boot_pc=0x{:08X} final_pc=0x{:016X} steps={} halt={} vi_origin=0x{:08X} vi_width={} fb_phys=0x{:06X} fb_nonbg={} r30=0x{:016X}",
         boot_pc, n64.cpu.pc, steps_run, halt_reason,
-        n64.bus.vi.origin, n64.bus.vi.width, fb_phys, nonbg
+        n64.bus.vi.origin, n64.bus.vi.width, fb_phys, nonbg, n64.cpu.read_gpr(30)
     );
 }

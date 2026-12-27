@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from generate_manifest import finalize_entries, peterlemon_budgets
-from run_external_suites import run_one_test, step_budget
+from run_external_suites import n64_test_passed, run_one_test, step_budget
 
 
 DONE = "NEMU64_DONE reason=emux_exit steps=350776672 epc=0xFFFFFFFFFFFFFFFF\n"
@@ -44,6 +44,19 @@ class Inventory(unittest.TestCase):
             result = run_one_test({"test": test})
             launch.assert_not_called()
         self.assertEqual(result["status"], "ERROR")
+
+
+class GuestRegister(unittest.TestCase):
+    def test_completion_requires_three_signals(self):
+        det = dict(pass_text="Passed all tests!", fail_prefix="Failed test 0x", r30_pass_value=-1)
+        lines = [det["pass_text"]]
+        out = "ROM_RESULT steps=7 halt=self_loop r30=0xFFFFFFFFFFFFFFFF\n"
+        self.assertTrue(n64_test_passed(out, lines, det))
+        for bad in (out + out, out.replace("self_loop", "budget"), out.split(" r30")[0],
+                    out.replace("FFFFFFFFFFFFFFFF", "00000000FFFFFFFF"), out.replace("F", "0")):
+            self.assertFalse(n64_test_passed(bad, lines, det))
+        for bad in ([], lines + ["Failed test 0x1"], lines + ["Actual: value"]):
+            self.assertFalse(n64_test_passed(out, bad, det))
 
 
 class StepBudgets(unittest.TestCase):

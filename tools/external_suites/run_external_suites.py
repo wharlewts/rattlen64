@@ -416,6 +416,19 @@ def within_percent(row, threshold):
             and abs(diff) * 100 < expected * threshold)
 
 
+def n64_test_passed(out, lines, det):
+    """Require the guest completion register, final loop and text to agree."""
+    results = re.findall(r"^ROM_RESULT .+$", out, re.M)
+    if len(results) != 1 or "halt=self_loop" not in results[0].split():
+        return False
+    words = re.findall(r"\br30=0x([0-9a-fA-F]{16})\b", results[0])
+    expected = det["r30_pass_value"] & ((1 << 64) - 1)
+    return (len(words) == 1 and int(words[0], 16) == expected
+            and any(det["pass_text"] in line for line in lines)
+            and not any(det["fail_prefix"] in line or "Actual" in line or "Expected" in line
+                        for line in lines))
+
+
 def run_one_test(task: dict) -> dict:
     t = task["test"]
     try:
@@ -632,8 +645,7 @@ def execute_test(task: dict) -> dict:
         joined = " | ".join(lines)
         pass_text = det.get("pass_text", "Passed all tests!")
         fail_prefix = det.get("fail_prefix", "Failed test 0x")
-        halted = "halt=self_loop" in out
-        if any(pass_text in ln for ln in lines) and halted:
+        if n64_test_passed(out, lines, det):
             return {
                 "id": t["id"],
                 "suite": t["suite"],
@@ -667,10 +679,7 @@ def execute_test(task: dict) -> dict:
             for p in range(0, len(fb), 4)
             if fb[p : p + 4] not in (b"\x00\x00\x00\x00", b"\x00\x00\x00\xff")
         )
-        sid = t["short_id"]
-        if ("Mandelbrot32BPP320X240" in sid or "Mandelbrot32BPP640X480" in sid) and "halt=self_loop" in out:
-            ok, detail = True, f"fractal rendered (halt=self_loop, nonbg={nonbg})"
-        elif nonbg >= w * h // 2:
+        if nonbg > 0 and nonbg * 2 >= w * h:
             ok, detail = True, f"visual rendered (nonbg={nonbg}/{w * h})"
         else:
             ok, detail = False, f"incomplete visual nonbg={nonbg}/{w * h} ({out})"
