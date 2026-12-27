@@ -1,0 +1,72 @@
+//! UNPINNED alternate SP DMA service. Reference-derived timing hypotheses,
+//! never hardware truth. RCP ticks are accumulated in units of 1/1792.
+//! https://github.com/hacktarux/n64-systembench/blob/e4ea4d1129c421b8fa2410b4aca995ec4a0f4931/src/main.c#L1600-L1616
+#![dialect(Rust)]
+
+use rattlen64_rcp_dma::{sp_dma_row_count, sp_dma_row_len, sp_dma_skip};
+
+// The first 8 bytes use the single-row reference. Subsequent doublewords
+// use the measured 2 to 4 KiB slope. Later segments take at least the
+// average incremental time in an eight-row strided transfer.
+fn segment(to_ram: bool, first: bool, beats: u32) -> u32
+    requires { 1 ≤ beats × beats ≤ 512 }
+    ensures { 2072 ≤ result × result ≤ beats * 2198 + 62720 }
+    ensures { first ≡ true → 60928 ≤ result }
+    ensures { first ≡ false → result ≤ beats * 2198 + 25856 }
+    ensures { first ≡ true → to_ram ≡ true → result ≡ 60928 + (beats - 1) * 2072 }
+    ensures { first ≡ true → to_ram ≡ false → result ≡ 62720 + (beats - 1) * 2198 }
+{
+    if first {
+        if to_ram {
+            return 60928u32.wrapping_add(beats.wrapping_sub(1).wrapping_mul(2072));
+        }
+        return 62720u32.wrapping_add(beats.wrapping_sub(1).wrapping_mul(2198));
+    }
+    if to_ram {
+        let clocks = beats.wrapping_mul(2072);
+        if clocks < 17408 { 17408 } else { clocks }
+    } else {
+        let clocks = beats.wrapping_mul(2198);
+        if clocks < 25856 { 25856 } else { clocks }
+    }
+}
+
+// Optional sensitivity arm. PI splits transactions at 2 KiB RDRAM rows.
+// Applying this granularity to SP costs is UNPINNED. No memory path changes.
+// https://github.com/MiSTer-devel/N64_MiSTer/blob/5725381706e0710c1eb6d38b46f6675fc05a12ce/rtl/PI.vhd#L264
+fn row_units(to_ram: bool, first: bool, beats: u32, address: u32, split: bool) -> u32
+    requires { 1 ≤ beats × beats ≤ 512 }
+    ensures { 2072 ≤ result × result ≤ 1240000 }
+    ensures { first ≡ true → 60928 ≤ result }
+{
+    let available = 256u32.wrapping_sub((address / 8) % 256);
+    if !split || beats <= available {
+        return segment(to_ram, first, beats);
+    }
+    let head = segment(to_ram, first, available);
+    let tail = beats.wrapping_sub(available);
+    if tail <= 256 {
+        return head.wrapping_add(segment(to_ram, false, tail));
+    }
+    let mid = segment(to_ram, false, 256);
+    let end = segment(to_ram, false, tail.wrapping_sub(256));
+    head.wrapping_add(mid).wrapping_add(end)
+}
+
+// One startup per descriptor. A row that begins exactly on a page boundary
+// has no extra split. The 24-bit address mask preserves the low page bits.
+// https://github.com/MiSTer-devel/N64_MiSTer/blob/5725381706e0710c1eb6d38b46f6675fc05a12ce/rtl/RSP.vhd#L593-L643
+pub fn service(to_ram: bool, length: u32, address: u32, split: bool) -> u32
+    ensures { 34 ≤ result × result ≤ 177143 }
+{
+    let row = sp_dma_row_len(length);
+    let count = sp_dma_row_count(length);
+    let stride = row.wrapping_add(sp_dma_skip(length));
+    let mut current = address & 0x00FF_FFF8;
+    let mut total = row_units(to_ram, true, row / 8, current, split);
+    for r in 1u32..count {
+        current = current.wrapping_add(stride) & 0x00FF_FFF8;
+        total = total.wrapping_add(row_units(to_ram, false, row / 8, current, split));
+    }
+    total.wrapping_add(896) / 1792
+}

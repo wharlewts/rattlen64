@@ -1,0 +1,18 @@
+//! UNPINNED sensitivity arm. Read requests use page segmentation. Outbound
+//! writes use the earlier FIFO's startup and only the benchmark increments.
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/5725381706e0710c1eb6d38b46f6675fc05a12ce/rtl/RSP.vhd#L492-L576
+#![dialect(Rust)]
+
+use crate::row_service;
+
+pub fn service(to_ram: bool, length: u32, address: u32) -> u32
+    ensures { 25 ≤ result × result ≤ 177143 }
+{
+    if !to_ram {
+        return row_service::service(false, length, address, true);
+    }
+    // The 34-tick single-write reference contains the observer. Keep the
+    // original 24-tick outbound setup + one beat, then add only the delta.
+    let elapsed = row_service::service(true, length, address, false);
+    25u32.wrapping_add(elapsed.wrapping_sub(34))
+}
