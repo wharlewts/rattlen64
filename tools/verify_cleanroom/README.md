@@ -29,7 +29,7 @@ Options:
 2. **Proof-Kit Integrity Check:** `cargo-rattle prove --check-kit` against `<rattle-dir>/prove/KIT.json`.
 3. **Clean-Room `cargo-rattle prove --no-cache`:** Fresh `ANTT_CACHE_DIR` per crate in topological order.
 4. **Independent Second-Kernel Verification (`antt-core --kernel both`):** Re-checks `<rattle-dir>/prove/prebuilt/checked_logic` and `<rattle-dir>/prove/prebuilt/checked_linux_logic` with both `new` and formally proved `proved` kernels.
-5. **21 Surgical Mutation-Kill Tests:** Injects one well-typed semantic/safety bug per crate plus seven additional COP0 errors covering Compare acknowledgement, timer transitions and delay-slot EPC, plus an RDP scissor error and an in-range cache selector error. The audit verifies `cargo-rattle prove --no-cache` rejects every single one with a proof-goal diagnostic for the mutated crate. A compile error or tool failure does not count as a rejection.
+5. **25 Surgical Mutation-Kill Tests:** Injects one well-typed semantic/safety bug per crate plus seven additional COP0 errors covering Compare acknowledgement, timer transitions and delay-slot EPC, plus an RDP scissor error and an in-range cache selector error, plus decoder, memory, vector and controller corruptions. The audit verifies `cargo-rattle prove --no-cache` rejects every single one with a proof-goal diagnostic for the mutated crate. A compile error or tool failure does not count as a rejection.
 
 ## Replay the console proof modules
 
@@ -58,3 +58,24 @@ duplicate modules counted once. These checks cover the expressed
 contracts. Hardware equivalence requires independent evidence.
 
 Every input directory must contain compiled modules. For each directory the sum of checked and duplicate modules must match the number of input files.
+
+## Isolated proof jobs
+
+From the repository root, choose a fresh output directory for each run.
+Omit the crate flags to generate only the declaration inventory. A worker
+uses a private copy of the snapshot and a fresh cache. Run only trusted
+code. The working directories isolate build state and provide no security
+sandbox.
+
+```sh
+python3 tools/verify_cleanroom/proof_jobs.py /tmp/proof-batch \
+  --crate bits --crate bus --crate rsp --workers 2 --threads 2
+python3 tools/verify_cleanroom/check_dashboard.py \
+  docs/validation/window46.json docs/validation/windows35-46.csv
+```
+
+Inspect jobs.json and individual logs for failures. Retry a failing crate
+with a new output directory. A successful job is a candidate. The dashboard
+checker detects changes in source, clause counts, mutation inventory and
+replay policy. It trusts supplied reports and cannot authenticate them.
+Use the full audit and both-kernel replay for release.

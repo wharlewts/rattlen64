@@ -12,10 +12,11 @@
 
 **20% estimated proof progress** · One of [five equally weighted milestones](#how-close-are-we-to-a-11-proof) is complete. The rates below measure separate checks and do not add up to a hardware accuracy score.
 
-| Check | Result | Pass or match rate |
+| Check | Result | Rate |
 |---|---:|---:|
-| [Audited console crates](docs/window34.md#proof-and-release-checks) | 12 / 12 | 100% |
-| [Mutation checks](docs/window34.md#proof-and-release-checks) | 21 / 21 | 100% |
+| [Audited console crates](docs/windows35-46.md#release-checks) | 12 / 12 | 100% |
+| [Mutation checks](docs/windows35-46.md#release-checks) | 25 / 25 | 100% |
+| [Functions with explicit postconditions](docs/windows35-46.md#window-35-inventory) | 218 / 782 | 27.9% |
 | [Quick suite](docs/pipeline-validation.md), pipeline | 6,395 / 6,395 | 100% |
 | [External images](docs/validation/external.csv), pipeline | 240 / 249 | 96.4% |
 | External images, default | 235 / 249 | 94.4% |
@@ -60,7 +61,7 @@ weighted equally. It measures completed proof milestones. The effort required fo
 
 | Proof milestone | Status | Evidence or work remaining |
 |---|---|---|
-| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 766 functions, 21/21 mutation checks and 8,592 modules replayed per kernel |
+| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 782 functions, 25/25 mutation checks and 8,660 modules replayed per kernel |
 | Specify observable hardware behavior independently | Partial | Define the reference state, allowed inputs, reset classes, undefined values and timing tolerances |
 | Establish the reference against silicon | Partial | Reconcile timer, COP2 and rendering discrepancies and repeat selected probes from physical cold boot |
 | Prove subsystem equivalence | Open | Relate the initial states and show each modeled transition preserves the reference relation |
@@ -72,6 +73,12 @@ For example, all current proof checks passed while the pipeline missed
 the IP7 observation after a Count restore in [Window 22](docs/window22.md).
 
 ### Interpreting the results
+
+[Windows 35–46](docs/windows35-46.md) raised the number of functions
+with explicit postconditions from 134 to 218. The new checks cover
+24 CPU arithmetic and shift cases, memory round trips and selected
+device transitions. The hardware estimate stays at 20% because the
+independent specification and the whole-machine argument remain open.
 
 The [RSP update](docs/window30.md) improved the expanded warm set
 from 50/104 to 104/104 tasks per repetition. All 3,192 records matched.
