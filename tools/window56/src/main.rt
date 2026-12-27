@@ -1,0 +1,143 @@
+//! Model-only I_synthetic controls. NTSC, no input, timing UNPINNED.
+//! https://n64brew.dev/wiki/Video_Interface
+//! https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn, mem};
+use rattlen64_rsp::Rsp;
+use rattlen64_vi_ai::{Vi, VI_CTRL_SERRATE, coverage};
+
+fn threshold(v_sync: u32, h_sync: u32, cycles: u32) -> bool {
+    let mut v = Vi::new();
+    v.write_mmio(0x18, v_sync);
+    v.write_mmio(0x1C, h_sync);
+    let _ = v.step_vi(cycles.wrapping_sub(1));
+    let before = v.half_line == 511 && v.read_mmio(0x10) == 510;
+    let _ = v.step_vi(1);
+    before && v.half_line == 512 && v.read_mmio(0x10) == 512 && v.cycle_accum == 0
+        && v.read_mmio(0x18) == v_sync && v.read_mmio(0x1C) == h_sync && v.frame_count == 0
+}
+
+fn drift() -> bool {
+    let mut v = Vi::new();
+    v.write_mmio(0x18, 525);
+    v.write_mmio(0x1C, 3093);
+    let _ = v.step_vi(1_562_500);
+    let first = v.frame_count == 1 && v.cycle_accum == 100 && v.half_line == 0;
+    let _ = v.step_vi(45_312_500);
+    first && v.frame_count == 30 && v.cycle_accum == 24 && v.half_line == 1
+}
+
+fn interrupt() -> bool {
+    let mut v = Vi::new();
+    v.write_mmio(0x18, 525);
+    v.write_mmio(0x0C, 1);
+    v.half_line = 523;
+    let before = v.step_vi(5_951);
+    let edge = v.step_vi(1);
+    v.write_mmio(0x1C, 3010);
+    let pending = v.vi_irq && v.half_line == 0 && v.read_mmio(0x1C) == 3010;
+    v.write_mmio(0x10, 0xFFFF);
+    !before && edge && pending && !v.vi_irq && v.half_line == 0 && v.frame_count == 1
+}
+
+fn parity(sync: u32, period: u32, old: u32, after: u32, final_field: u32) -> bool {
+    let mut v = Vi::new();
+    v.write_mmio(0, VI_CTRL_SERRATE);
+    v.write_mmio(0x18, sync);
+    v.field = old;
+    let _ = v.step_vi(period);
+    let first = v.field == after && v.frame_count == 1;
+    let _ = v.step_vi(period);
+    first && v.field == final_field && v.frame_count == 2
+}
+
+fn current(start: u32, end: u64, expected: u64) -> bool {
+    let mut config = PowerOn::ntsc_8mb(0xA000_0000);
+    config.pipeline_timing = true;
+    config.ipl3_copy_bytes = 0;
+    let mut n = N64::power_on(vec![0u8; 0], config);
+    n.vi.write_mmio(0x18, 525);
+    n.vi.half_line = 1;
+    n.vi.cycle_accum = 2953u32.wrapping_add(start);
+    n.cycles = start as u64;
+    n.cpu.gpr[1] = 0xFFFF_FFFF_A440_0000;
+    mem::exec_load_n64(&mut n, 0x8C22_0010, 0, false);
+    n.cycles == end && n.cpu.gpr[2] == expected && n.vi.read_mmio(0x10) as u64 == expected
+}
+
+fn coverage_taps() -> bool {
+    let mut pixels = [2u8, 0, 0, 255, 16, 0, 0, 255, 2, 0, 0, 255,
+                      16, 0, 0, 255, 16, 0, 0, 128, 16, 0, 0, 255];
+    let both = coverage::coverage_byte(&pixels, 16, 3);
+    pixels[11] = 0;
+    let one = coverage::coverage_byte(&pixels, 16, 3);
+    pixels[11] = 255;
+    pixels[19] = 255;
+    let full = coverage::coverage_byte(&pixels, 16, 3);
+    // Horizontal taps at x ± 2 around x = 2. Immediate neighbors
+    // and the two vertical samples retain the center value.
+    let mut row = [255u8; 60];
+    for i in 0usize..15 {
+        row[i * 4] = 16;
+    }
+    row[31] = 128;
+    let same = coverage::coverage_byte(&row, 28, 5);
+    row[20] = 2;
+    row[36] = 2;
+    let two = coverage::coverage_byte(&row, 28, 5);
+    both == 11 && one == 16 && full == 16 && same == 16 && two == 11
+}
+
+fn memory() -> bool {
+    let mut config = PowerOn::ntsc_8mb(0xA000_0000);
+    config.ipl3_copy_bytes = 0;
+    let mut n = N64::power_on(vec![0u8; 0], config);
+    n.bus.write_u32(0x80_0000, !(0x1234_5678u32 | 0xFFFF_FFFF));
+    let false_match = n.bus.read_u32(0x80_0000) == 0;
+    n.bus.write_u32(0x80_0000, 0x5A5A_5A5A);
+    n.bus.write_u32(0x7F_FFFC, 0x5A5A_5A5A);
+    false_match && n.bus.read_u32(0x80_0000) == 0 && n.bus.read_u32(0x7F_FFFC) == 0x5A5A_5A5A
+}
+
+fn vector(history: bool, gap: u32, funct: u32, next: u32, expected: u16) -> bool {
+    let mut r = Rsp::new();
+    r.pipeline_timing = history;
+    r.unhalt();
+    r.vpr[2] = [1u16; 8];
+    r.acc_lo = [0x55u16; 8];
+    r.write_dmem_u16(0, 2);
+    r.write_dmem_u16(16, 3);
+    r.write_dmem_u16(32, 4);
+    r.write_imem_u32(0, 0xC802_2000);
+    r.write_imem_u32(4, gap);
+    r.write_imem_u32(8, 0xC802_2002);
+    r.write_imem_u32(12, 0x4A02_0080 | funct);
+    r.write_imem_u32(16, next);
+    let count = r.run(4);
+    let dest = if funct == 0x3F { 4u16 } else { 0u16 };
+    count == 4 && r.gpr[1] == 0 && r.acc_lo[0] == expected && r.vpr[2][0] == dest
+}
+
+fn vectors() -> bool {
+    let load = 0xC802_2001;
+    vector(false, load, 0x3E, 0, 4)
+        && vector(true, load, 0x3E, 0, 1)
+        && vector(true, 0, 0x3E, 0, 1)
+        && vector(true, 0x4A00_0037, 0x3E, 0, 2)
+        && vector(true, load, 0x3E, 0x4841_0000, 4)
+        && vector(true, load, 0x1E, 0x4841_0000, 1)
+        && vector(true, load, 0x3F, 0, 0x55)
+        && vector(false, load, 0x3F, 0, 0x55)
+}
+
+fn main() {
+    let scan = threshold(524, 3093, 1_526_272) && threshold(525, 3093, 1_523_712)
+        && threshold(526, 3093, 1_520_640) && threshold(525, 3010, 1_523_712);
+    let parity_ok = parity(524, 1_562_044, 0, 1, 0) && parity(524, 1_562_044, 1, 0, 1)
+        && parity(525, 1_562_400, 0, 0, 0) && parity(525, 1_562_400, 1, 0, 0);
+    let phase = current(0, 21, 0) && current(1, 23, 2) && current(2, 23, 2);
+    println!("scan={} drift={} irq={} parity={}", scan, drift(), interrupt(), parity_ok);
+    println!("phase={} taps={} memory={} vectors={}", phase, coverage_taps(), memory(), vectors());
+}
