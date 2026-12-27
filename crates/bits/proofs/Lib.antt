@@ -7,7 +7,7 @@ from native.Bool use eqb, ltb
 from std.Bool use cond
 from std.Logic use ◌⊎◌
 from RattleIntegers.Integer use positive_part, negative_part
-unfoldable from Rattle.rattlen64_bits.specs use exp64, mantissa, normalized, finish
+unfoldable from Rattle.rattlen64_bits.specs use exp64, mantissa, normalized, finish, mul-finish
 from Rattle.rattlen64_bits.specs use add-exp, add-sig, rounded, shifted, finite-pair, radicand, jam
 from native.Nat use mul-le-mul_left, div-mul-le_self, div-le_self, mod-add-div', div-div-eq-div-mul, mul_comm, pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
 from native.Bits use mul-two-pow-lt-two-pow, two-pow-lt-two-pow, log2_self-le, lt-log2_self, two-pow-le-two-pow, two-pow-pos, bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
@@ -1019,3 +1019,37 @@ f64-f32_cvt_s_l_ex-returns known =
     grind (default_tactic, keep, two-pow-pos i, two-pow-lt-two-pow i 64,
            bit_and-two-pow-sub-one 1, bit_or-eq-zero_iff, high32, low32,
            pow-add 2 i 1, div-div-eq-div-mul x (2 ^ i) 2) steps 8000000
+
+pub f32_mul_finish-returns-then-exp-gt0 {𝓁} : needs.f32_mul_finish-returns-then-exp-gt0-goal {𝓁}
+unfolding mul-finish
+f32_mul_finish-returns-then-exp-gt0 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f64-f64_mul_finish-returns-then-exp-gt0 {𝓁} : needs.f64-f64_mul_finish-returns-then-exp-gt0-goal {𝓁}
+unfolding mul-finish
+f64-f64_mul_finish-returns-then-exp-gt0 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f32_mul_finish-returns-then-outward {𝓁} : needs.f32_mul_finish-returns-then-outward-goal {𝓁}
+unfolding mul-finish
+f32_mul_finish-returns-then-outward known =
+    let hi = (known.args.sign * 2147483648) % 4294967296 in
+    let bits = bit_or-eq-add hi 8388608 (bit_and-eq-zero 31 hi 8388608 (omega) (omega)) in
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f64-f64_mul_finish-returns-then-outward {𝓁} : needs.f64-f64_mul_finish-returns-then-outward-goal {𝓁}
+unfolding mul-finish
+f64-f64_mul_finish-returns-then-outward known =
+    let hi = (known.args.sign * 9223372036854775808) % 18446744073709551616 in
+    let bits = bit_or-eq-add hi 4503599627370496 (bit_and-eq-zero 63 hi 4503599627370496 (omega) (omega)) in
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f32_mul_finish-returns {𝓁} : needs.f32_mul_finish-returns-goal {𝓁}
+unfolding mul-finish
+f32_mul_finish-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f64-f64_mul_finish-returns {𝓁} : needs.f64-f64_mul_finish-returns-goal {𝓁}
+unfolding mul-finish
+f64-f64_mul_finish-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
