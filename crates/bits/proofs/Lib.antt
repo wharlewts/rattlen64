@@ -490,15 +490,17 @@ f32_div_ex-returns known =
     let norm = finite-pair 8388608 256 a b in
     let sg = known.sign.result in
     let exp = positive_part known.if-ma-mb.exp_out in
+    let deficit = negative_part known.if-ma-mb.exp_out in
     let g = known.sig_grs.result in
     let packed = known.f32_pack_round_ex.result in
     let fields : norm → (x ≡ adj × d ≡ mb × d ≤ x × x < 2 * d
-        × mb < 16777216 × exp ≡ ea + 127 - (eb + cond small 1 0)) = grind default_tactic in
+        × mb < 16777216 × exp ≡ ea + 127 - (eb + cond small 1 0)
+        × deficit ≡ eb + cond small 1 0 - (ea + 127)) = grind default_tactic in
     let sig : norm → (g ≡ 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1
         × 67108864 ≤ g × g < 134217728) = grind only (default_tactic, bounds, disjoint, fields,
             known.num, known.q, known.rem, known.den, known.sig_grs, known.if-rem-ne0) in
     let raw : (sg < 2 × 67108864 ≤ g × g < 134217728) →
-        finish 8388608 127 sg exp g known.args.rm packed.0 packed.1 =
+        finish 8388608 127 sg exp deficit g known.args.rm packed.0 packed.1 known.args.fs =
         grind only (default_tactic, known.f32_pack_round_ex.ensures.value) in
     grind (default_tactic, sign-parity) steps 7000000
 
@@ -529,14 +531,16 @@ f64-f64_div_ex-returns known =
     let norm = finite-pair 4503599627370496 2048 a b in
     let sg = known.sign.result in
     let exp = positive_part known.if-ma-mb.exp_out in
+    let deficit = negative_part known.if-ma-mb.exp_out in
     let g = known.sig_grs.result in
     let packed = known.f64_pack_round_ex.result in
     let fields : norm → (x ≡ adj × d ≡ mb × d ≤ x × x < 2 * d
-        × exp ≡ ea + 1023 - (eb + cond small 1 0)) = grind default_tactic in
+        × exp ≡ ea + 1023 - (eb + cond small 1 0)
+        × deficit ≡ eb + cond small 1 0 - (ea + 1023)) = grind default_tactic in
     let sig : norm → (g ≡ 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1
         × 36028797018963968 ≤ g × g < 72057594037927936) = grind (default_tactic, bounds) in
     let raw : (sg < 2 × 36028797018963968 ≤ g × g < 72057594037927936) →
-        finish 4503599627370496 1023 sg exp g known.args.rm packed.0 packed.1 =
+        finish 4503599627370496 1023 sg exp deficit g known.args.rm packed.0 packed.1 known.args.fs =
         grind only (default_tactic, known.f64_pack_round_ex.ensures.value) in
     grind (default_tactic, sign-parity) steps 7000000
 
@@ -721,3 +725,20 @@ f64-f64_pack_round_ex-returns-then-exp_in-le0 known =
         grind (default_tactic, bit_and-two-pow-sub-one 1, bit_and-two-pow-sub-one 2 g) in
     grind only (default_tactic, shift, r, known.if-fs, known.if-rounded-ge4503599627370496,
            known.if-exp_in-le0, bit_and-two-pow-sub-one 52 v, high64)
+
+pub f64-f64_cvt_s_d_ex-returns {𝓁} : needs.f64-f64_cvt_s_d_ex-returns-goal {𝓁}
+f64-f64_cvt_s_d_ex-returns known =
+    let a = known.args.a in
+    let sign = known.sign.result in
+    let exp = known.wrapping_add-exp32.result in
+    let g = known.shr_sticky_u64-sig_grs.result in
+    let packed = known.f32_pack_round_ex.result in
+    let fields : sign ≡ a / 9223372036854775808
+        × positive_part exp ≡ exp64 4503599627370496 2048 a - 960
+        × negative_part exp ≡ 960 - exp64 4503599627370496 2048 a
+        × g ≡ jam (mantissa 4503599627370496 2048 a) 67108864
+        × sign < 2 × 67108864 ≤ g × g < 134217728 = grind default_tactic in
+    let raw : finish 8388608 127 sign (positive_part exp) (negative_part exp)
+        g known.args.rm packed.0 packed.1 known.args.fs =
+        grind only (default_tactic, fields, known.f32_pack_round_ex.ensures.value) in
+    grind default_tactic
