@@ -14,12 +14,16 @@ CASES = {
 
 def decode(kind, trace, code):
     lines = trace.splitlines()
+    if not lines:
+        raise ValueError('empty trace')
     if kind == 'rtl':
         if any('warning' in s and '@0ms:' not in s for s in lines):
             raise ValueError("RTL warning after initialization")
         rows = [s.split('RET ')[1].split() for s in lines if 'RET ' in s]
         if not lines[-1].startswith('simulation finished') or len(rows) != 21:
             raise ValueError("incomplete retirement")
+        if any(int(v,16) for v in rows[0][1:]) or int(rows[1][1],16) != 0:
+            raise ValueError('unexpected startup export')
         for i, row in enumerate(rows[1:]):
             if int(row[2],16) != code[i] or (i and int(row[1],16) != 0xffffffff80000b00+4*i):
                 raise ValueError(f"unexpected instruction {row}")
@@ -31,13 +35,15 @@ def decode(kind, trace, code):
         if pcs != list(range(0xffffffff80000b00,0xffffffff80000b50,4)):
             raise ValueError("unexpected pipeline PC")
         fields = lines[-2].split()[-2:]
-    else:
+    elif kind == 'cen':
         if not lines[-1].startswith('EDGE '):
             raise ValueError("no CEN64 edge")
         pcs = {int(s.split()[2],16) for s in lines if s.startswith('EDGE ')}
         if not set(range(0x80000b00,0x80000b50,4)) <= pcs:
             raise ValueError("missing CEN64 fetch")
         fields = lines[-1].split()[4:6]
+    else:
+        raise ValueError('unknown trace source')
     cause, count = (int(s,16) for s in fields)
     return (cause >> 15) & 1, count
 

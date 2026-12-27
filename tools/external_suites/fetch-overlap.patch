@@ -1,0 +1,26 @@
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -404,2 +404,3 @@
+         let was_ds = self.cpu.in_delay_slot;
++        let mut fill = 0u32;
+         let word = match translate_vaddr(&self.cop0, &self.tlb, cur_pc, false, true) {
+@@ -412,2 +413,6 @@
+                         pipeline::fetch(self, cur_pc, p);
++                        if (cur_pc as u32) & 0xe000001f == 0x80000018 && p.wrapping_add(8) < RDRAM_REGION_END {
++                            fill = p.wrapping_add(8);
++                            pipeline::fetch(self, cur_pc.wrapping_add(8), fill);
++                        }
+                     }
+@@ -434,2 +439,5 @@
+         exec_word(self, word, cur_pc, was_ds);
++        if fill != 0 {
++            let _ = icache_fetch_u32_vi(&mut self.cache, &self.bus.rdram, cur_pc.wrapping_add(8), fill);
++        }
+         step_rsp_n64(self);
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -89,3 +89,3 @@
+         if !line.valid || line.tag != icache_tag(phys) {
+-            service(n64, 46);
++            service(n64, 43);
+         }
