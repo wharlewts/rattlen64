@@ -1,0 +1,6 @@
+original_case,sha256,first_difference,expected,observed,source_revision,controls,alternative_explanation,disposition
+triangles-rgba,33e02fe6a9c79f10d6b612b0610da411bb88b8072c8af89f4e5224899b69ad03,draw 119 pixel (0 6),0000FFE0,00000000,a750fa6 guest / f43a54b synthetic,swap 48 of 64 / extend 64 / empty 0,guest may walk beyond bottom,open 16 pixels
+CoverageTest,1b60cbc74306218312b198c1902069be789ce9f01c2f744e646f1b50ee0207a3,pixel (40 128),010100,000000,a750fa6,unit and half scale both parities plus ramps and edges,undocumented PNG capture or additional filter,open 469 pixels
+CPUTIMINGNTSC,3ca89bda16376f8796825b4f29d8f91b35bc4cff0cc10519dc7d040596269e35,ADD,56092,56432,a750fa6 guest / f43a54b synthetic,register copy plus gaps 0 to 2,shared VI service assumptions,open 82 checks across CPU and CP1
+CP1TIMINGNTSC,c558d6f0a1684681a6e3494441d31c3b1215ace23ec46e6c1d9e88d04b1dc354,ABSD,56095,56434,a750fa6 guest / f43a54b synthetic,register copy plus three phases,issue stall hidden by edge alignment,included in 82
+RDRAMTest,c64e1b484bd53e924c2f4cd08b4c701e82dcdcb50668b9346baa6df1c843e1cb,pixel (149 24),000000,FFFFFF,a750fa6 guest / f43a54b synthetic,XOR zero errors / six SP DMA controls,guest zero sentinel aliases absent range read,open 138 pixels

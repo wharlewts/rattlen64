@@ -1,0 +1,104 @@
+//! Offline I_synthetic NTSC 4 MiB, empty ROM, no inputs. UNPINNED.
+//! https://n64brew.dev/wiki/VR4300
+//! https://n64brew.dev/wiki/Reality_Signal_Processor/Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_n64::rdp_ops::rdp_run_commands;
+use rattlen64_cache::{dcache_read_u32, cache_op, CACHE_OP_HIT_INVALIDATE_D};
+use rattlen64_rcp_dma::{sp_dma_sp_to_rdram, DmaLog};
+
+fn setup() -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0x8000_0000);
+    p.pipeline_timing = true;
+    p.count_step = 0;
+    N64::power_on(vec![0u8; 0], p)
+}
+
+// Reduced command from printed coefficients. https://hcs64.com/files/RDP_COMMANDS.pdf#page=13
+fn triangle(ym: u32, yl: u32, clip: u32) {
+    let mut n = setup();
+    n.rdp.color_image_addr = 4096;
+    n.rdp.color_image_width = 7;
+    n.rdp.color_image_size = 3;
+    n.rdp.scissor_xl = 32;
+    n.rdp.scissor_yl = clip as u16;
+    n.rdp.other_modes = 0x8000_0200;
+    n.rdp.blend_color = 0x0000_FFFF;
+    n.bus.write_u64(0, 0x0800_0000_0000_0001 | ((yl as u64) << 32) | ((ym as u64) << 16));
+    n.bus.write_u64(8, 0x000B_1364_0000_0000);
+    n.bus.write_u64(16, 0x000E_092B_0000_0000);
+    n.bus.write_u64(24, 0xFFFE_1829_0000_0000);
+    n.rdp.current = 0;
+    n.rdp.end = 32;
+    rdp_run_commands(&mut n);
+    let mut mask = 0u64;
+    for i in 0u32..64 {
+        let px = n.bus.read_u32(4096u32.wrapping_add(i << 2));
+        if px == 0xFFE0 { mask |= 1u64 << i; }
+        else if px != 0 { println!("unexpected={}", px); }
+    }
+    println!("rdp,{},{},{},{},{}", ym, yl, clip, mask, n.bus.read_u32(4288));
+}
+
+// Load and register copy write t6. Keep both in the first I-cache line.
+fn pair(op: u32, lead: u32, gap: u32, load: bool) {
+    let mut n = setup();
+    n.cop0.status |= 0x2000_0000;
+    n.cpu.gpr[11] = 0xFFFF_FFFF_A440_0000;
+    let pos = lead.wrapping_add(1).wrapping_add(gap);
+    n.bus.write_u32(lead << 2, op);
+    n.bus.write_u32(pos << 2, if load { 0x8D6E_0010 } else { 0x01A0_7025 });
+    for _i in 0u32..lead { n.step(); }
+    n.step();
+    let retired = n.cycles;
+    for _i in 0u32..gap { n.step(); }
+    let issue = n.cycles;
+    n.step();
+    println!("cpu,{},{},{},{},{},{},{},{}", op, lead, gap, load, retired, issue, n.cycles, n.cpu.pc);
+}
+
+fn dma(start: u32, len: u32, bank: u32) {
+    let mut n = setup();
+    let last = 0x003F_FFFCu32;
+    n.bus.write_u32(last, 0x1357_9BDF);
+    n.bus.write_u32(0, 0x7654_3210);
+    let prior = dcache_read_u32(&mut n.cache, &mut n.bus.rdram, last);
+    for i in 0usize..24 {
+        n.bus.sp_dmem[i] = 0x55;
+        n.bus.sp_imem[i] = 0x77;
+    }
+    n.bus.sp.mem_addr = bank;
+    n.bus.sp.dram_addr = start;
+    let mut log = DmaLog::new();
+    let _ = sp_dma_sp_to_rdram(&mut n.bus, &mut log, len);
+    let cached = dcache_read_u32(&mut n.cache, &mut n.bus.rdram, last);
+    let raw = n.bus.read_u32(last);
+    let _ = cache_op(&mut n.cache, &mut n.bus.rdram, CACHE_OP_HIT_INVALIDATE_D, last, 0);
+    let fresh = dcache_read_u32(&mut n.cache, &mut n.bus.rdram, last);
+    let outside = n.bus.read_u32(0x0040_0000);
+    let first = n.bus.read_u32(0);
+    println!("dma,{},{},{},{},{},{},{},{},{}", start,len,bank,prior,cached,raw,fresh,outside,first);
+}
+
+fn main() {
+    triangle(42,21,32);
+    triangle(21,42,32);
+    triangle(42,43,32);
+    triangle(42,21,0);
+    for lead in 1u32..4 {
+        for gap in 0u32..3 {
+            for i in 0u32..2 {
+                pair(0x012A_4820, lead, gap, i == 1);
+                pair(0x4600_0005, lead, gap, i == 1);
+                pair(0x4620_0020, lead, gap, i == 1);
+            }
+        }
+    }
+    dma(0x003F_FFF8, 7, 0);
+    dma(0x003F_FFF8, 15, 0);
+    dma(0x003F_FFF8, 7, 4096);
+    dma(0x003F_FFF0, 0x1007, 0);
+    dma(0x003F_FFF0, 0x0080_1007, 0);
+    dma(0x0040_0000, 7, 0);
+}
