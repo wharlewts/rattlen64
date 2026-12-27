@@ -33,18 +33,18 @@ failures to two. Both remaining failures depend on timer state in
 standalone COP0. See the [pipeline validation report](docs/pipeline-validation.md)
 for images, limits, order controls and unresolved results, and the
 [earlier validation report](docs/emulator-validation.md) for the baseline.
-See the [Window 15 results](docs/window15.md) for the latest controls and proof replay.
+See the [Window 16 results](docs/window16.md) for the latest controls and proof replay.
 
 - The upstream and combined base suites passed 4,742 and 4,746 checks respectively.
-- The external inventory passed 235/249 images, including 123/125 core PeterLemon tests, 53/65 extra tests and all 52 n64-tests boot variants.
+- The external inventory passed 237/249 images with `--pipeline` and 235/249 by default. Pipeline passes include 123/125 core PeterLemon tests, 55/65 extra tests and all 52 n64-tests boot variants.
 - All six systembench images completed. Pipeline timing was within 10% for all 34 measurements in the full benchmark. Some latencies were calibrated from this benchmark. The separate RSP slice lacks a hardware timing reference.
 - [20 paired probes](tests/hw_probes/README.md) cover CP0, COP2, cache, timing, MI Repeat and COP1. The two reporting modes matched across 193 records.
 - [Differential tests](tools/diff_fuzz/README.md) matched 575,529 software reference vectors across RSP, COP1 and CPU.
 
 ### Open problems
 
-The two NTSC timing images, six reserved RSP probes and six display or
-memory images still fail. The experimental triangle tests also expose
+Two NTSC timing images, four reserved RSP probes and six display or
+memory images still fail with `--pipeline`. Default mode also fails VACC and VSAC. The experimental triangle tests also expose
 a color-layout disagreement. Hardware timing and the COP2 latch model
 remain unpinned. The engine is headless, with partial RDP rasterization
 and no desktop audio or video output.

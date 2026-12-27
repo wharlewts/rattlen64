@@ -451,6 +451,14 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
     }
 
 
+def check_staged(tests, inventory):
+    """Require the complete pinned set in both modes before writing the manifest."""
+    from run_external_suites import require_inventory, step_budget
+    for pipeline in (False, True):
+        tasks = [dict(test=t, cycles=step_budget(t, pipeline, 0)) for t in tests]
+        require_inventory(tasks, inventory, pipeline)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     repo_root = Path(__file__).resolve().parents[2]
@@ -461,6 +469,8 @@ def main() -> None:
         type=Path,
         default=Path(__file__).resolve().parent / "suite_manifest.json",
     )
+    ap.add_argument("--require-inventory", type=Path,
+                    help="verify all images, references, methods and both step limits against a CSV")
     args = ap.parse_args()
 
     manifest = build_manifest(args.refs_root, args.rattlen64_root)
@@ -468,6 +478,11 @@ def main() -> None:
     if missing:
         print(f"Warning: {len(missing)} PeterLemon core images missing. See missing_core_roms in the manifest.",
               file=sys.stderr)
+    if args.require_inventory:
+        try:
+            check_staged(manifest["tests"], args.require_inventory)
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            ap.error(f"inventory mismatch: {exc}")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {args.out}: {manifest['summary']['total_staged_entries']} staged test entries")

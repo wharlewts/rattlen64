@@ -484,9 +484,11 @@ pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32) {
     let vs = (word >> 11) & 0x1F;
     let vd = ((word >> 6) & 0x1F) as usize;
     let funct = word & 0x3F;
-    let vs_idx = (vs & 0x1F) as usize;
-    let vs_v = if vs_idx < 32 { rsp.vpr[vs_idx] } else { [0u16; 8] };
-    let vt_v = rsp.vpr_broadcast(vt, e);
+    // VSUM, V30 and V31 have distinct spacing in the systemtest probes.
+    // UNPINNED. https://github.com/thelemmy/nemu64-test/blob/f53165dafa82e8fccf516527f797e8a7a9e4988d/src/tests/rsp/op_vector_arithmetic.rs
+    let early = rsp.pipeline_timing && (funct == 0x1C || funct == 0x1E || funct == 0x1F);
+    let vs_v = rsp.operand(vs, early);
+    let vt_v = Rsp::broadcast(rsp.operand(vt, early), e);
     match funct {
         0x00 | 0x01 | 0x04 | 0x05 | 0x06 | 0x07 | 0x08 | 0x09 | 0x0C | 0x0D | 0x0E | 0x0F => {
             exec_vmul(rsp, funct, vd, vs_v, vt_v)

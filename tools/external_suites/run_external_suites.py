@@ -374,7 +374,11 @@ def eval_pixel_vs_png(fb: bytes, w: int, h: int, ref_png: str | None,
                       out: str = "") -> tuple[bool, str]:
     if not ref_png or not os.path.exists(ref_png):
         return False, "missing_ref_png"
+    if min(w, h) <= 0 or len(fb) != 4*w*h:
+        raise ValueError("inconsistent framebuffer size")
     pw, ph, ref_rgb = decode_png_rgb(ref_png)
+    if min(pw, ph) <= 0 or len(ref_rgb) != 3*pw*ph:
+        raise ValueError("inconsistent reference size")
     active_h = vi_source_rows(out, w, h, pw, ph)
     if active_h is None:
         return False, f"dim_mismatch fb={w}x{h} ref={pw}x{ph}"
@@ -433,7 +437,7 @@ def systemtest_counts(output: str) -> dict[str, dict[str, int]]:
         failures, total, percent = map(int, match.groups()[1:])
         if not 0 <= failures <= total or not total or percent > 100:
             return {}
-        if failures == 0 and percent != 100:
+        if percent != (total - failures) * 100 // total:
             return {}
         counts[match[1]] = {"failed": failures, "total": total}
     for flag, name in (("base", "Base"), ("cycle", "Cycle"),
@@ -475,6 +479,41 @@ def within_percent(row, threshold):
     return (row.get("diff") == diff and "diff_pct" in row
             and abs(row["diff_pct"] - 100 * diff / expected) <= 0.1
             and abs(diff) * 100 < expected * threshold)
+
+
+def capture_result(out, limit, pipeline, filtered=False, field=0):
+    """Validate the rom_runner envelope before evaluating framebuffer bytes."""
+    lines = out.splitlines()
+    banners = [line for line in lines if line.startswith("RATTLEN64_PIPELINE")]
+    if banners != (["RATTLEN64_PIPELINE enabled"] if pipeline else []) or (
+            pipeline and lines[0] != banners[0]):
+        raise ValueError("missing or ambiguous runner mode")
+    if "ROM_ERROR" in out or sum(line.startswith("ROM_RESULT") for line in lines) != 1:
+        raise ValueError("missing, failed or duplicate capture")
+    result = re.fullmatch(
+        r"ROM_RESULT boot_pc=0x[0-9a-fA-F]{8} final_pc=0x[0-9a-fA-F]{16} "
+        r"steps=(\d+) halt=(budget|vi_loop|self_loop|vi_field) "
+        r"vi_origin=0x([0-9a-fA-F]{8}) vi_width=\d+ fb_phys=0x([0-9a-fA-F]{6}) "
+        r"fb_nonbg=\d+ r30=0x[0-9a-fA-F]{16}", lines[-1])
+    if not result:
+        raise ValueError("malformed capture termination")
+    steps, halt = int(result[1]), result[2]
+    if not 0 < steps <= limit or (halt == "budget" and steps != limit):
+        raise ValueError("invalid capture step count")
+    if (halt == "vi_field") != bool(field):
+        raise ValueError("unexpected capture halt")
+    diag = [line for line in lines if line.startswith("VI_DIAGNOSTIC")]
+    if filtered:
+        if len(diag) != 1:
+            raise ValueError("missing or duplicate VI diagnostic")
+        match = re.fullmatch(r"VI_DIAGNOSTIC requested=(\d+) actual=(\d+) rgba=true", diag[0])
+        if not match or int(match[1]) != field or (field and int(match[2]) != field):
+            raise ValueError("wrong VI field")
+        if int(result[3], 16) & 0xffffff != int(result[4], 16):
+            raise ValueError("VI origin differs from filtered capture address")
+    elif field or diag:
+        raise ValueError("unexpected VI diagnostic")
+    return steps, halt, int(result[4], 16)
 
 
 def n64_test_passed(out, lines, det):
@@ -687,6 +726,7 @@ def execute_test(task: dict) -> dict:
             return {"id": t["id"], "suite": t["suite"], "category": t["category"],
                     "status": "ERROR", "detail": "runner failed or timing mode mismatch",
                     "elapsed_s": elapsed, "tail": (proc.stderr or out)[-1024:]}
+        capture_result(out, cycles, pipeline, mech == "framebuffer_ref_png")
         fb = Path(fb_path).read_bytes() if os.path.exists(fb_path) else b""
     finally:
         if os.path.exists(fb_path):

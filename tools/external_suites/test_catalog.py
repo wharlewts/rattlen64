@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from generate_manifest import build_manifest, core_catalog
+from generate_manifest import build_manifest, check_staged, core_catalog
 
 
 class CoreCatalog(unittest.TestCase):
@@ -40,3 +40,16 @@ class CoreCatalog(unittest.TestCase):
             inventory = build_manifest(root, root)["summary"]["peterlemon_disk_inventory"]
             self.assertEqual(inventory["missing_core_roms"], ["missing.N64"])
             self.assertEqual(inventory["demos_and_other_roms"], 0)
+
+    def test_both_budgets_and_missing_suite(self):
+        tests = [dict(id="probe", sha256="abc", detection=dict(mechanism="text"),
+                      default_cycles=42, pipeline_cycles=99)]
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "inventory.csv"
+            header = "id,sha256,check,png_sha256,default_limit,pipeline_limit\n"
+            csv_path.write_text(header + "probe,abc,text,,42,99\n")
+            check_staged(tests, csv_path)
+            for altered in ([], [dict(tests[0], default_cycles=43)],
+                            [dict(tests[0], pipeline_cycles=100)]):
+                with self.assertRaises(ValueError):
+                    check_staged(altered, csv_path)

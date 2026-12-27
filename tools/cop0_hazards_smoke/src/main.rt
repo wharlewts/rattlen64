@@ -4,6 +4,7 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
+mod timer_matrix;
 use rattlen64_n64::{N64, PowerOn};
 
 const START: u64 = 0xFFFF_FFFF_A000_1000;
@@ -171,6 +172,9 @@ fn main() {
     let wrap = count_wrap();
     let ack = timer_acknowledge();
     let equality = count_zero_equality();
+    let mut timing = machine(true);
+    let matrix = timer_matrix::check(&mut timing);
+    println!("Timer phase, wrap and write orders={}", matrix);
     println!("Count zero equality={}", equality);
     let sw = software_irq(false, false, true);
     let cancel = software_irq(true, false, true);
@@ -178,7 +182,7 @@ fn main() {
     let legacy = software_irq(true, false, false);
     println!("Random bounds={} early={} Count wrap={} Compare ack={}", bounds, visibility, wrap, ack);
     println!("Software delayed={} canceled={} concurrent_timer={} legacy={}", sw, cancel, timer, legacy);
-    if equality && bounds && visibility && wrap && ack && sw && cancel && timer && legacy {
+    if matrix && equality && bounds && visibility && wrap && ack && sw && cancel && timer && legacy {
         println!("ALL_COP0_HAZARDS_SMOKE_TESTS_PASSED");
     } else {
         println!("COP0_HAZARDS_SMOKE_TEST_FAILED");

@@ -1,0 +1,65 @@
+//! I_synthetic. Direct PClock checks, no guest CPU steps, ROM or controller.
+//! The two-clock write inhibition and Count forwarding are UNPINNED.
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/5725381706e0710c1eb6d38b46f6675fc05a12ce/rtl/cpu_cop0.vhd#L621-L628
+#![dialect(Rust)]
+
+use rattlen64_n64::N64;
+
+const IP7: u32 = 0x8000;
+
+// Evaluate a closed interval of PClock samples. At index t, elapsed
+// divider clocks are t minus frozen samples. Compare inhibition expires
+// independently. The model samples before incrementing the divider.
+fn samples(n: &mut N64, base: u32, phase: u32, freeze: u32, inhibit: u32, target: u32) -> bool {
+    let mut pending = false;
+    for t in 0u32..16 {
+        let elapsed = if t < freeze { 0 } else { t.wrapping_sub(freeze) };
+        let divider = elapsed.wrapping_add(phase);
+        let count = base.wrapping_add(divider >> 1);
+        let count_wait = if t < freeze { freeze.wrapping_sub(t) } else { 0 };
+        let cmp_wait = if t < inhibit { inhibit.wrapping_sub(t) } else { 0 };
+        if n.cop0.count != count || n.cop0.count_half != (divider & 1 != 0)
+            || n.cop0.compare != target || n.cop0.count_write_clocks != count_wait
+            || n.cop0.compare_write_clocks != cmp_wait {
+            return false;
+        }
+        let expected = t >= freeze && t >= inhibit && count == target;
+        pending = pending || expected;
+        let cause = if pending { 0x8100 } else { 0x100 };
+        if n.cop0.tick_pclock_rtl() != expected || n.cop0.cause != cause { return false; }
+    }
+    true
+}
+
+fn orders(n: &mut N64, base: u32, target: u32) -> bool {
+    // Count one clock before Compare. The old IP7 must survive until ack.
+    n.cop0.cause = IP7 | 0x100;
+    n.cop0.write_reg(9, base as u64);
+    if n.cop0.tick_pclock_rtl() || n.cop0.cause != 0x8100 { return false; }
+    n.cop0.write_compare(target);
+    if !samples(n, base, 0, 1, 2, target) { return false; }
+
+    // Reverse the writes. The divider is frozen after inhibition expires.
+    n.cop0.write_compare(target);
+    if n.cop0.tick_pclock_rtl() || n.cop0.cause != 0x100 { return false; }
+    n.cop0.write_reg(9, base as u64);
+    samples(n, base, 0, 2, 1, target)
+}
+
+pub fn check(n: &mut N64) -> bool {
+    for start in 0u32..2 {
+        let base: u32 = if start == 0 { 0 } else { 0xFFFF_FFFC };
+        for delta in 0u32..8 {
+            let target = base.wrapping_add(delta);
+            for phase in 0u32..2 {
+                n.cop0.count = base;
+                n.cop0.count_half = phase != 0;
+                n.cop0.cause = IP7 | 0x100;
+                n.cop0.write_compare(target);
+                if !samples(n, base, phase, 0, 2, target) { return false; }
+            }
+            if !orders(n, base, target) { return false; }
+        }
+    }
+    true
+}

@@ -138,6 +138,14 @@ class Results(unittest.TestCase):
                 self.assertNotEqual(result(out)["status"], "PASS")
         self.assertEqual(result(BASE + DONE, rc=1)["status"], "ERROR")
 
+    def test_guest_integer_success_rate(self):
+        from run_external_suites import systemtest_counts
+        summary = BASE.replace("0 of 4742", "5 of 7")
+        self.assertFalse(systemtest_counts(summary + DONE))
+        self.assertFalse(systemtest_counts(summary.replace("100%", "29%") + DONE))
+        self.assertEqual(systemtest_counts(summary.replace("100%", "28%") + DONE),
+                         {"Base": {"failed": 5, "total": 7}})
+
     def test_multiple_categories(self):
         timing = "Timing: Failed 5 of 7 tests (28% success rate)\n"
         report = result("PASS\n" + BASE + timing + DONE)

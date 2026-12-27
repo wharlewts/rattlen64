@@ -131,7 +131,7 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64) {
     // scissor bounds are half-open. Preserve the unset-scissor boot path.
     // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd
     let extra = if opaque { 0 } else { 1 };
-    let clip = n64.rdp.scissor_xl != 0 || n64.rdp.scissor_yl != 0;
+    let clip = n64.rdp.scissor_set || n64.rdp.scissor_xl != 0 || n64.rdp.scissor_yl != 0;
     for y in yl..yh.wrapping_add(extra) {
         if clip && ((y << 2) < n64.rdp.scissor_yh as u32 || (y << 2) >= n64.rdp.scissor_yl as u32) {
             continue;

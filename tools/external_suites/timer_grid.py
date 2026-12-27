@@ -25,6 +25,8 @@ def evaluate(log, offset, limit):
         raise ValueError("missing unique pipeline termination")
     reason, steps = done[0][0], int(done[0][1])
     if reason == "budget" and steps == limit:
+        if re.search(r"^N64P\b|Timing: Failed", log, re.M):
+            raise ValueError("completion telemetry at budget stop")
         return dict(status="budget", steps=steps)
     if reason != "emux_exit" or not 0 < steps <= limit:
         raise ValueError("unexpected termination")
@@ -39,13 +41,46 @@ def evaluate(log, offset, limit):
             or words[22] != 0x454E4421):
         raise ValueError("invalid N64P case or marker")
     expected, observed, target, count = words[16:20]
-    failed = re.findall(r"Timing: Failed ([01]) of 1 tests", log)
+    failed = re.findall(r"Timing: Failed ([01]) of 1 tests\b", log)
+    if log.count("Timing: Failed") != 1:
+        raise ValueError("missing or ambiguous timing summary")
     if expected != (offset - 2) // 3 or failed not in (["0"], ["1"]):
         raise ValueError("unexpected offset or missing timing summary")
     ok = (failed == ["0"] and words[15] == 0 and expected == observed
           and count >= target and not re.search(r"^Test .* failed", log, re.M))
     return dict(status="pass" if ok else "fail", steps=steps,
                 expected=expected, observed=observed, target=target, count=count)
+
+
+# PCs in the pinned boundary image, not general VR4300 addresses.
+COMPARE_PC = (0xFFFFFFFF80023758, 0xFFFFFFFF800235F0, 0xFFFFFFFF8002348C)
+
+
+def trace_rows(stderr, steps, mode, target=None):
+    """Reject partial traces. Step numbers are zero-based CPU boundaries."""
+    rows = []
+    last = -1
+    writes = []
+    pattern = (r"TIMER step=(\d+) pc=([A-F0-9]{16}) clocks=(\d+) count=(\d+) "
+               r"half=(true|false) compare=(\d+) ip7=([01]) next_count=(\d+) "
+               r"next_half=(true|false) next_compare=(\d+) next_ip7=([01]) "
+               r"count_wait=(\d+) compare_wait=(\d+)")
+    for line in stderr.splitlines():
+        match = re.fullmatch(pattern, line)
+        if not match or not last < int(match[1]) < steps:
+            raise ValueError("invalid, truncated or unordered timer trace")
+        last = int(match[1])
+        pc = int(match[2], 16)
+        if pc in COMPARE_PC and (match[13] != "0" or match[6] != match[10]):
+            if pc != COMPARE_PC[mode]:
+                raise ValueError("Compare write at wrong layout PC")
+            writes.append(int(match[10]))
+        rows.append(line)
+    if not rows:
+        raise ValueError("no timer transitions recorded")
+    if not writes or (target is not None and target != writes[-1]):
+        raise ValueError("missing Compare write or mismatched telemetry target")
+    return rows
 
 
 def sweep(args):
@@ -58,7 +93,7 @@ def sweep(args):
     args.out.mkdir(parents=True, exist_ok=False)
     meta = dict(source_sha256=IMAGE, runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
                 domain="I_boot", controllers="none", reset="cold IPL3", memory_bytes=8 << 20,
-                timing="UNPINNED", max_steps=args.steps, first=args.first, last=args.last)
+                timing="UNPINNED", timer_trace=args.timer_trace, max_steps=args.steps, first=args.first, last=args.last)
     (args.out / "manifest.json").write_text(json.dumps(meta, indent=2) + "\n")
 
     def point(pair):
@@ -72,9 +107,14 @@ def sweep(args):
                 f.write(data)
                 f.seek(PARAM)
                 f.write(control)
-            run = subprocess.run([runner, image, str(args.steps), "--pipeline"], capture_output=True,
+            cmd = [runner, image, str(args.steps), "--pipeline"]
+            if args.timer_trace:
+                cmd.append("--timer-trace")
+            run = subprocess.run(cmd, capture_output=True,
                                  check=True, text=True, timeout=args.timeout)
         verdict = evaluate(run.stdout, offset, args.steps)
+        if args.timer_trace:
+            verdict["trace"] = trace_rows(run.stderr, verdict["steps"], mode, verdict.get("target"))
         return dict(offset=offset, mode=mode, sha256=sha.hexdigest(), log=run.stdout, **verdict)
 
     totals = Counter()
@@ -99,6 +139,7 @@ def main():
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--steps", type=int, default=5_000_000)
     ap.add_argument("--timeout", type=int, default=120)
+    ap.add_argument("--timer-trace", action="store_true", help="save bounded CP0 transitions per point")
     args = ap.parse_args()
     if not 2 <= args.first <= args.last <= 2000 or min(args.steps, args.timeout, args.workers) < 1:
         ap.error("need 2 <= first <= last <= 2000 and positive step, timeout and worker limits")

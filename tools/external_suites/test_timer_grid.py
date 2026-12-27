@@ -3,7 +3,7 @@ import struct
 import unittest
 import zlib
 
-from timer_grid import evaluate
+from timer_grid import evaluate, trace_rows
 
 
 def record(observed=2, summary=0, case=542, marker=0x454E4421):
@@ -44,3 +44,24 @@ class TimerGrid(unittest.TestCase):
         self.assertEqual(evaluate(log, 2, 42), dict(status="budget", steps=42))
         with self.assertRaises(ValueError):
             evaluate(log, 2, 43)
+
+    def test_traced_layout_and_target(self):
+        row = ("TIMER step=52 pc=FFFFFFFF80023758 clocks=2 count=39 half=true "
+               "compare=32 ip7=1 next_count=40 next_half=true next_compare=41 "
+               "next_ip7=0 count_wait=0 compare_wait=1")
+        self.assertEqual(trace_rows(row, 53, 0, 41), [row])
+        for trace, steps, mode, target in [
+            (row, 53, 1, 41), (row, 53, 0, 42), (row, 52, 0, 41),
+            (row + "\n" + row, 53, 0, 41), ("", 53, 0, 41),
+            (row + "\nTIMER_TRACE truncated", 53, 0, 41),
+            (row.replace("3758", "3760"), 53, 0, 41),
+        ]:
+            with self.subTest(trace=trace), self.assertRaises(ValueError):
+                trace_rows(trace, steps, mode, target)
+
+    def test_conflicting_completion(self):
+        bad = record().replace("emux_exit", "budget")
+        with self.assertRaisesRegex(ValueError, "budget stop"):
+            evaluate(bad, 8, 53)
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            evaluate(record() + "Timing: Failed 2 of 2 tests\n", 8, 60)

@@ -208,7 +208,33 @@ python3 tools/external_suites/rdram_control.py \
 
 The script verifies the original image and PNG, changes one instruction
 to XOR in memory, verifies the new image digest and compares every pixel
-in both modes. This is an emulator-only experiment outside the suite.
+in both modes. It requires the original NOR run to take longer and miss
+the reference while the XOR run matches. Identical frames invalidate
+the contrast. This experiment stays outside the suite.
 The original image and PNG stay untouched. The synthetic boundary test
 in `tools/rom_runner/test_capture.py` independently writes a nonzero
 word to addresses on either side of the 8 MiB limit.
+
+## Window 16 controls
+
+Pass `--require-inventory docs/validation/external.csv` to both
+`generate_manifest.py` and `run_external_suites.py` for the full checkout.
+The generator checks the inventory before writing. A missing suite
+must be investigated before comparing totals.
+
+Use the [timer boundary procedure](../../docs/timer-boundary.md) with
+`--timer-trace` on `timer_grid.py` to record up to 256 events per point.
+For a single guest, append `--pipeline --timer-trace` to the runner
+command. The trace goes to stderr.
+
+To separate framebuffer copying from coverage filtering, run
+
+```sh
+python3 tools/external_suites/coverage_control.py \
+  --folder /path/to/PeterLemon-N64/RCP/VI/CoverageTest \
+  --runner tools/rom_runner/target/release/rom_runner
+```
+
+The script checks four input digests and compares source and output bytes
+in both modes. A successful diagnostic can still report pixel mismatches.
+See [Window 16](../../docs/window16.md) for the unresolved differences.

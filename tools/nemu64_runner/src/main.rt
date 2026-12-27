@@ -6,7 +6,7 @@
 //! cleanly on EMUX `XIOCTL_EXIT` (`0x4200_006C`) or step budget.
 //!
 //! Usage:
-//!   nemu64_runner [rom_path] [max_steps] [--pipeline]
+//!   nemu64_runner [rom_path] [max_steps] [--pipeline [--timer-trace]]
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -37,6 +37,33 @@ fn flush_bytes(buf: &mut Vec<u8>) {
     buf.clear();
 }
 
+// Only observe architectural step boundaries. An instruction may contain
+// several PClocks, so these records cannot identify an intra-step edge.
+#[unconfined]
+fn trace_step(n: &mut N64, step: usize, rows: usize) -> usize {
+    let pc = n.cpu.pc;
+    let count = n.cop0.count;
+    let compare = n.cop0.compare;
+    let half = n.cop0.count_half;
+    let pending = n.cop0.cause & 0x8000;
+    let cycles = n.cycles;
+    n.step();
+    let c = &n.cop0;
+    if compare != c.compare || pending != c.cause & 0x8000
+        || c.compare_write_clocks != 0 || c.count_write_clocks != 0 {
+        if rows == 256 {
+            eprintln!("TIMER_TRACE truncated");
+        } else if rows < 256 {
+            eprintln!("TIMER step={} pc={:016X} clocks={} count={} half={} compare={} ip7={} next_count={} next_half={} next_compare={} next_ip7={} count_wait={} compare_wait={}",
+                step, pc, n.cycles.wrapping_sub(cycles), count, half, compare, pending >> 15,
+                c.count, c.count_half, c.compare, (c.cause >> 15) & 1,
+                c.count_write_clocks, c.compare_write_clocks);
+        }
+        return rows.wrapping_add(1);
+    }
+    rows
+}
+
 #[unconfined]
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -56,11 +83,12 @@ fn main() {
     };
 
     let mut config = PowerOn::ipl3_8mb();
-    if args.len() > 4 || (args.len() > 3 && args[3].as_str() != "--pipeline") {
+    let trace = args.len() == 5 && args[4].as_str() == "--timer-trace";
+    if (args.len() > 4 && !trace) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
         println!("NEMU64_ERROR unknown option");
         return;
     }
-    if args.len() == 4 {
+    if args.len() >= 4 {
         println!("RATTLEN64_PIPELINE enabled");
         config.pipeline_timing = true;
         config.count_step = 0;
@@ -69,8 +97,13 @@ fn main() {
     let mut steps: usize = 0;
     let mut reason = "budget";
 
+    let mut rows = 0usize;
     while steps < max_cycles {
-        n64.step();
+        if trace {
+            rows = trace_step(&mut n64, steps, rows);
+        } else {
+            n64.step();
+        }
         steps += 1;
         if n64.emux_log.len() > 0 {
             flush_bytes(&mut n64.emux_log);

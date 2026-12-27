@@ -6,11 +6,10 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 
-from run_external_suites import decode_png_rgb, sha256_or_none
+from run_external_suites import capture_result, decode_png_rgb, sha256_or_none
 
 IRQ = "e03a2c0a2fe60eec8fb4604eebb48f5844f4dfde44d9da065738022e8b000807"
 DMA16 = "20e93f34823173c85c794f2331a0c4d3c0f6d22d03d12d2bab36e12ddadde2a1"
@@ -81,15 +80,10 @@ def load_cases(t):
 
 
 def check_capture(out, frame, field, offset):
-    diag = re.findall(r"^VI_DIAGNOSTIC requested=(\d+) actual=(\d+) rgba=true$", out, re.M)
-    result = re.findall(r"^ROM_RESULT .*? steps=(\d+) halt=vi_field .*? fb_phys=(0x[\da-fA-F]+) ", out, re.M)
-    if (not out.startswith("RATTLEN64_PIPELINE enabled\n")
-            or diag != [(str(field), str(field))] or len(result) != 1
-            or not 0 < int(result[0][0]) <= LIMIT or len(frame) != WIDTH*HEIGHT*4):
-        raise ValueError("wrong field, step count, frame length or runner mode")
-    if int(result[0][1], 16) != 0x100000 + offset:
-        raise ValueError("unexpected VI origin")
-    return int(result[0][0])
+    steps, _, address = capture_result(out, LIMIT, True, True, field)
+    if len(frame) != WIDTH * HEIGHT * 4 or address != 0x100000 + offset:
+        raise ValueError("unexpected frame size or VI origin")
+    return steps
 
 
 def run(job):

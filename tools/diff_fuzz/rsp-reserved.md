@@ -1,6 +1,8 @@
 # RSP reserved vector operations
 
-**Six ROMs still fail.** In 28 of 48 rows, the ROM's expected accumulator low slice differs from the emulator's result in all eight lanes. The destination, middle and high accumulator slices and control flags match. The external suite continues to count those rows as failures.
+**Six ROMs fail by default and four with `--pipeline`.** The table and single-op replay below describe the default path. With the [Window 16 spacing hypothesis](../../docs/window16.md), VACC and VSAC pass and 16 rows remain unresolved.
+
+In default mode, the expected low accumulator slice differs from the emulator output in all eight lanes of 28 out of 48 rows. The destination, middle and high accumulator slices and control flags match. The external suite continues to count those rows as failures.
 
 ## ROM observations
 

@@ -16,6 +16,12 @@ class VideoReference(unittest.TestCase):
         with patch("run_external_suites.decode_png_rgb", return_value=(pw, ph, pixels)):
             return eval_pixel_vs_png(self.fb, 2, 3, __file__, geometry or self.geometry)[0]
 
+    def test_truncated_rgb_or_rgba(self):
+        with self.assertRaisesRegex(ValueError, "reference size"):
+            self.compare(2, 3, b"abc")
+        with self.assertRaisesRegex(ValueError, "framebuffer size"):
+            eval_pixel_vs_png(self.fb[:-1], 2, 3, __file__, self.geometry)
+
     def test_native_and_active(self):
         self.assertTrue(self.compare(2, 3, b"abcdefghijklmnopqr"))
         self.assertTrue(self.compare(2, 2, b"abcdefghijkl"))
@@ -80,3 +86,13 @@ class DisplayControl(unittest.TestCase):
             self.assertEqual(differences(frame, changed, 1, 4, 3)["even"], 1)
         with self.assertRaises(ValueError):
             differences(frame[:-1], ref, 1, 4, 3)
+
+
+class DisplayInventory(unittest.TestCase):
+    def test_size_exclusions(self):
+        from display_control import size_mismatch
+        t = dict(id="cropped", detection=dict(width=320, height=240))
+        self.assertIsNone(size_mismatch(t, 320, 240))
+        self.assertEqual(size_mismatch(t, 320, 237),
+                         dict(id="cropped", reason="different dimensions",
+                              capture=[320, 240], reference=[320, 237]))

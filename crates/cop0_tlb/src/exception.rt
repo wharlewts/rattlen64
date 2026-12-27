@@ -126,6 +126,8 @@ pub fn next_epc_on_exception(
     ensures {
         (exl_was_set ≡ true → result ≡ old_epc)
             × ((exl_was_set ≡ false × in_delay_slot ≡ false) → result ≡ pc)
+            × ((exl_was_set ≡ false × in_delay_slot ≡ true)
+                → result ≡ (pc + 18446744073709551612) % 18446744073709551616)
     }
 {
     if exl_was_set {

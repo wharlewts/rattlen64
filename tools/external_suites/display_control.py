@@ -6,7 +6,7 @@ import re
 import subprocess
 import tempfile
 
-from run_external_suites import decode_png_rgb, sha256_or_none, step_budget
+from run_external_suites import capture_result, decode_png_rgb, sha256_or_none, step_budget
 
 
 def active_rows(out, width, height):
@@ -44,11 +44,15 @@ def differences(frame, ref, w, h, active):
     return dict(native=native, even=even, pixels=w*h, active_rows=active)
 
 
-def capture(test, runner, pipeline):
+def size_mismatch(test, w, h):
     det = test["detection"]
-    w, h, ref = decode_png_rgb(det["ref_png"])
     if (w, h) != (det["width"], det["height"]):
-        return None
+        return dict(id=test["id"], reason="different dimensions",
+                    capture=[det["width"], det["height"]], reference=[w, h])
+    return None
+
+
+def capture(test, runner, pipeline, w, h, ref):
     limit = step_budget(test, pipeline, 0)
     with tempfile.TemporaryDirectory() as tmp:
         frame = Path(tmp) / "display.rgba"
@@ -56,8 +60,7 @@ def capture(test, runner, pipeline):
         if pipeline:
             cmd.append("--pipeline")
         out = subprocess.check_output(cmd, text=True, timeout=300)
-        if out.startswith("RATTLEN64_PIPELINE enabled\n") != pipeline or out.count("ROM_RESULT ") != 1:
-            raise ValueError("missing result or wrong timing mode")
+        capture_result(out, limit, pipeline, True)
         actual = active_rows(out, w, h)
         stats = differences(frame.read_bytes(), ref, w, h, actual)
     return dict(id=test["id"], pipeline=pipeline, limit=limit, runner_output=out, **stats)
@@ -69,20 +72,29 @@ def main():
     ap.add_argument("--runner", type=Path, required=True)
     args = ap.parse_args()
     results = []
+    excluded = []
+    seen = set()
     for t in json.loads(args.manifest.read_text())["tests"]:
         d = t["detection"]
         if d["mechanism"] != "framebuffer_ref_png":
             continue
+        if t["id"] in seen:
+            raise ValueError("duplicate case " + t["id"])
+        seen.add(t["id"])
         if (not t["sha256"] or sha256_or_none(t["rom_path"]) != t["sha256"]
                 or not d["ref_png_sha256"] or sha256_or_none(d["ref_png"]) != d["ref_png_sha256"]):
             raise ValueError("input digest mismatch for " + t["id"])
+        w, h, ref = decode_png_rgb(d["ref_png"])
+        skipped = size_mismatch(t, w, h)
+        if skipped:
+            excluded.append(skipped)
+            continue
         for pipeline in (False, True):
-            row = capture(t, args.runner.resolve(), pipeline)
-            if row is not None:
-                results.append(dict(row, sha256=t["sha256"], png_sha256=d["ref_png_sha256"]))
+            row = capture(t, args.runner.resolve(), pipeline, w, h, ref)
+            results.append(dict(row, sha256=t["sha256"], png_sha256=d["ref_png_sha256"]))
     if not results:
         ap.error("no same-size PNG pairs")
-    print(json.dumps(dict(runner_sha256=sha256_or_none(args.runner), results=results), indent=2))
+    print(json.dumps(dict(runner_sha256=sha256_or_none(args.runner), excluded=excluded, results=results), indent=2))
 
 
 if __name__ == "__main__":

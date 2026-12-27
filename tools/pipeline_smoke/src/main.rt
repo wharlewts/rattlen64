@@ -161,6 +161,36 @@ fn draw(n: &mut N64, z: u16, color: u32) {
     rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 4, 0x3008);
 }
 
+// A programmed empty region differs from booting without a SetScissor.
+// https://github.com/MiSTer-devel/N64_MiSTer/blob/5725381706e0710c1eb6d38b46f6675fc05a12ce/rtl/RDP_raster.vhd#L454-L467
+fn scissor(n: &mut N64, bounds: u32) {
+    n.bus.write_u32(0x3020, 0x2D00_0000);
+    n.bus.write_u32(0x3024, bounds);
+    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 0, 0x3020);
+    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 4, 0x3028);
+}
+
+fn empty_scissor(pipeline: bool, size: u8) -> bool {
+    let mut n = setup(0, 0, pipeline);
+    n.rdp.color_image_addr = 0x4000;
+    n.rdp.color_image_width = 3;
+    n.rdp.color_image_size = size;
+    n.rdp.other_modes = 3u64 << 52;
+    n.rdp.fill_color = 0x1234_5678;
+    draw(&mut n, 0, 0);
+    if n.bus.read_u32(0x4000) != 0x1234_5678 { return false; }
+    scissor(&mut n, 0);
+    n.rdp.fill_color = 0xABCD_EFFF;
+    draw(&mut n, 0, 0);
+    let words = if size == 2 { 6u32 } else { 12u32 };
+    for i in 0u32..words {
+        if n.bus.read_u32(0x4000u32.wrapping_add(i << 2)) != 0x1234_5678 { return false; }
+    }
+    scissor(&mut n, 0x0001_000C); // x < 4, y < 3
+    draw(&mut n, 0, 0);
+    n.bus.read_u32(0x4000) == 0xABCD_EFFF
+}
+
 fn rectangles() -> bool {
     let mut n = setup(0, 0, true);
     n.rdp.color_image_addr = 0x4000;
@@ -261,6 +291,9 @@ fn main() {
     let tri = triangles() && triangle_checks::check(&mut dp);
     let cop2 = cop2_memory();
     let rect = rectangles();
+    let clip = empty_scissor(false, 2) && empty_scissor(true, 2)
+        && empty_scissor(false, 3) && empty_scissor(true, 3);
+    println!("Explicit empty scissor={}", clip);
     let fetch = instruction_fill();
     let dma = sp_readback(false) && sp_readback(true);
     let dep = dependency(0x3442_0001, 1, 0x1235) // source
@@ -279,8 +312,8 @@ fn main() {
     let cop1 = subnormal_input(0, false) && subnormal_input(0, true)
         && subnormal_input(0x0100_0000, false) && subnormal_input(0x0100_0000, true);
     println!("cop1 subnormal input={}", cop1);
-    if cop1 && dep && uncached && legacy && branch && fault && ram && cache && dma && fetch && rect && cop2 && tri {
-        println!("PIPELINE_SMOKE ALL 13/13 PASSED");
+    if clip && cop1 && dep && uncached && legacy && branch && fault && ram && cache && dma && fetch && rect && cop2 && tri {
+        println!("PIPELINE_SMOKE ALL 14/14 PASSED");
     } else {
         println!("PIPELINE_SMOKE FAILED");
     }

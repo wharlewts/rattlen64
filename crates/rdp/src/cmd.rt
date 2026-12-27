@@ -115,8 +115,9 @@ fn exec_set_texture_image(rdp: &mut Rdp, w0: u64)
 
 /// Execute `SetScissor (0x2D)` architectural register update.
 fn exec_set_scissor(rdp: &mut Rdp, w0: u64)
-    ensures { rdp.new.current ≡ rdp.old.current }
+    ensures { rdp.new.current ≡ rdp.old.current × rdp.new.scissor_set ≡ true }
 {
+    rdp.scissor_set = true;
     rdp.scissor_xh = ((w0 >> 44) & 0x0FFF) as u16;
     rdp.scissor_yh = ((w0 >> 32) & 0x0FFF) as u16;
     rdp.scissor_field = ((w0 >> 25) & 1) != 0;

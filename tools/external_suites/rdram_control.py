@@ -10,12 +10,19 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from run_external_suites import eval_pixel_vs_png, sha256_or_none
+from run_external_suites import capture_result, eval_pixel_vs_png, sha256_or_none
 
 ORIGINAL = "c64e1b484bd53e924c2f4cd08b4c701e82dcdcb50668b9346baa6df1c843e1cb"
 CONTROL = "443c6d41fa4304c13e5d303e3949964895b19123fc230b16c014521d38bdc81d"
 REFERENCE = "e02d925d15f760da4716c2ba2c595ed8068ba2494fb71c880dd1c71834a7366d"
 LIMIT = 900_000_000
+
+
+def observed_contrast(original, control):
+    """An unchanged or reversed result needs a new investigation."""
+    return (not original["reference_match"] and control["reference_match"]
+            and original["steps"] > control["steps"]
+            and original["frame_sha256"] != control["frame_sha256"])
 
 
 def run(rom, runner):
@@ -34,18 +41,23 @@ def run(rom, runner):
         image = Path(tmp) / "range-control.z64"
         image.write_bytes(data)
         for pipeline in (False, True):
-            frame = Path(tmp) / f"{int(pipeline)}.rgba"
-            cmd = [runner, image, str(LIMIT), frame, "320", "240", "--vi-filter"]
-            if pipeline:
-                cmd.append("--pipeline")
-            out = subprocess.check_output(cmd, text=True, timeout=240)
-            if out.startswith("RATTLEN64_PIPELINE enabled\n") != pipeline:
-                raise ValueError("timing mode mismatch")
-            raw = frame.read_bytes()
-            if len(raw) != 320 * 240 * 4 or "halt=self_loop" not in out.split():
-                raise ValueError("missing complete frame or terminal loop")
-            ok, detail = eval_pixel_vs_png(raw, 320, 240, str(png), out)
-            results.append(dict(pipeline=pipeline, passed=ok, detail=detail, runner=out))
+            pair = []
+            for label, source in (("nor", rom), ("xor", image)):
+                frame = Path(tmp) / f"{label}-{int(pipeline)}.rgba"
+                cmd = [runner, source, str(LIMIT), frame, "320", "240", "--vi-filter"]
+                if pipeline:
+                    cmd.append("--pipeline")
+                out = subprocess.check_output(cmd, text=True, timeout=240)
+                steps, halt, _ = capture_result(out, LIMIT, pipeline, True)
+                raw = frame.read_bytes()
+                if len(raw) != 320 * 240 * 4 or halt != "self_loop":
+                    raise ValueError("missing complete frame or terminal loop")
+                ok, detail = eval_pixel_vs_png(raw, 320, 240, str(png), out)
+                pair.append(dict(instruction=label, reference_match=ok, detail=detail,
+                                 steps=steps, frame_sha256=hashlib.sha256(raw).hexdigest(), runner=out))
+            original, control = pair
+            contrast = observed_contrast(original, control)
+            results.append(dict(pipeline=pipeline, passed=contrast, original=original, control=control))
     return dict(original_sha256=ORIGINAL, control_sha256=CONTROL, reference_sha256=REFERENCE,
                 domain="I_boot", reset="cold post-IPL3", memory_bytes=8 << 20, controllers="none",
                 max_steps=LIMIT, runner_sha256=sha256_or_none(runner), results=results)

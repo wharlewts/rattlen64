@@ -30,7 +30,8 @@ class VideoSequence(unittest.TestCase):
     def test_phase_origin_and_completion(self):
         out = ("RATTLEN64_PIPELINE enabled\n"
                "VI_DIAGNOSTIC requested=2 actual=2 rgba=true\n"
-               "ROM_RESULT boot_pc=0 steps=50 halt=vi_field fb=1 fb_phys=0x100280 r30=0\n")
+               "ROM_RESULT boot_pc=0x80001000 final_pc=0xFFFFFFFF80000000 steps=50 halt=vi_field "
+               "vi_origin=0x00100280 vi_width=320 fb_phys=0x100280 fb_nonbg=0 r30=0x0000000000000000\n")
         frame = bytes(WIDTH*HEIGHT*4)
         self.assertEqual(check_capture(out, frame, 2, 640), 50)
         for bad in ("", out+out, out.replace("actual=2", "actual=3"),

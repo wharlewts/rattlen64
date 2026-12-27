@@ -336,6 +336,8 @@ impl N64 {
         cpu.gpr[29] = power_on.sp_init;
         cpu.cop0[COP0_STATUS] = cop0.status as u64;
         cpu.fcsr = power_on.fcsr_init;
+        let mut rsp = Rsp::new();
+        rsp.pipeline_timing = power_on.pipeline_timing;
         cpu.gpr[0] = 0;
 
         N64 {
@@ -345,7 +347,7 @@ impl N64 {
             tlb: Tlb::new(),
             cache: Cache::new(),
             bus,
-            rsp: Rsp::new(),
+            rsp,
             pif,
             vi: Vi::new(),
             ai: Ai::new(),

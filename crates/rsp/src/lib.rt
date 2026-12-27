@@ -27,10 +27,26 @@ pub const COP0_SP_STATUS: usize = 4;
 /// RSP COP0 register index: `SP_SEMAPHORE` (atomic test-and-set on read).
 pub const COP0_SP_SEMAPHORE: usize = 7;
 
+// Two issue slots of LQV history for the experimental operand timing model.
+// UNPINNED. See docs/window16.md and the independent spacing controls at
+// https://github.com/thelemmy/nemu64-test/blob/f53165dafa82e8fccf516527f797e8a7a9e4988d/src/tests/rsp/op_vector_arithmetic.rs
+#[derive(Clone, Copy)]
+struct Load {
+    reg: u32,
+    before: [u16; 8],
+}
+
+fn no_load() -> Load {
+    Load { reg: 32, before: [0u16; 8] }
+}
+
 /// Architectural state of the N64 Reality Signal Processor (SU + VU + IMEM/DMEM).
 ///
 /// Invariant: `gpr[0] == 0` is established by `Rsp::new` and preserved by `write_gpr` and `step`.
 pub struct Rsp {
+    pub pipeline_timing: bool,
+    recent: Load,
+    older: Load,
     pub gpr: [u32; 32],
     pub vpr: [[u16; 8]; 32],
     pub acc_hi: [u16; 8],
@@ -65,6 +81,9 @@ impl Rsp {
         let mut cop0 = [0u32; 16];
         cop0[COP0_SP_STATUS] = 1;
         Rsp {
+            pipeline_timing: false,
+            recent: no_load(),
+            older: no_load(),
             gpr,
             vpr: [[0u16; 8]; 32],
             acc_hi: [0u16; 8],
@@ -218,10 +237,19 @@ impl Rsp {
         }
     }
 
+    fn operand(&self, reg: u32, early: bool) -> [u16; 8] {
+        let idx = reg & 31;
+        if early && self.older.reg == idx { return self.older.before; }
+        if early && self.recent.reg == idx { return self.recent.before; }
+        if idx < 32 { self.vpr[idx as usize] } else { [0u16; 8] }
+    }
+
     /// Read vector register `reg & 31` with COP2 broadcast modifier `e` (`0..15`).
     pub fn vpr_broadcast(&self, reg: u32, e: u32) -> [u16; 8] {
-        let r = (reg & 0x1F) as usize;
-        let src = if r < 32 { self.vpr[r] } else { [0u16; 8] };
+        Self::broadcast(self.operand(reg, false), e)
+    }
+
+    fn broadcast(src: [u16; 8], e: u32) -> [u16; 8] {
         let mut out = [0u16; 8];
         let eb = e & 0x0F;
         for i in 0u32..8 {
@@ -324,7 +352,11 @@ impl Rsp {
         let link_addr = seq_next.wrapping_add(4) & 0x0FFC;
         self.pc = seq_next;
         self.next_pc = link_addr;
-        self.dispatch(word, seq_next, link_addr);
+        if self.pipeline_timing {
+            self.issue_pipeline(word, seq_next, link_addr);
+        } else {
+            self.dispatch(word, seq_next, link_addr);
+        }
         true
     }
 
@@ -338,6 +370,25 @@ impl Rsp {
             count = count.wrapping_add(1);
         }
         count
+    }
+
+    fn issue_pipeline(&mut self, word: u32, seq_next: u16, link_addr: u16) {
+        let op = mips_opcode(word);
+        let rt = (word >> 16) & 31;
+        let lqv = op == 0x32 && (word >> 11) & 31 == 4;
+        let mut next = no_load();
+        if lqv && rt < 32 {
+            next = Load { reg: rt, before: self.vpr[rt as usize] };
+        }
+        self.dispatch(word, seq_next, link_addr);
+        // A subsequent vector write can supersede a previous load. Retain
+        // history across scalar issues and consecutive LQVs only.
+        self.older = if self.halted || op == 0x12 || (op == 0x32 && !lqv) {
+            no_load()
+        } else {
+            self.recent
+        };
+        self.recent = next;
     }
 
     fn dispatch(&mut self, word: u32, seq_next: u16, link_addr: u16) {

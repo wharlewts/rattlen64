@@ -39,13 +39,13 @@ Both ROMs configure VI with `V_SYNC = 525` and `H_SYNC = 3093`. They poll `VI_CU
 | CP1 ADD, SUB | 4 | 53,172–53,175 | 53,463–53,464 | 28.5 |
 | CP1 conversions and rounding to integers | 20 | 49,984–49,988 | 50,790–50,791 | 30 |
 
-The default model advances VI by `2976 / 512 = 5` integer timing units per retired instruction. Its nominal measurement window therefore spans `512 × 2976 / 5`, or about 304,742 instructions. The five-instruction loops typically reach 60,949 iterations. Entering partway through scanline zero shortens the window. Earlier pipeline timing retained that accelerated VI clock while adding arithmetic stalls, which disproportionately reduced the multiply and divide counts.
+The default model advances VI by `floor(2976 / 512) = 5` integer timing units per retired instruction. Its nominal measurement window therefore spans `512 × 2976 / 5`, or about 304,742 instructions. The five-instruction loops typically reach 60,949 iterations. Entering partway through scanline zero shortens the window. Earlier pipeline timing retained that accelerated VI clock while adding arithmetic stalls, which disproportionately reduced the multiply and divide counts.
 
 The experimental model uses one VI timing unit per elapsed CPU clock, including stalls. A VI register read waits for an RCP edge and takes 14 RCP clocks of additional service at the assumed 2:3 RCP to CPU ratio. The nominal window covers 1,523,712 CPU clocks. This same rule moved the separate systembench RCP I/O read from 3 to its expected 24 CPU clocks. The calibration is provisional.
 
 ## Remaining discrepancy
 
-A sensitivity run using 3,093 video clocks per scanline and the nominal 48,681,812 Hz video clock extended the window to about 1,524,841 CPU clocks. That increased mean absolute error to 362 CPU and 634 CP1 iterations. Both images still failed every comparison. Two other trials added fixed delays of 22 and 23 CPU clocks to each VI read with the nominal 1,523,712-clock window. Neither passed a comparison.
+A sensitivity run using 3,093 video clocks per scanline and the nominal 48,681,812 Hz video clock extended the window to about 1,524,841 CPU clocks. VI_CURRENT advances in half-lines, so the conversion is `(512 / 2) × 3093 × 93,750,000 / 48,681,812`. That increased mean absolute error to 362 CPU and 634 CP1 iterations. Both images still failed every comparison. Two other trials added fixed delays of 22 and 23 CPU clocks to each VI read with the nominal 1,523,712-clock window. Neither passed a comparison.
 
 The residuals differ substantially across instruction families. In particular the current model gives the same 27-clock loop to two CP1 groups with distinct guest targets. Next measure bus arbitration, issue overlap and VI fetch timing independently across several operands and initial phases. The guest targets alone cannot resolve their contributions. The [VI](https://n64brew.dev/wiki/Video_Interface) and [VR4300](https://n64brew.dev/wiki/VR4300) references describe the interfaces. These emulator runs do not establish silicon equivalence.
 

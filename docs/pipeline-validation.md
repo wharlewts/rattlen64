@@ -108,8 +108,10 @@ test teardown that preserves both original Cause assertions.
 
 ## Independent checks
 
-The external inventory passes **235/249** in both timing modes. The
-three improvements over 232/249 are RCPVersion and both directions
+The external inventory passes **237/249** with `--pipeline` and **235/249** by default.
+[Window 16](window16.md) describes the experimental LQV timing model
+behind the additional VACC and VSAC passes. The
+three shared improvements over 232/249 are RCPVersion and both directions
 of SP DMA alignment. All 52 n64-tests boot variants require a decoded
 success message, no failure text, a terminal self-loop and the full
 64-bit value −1 in r30. Non-background checks on visual demos establish
@@ -129,11 +131,12 @@ silent logging in each mode. The C01–C10 litmus ROM
 50 million steps) passed 10/10 in both modes. Probe matches establish
 repeatability of the emulator.
 
-### Fourteen open external images
+### Twelve open external images in pipeline mode
 
 - CPU and CP1 NTSC still miss [all 82 exact timing comparisons](../tools/external_suites/timing_roms_analysis.md).
-- Six [reserved RSP probes](../tools/diff_fuzz/rsp-reserved.md) disagree
-  on 28 of 48 accumulator rows. The software oracle agrees with the
+- By default, six [reserved RSP probes](../tools/diff_fuzz/rsp-reserved.md) disagree
+  on 28 of 48 accumulator rows. Pipeline mode leaves 16 failed rows
+  in V073, VEXTN, VEXTQ and VEXTT. The single-op software replay agrees with the default
   emulator. These cases need independent silicon data.
 - InterruptVI and the two scrolling DMA images disagree at the standard
   capture point. All 13 [field-specific checks](video-diagnostics.md)

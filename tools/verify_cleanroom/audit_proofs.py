@@ -14,7 +14,7 @@ Checks performed:
   2. Proof-kit integrity check (`cargo-rattle prove --check-kit`).
   3. Clean-room `ANTT_CACHE_DIR=<fresh> cargo-rattle prove --no-cache` across each crate.
   4. `antt-core --kernel both` independent slow-kernel verification of the Rattle logic kit.
-  5. 14 surgical mutation-kill tests verifying proofs are non-vacuous.
+  5. 20 surgical mutation-kill tests verifying proofs are non-vacuous.
 """
 
 from __future__ import annotations
@@ -339,6 +339,66 @@ MUTANTS: list[MutantSpec] = [
         description="Clear IP6 as well as IP7 on a Compare write",
         original="self.cause = upper.wrapping_add(self.cause % 32768);",
         mutated="self.cause = upper.wrapping_add(self.cause % 16384);",
+    ),
+    MutantSpec(
+        mutant_id="M15_cop0_short_ack",
+        crate="cop0_tlb",
+        rel_path="src/cop0.rt",
+        function="write_compare",
+        invariant_class="explicit_ensures",
+        description="Shorten Compare inhibition",
+        original="self.compare_write_clocks = TIMER_WRITE_CLOCKS;",
+        mutated="self.compare_write_clocks = 1;",
+    ),
+    MutantSpec(
+        mutant_id="M16_cop0_epc_wrap",
+        crate="cop0_tlb",
+        rel_path="src/exception.rt",
+        function="next_epc_on_exception",
+        invariant_class="explicit_ensures",
+        description="Saturate delay-slot EPC at zero",
+        original="pc.wrapping_sub(4)",
+        mutated="if pc == 0 { 0 } else { pc.wrapping_sub(4) }",
+    ),
+    MutantSpec(
+        mutant_id="M17_cop0_post_increment",
+        crate="cop0_tlb",
+        rel_path="src/cop0.rt",
+        function="tick_pclock_rtl",
+        invariant_class="explicit_ensures",
+        description="Compare against the next Count",
+        original="let hit = !inhibit && self.count == self.compare;",
+        mutated="let hit = !inhibit && self.count.wrapping_add(1) == self.compare;",
+    ),
+    MutantSpec(
+        mutant_id="M18_cop0_ignore_inhibit",
+        crate="cop0_tlb",
+        rel_path="src/cop0.rt",
+        function="tick_pclock_rtl",
+        invariant_class="explicit_ensures",
+        description="Allow equality during a Compare write",
+        original="let hit = !inhibit && self.count == self.compare;",
+        mutated="let hit = self.count == self.compare;",
+    ),
+    MutantSpec(
+        mutant_id="M19_cop0_missing_ip7",
+        crate="cop0_tlb",
+        rel_path="src/cop0.rt",
+        function="tick_pclock_rtl",
+        invariant_class="explicit_ensures",
+        description="Drop timer assertion on equality",
+        original="top.wrapping_add(CAUSE_IP7).wrapping_add(self.cause % 32768)",
+        mutated="top.wrapping_add(self.cause % 32768)",
+    ),
+    MutantSpec(
+        mutant_id="M20_rdp_forget_scissor",
+        crate="rdp",
+        rel_path="src/cmd.rt",
+        function="exec_set_scissor",
+        invariant_class="explicit_ensures",
+        description="Treat an explicit scissor as unset",
+        original="rdp.scissor_set = true;",
+        mutated="rdp.scissor_set = false;",
     ),
 ]
 
@@ -821,7 +881,7 @@ def run_mutation_suite(
     clean_crates_snapshot: pathlib.Path,
     mutants_root: pathlib.Path,
 ) -> dict[str, Any]:
-    """Run all 14 isolated mutation-kill tests under `mutants_root`."""
+    """Run all 20 isolated mutation-kill tests under `mutants_root`."""
     ledger: list[dict[str, Any]] = []
     killed = 0
     total_sec = 0.0
@@ -919,8 +979,8 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
     if discovered != set(CRATES):
         raise ValueError(f"Audit crate inventory mismatch: {sorted(discovered ^ set(CRATES))}")
 
-    if sorted(m.crate for m in MUTANTS) != sorted([*CRATES, "cop0_tlb", "cop0_tlb"]):
-        raise ValueError("Expected one mutation per crate plus two Compare checks")
+    if sorted(m.crate for m in MUTANTS) != sorted([*CRATES, "rdp"] + ["cop0_tlb"] * 7):
+        raise ValueError("Expected one mutation per crate plus seven COP0 checks and a scissor check")
     if len({m.mutant_id for m in MUTANTS}) != len(MUTANTS):
         raise ValueError("Duplicate mutation ID")
 
@@ -966,7 +1026,7 @@ def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
         print("=== [4/5] Independent `antt-core --kernel both` Slow-Kernel Check ===", file=sys.stderr, flush=True)
         antt_core = run_antt_core_check(pathlib.Path(args.rattle_dir))
 
-        print("=== [5/5] 14 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
+        print("=== [5/5] 20 Deliberate Mutation-Kill Tests ===", file=sys.stderr, flush=True)
         if args.skip_mutations:
             mutations = {
                 "mutants_killed": 0,
@@ -1023,7 +1083,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--crates-root", default=str(default_crates), help="Path to rattlen64/crates directory")
     p.add_argument("--output", default=str(default_out), help="Output JSON report path, or '-' for stdout")
     p.add_argument("--rattle-dir", default=os.environ.get("MARACA_RATTLE_DIR", "/opt/rattle"), help="Rattle toolchain root directory")
-    p.add_argument("--skip-mutations", action="store_true", help="Skip the 14 mutation-kill tests")
+    p.add_argument("--skip-mutations", action="store_true", help="Skip the 20 mutation-kill tests")
     return p.parse_args(argv)
 
 

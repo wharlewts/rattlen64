@@ -186,6 +186,10 @@ impl Cop0 {
     pub fn write_compare(&mut self, val: u32)
         ensures {
             self.new.compare ≡ val
+                × self.new.compare_write_clocks ≡ 2
+                × self.new.count_write_clocks ≡ self.old.count_write_clocks
+                × self.new.count ≡ self.old.count
+                × self.new.count_half ≡ self.old.count_half
                 × self.new.cause ≡ (self.old.cause / 65536) * 65536 + self.old.cause % 32768
                 × (self.new.cause / 32768) % 2 ≡ 0
                 × self.new.wired ≡ self.old.wired
@@ -237,7 +241,30 @@ impl Cop0 {
     /// IP7 and inhibits equality during its write window (UNPINNED). Count
     /// writes never clear a previously latched timer interrupt.
     /// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
-    pub fn tick_pclock_rtl(&mut self) -> bool {
+    pub fn tick_pclock_rtl(&mut self) -> bool
+        ensures {
+            self.new.compare ≡ self.old.compare
+                × (0 < self.old.compare_write_clocks →
+                    self.new.compare_write_clocks + 1 ≡ self.old.compare_write_clocks
+                    × result ≡ false × self.new.cause ≡ self.old.cause)
+                × (0 < self.old.count_write_clocks →
+                    self.new.count_write_clocks + 1 ≡ self.old.count_write_clocks
+                    × self.new.count_half ≡ self.old.count_half × self.new.count ≡ self.old.count
+                    × result ≡ false × self.new.cause ≡ self.old.cause)
+                × ((self.old.count_write_clocks ≡ 0 × self.old.compare_write_clocks ≡ 0
+                    × self.old.count ≡ self.old.compare) → result ≡ true)
+                × (result ≡ true → self.old.count ≡ self.old.compare
+                    × (self.new.cause / 32768) % 2 ≡ 1
+                    × self.new.cause ≡ (self.old.cause / 65536) * 65536 + 32768 + self.old.cause % 32768)
+                × (result ≡ false → self.new.cause ≡ self.old.cause)
+                × (self.old.compare_write_clocks ≡ 0 → self.new.compare_write_clocks ≡ 0)
+                × (self.old.count_write_clocks ≡ 0 → self.new.count_write_clocks ≡ 0)
+                × ((self.old.count_write_clocks ≡ 0 × self.old.count_half ≡ true) →
+                    self.new.count_half ≡ false × self.new.count ≡ (self.old.count + 1) % 4294967296)
+                × ((self.old.count_write_clocks ≡ 0 × self.old.count_half ≡ false) →
+                    self.new.count_half ≡ true × self.new.count ≡ self.old.count)
+        }
+    {
         let inhibit = self.compare_write_clocks != 0;
         if inhibit {
             self.compare_write_clocks = self.compare_write_clocks.wrapping_sub(1);
@@ -248,7 +275,9 @@ impl Cop0 {
         }
         let hit = !inhibit && self.count == self.compare;
         if hit {
-            self.cause |= CAUSE_IP7;
+            // Replace bit 15 while exposing both preserved fields to the proof tactic.
+            let top = (self.cause / 65536).wrapping_mul(65536);
+            self.cause = top.wrapping_add(CAUSE_IP7).wrapping_add(self.cause % 32768);
         }
         if self.count_half {
             self.count_half = false;
