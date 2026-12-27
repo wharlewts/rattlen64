@@ -357,7 +357,18 @@ impl Rsp {
     }
 
     /// Signed 16-bit saturation of 48-bit accumulator lane `n` (middle slice `acc_mid`).
-    pub fn clamp_signed(&self, n: usize) -> u16 {
+    pub fn clamp_signed(&self, n: usize) -> u16
+        ensures {
+            (8 ≤ n → result ≡ 0)
+                × ((hi mid : ℕ) → n < 8
+                    → get_elem? self.now.acc_hi n ≡ Some hi
+                    → get_elem? self.now.acc_mid n ≡ Some mid
+                    → (hi * 65536 + mid < 32768 → result ≡ mid)
+                    × ((32768 ≤ hi * 65536 + mid × hi * 65536 + mid < 2147483648) → result ≡ 32767)
+                    × ((2147483648 ≤ hi * 65536 + mid × hi * 65536 + mid < 4294934528) → result ≡ 32768)
+                    × (4294934528 ≤ hi * 65536 + mid → result ≡ mid))
+        }
+    {
         if n >= 8 {
             return 0;
         }
@@ -373,7 +384,19 @@ impl Rsp {
     }
 
     /// Unsigned low-slice saturation of 48-bit accumulator lane `n` (`VMADL` / `VMADN`).
-    pub fn clamp_unsigned_lo(&self, n: usize) -> u16 {
+    pub fn clamp_unsigned_lo(&self, n: usize) -> u16
+        ensures {
+            (8 ≤ n → result ≡ 0)
+                × ((hi mid lo : ℕ) → n < 8
+                    → get_elem? self.now.acc_hi n ≡ Some hi
+                    → get_elem? self.now.acc_mid n ≡ Some mid
+                    → get_elem? self.now.acc_lo n ≡ Some lo
+                    → (hi * 65536 + mid < 32768 → result ≡ lo)
+                    × ((32768 ≤ hi * 65536 + mid × hi * 65536 + mid < 2147483648) → result ≡ 65535)
+                    × ((2147483648 ≤ hi * 65536 + mid × hi * 65536 + mid < 4294934528) → result ≡ 0)
+                    × (4294934528 ≤ hi * 65536 + mid → result ≡ lo))
+        }
+    {
         if n >= 8 {
             return 0;
         }
@@ -389,7 +412,17 @@ impl Rsp {
     }
 
     /// Unsigned fraction saturation of 48-bit accumulator lane `n` (`VMULU` / `VMACU`).
-    pub fn clamp_vmacu(&self, n: usize) -> u16 {
+    pub fn clamp_vmacu(&self, n: usize) -> u16
+        ensures {
+            (8 ≤ n → result ≡ 0)
+                × ((hi mid : ℕ) → n < 8
+                    → get_elem? self.now.acc_hi n ≡ Some hi
+                    → get_elem? self.now.acc_mid n ≡ Some mid
+                    → (hi * 65536 + mid < 32768 → result ≡ mid)
+                    × ((32768 ≤ hi * 65536 + mid × hi * 65536 + mid < 2147483648) → result ≡ 65535)
+                    × (2147483648 ≤ hi * 65536 + mid → result ≡ 0))
+        }
+    {
         if n >= 8 {
             return 0;
         }
