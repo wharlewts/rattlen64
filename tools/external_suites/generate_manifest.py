@@ -379,6 +379,8 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
                 "expected_benchmarks": m["expected_benchmarks"],
                 "recommended_runner": "nemu64_runner",
                 "default_cycles": m["default_cycles"],
+                # CPU now polls PI_STATUS during the IPL3 copy and transfers.
+                "pipeline_cycles": m["default_cycles"] + 40_000_000,
                 "detection": {
                     "mechanism": "isviewer_systembench",
                     "isv_write_len": "0xB3FF0014",

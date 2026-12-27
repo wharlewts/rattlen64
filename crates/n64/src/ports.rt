@@ -1,0 +1,102 @@
+//! Experimental PI service times. All latencies are UNPINNED.
+//! https://n64brew.dev/wiki/Peripheral_Interface
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/PI.vhd
+#![dialect(Rust)]
+use crate::N64;
+use rattlen64_bus::regs::PiRegs;
+use rattlen64_rcp_dma::{pi_dma_cart_to_rdram, pi_dma_rdram_to_cart};
+use rattlen64_rcp_dma::pi::{PI_STATUS_DMA_BUSY, PI_STATUS_ERROR};
+
+/// Remaining service is in RCP clocks. The transfer commits atomically at
+/// the last clock. This does not expose individual 128-byte buffer fills.
+pub struct Ports {
+    pi_remaining: u64,
+    pi_length: u32,
+    pi_to_ram: bool,
+}
+
+impl Ports {
+    pub fn new() -> Ports {
+        Ports { pi_remaining: 0, pi_length: 0, pi_to_ram: false }
+    }
+}
+
+/// Single-page Domain 1 word transaction, rounded to PClocks. Header
+/// fields are zero-based and the bus transfers one halfword per strobe.
+pub fn cart_clocks(pi: &PiRegs) -> u32 {
+    let pulse = (pi.bsd_dom1_pwd & 255).wrapping_add(1);
+    let release = (pi.bsd_dom1_rls & 3).wrapping_add(1);
+    let setup = (pi.bsd_dom1_lat & 255).wrapping_add(27);
+    let rcp = setup.wrapping_add(pulse.wrapping_add(release).wrapping_mul(2));
+    rcp.wrapping_add(rcp.wrapping_add(1) >> 1)
+}
+
+/// Estimate address setup per page, 16-bit transfers and buffer handoffs.
+/// The programmed domains control timing independently. The low address
+/// bits determine whether even a short transfer crosses a page boundary.
+fn dma_clocks(pi: &PiRegs, length: u32) -> u64 {
+    let addr = pi.cart_addr & 0xFFFF_FFFE;
+    let dom2 = (addr >= 0x0500_0000 && addr < 0x0600_0000)
+        || (addr >= 0x0800_0000 && addr < 0x1000_0000);
+    let lat = if dom2 { pi.bsd_dom2_lat } else { pi.bsd_dom1_lat };
+    let pwd = if dom2 { pi.bsd_dom2_pwd } else { pi.bsd_dom1_pwd };
+    let rls = if dom2 { pi.bsd_dom2_rls } else { pi.bsd_dom1_rls };
+    let pgs = if dom2 { pi.bsd_dom2_pgs } else { pi.bsd_dom1_pgs };
+    let shift = (pgs & 15).wrapping_add(2) & 31;
+    let offset = addr & (1u32 << shift).wrapping_sub(1);
+    let last = length & 0x00FF_FFFF;
+    let pages = (offset.wrapping_add(last) >> shift).wrapping_add(1);
+    let strobes = (last >> 1).wrapping_add(1);
+    let buffers = (last >> 7).wrapping_add(1);
+    let setup = (lat & 255).wrapping_add(15);
+    let beat = (pwd & 255).wrapping_add(rls & 3).wrapping_add(2);
+    (pages as u64).wrapping_mul(setup as u64)
+        .wrapping_add((strobes as u64).wrapping_mul(beat as u64))
+        .wrapping_add((buffers as u64).wrapping_mul(28))
+}
+
+fn finish_pi(n64: &mut N64, to_ram: bool, val: u32) {
+    if to_ram {
+        let _ = pi_dma_cart_to_rdram(&mut n64.bus, &mut n64.dma_log, val);
+    } else {
+        let _ = pi_dma_rdram_to_cart(&mut n64.bus, val);
+    }
+    n64.pi_dma_count = n64.pi_dma_count.wrapping_add(1);
+}
+
+pub fn start_pi(n64: &mut N64, to_ram: bool, val: u32) {
+    if !n64.power_on.pipeline_timing {
+        finish_pi(n64, to_ram, val);
+        return;
+    }
+    n64.ports.pi_remaining = dma_clocks(&n64.bus.pi, val);
+    n64.ports.pi_length = val;
+    n64.ports.pi_to_ram = to_ram;
+    n64.bus.pi.status |= PI_STATUS_DMA_BUSY;
+}
+
+/// Register writes during active DMA do not retarget the transfer.
+/// PI_STATUS reset is still accepted and cancels the pending completion.
+pub fn pi_write_blocked(n64: &mut N64, addr: u32) -> bool {
+    if n64.ports.pi_remaining == 0 { return false; }
+    if addr >= 0x0460_0000 && addr < 0x0460_0010 {
+        n64.bus.pi.status |= PI_STATUS_ERROR;
+        return true;
+    }
+    false
+}
+
+pub fn reset_pi(n64: &mut N64) {
+    n64.ports.pi_remaining = 0;
+}
+
+pub fn tick(n64: &mut N64) {
+    if n64.ports.pi_remaining != 0 {
+        n64.ports.pi_remaining = n64.ports.pi_remaining.wrapping_sub(1);
+        if n64.ports.pi_remaining == 0 {
+            let to_ram = n64.ports.pi_to_ram;
+            let length = n64.ports.pi_length;
+            finish_pi(n64, to_ram, length);
+        }
+    }
+}

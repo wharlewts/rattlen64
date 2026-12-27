@@ -197,6 +197,7 @@ pub fn rcp_edge(cycles: u64) -> bool {
 
 pub fn tick_rcp(n64: &mut N64) {
     if !rcp_edge(n64.cycles) { return; }
+    crate::ports::tick(n64);
     n64.rdp.clock = n64.rdp.clock.wrapping_add(1) & DPC_CTR_MASK;
     n64.bus.dp.clock = n64.rdp.clock;
     n64.rsp.cop0[12] = n64.rdp.clock;

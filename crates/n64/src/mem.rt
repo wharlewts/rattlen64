@@ -30,8 +30,8 @@ use rattlen64_cop0_tlb::{
 };
 use rattlen64_pif::{PIF_CMD_CIC_CHALLENGE, PIF_CMD_CLEAR_RAM, PIF_CMD_JOYBUS};
 use rattlen64_rcp_dma::{
-    mi_clear_intr, mi_raise_intr, mi_write_mask, mi_write_mode, pi_dma_cart_to_rdram,
-    pi_dma_rdram_to_cart, pi_write_status, si_clear_irq, si_dma_pif_to_rdram, si_dma_rdram_to_pif,
+    mi_clear_intr, mi_raise_intr, mi_write_mask, mi_write_mode, pi_write_status,
+    si_clear_irq, si_dma_pif_to_rdram, si_dma_rdram_to_pif,
     sp_clear_irq, sp_dma_rdram_to_sp, sp_dma_sp_to_rdram, MI_INTR_AI, MI_INTR_SP, MI_INTR_VI,
 };
 use rattlen64_vr4300::cop0::COP0_STATUS;
@@ -176,6 +176,7 @@ fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32 {
 /// non-coherent PI/SI/SP DMA engines and MI/VI/AI/DP/PIF state transitions.
 fn write_mmio_word(n64: &mut N64, phys: u32, val: u32) {
     let aligned = phys & !3u32;
+    if crate::ports::pi_write_blocked(n64, aligned) { return; }
     let region = (aligned >> 20) & 0x0F;
     if region == 0x1 {
         rdp_write_mmio_n64(n64, aligned & 0x1F, val);
@@ -198,15 +199,12 @@ fn write_mmio_word(n64: &mut N64, phys: u32, val: u32) {
             }
             0x0430_0000 => mi_write_mode(&mut n64.bus.mi, val),
             0x0430_000C => mi_write_mask(&mut n64.bus.mi, val),
-            0x0460_0008 => {
-                let _ = pi_dma_rdram_to_cart(&mut n64.bus, val);
-                n64.pi_dma_count = n64.pi_dma_count.wrapping_add(1);
+            0x0460_0008 => crate::ports::start_pi(n64, false, val),
+            0x0460_000C => crate::ports::start_pi(n64, true, val),
+            0x0460_0010 => {
+                if val & 1 != 0 { crate::ports::reset_pi(n64); }
+                pi_write_status(&mut n64.bus, val);
             }
-            0x0460_000C => {
-                let _ = pi_dma_cart_to_rdram(&mut n64.bus, &mut n64.dma_log, val);
-                n64.pi_dma_count = n64.pi_dma_count.wrapping_add(1);
-            }
-            0x0460_0010 => pi_write_status(&mut n64.bus, val),
             0x0480_0004 => si_read_dma_n64(n64, val),
             0x0480_0010 => si_write_dma_n64(n64, val),
             0x0480_0018 => si_clear_irq(&mut n64.bus),
@@ -262,7 +260,9 @@ fn cart_write_latch(n64: &mut N64, latched: u32) {
     if (n64.bus.pi.status & 0x02) == 0 {
         n64.bus.pi.io_latch = latched;
         n64.bus.pi.status |= 0x02;
-        n64.bus.pi.io_busy_ticks = 160;
+        n64.bus.pi.io_busy_ticks = if n64.power_on.pipeline_timing {
+            crate::ports::cart_clocks(&n64.bus.pi)
+        } else { 160 };
     }
 }
 
@@ -481,6 +481,11 @@ fn translate_access(
     let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
     if ok && n64.power_on.pipeline_timing && !write && !t.cached && t.phys < RDRAM_REGION_END {
         crate::pipeline::rdram(n64, t.phys, false);
+    } else if ok && n64.power_on.pipeline_timing && !write && is_cart_rom(t.phys)
+        && (n64.bus.pi.status & 2) == 0
+    {
+        let cost = crate::ports::cart_clocks(&n64.bus.pi);
+        crate::pipeline::stall(n64, cost);
     }
     (ok, t)
 }

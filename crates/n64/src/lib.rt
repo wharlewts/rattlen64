@@ -20,6 +20,7 @@ mod cycle;
 pub mod mem;
 pub mod power_on;
 mod pipeline;
+mod ports;
 pub mod interlocks;
 pub mod rdp_ops;
 pub mod rsp_ops;
@@ -78,6 +79,7 @@ pub struct N64 {
     pub emux_log: Vec<u8>,
     pub cop2_latch: u64,
     pub pending_load: u32,
+    ports: ports::Ports,
     pub rdram_service: u32,
     pub interlocks: interlocks::Interlocks,
     pub decoded_valid: bool,
@@ -356,6 +358,7 @@ impl N64 {
             emux_log: Vec::new(),
             cop2_latch: 0,
             pending_load: 0,
+            ports: ports::Ports::new(),
             rdram_service: 0,
             interlocks: interlocks::Interlocks::new(),
             decoded_valid: false,
