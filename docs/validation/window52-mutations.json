@@ -1,0 +1,41 @@
+{
+  "tree": "34ac409cd867965c671fa1f9c51ef244fb8f26c469bda871908830dda48c394c",
+  "cases": [
+    {
+      "window": 47,
+      "crate": "vr4300",
+      "function": "raise_exception",
+      "rejected": true
+    },
+    {
+      "window": 48,
+      "crate": "rcp_dma",
+      "function": "vi_advance_line",
+      "rejected": true
+    },
+    {
+      "window": 49,
+      "crate": "rcp_dma",
+      "function": "sp_dma_sp_to_rdram",
+      "rejected": true
+    },
+    {
+      "window": 50,
+      "crate": "bits",
+      "function": "f32_cmp_eq",
+      "rejected": true
+    },
+    {
+      "window": 51,
+      "crate": "rsp",
+      "function": "exec_vsar",
+      "rejected": true
+    },
+    {
+      "window": 52,
+      "crate": "n64",
+      "function": "sample_interrupt",
+      "rejected": true
+    }
+  ]
+}

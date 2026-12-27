@@ -71,7 +71,7 @@ sandbox.
 python3 tools/verify_cleanroom/proof_jobs.py /tmp/proof-batch \
   --crate bits --crate bus --crate rsp --workers 2 --threads 2
 python3 tools/verify_cleanroom/check_dashboard.py \
-  docs/validation/window46.json docs/validation/windows35-46.csv
+  docs/validation/window52.json docs/validation/windows47-52.csv
 ```
 
 Inspect jobs.json and individual logs for failures. Retry a failing crate
@@ -79,3 +79,9 @@ with a new output directory. A successful job is a candidate. The dashboard
 checker detects changes in source, clause counts, mutation inventory and
 replay policy. It trusts supplied reports and cannot authenticate them.
 Use the full audit and both-kernel replay for release.
+
+The full audit runs serially by default. Set RATTLE_AUDIT_WORKERS to the
+number of independent build or mutation slots available. Each positive
+job copies the clean snapshot and uses a fresh cache. Each mutant also
+has a separate workspace and cache. Reports preserve inventory order.
+The time totals sum job durations, which can overlap.

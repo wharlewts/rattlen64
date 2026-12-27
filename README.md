@@ -14,9 +14,10 @@
 
 | Check | Result | Rate |
 |---|---:|---:|
-| [Audited console crates](docs/windows35-46.md#release-checks) | 12 / 12 | 100% |
-| [Mutation checks](docs/windows35-46.md#release-checks) | 25 / 25 | 100% |
-| [Functions with explicit postconditions](docs/windows35-46.md#window-35-inventory) | 218 / 782 | 27.9% |
+| [Audited console crates](docs/windows47-52.md#release-checks) | 12 / 12 | 100% |
+| [Mutation checks](docs/windows47-52.md#release-checks) | 25 / 25 | 100% |
+| [Functions with explicit postconditions](docs/windows47-52.md#formal-scope) | 264 / 785 | 33.6% |
+| [Transition mutations](docs/validation/window52-mutations.json) | 6 / 6 | 100% |
 | [Quick suite](docs/pipeline-validation.md), pipeline | 6,395 / 6,395 | 100% |
 | [External images](docs/validation/external.csv), pipeline | 240 / 249 | 96.4% |
 | External images, default | 235 / 249 | 94.4% |
@@ -25,8 +26,14 @@
 | [Window 23 warm COP2 attempts](docs/window23.md), pipeline, complete records | 12 / 66 | 18.2% |
 | [Window 22 warm timer attempts](docs/window22.md), pipeline, complete records | 0 / 42 | 0% |
 | [Warm triangle records](docs/window31.md), both modes | 315 / 315 | 100% |
+| [Warm SP polling and Count pairs](docs/window49.md), either mode | 0 / 324 | 0% |
 | [Warm DMA timing records](docs/window32.md), either mode | 0 / 36 | 0% |
 | [Window 28 warm timer traces](docs/window28.md), pipeline | 0 / 45 | 0% |
+
+[Windows 47–52](docs/windows47-52.md) corrected the reported range of a
+wrapped SP transfer and added proofs of interrupt sampling, register
+effects and floating-point helpers. [New console measurements](docs/window49.md)
+show that the model returns idle too early for SP DMA.
 
 The warm probes target known discrepancies. One differing field counts as a failed complete trace. [See the validation report](docs/window34.md).
 
@@ -61,7 +68,7 @@ weighted equally. It measures completed proof milestones. The effort required fo
 
 | Proof milestone | Status | Evidence or work remaining |
 |---|---|---|
-| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 782 functions, 25/25 mutation checks and 8,660 modules replayed per kernel |
+| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 785 functions, 25/25 mutation checks and 8,687 modules replayed per kernel |
 | Specify observable hardware behavior independently | Partial | Define the reference state, allowed inputs, reset classes, undefined values and timing tolerances |
 | Establish the reference against silicon | Partial | Reconcile timer, COP2 and rendering discrepancies and repeat selected probes from physical cold boot |
 | Prove subsystem equivalence | Open | Relate the initial states and show each modeled transition preserves the reference relation |
