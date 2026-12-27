@@ -19,57 +19,100 @@ use crate::{
 pub const F64_QNAN: u64 = 0x7FF7_FFFF_FFFF_FFFF;
 
 /// IEEE-754 double-precision sign bit (0 or 1).
-pub fn f64_sign(bits: u64) -> u64 {
+pub fn f64_sign(bits: u64) -> u64
+    ensures { result ≡ bits / 9223372036854775808 }
+{
     (bits >> 63) & 1
 }
 
 /// IEEE-754 double-precision 11-bit biased exponent (0..2047).
-pub fn f64_exp(bits: u64) -> u64 {
+pub fn f64_exp(bits: u64) -> u64
+    ensures { result ≡ (bits / 4503599627370496) % 2048 }
+{
     (bits >> 52) & 0x7FF
 }
 
 /// IEEE-754 double-precision 52-bit fraction field.
-pub fn f64_frac(bits: u64) -> u64 {
+pub fn f64_frac(bits: u64) -> u64
+    ensures { result ≡ bits % 4503599627370496 }
+{
     bits & 0x000F_FFFF_FFFF_FFFF
 }
 
 /// Returns true iff `bits` encodes an IEEE-754 double-precision NaN.
-pub fn f64_is_nan(bits: u64) -> bool {
+pub fn f64_is_nan(bits: u64) -> bool
+    ensures {
+        (9218868437227405312 < bits % 9223372036854775808 → result ≡ true)
+            × (bits % 9223372036854775808 ≤ 9218868437227405312 → result ≡ false)
+    }
+{
     f64_exp(bits) == 0x7FF && f64_frac(bits) != 0
 }
 
 /// Returns true iff `bits` encodes a MIPS III IEEE-754-1985 double-precision signaling NaN (bit 51 = 1).
-pub fn f64_is_snan(bits: u64) -> bool {
+pub fn f64_is_snan(bits: u64) -> bool
+    ensures {
+        (9221120237041090560 ≤ bits % 9223372036854775808 → result ≡ true)
+            × (bits % 9223372036854775808 < 9221120237041090560 → result ≡ false)
+    }
+{
     f64_exp(bits) == 0x7FF && (bits & 0x0008_0000_0000_0000) != 0
 }
 
 /// Returns true iff `bits` encodes +Inf or -Inf.
-pub fn f64_is_inf(bits: u64) -> bool {
+pub fn f64_is_inf(bits: u64) -> bool
+    ensures {
+        (bits % 9223372036854775808 ≡ 9218868437227405312 → result ≡ true)
+            × (bits % 9223372036854775808 < 9218868437227405312 → result ≡ false)
+            × (9218868437227405312 < bits % 9223372036854775808 → result ≡ false)
+    }
+{
     f64_exp(bits) == 0x7FF && f64_frac(bits) == 0
 }
 
 /// Returns true iff `bits` encodes +0.0 or -0.0.
-pub fn f64_is_zero(bits: u64) -> bool {
+pub fn f64_is_zero(bits: u64) -> bool
+    ensures {
+        (bits % 9223372036854775808 ≡ 0 → result ≡ true)
+            × (0 < bits % 9223372036854775808 → result ≡ false)
+    }
+{
     (bits & 0x7FFF_FFFF_FFFF_FFFF) == 0
 }
 
 /// Returns true iff `bits` encodes a subnormal double-precision float.
-pub fn f64_is_subnormal(bits: u64) -> bool {
+pub fn f64_is_subnormal(bits: u64) -> bool
+    ensures {
+        ((0 < bits % 9223372036854775808 × bits % 9223372036854775808 < 4503599627370496) → result ≡ true)
+            × (bits % 9223372036854775808 ≡ 0 → result ≡ false)
+            × (4503599627370496 ≤ bits % 9223372036854775808 → result ≡ false)
+    }
+{
     f64_exp(bits) == 0 && f64_frac(bits) != 0
 }
 
 /// IEEE-754 double-precision absolute value (clears sign bit).
-pub fn f64_abs(bits: u64) -> u64 {
+pub fn f64_abs(bits: u64) -> u64
+    ensures { result ≡ bits % 9223372036854775808 }
+{
     bits & 0x7FFF_FFFF_FFFF_FFFF
 }
 
 /// IEEE-754 double-precision negation (flips sign bit).
-pub fn f64_neg(bits: u64) -> u64 {
+pub fn f64_neg(bits: u64) -> u64
+    ensures { result ≡ (bits + 9223372036854775808) % 18446744073709551616 }
+{
     bits ^ 0x8000_0000_0000_0000
 }
 
 /// VR4300i FCSR flush-to-zero helper for subnormal f64 values.
-pub fn f64_flush_subnormal(bits: u64, fs_enabled: bool) -> u64 {
+pub fn f64_flush_subnormal(bits: u64, fs_enabled: bool) -> u64
+    ensures {
+        ((fs_enabled ≡ true × bits % 9223372036854775808 < 4503599627370496) → result ≡ (bits / 9223372036854775808) * 9223372036854775808)
+            × (fs_enabled ≡ false → result ≡ bits)
+            × (4503599627370496 ≤ bits % 9223372036854775808 → result ≡ bits)
+    }
+{
     if fs_enabled && f64_is_subnormal(bits) {
         bits & 0x8000_0000_0000_0000
     } else {

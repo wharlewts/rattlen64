@@ -107,24 +107,36 @@ pub fn be_u32(b0: u8, b1: u8, b2: u8, b3: u8) -> u32
 }
 
 /// IEEE-754 single-precision sign bit (0 or 1).
-pub fn f32_sign(bits: u32) -> u32 {
+pub fn f32_sign(bits: u32) -> u32
+    ensures { result ≡ bits / 2147483648 }
+{
     (bits >> 31) & 1
 }
 
 /// IEEE-754 single-precision biased exponent (0..255).
-pub fn f32_exp(bits: u32) -> u32 {
+pub fn f32_exp(bits: u32) -> u32
+    ensures { result ≡ (bits / 8388608) % 256 }
+{
     (bits >> 23) & 0xFF
 }
 
 /// IEEE-754 single-precision 23-bit fraction field.
-pub fn f32_frac(bits: u32) -> u32 {
+pub fn f32_frac(bits: u32) -> u32
+    ensures { result ≡ bits % 8388608 }
+{
     bits & 0x007F_FFFF
 }
 
 /// VR4300i FCSR flush-to-zero (`FPCSR_FS`) helper for subnormal f32 values.
 /// Per the NEC VR4300 User's Manual (FCSR = FPCSR_FS | FPCSR_EV),
 /// subnormal results (exp == 0, frac != 0) flush to signed zero when FS=1.
-pub fn f32_flush_subnormal(bits: u32, fs_enabled: bool) -> u32 {
+pub fn f32_flush_subnormal(bits: u32, fs_enabled: bool) -> u32
+    ensures {
+        ((fs_enabled ≡ true × bits % 2147483648 < 8388608) → result ≡ (bits / 2147483648) * 2147483648)
+            × (fs_enabled ≡ false → result ≡ bits)
+            × (8388608 ≤ bits % 2147483648 → result ≡ bits)
+    }
+{
     if fs_enabled && f32_exp(bits) == 0 && f32_frac(bits) != 0 {
         bits & 0x8000_0000
     } else {
@@ -133,37 +145,68 @@ pub fn f32_flush_subnormal(bits: u32, fs_enabled: bool) -> u32 {
 }
 
 /// Returns true iff `bits` encodes an IEEE-754 single-precision NaN.
-pub fn f32_is_nan(bits: u32) -> bool {
+pub fn f32_is_nan(bits: u32) -> bool
+    ensures {
+        (2139095040 < bits % 2147483648 → result ≡ true)
+            × (bits % 2147483648 ≤ 2139095040 → result ≡ false)
+    }
+{
     f32_exp(bits) == 0xFF && f32_frac(bits) != 0
 }
 
 /// Returns true iff `bits` encodes a MIPS III IEEE-754-1985 single-precision signaling NaN (bit 22 = 1).
-pub fn f32_is_snan(bits: u32) -> bool {
+pub fn f32_is_snan(bits: u32) -> bool
+    ensures {
+        (2143289344 ≤ bits % 2147483648 → result ≡ true)
+            × (bits % 2147483648 < 2143289344 → result ≡ false)
+    }
+{
     f32_exp(bits) == 0xFF && (bits & 0x0040_0000) != 0
 }
 
 /// Returns true iff `bits` encodes +Inf or -Inf.
-pub fn f32_is_inf(bits: u32) -> bool {
+pub fn f32_is_inf(bits: u32) -> bool
+    ensures {
+        (bits % 2147483648 ≡ 2139095040 → result ≡ true)
+            × (bits % 2147483648 < 2139095040 → result ≡ false)
+            × (2139095040 < bits % 2147483648 → result ≡ false)
+    }
+{
     f32_exp(bits) == 0xFF && f32_frac(bits) == 0
 }
 
 /// Returns true iff `bits` encodes +0.0 or -0.0.
-pub fn f32_is_zero(bits: u32) -> bool {
+pub fn f32_is_zero(bits: u32) -> bool
+    ensures {
+        (bits % 2147483648 ≡ 0 → result ≡ true)
+            × (0 < bits % 2147483648 → result ≡ false)
+    }
+{
     (bits & 0x7FFF_FFFF) == 0
 }
 
 /// Returns true iff `bits` encodes a subnormal single-precision float.
-pub fn f32_is_subnormal(bits: u32) -> bool {
+pub fn f32_is_subnormal(bits: u32) -> bool
+    ensures {
+        ((0 < bits % 2147483648 × bits % 2147483648 < 8388608) → result ≡ true)
+            × (bits % 2147483648 ≡ 0 → result ≡ false)
+            × (8388608 ≤ bits % 2147483648 → result ≡ false)
+    }
+{
     f32_exp(bits) == 0 && f32_frac(bits) != 0
 }
 
 /// IEEE-754 single-precision absolute value (clears sign bit).
-pub fn f32_abs(bits: u32) -> u32 {
+pub fn f32_abs(bits: u32) -> u32
+    ensures { result ≡ bits % 2147483648 }
+{
     bits & 0x7FFF_FFFF
 }
 
 /// IEEE-754 single-precision negation (flips sign bit).
-pub fn f32_neg(bits: u32) -> u32 {
+pub fn f32_neg(bits: u32) -> u32
+    ensures { result ≡ (bits + 2147483648) % 4294967296 }
+{
     bits ^ 0x8000_0000
 }
 
@@ -199,7 +242,19 @@ pub fn shr_sticky_u64(val: u64, shift: u32) -> u64 {
 
 /// IEEE-754 / VR4300i rounding increment (0 or 1).
 /// `rm`: 0=RN (nearest-even), 1=RZ (toward zero), 2=RP (+inf), 3=RM (-inf).
-pub fn round_inc(sign: u32, lsb: u32, guard: u32, sticky: u32, rm: u32) -> u32 {
+pub fn round_inc(sign: u32, lsb: u32, guard: u32, sticky: u32, rm: u32) -> u32
+    ensures {
+        ((rm % 4 ≡ 0 × 0 < guard × 0 < sticky + lsb) → result ≡ 1)
+            × ((rm % 4 ≡ 0 × guard ≡ 0) → result ≡ 0)
+            × ((rm % 4 ≡ 0 × sticky + lsb ≡ 0) → result ≡ 0)
+            × (rm % 4 ≡ 1 → result ≡ 0)
+            × (guard + sticky ≡ 0 → result ≡ 0)
+            × ((rm % 4 ≡ 2 × sign ≡ 0 × 0 < guard + sticky) → result ≡ 1)
+            × ((rm % 4 ≡ 2 × 0 < sign) → result ≡ 0)
+            × ((rm % 4 ≡ 3 × 0 < sign × 0 < guard + sticky) → result ≡ 1)
+            × ((rm % 4 ≡ 3 × sign ≡ 0) → result ≡ 0)
+    }
+{
     let mode = rm & 3;
     let inexact = (guard | sticky) != 0;
     if mode == 0 {
