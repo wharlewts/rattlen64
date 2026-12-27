@@ -3,7 +3,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.pRSP.all;
 use std.textio.all;
-entity bench is generic(op:natural:=28; gap:natural:=0; dest:natural:=3; mul:natural:=6; restart:boolean:=false; paired:boolean:=false); end;
+entity bench is generic(op:natural:=28; gap:natural:=0; dest:natural:=3; mul:natural:=6; restart:boolean:=false; paired:boolean:=false; tasks:positive:=1); end;
 architecture test of bench is
 signal clk,ce,rst,halt:std_logic:='0';
 signal second:boolean:=false;
@@ -13,27 +13,31 @@ signal da,di,dout:tDMEMarray;
 signal we:std_logic_vector(15 downto 0);
 signal entry:unsigned(11 downto 0):=x"000";
 type image_t is array(0 to 351) of std_logic_vector(7 downto 0);
-impure function load_image return image_t is
+type suite_t is array(0 to tasks-1) of image_t;
+signal current_task:natural range 0 to tasks-1:=0;
+impure function load_image return suite_t is
  file src:text;
  variable line_in:line;
- variable buf:image_t:=(others=>x"00");
+ variable buf:suite_t:=(others=>(others=>x"00"));
 begin
  if paired then
   file_open(src,"task.hex",read_mode);
   for i in buf'range loop
-   readline(src,line_in);
-   hread(line_in,buf(i));
+   for j in image_t'range loop
+    readline(src,line_in);
+    hread(line_in,buf(i)(j));
+   end loop;
   end loop;
   assert endfile(src) severity failure;
   file_close(src);
  end if;
  return buf;
 end;
-constant image:image_t:=load_image;
+constant suite:suite_t:=load_image;
 -- 0..4 seed sources and multiply operands. VMUDM issues at 6 or 11.
 -- LQV V1 and V2 issue at 12 and 13, then 0..4 scalar NOPs.
 -- VSAR reads all three slices. SQV exports those and V1..V3.
-function word(i:integer; resumed:boolean) return std_logic_vector is
+function word(i:integer; resumed:boolean; image:image_t) return std_logic_vector is
  variable w:std_logic_vector(31 downto 0):=(others=>'0');
 begin
  if paired then
@@ -110,15 +114,16 @@ dut: entity work.RSP_core port map (
   ss_regs_data=>x"00000000");
 process(clk)
  variable data:std_logic_vector(127 downto 0);
+ variable first:integer;
 begin
  if rising_edge(clk) then
-  inst<=word(to_integer(unsigned(a)),second);
+  inst<=word(to_integer(unsigned(a)),second,suite(current_task));
   for i in 0 to 15 loop
    di(i)<=x"00";
    if paired then
     if not is_x(da(i)) then
      if unsigned(da(i))<12 then
-      di(i)<=image(160+16*to_integer(unsigned(da(i)))+i);
+      di(i)<=suite(current_task)(160+16*to_integer(unsigned(da(i)))+i);
      end if;
     end if;
    elsif i mod 2=1 then
@@ -138,11 +143,16 @@ begin
    end if;
   end loop;
   if we/=x"0000" and ce='1' then
+   first:=-1;
+   data:=(others=>'0');
    for i in 0 to 15 loop
-    assert da(i)=da(0) severity failure;
-    data(127-8*i downto 120-8*i):=dout(i);
+    if we(i)='1' then
+     if first=-1 then first:=i; end if;
+     assert da(i)=da(first) severity failure;
+     data(127-8*i downto 120-8*i):=dout(i);
+    end if;
    end loop;
-   report "STORE "&to_hstring(da(0))&" "&to_hstring(we)&" "&to_hstring(data);
+   report "STORE "&to_hstring(da(first))&" "&to_hstring(we)&" "&to_hstring(data);
   end if;
   if halt='1' and ce='1' then report "HALT"; end if;
  end if;
@@ -151,10 +161,20 @@ process
  variable resume_at:integer:=-1;
 begin
  rst<='1';
- for i in 0 to 79 loop
+ for i in 0 to 80*tasks-1 loop
  if i=4 then rst<='0'; ce<='1'; end if;
   if i=resume_at then ce<='1'; end if;
   wait for 3 ns; clk<='1'; wait for 3 ns; clk<='0';
+  if tasks>1 then
+   if halt='1' and ce='1' then
+    report "ROW "&integer'image(current_task);
+    exit when current_task=tasks-1;
+    current_task<=current_task+1;
+    ce<='0';
+    resume_at:=i+9;
+   end if;
+   next;
+  end if;
   if halt='1' and restart and not second then
    if paired then entry<=x"030"; end if;
    second<=true;
