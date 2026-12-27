@@ -33,7 +33,7 @@ failures to two. Both remaining failures depend on timer state in
 standalone COP0. See the [pipeline validation report](docs/pipeline-validation.md)
 for images, limits, order controls and unresolved results, and the
 [earlier validation report](docs/emulator-validation.md) for the baseline.
-See the [Window 16 results](docs/window16.md) for the latest controls and proof replay.
+See [Window 17](docs/window17.md) for the latest timing and rendering controls and [Window 16](docs/window16.md) for the proof replay.
 
 - The upstream and combined base suites passed 4,742 and 4,746 checks respectively.
 - The external inventory passed 237/249 images with `--pipeline` and 235/249 by default. Pipeline passes include 123/125 core PeterLemon tests, 55/65 extra tests and all 52 n64-tests boot variants.

@@ -238,3 +238,30 @@ python3 tools/external_suites/coverage_control.py \
 The script checks four input digests and compares source and output bytes
 in both modes. A successful diagnostic can still report pixel mismatches.
 See [Window 16](../../docs/window16.md) for the unresolved differences.
+
+## Window 17 controls
+
+Build the pipeline-capable runner and supply the pinned
+`cop0hazard_only.z64` and `count-last.z64` from the
+[order experiment](../../docs/validation/timer-order.csv). Choose a
+new output directory. The driver keeps both original images intact.
+It writes the Compare instruction to temporary copies only.
+
+```sh
+python3 tools/external_suites/timer_order.py \
+  --roms /path/to/probes --runner tools/nemu64_runner/target/release/nemu64_runner \
+  --out /tmp/order-run
+```
+
+Exit zero means all eight outcomes matched the predictions, including
+the expected guest failures. Check `summary.json` for the observed
+Cause pairs, steps, hashes and IP7 transitions.
+
+An independent ROM-free control uses GHDL with VHDL-2008 and a local
+[N64_MiSTer checkout](https://github.com/MiSTer-devel/N64_MiSTer/tree/5725381706e0710c1eb6d38b46f6675fc05a12ce).
+Run `python3 tools/external_suites/rtl_timer.py /path/to/N64_MiSTer`.
+The script checks all five source hashes, substitutes a zero output for
+the unused TLB RAM, and simulates COP0 in a temporary directory. Output
+columns are rising edge, destination register (zero for no write), data,
+Count and Compare in hex, IP7 and IRQ. See [the report](../../docs/window17.md)
+for assumptions and the separate [VI pattern checks](../../docs/rdp17.md).

@@ -56,11 +56,9 @@ def evaluate(log, offset, limit):
 COMPARE_PC = (0xFFFFFFFF80023758, 0xFFFFFFFF800235F0, 0xFFFFFFFF8002348C)
 
 
-def trace_rows(stderr, steps, mode, target=None):
-    """Reject partial traces. Step numbers are zero-based CPU boundaries."""
-    rows = []
+def timer_events(stderr, steps):
+    """Parse the bounded trace shared by the timer controls."""
     last = -1
-    writes = []
     pattern = (r"TIMER step=(\d+) pc=([A-F0-9]{16}) clocks=(\d+) count=(\d+) "
                r"half=(true|false) compare=(\d+) ip7=([01]) next_count=(\d+) "
                r"next_half=(true|false) next_compare=(\d+) next_ip7=([01]) "
@@ -70,12 +68,20 @@ def trace_rows(stderr, steps, mode, target=None):
         if not match or not last < int(match[1]) < steps:
             raise ValueError("invalid, truncated or unordered timer trace")
         last = int(match[1])
+        yield match
+
+
+def trace_rows(stderr, steps, mode, target=None):
+    """Reject partial traces. Step numbers are zero-based CPU boundaries."""
+    rows = []
+    writes = []
+    for match in timer_events(stderr, steps):
         pc = int(match[2], 16)
         if pc in COMPARE_PC and (match[13] != "0" or match[6] != match[10]):
             if pc != COMPARE_PC[mode]:
                 raise ValueError("Compare write at wrong layout PC")
             writes.append(int(match[10]))
-        rows.append(line)
+        rows.append(match[0])
     if not rows:
         raise ValueError("no timer transitions recorded")
     if not writes or (target is not None and target != writes[-1]):

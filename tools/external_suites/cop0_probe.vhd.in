@@ -1,0 +1,44 @@
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use work.pexport.all;
+entity tb is end;
+architecture probe of tb is
+signal clk,rst,sr,we,irq : std_logic := '0';
+signal idx : unsigned(4 downto 0);
+signal val : unsigned(63 downto 0);
+signal regs : tExportRegs;
+begin
+dut: entity work.cpu_cop0 port map (
+@PINS@);
+process
+ procedure tick(reg : natural := 0; data : natural := 0) is
+ begin
+  idx <= to_unsigned(reg,5); val <= to_unsigned(data,64);
+  if reg=0 then we <= '0'; else we <= '1'; end if;
+  wait for 3 ns;
+  clk <= '1'; wait for 2 ns; clk <= '0';
+  wait for 2 ns;
+  report "ROW " & integer'image(reg) & " " & integer'image(data) & " " &
+   to_hstring(regs(9)(31 downto 0)) & " " & to_hstring(regs(11)(31 downto 0)) &
+   " " & std_logic'image(regs(13)(15)) & " " & std_logic'image(irq);
+ end procedure;
+begin
+ sr <= '1'; tick; tick; sr <= '0'; rst <= '1'; tick; rst <= '0';
+ tick(12,32769);
+ tick(9,100); tick(11,0);
+ for i in 1 to 5 loop tick; end loop;
+ tick(9,0);
+ for i in 1 to 7 loop tick; end loop;
+ tick(9,100); tick; tick(11,0); tick;
+ for phase in 0 to 1 loop
+  for delta in -1 to 1 loop
+   tick(9,100); tick(11,0); tick; tick;
+   if phase=1 then tick; end if;
+   tick(11,100+delta);
+   for i in 1 to 5 loop tick; end loop;
+  end loop;
+ end loop;
+ wait;
+end process;
+end;

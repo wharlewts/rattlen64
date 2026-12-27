@@ -9,9 +9,12 @@
 //! - T06: 32x32 fixed-point MAC sequence (VMUDL/VMADM/VMADN/VMADH), VSUBC+VSUB, VCH+VCL, VCR, double-precision VRCPH+VRCPL
 //! - T07: A second VRCPL consumes no stale high half
 //! - T08: Paired SQV/SRV across the DMEM boundary at all byte and element offsets
+//! - T09: LQV spacing, duplicate loads and MTC2 overwrite
+//! - T10: Reserved vector operations after multiply, with and without LQV and register aliasing
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
+mod reserved;
 use rattlen64_rsp::Rsp;
 
 fn enc_r(rs: u32, rt: u32, rd: u32, sa: u32, funct: u32) -> u32 {
@@ -425,8 +428,10 @@ fn main() {
     println!("RSP_SMOKE T08_STORE_WRAP: {}", if t8 { "PASS" } else { "FAIL" });
     let t9 = test_lqv_spacing();
     println!("RSP_SMOKE T09_LQV_SPACING: {}", if t9 { "PASS" } else { "FAIL" });
-    if t9 && t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 {
-        println!("RSP_SMOKE ALL 9/9 PASSED");
+    let t10 = reserved::check();
+    println!("RSP_SMOKE T10_RESERVED_ACC: {}", if t10 { "PASS" } else { "FAIL" });
+    if t10 && t9 && t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 {
+        println!("RSP_SMOKE ALL 10/10 PASSED");
     } else {
         println!("RSP_SMOKE FAILED");
     }

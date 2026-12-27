@@ -1,0 +1,94 @@
+//! Synthetic controls for the UNPINNED timing hypothesis. See docs/rsp17.md.
+//! The upstream sequence places NOPs before selected reserved functions.
+//! https://github.com/thelemmy/nemu64-test/blob/f53165dafa82e8fccf516527f797e8a7a9e4988d/src/tests/rsp/op_vector_arithmetic.rs#L798-L805
+#![dialect(Rust)]
+
+use crate::{enc_ls2, enc_r, enc_vc};
+use rattlen64_rsp::Rsp;
+
+// VMUDM computes (-3) * 0x7001 = 0xFFFF_FFFE_AFFD in 48 bits.
+// The NOP arm seeds the same result. Both arrive at identical operands.
+fn prepare(r: &mut Rsp, shape: u32, gap: u32, multiply: bool) {
+    r.vpr[3] = [0x5555u16; 8];
+    r.vpr[4] = [0xFFFDu16; 8];
+    r.vpr[5] = [0x7001u16; 8];
+    for i in 0usize..8 {
+        let a = 4u16.wrapping_add(i as u16);
+        let b = 32u16.wrapping_add(i as u16);
+        r.vpr[1][i] = if shape == 0 { a } else { 1 };
+        r.vpr[2][i] = if shape == 0 { b } else { 8 };
+        r.dmem[2 * i + 1] = a as u8;
+        r.dmem[2 * i + 17] = b as u8;
+    }
+    // Slots 0..8 initially contain scalar NOPs. Measure at slot 9.
+    let last = 8u32.wrapping_sub(gap);
+    if shape != 0 {
+        r.write_imem_u32(last.wrapping_sub(1) << 2, enc_ls2(0x32, 0, 1, 4, 0, 0));
+        r.write_imem_u32(last << 2, enc_ls2(0x32, 0, 2, 4, 0, 1));
+    }
+    if multiply {
+        let pos = if shape == 0 { last } else if shape == 1 { 0 } else { last.wrapping_sub(2) };
+        r.write_imem_u32(pos << 2, enc_vc(0, 5, 4, 6, 0x05));
+    } else {
+        r.acc_hi = [0xFFFFu16; 8];
+        r.acc_mid = [0xFFFEu16; 8];
+        r.acc_lo = [0xAFFDu16; 8];
+        r.vpr[6] = [0xFFFEu16; 8];
+    }
+}
+
+fn expected_low(op: u32, gap: u32, lane: u16, early: bool) -> u16 {
+    if op == 0x3F { return 0xAFFD; }
+    if early && op < 0x20 {
+        if gap == 0 { return 9; }
+        if gap == 1 { return 12u16.wrapping_add(lane); }
+    }
+    36u16.wrapping_add(lane << 1)
+}
+
+fn check_case(op: u32, vd: u32, shape: u32, gap: u32, mul: bool, pipeline: bool) -> bool {
+    let mut r = Rsp::new();
+    r.pipeline_timing = pipeline;
+    prepare(&mut r, shape, gap, mul);
+    r.write_imem_u32(36, enc_vc(0, 2, 1, vd, op));
+    r.write_imem_u32(40, enc_vc(8, 0, 0, 10, 0x1D));
+    r.write_imem_u32(44, enc_vc(9, 0, 0, 11, 0x1D));
+    r.write_imem_u32(48, enc_vc(10, 0, 0, 12, 0x1D));
+    r.write_imem_u32(52, enc_r(0, 0, 0, 0, 0x0D));
+    r.unhalt();
+    if r.run(9) != 9 { return false; }
+    for i in 0usize..8 {
+        if r.vpr[1][i] != 4u16.wrapping_add(i as u16) || r.vpr[2][i] != 32u16.wrapping_add(i as u16)
+            || r.vpr[6][i] != 0xFFFE || r.acc_hi[i] != 0xFFFF || r.acc_mid[i] != 0xFFFE
+            || r.acc_lo[i] != 0xAFFD { return false; }
+    }
+    if r.run(5) != 5 || !r.halted { return false; }
+    for i in 0usize..8 {
+        let low = expected_low(op, gap, i as u16, pipeline && shape != 0);
+        let a = if vd == 1 && op != 0x3F { 0 } else { 4u16.wrapping_add(i as u16) };
+        let b = if vd == 2 && op != 0x3F { 0 } else { 32u16.wrapping_add(i as u16) };
+        let c = if vd == 3 && op != 0x3F { 0 } else { 0x5555 };
+        if r.acc_hi[i] != 0xFFFF || r.acc_mid[i] != 0xFFFE || r.acc_lo[i] != low
+            || r.vpr[10][i] != 0xFFFF || r.vpr[11][i] != 0xFFFE || r.vpr[12][i] != low
+            || r.vpr[1][i] != a || r.vpr[2][i] != b || r.vpr[3][i] != c { return false; }
+    }
+    true
+}
+
+pub fn check() -> bool {
+    let ops = [0x1Cu32, 0x1E, 0x1F, 0x3C, 0x3D, 0x3E, 0x3F];
+    for i in 0usize..7 {
+        for vd in 1u32..4 {
+            for shape in 0u32..3 {
+                for gap in 0u32..5 {
+                    for flags in 0u32..4 {
+                        if !check_case(ops[i], vd, shape, gap, flags & 1 != 0, flags & 2 != 0) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    true
+}
