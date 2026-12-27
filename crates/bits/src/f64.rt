@@ -269,6 +269,9 @@ fn f64_pack_round_ex(sign: u64, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) ->
                 → (rm % 4 ≡ 0 → result.0 ≡ sign * 9223372036854775808 + 9218868437227405312)
                 × (rm % 4 ≡ 2 + sign → result.0 ≡ sign * 9223372036854775808 + 9218868437227405312)
                 × ((rm % 4 ≢ 0 × rm % 4 ≢ 2 + sign) → result.0 ≡ sign * 9223372036854775808 + 9218868437227405311))
+            × ((sign < 2 × 36028797018963968 ≤ sig_grs × sig_grs < 72057594037927936)
+                → specs.finish 4503599627370496 1023 sign (positive_part exp_in) (negative_part exp_in)
+                    sig_grs rm result.0 result.1 fs)
     }
 {
     if exp_in <= 0 {
@@ -310,7 +313,13 @@ fn f64_pack_round_ex(sign: u64, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) ->
 }
 
 /// Normalize a non-zero f64 add/sub significand (`sig < 2^57`) to bit 55 and round/pack with flags.
-fn f64_norm_and_pack_ex(sign: u64, exp_in: i32, sig: u64, rm: u32, fs: bool) -> (u64, u32) {
+fn f64_norm_and_pack_ex(sign: u64, exp_in: i32, sig: u64, rm: u32, fs: bool) -> (u64, u32)
+    ensures {
+        (sign < 2 × 0 < positive_part exp_in × positive_part exp_in < 2047
+            × 0 < sig × sig < 144115188075855872)
+            → specs.normalized 4503599627370496 1023 sign (positive_part exp_in) sig rm result.0 result.1 fs
+    }
+{
     if (sig >> 56) != 0 {
         let norm = shr_sticky_u64(sig, 1);
         f64_pack_round_ex(sign, exp_in.wrapping_add(1), norm, rm, fs)

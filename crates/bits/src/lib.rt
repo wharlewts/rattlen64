@@ -389,6 +389,9 @@ pub fn f32_pack_round_ex(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool
                 → (rm % 4 ≡ 0 → result.0 ≡ sign * 2147483648 + 2139095040)
                 × (rm % 4 ≡ 2 + sign → result.0 ≡ sign * 2147483648 + 2139095040)
                 × ((rm % 4 ≢ 0 × rm % 4 ≢ 2 + sign) → result.0 ≡ sign * 2147483648 + 2139095039))
+            × ((sign < 2 × 67108864 ≤ sig_grs × sig_grs < 134217728)
+                → specs.finish 8388608 127 sign (positive_part exp_in) (negative_part exp_in)
+                    sig_grs rm result.0 result.1 fs)
     }
 {
     if exp_in <= 0 {
@@ -433,7 +436,13 @@ pub fn f32_pack_round(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -
 }
 
 /// Normalize a non-zero add/sub result (`sig < 2^28`) to bit 26 and round/pack with flags.
-fn f32_norm_and_pack_ex(sign: u32, exp_in: i32, sig: u64, rm: u32, fs: bool) -> (u32, u32) {
+fn f32_norm_and_pack_ex(sign: u32, exp_in: i32, sig: u64, rm: u32, fs: bool) -> (u32, u32)
+    ensures {
+        (sign < 2 × 0 < positive_part exp_in × positive_part exp_in < 255
+            × 0 < sig × sig < 268435456)
+            → specs.normalized 8388608 127 sign (positive_part exp_in) sig rm result.0 result.1 fs
+    }
+{
     if (sig >> 27) != 0 {
         let norm = shr_sticky_u64(sig, 1);
         f32_pack_round_ex(sign, exp_in.wrapping_add(1), norm, rm, fs)
