@@ -43,7 +43,7 @@ class WarmControls(unittest.TestCase):
                         len(bytes.fromhex(row["lanes"])),
                         16 if profile == "reservedrows" else 96,
                     )
-        self.assertEqual(len(ids), 95)
+        self.assertEqual(len(ids), 104)
 
     def test_full_sequence(self):
         data = load()["reservedrows"]["rows"]
@@ -93,3 +93,17 @@ class WarmControls(unittest.TestCase):
                 for r in data[group]["rows"].values()
             ]
             self.assertEqual(observed, expected, group)
+
+    def test_prospective_holdout(self):
+        rows = load()["inshold"]["rows"]
+        for row, first, stride in zip(
+            rows.values(),
+            (160, 160, 22, 22, 22, 33, 160, 160, 22),
+            (2, 2, 0, 0, 0, 1, 2, 2, 0),
+            strict=True,
+        ):
+            raw = bytes.fromhex(row["lanes"])
+            self.assertEqual(
+                list(struct.unpack(">8H", raw[-16:])),
+                [first + i * stride for i in range(8)],
+            )

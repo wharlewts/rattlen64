@@ -188,7 +188,32 @@ def register_order():
         yield f"order_{mode}", t
 
 
+def holdout():
+    # Fixed after candidate commit c9170d9. Seed 5+17, fresh 16+i and 144+i.
+    for name, op, gap, after, swapped in [
+        ("insert_d", 61, 0, 0x48530800, False),
+        ("insert_e", 62, 0, 0x48130000, False),
+        ("reverse_d", 61, 0, 0x48530800, True),
+        ("reverse_e", 62, 0, 0x48130000, True),
+        ("alu_d", 61, 1, 0x24100001, False),
+        ("alu_e", 62, 2, 0x24100001, False),
+        ("late_d", 61, 3, 0x24100001, True),
+        ("late_e", 62, 3, 0x24100001, True),
+        ("sum", 30, 0, 0x48530800, False),
+    ]:
+        t = task(op=op, dest=2, gap=gap)
+        w = list(struct.unpack(">40I", t["imem"]))
+        if not swapped:
+            w[14 + gap] ^= 0x10800
+        w[15 + gap] = after
+        t["imem"] = struct.pack(">40I", *w)
+        d = [[5] * 8, [17] * 8, list(range(16, 24)), list(range(144, 152))]
+        t["dmem"] = b"".join(struct.pack(">8H", *v) for v in d) + t["dmem"][64:]
+        yield f"hold_{name}", t
+
+
 GROUPS = {
+    "inshold": holdout,
     "insorder": interlock,
     "insflags": quick,
     "insafter": following,
