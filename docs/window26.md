@@ -136,3 +136,13 @@ python3 tools/verify_cleanroom/replay_core.py --out "$work/replay" -j 12
 make runner-tests
 make smoke
 ```
+
+## Review queue
+
+All [100 source reviews](window19-recommendations.md) received individual
+dispositions after 108 attempts. Eight timeouts recovered on retry.
+The RSP results above supersede the earlier software predictions for
+the measured schedules. A separate [mask validator](../tools/diff_fuzz/check_masks.py)
+now checks completeness, seed derivation and per-opcode counts. It
+passed both 64-report directories. The host checks cannot replace the
+independent guest and hardware tests.
