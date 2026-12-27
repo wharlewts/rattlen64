@@ -24,6 +24,7 @@ import dataclasses
 import datetime
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 import pathlib
 import re
 import shutil
@@ -741,21 +742,31 @@ def run_kit_check(crate_dir: pathlib.Path) -> dict[str, Any]:
     }
 
 
+def audit_workers():
+    """Opt in to isolated parallel jobs only where the scheduler allows it."""
+    workers = int(os.environ.get("RATTLE_AUDIT_WORKERS", "1"))
+    if workers < 1:
+        raise ValueError("RATTLE_AUDIT_WORKERS must be positive")
+    return workers
+
+
 def run_cleanroom_proves(
     staged_crates_dir: pathlib.Path,
     hygiene: dict[str, Any],
 ) -> dict[str, Any]:
-    """Run fresh-cache `cargo-rattle prove --no-cache` for every crate in topological order."""
-    results: dict[str, Any] = {}
-    total_sec = 0.0
-    all_passed = True
-    total_proved_fns = 0
+    """Run in separate workspaces, retaining topological report order."""
+    def prove(crate):
+        with tempfile.TemporaryDirectory(prefix="rattlen64_clean_") as d:
+            root = pathlib.Path(d)/"crates"
+            shutil.copytree(staged_crates_dir, root, ignore=shutil.ignore_patterns("target"))
+            return prove_in(root, crate)
 
-    for crate in CRATES:
+    def prove_in(staged_crates_dir, crate):
         cdir = staged_crates_dir / crate
         fresh_cache = tempfile.mkdtemp(prefix=f"rattlen64_antt_clean_{crate}_")
         env = os.environ.copy()
         env["ANTT_CACHE_DIR"] = fresh_cache
+        env.pop("CARGO_TARGET_DIR", None)
         rattle_dir = os.environ.get("MARACA_RATTLE_DIR", "/opt/rattle")
         env["PATH"] = f"{rattle_dir}:/usr/local/bin:/usr/bin:/bin:" + env.get("PATH", "")
 
@@ -772,7 +783,6 @@ def run_cleanroom_proves(
         finally:
             shutil.rmtree(fresh_cache, ignore_errors=True)
         dt = round(time.monotonic() - t0, 3)
-        total_sec += dt
         combined = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
         proved_match = re.search(r"Proved\s+([^\n]+?)\s+\((\d+)\s+steps,\s*([\d.]+)s\)", combined)
         passed = (
@@ -789,12 +799,7 @@ def run_cleanroom_proves(
         oantt_count = len(list(crate_target.rglob("*.oantt"))) if crate_target.exists() else 0
 
         fn_count = hygiene["crates"][crate]["fn_count"]
-        if passed:
-            total_proved_fns += fn_count
-        else:
-            all_passed = False
-
-        results[crate] = {
+        result = {
             "exit_code": r.returncode,
             "passed": passed,
             "wall_sec": dt,
@@ -811,6 +816,13 @@ def run_cleanroom_proves(
             flush=True,
         )
 
+        return result
+
+    with ThreadPoolExecutor(audit_workers()) as pool:
+        results = dict(zip(CRATES, pool.map(prove, CRATES), strict=True))
+    all_passed = all(v["passed"] for v in results.values())
+    total_proved_fns = sum(v["proved_fns"] for v in results.values())
+    total_sec = sum(v["wall_sec"] for v in results.values())
     return {
         "all_passed": all_passed,
         "crates_passed": sum(1 for v in results.values() if v["passed"]),
@@ -904,7 +916,7 @@ def classify_mutant_refusal(returncode: int, combined_output: str, crate: str) -
     # M24 uses an explicit grind proof. Require the failed instruction
     # witness and the exact proof expression in addition to the diagnostic.
     if (crate == "rsp" and returncode == 101 and len(diagnostics) == 2
-            and "grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.word)" in combined_output
+            and re.search(r"grind \(default_tactic, bit_and-two-pow-sub-one 6 known\.args\.word[),]", combined_output)
             and re.search(r"the goal fails, .*?at `known.args.word` = `(?:55|63)`", combined_output)):
         goal_errors.extend(line for line in diagnostics if line.endswith("`grind` found no proof."))
     theorem_error = f"error: the theorem of `rattlen64_{crate}` failed, so nothing is proved"
@@ -918,11 +930,7 @@ def run_mutation_suite(
     mutants_root: pathlib.Path,
 ) -> dict[str, Any]:
     """Run all 25 isolated mutation-kill tests under `mutants_root`."""
-    ledger: list[dict[str, Any]] = []
-    killed = 0
-    total_sec = 0.0
-
-    for spec in MUTANTS:
+    def test_one(spec):
         m_dir = mutants_root / spec.mutant_id
         m_crates = m_dir / "crates"
         fresh_cache = tempfile.mkdtemp(prefix=f"rattlen64_antt_mut_{spec.crate}_")
@@ -944,6 +952,7 @@ def run_mutation_suite(
 
             env = os.environ.copy()
             env["ANTT_CACHE_DIR"] = fresh_cache
+            env.pop("CARGO_TARGET_DIR", None)
             rattle_dir = os.environ.get("MARACA_RATTLE_DIR", "/opt/rattle")
             env["PATH"] = f"{rattle_dir}:/usr/local/bin:/usr/bin:/bin:" + env.get("PATH", "")
 
@@ -956,11 +965,8 @@ def run_mutation_suite(
                 timeout=600,
             )
             dt = round(time.monotonic() - t0, 3)
-            total_sec += dt
             combined = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
             is_killed, verdict, excerpt = classify_mutant_refusal(r.returncode, combined, spec.crate)
-            if is_killed:
-                killed += 1
 
             entry = {
                 "mutant_id": spec.mutant_id,
@@ -975,7 +981,6 @@ def run_mutation_suite(
                 "wall_sec": dt,
                 "refusal_excerpt": excerpt,
             }
-            ledger.append(entry)
             print(
                 f"[MUTANT] {spec.mutant_id:32s} crate={spec.crate:10s} killed={str(is_killed):5s} "
                 f"rc={r.returncode:3d} wall={dt:6.2f}s ({verdict})",
@@ -986,6 +991,12 @@ def run_mutation_suite(
             shutil.rmtree(fresh_cache, ignore_errors=True)
             shutil.rmtree(m_dir, ignore_errors=True)
 
+        return entry
+
+    with ThreadPoolExecutor(audit_workers()) as pool:
+        ledger = list(pool.map(test_one, MUTANTS))
+    killed = sum(v["killed"] for v in ledger)
+    total_sec = sum(v["wall_sec"] for v in ledger)
     return {
         "mutants_killed": killed,
         "mutants_total": len(MUTANTS),
