@@ -63,3 +63,18 @@ ratio unit bias a b rm value flags =
 -- Keep the high bits and jam every lower bit into a single sticky bit.
 abbrev pub jam : (x divisor : ℕ) → ℕ
 jam x divisor = 2 * (x / (2 * divisor)) + cond (eqb (x % (2 * divisor)) 0) 0 1
+
+-- Multiply the significands exactly before narrowing, with one more right
+-- shift and one higher exponent for a product in the upper binade.
+abbrev pub product : (unit bias a b rm value flags : ℕ) → Type 0
+product unit bias a b rm value flags =
+    let width = 2 * bias + 2 in
+    let sign = (a / (width * unit) + b / (width * unit)) % 2 in
+    let ea = a / unit % width in
+    let eb = b / unit % width in
+    let p = (unit + a % unit) * (unit + b % unit) in
+    let lower = ltb p (2 * unit * unit) in
+    let exp = ea + eb + cond lower 0 1 - bias in
+    let g = jam p (cond lower (unit / 8) (unit / 4)) in
+    (0 < ea × ea < width - 1 × 0 < eb × eb < width - 1) →
+        finish unit bias sign exp g rm value flags
