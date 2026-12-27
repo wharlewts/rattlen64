@@ -30,10 +30,10 @@ SMOKE_TOOLS := \
 	tools/vi_ai_smoke \
 	tools/history_smoke
 
-.PHONY: help doctor check prove status recheck smoke audit
+.PHONY: help doctor check prove status recheck smoke audit runner-tests pipeline-test
 
 help:
-	@echo "Targets: doctor | check | prove | status | recheck | smoke | audit"
+	@echo "Targets: doctor | check | prove | status | recheck | smoke | audit | runner-tests | pipeline-test"
 
 doctor:
 	@rattle --version
@@ -68,3 +68,24 @@ recheck:
 
 audit:
 	python3 tools/verify_cleanroom/audit_proofs.py --crates-root crates
+
+# Host-side regression checks. Use a freshly built runner for the nine
+# capture checks so an absent executable cannot turn them into skips.
+runner-tests:
+	python3 -m unittest discover -s tools/verify_cleanroom
+	python3 -m unittest discover -s tools/external_suites
+	python3 -m unittest discover -s tests/hw_probes
+	cd tools/rom_runner && cargo-rattle build --release
+	test -x tools/rom_runner/target/release/rom_runner
+	ROM_RUNNER="$(CURDIR)/tools/rom_runner/target/release/rom_runner" python3 tools/rom_runner/test_capture.py
+
+# The default is the unmodified 6,395-case image. Keep raw logs even
+# when the selected group reports guest failures.
+GROUP ?= quick
+pipeline-test:
+	@test -n "$(SYSTEMTEST_ROMS)" || { echo 'Set SYSTEMTEST_ROMS to the directory of pinned images.' >&2; exit 2; }
+	cd tools/nemu64_runner && cargo-rattle build --release
+	@set -e; report=$$(mktemp -d)/matrix; echo "Saving evidence to $$report"; \
+	python3 tools/external_suites/systemtest_matrix.py --group "$(GROUP)" \
+		--roms "$(SYSTEMTEST_ROMS)" --out "$$report" \
+		--runner tools/nemu64_runner/target/release/nemu64_runner

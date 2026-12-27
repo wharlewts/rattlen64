@@ -1,12 +1,13 @@
 """Regression tests for runner outcome parsing without external ROMs."""
 import hashlib
+import tempfile
 from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import patch
 
 from generate_manifest import finalize_entries, peterlemon_budgets
-from run_external_suites import n64_test_passed, read_hex_count, run_one_test, step_budget
+from run_external_suites import require_inventory, n64_test_passed, read_hex_count, run_one_test, step_budget
 
 
 DONE = "NEMU64_DONE reason=emux_exit steps=350776672 epc=0xFFFFFFFFFFFFFFFF\n"
@@ -25,6 +26,24 @@ def result(out, rc=0, bench=False, strict=False, pipeline=False, category="fixtu
 
 
 class Inventory(unittest.TestCase):
+    def test_inventory_prevents_silent_omissions(self):
+        tasks = [dict(test=dict(id="probe", sha256="abc", detection=dict(mechanism="text")), cycles=99)]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "inventory.csv"
+            header = "id,sha256,check,png_sha256,default_limit,pipeline_limit\n"
+            row = "probe,abc,text,,42,99\n"
+            path.write_text(header + row)
+            require_inventory(tasks, path, True)
+            for subset in [[], tasks + tasks]:
+                with self.assertRaises(ValueError):
+                    require_inventory(subset, path, True)
+            with self.assertRaises(ValueError):
+                require_inventory(tasks, path, False)
+            for bad in (row + row, row.replace("abc", "xyz"), row.replace("text", "image")):
+                path.write_text(header + bad)
+                with self.assertRaises(ValueError):
+                    require_inventory(tasks, path, True)
+
     def test_distinguishes_single_and_double(self):
         tests = [dict(id="group/math", source_rel=f"{v}/math.N64", detection={})
                  for v in ("Single", "Double")]

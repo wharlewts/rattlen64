@@ -59,10 +59,11 @@ make check
 make prove
 ```
 
-Run the per-subsystem smoke tests:
+Run the per-subsystem smoke tests and host checks with Python 3.10 or newer.
 
 ```sh
 make smoke
+make runner-tests
 ```
 
 Run a fresh-cache clean-room prove across everything (or run the full proof + mutation-kill audit):
@@ -82,6 +83,9 @@ Build and run a test ROM directly:
 Omit `--pipeline` for the default timing model. The
 [pinned matrix](tools/external_suites/README.md#pinned-cpu-and-rdp-matrix)
 checks the image hashes, step limits and complete guest summaries.
+With the pinned images built locally, run the 6,395-case suite with
+`make pipeline-test SYSTEMTEST_ROMS=/path/to/roms`. Add `GROUP=everything`
+to include historical failures and experimental diagnostics.
 
 To build the freestanding C01-C10 VR4300i litmus ROM (requires `mips-linux-gnu-gcc`):
 

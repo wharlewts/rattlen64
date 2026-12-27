@@ -780,6 +780,28 @@ def step_budget(test: dict, pipeline: bool, override: int) -> int:
     return test.get("default_cycles", 20_000_000)
 
 
+def require_inventory(tasks, path, pipeline):
+    """Check the selected set and budgets without trusting recorded verdicts."""
+    limit = "pipeline_limit" if pipeline else "default_limit"
+    with Path(path).open(newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    by_id = {r["id"]: r for r in rows}
+    actual = {t["test"]["id"]: t for t in tasks}
+    if not by_id or len(by_id) != len(rows) or len(actual) != len(tasks):
+        raise ValueError("empty inventory or duplicate image identifier")
+    if by_id.keys() != actual.keys():
+        raise ValueError(f"missing={sorted(by_id.keys() - actual.keys())} "
+                         f"extra={sorted(actual.keys() - by_id.keys())}")
+    for name, task in actual.items():
+        row = by_id[name]
+        test = task["test"]
+        det = test["detection"]
+        if (test["sha256"] != row["sha256"] or task["cycles"] != int(row[limit])
+                or det["mechanism"] != row["check"]
+                or det.get("ref_png_sha256", "") != row["png_sha256"]):
+            raise ValueError(f"input, detection method or step limit changed for {name}")
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parents[2]
     ap = argparse.ArgumentParser(description=__doc__)
@@ -830,6 +852,7 @@ def main() -> None:
     )
     ap.add_argument("--json-out", default="", help="Write structured JSON report to this path")
     ap.add_argument("--pipeline", action="store_true", help="Use experimental PClock timing")
+    ap.add_argument("--require-inventory", help="CSV of exact image IDs, hashes, checks and step limits")
     args = ap.parse_args()
 
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
@@ -837,9 +860,7 @@ def main() -> None:
     selected_suites: set[str] = set()
     for s in raw_suites:
         if s == "all":
-            selected_suites.update([
-                "peterlemon", "peterlemon_extra", "nemu64", "n64-tests", "n64-systembench",
-            ])
+            selected_suites.update(t["suite"] for t in manifest["tests"])
         elif s == "core":
             selected_suites.update(["peterlemon", "nemu64", "n64-tests", "n64-systembench"])
         else:
@@ -877,6 +898,12 @@ def main() -> None:
 
     if not tasks:
         raise SystemExit(f"No tests matched suites={sorted(selected_suites)} filter={args.filter!r}")
+
+    if args.require_inventory:
+        try:
+            require_inventory(tasks, args.require_inventory, args.pipeline)
+        except (OSError, KeyError, ValueError) as exc:
+            ap.error(f"inventory mismatch: {exc}")
 
     wall_t0 = time.monotonic()
     results = []
@@ -922,6 +949,7 @@ def main() -> None:
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "manifest": args.manifest,
         "manifest_sha256": sha256_or_none(args.manifest),
+        "inventory_sha256": sha256_or_none(args.require_inventory) if args.require_inventory else None,
         "suites_requested": sorted(selected_suites),
         "workers": workers,
         "pipeline": args.pipeline,

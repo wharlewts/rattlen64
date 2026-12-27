@@ -60,6 +60,27 @@ python3 tools/external_suites/run_external_suites.py \
 ```
 
 
+## Reproduce the 249-image inventory
+
+```sh
+python3 tools/external_suites/run_external_suites.py \
+  --manifest tools/external_suites/suite_manifest.json \
+  --suite all --pipeline --workers 8 \
+  --require-inventory docs/validation/external.csv \
+  --json-out /tmp/external-pipeline.json
+```
+
+Use `--suite all` to include every suite in the manifest, including
+the 26 simpleboot variants. Omit `--pipeline` to repeat the default run.
+The optional inventory check rejects missing, extra or duplicate IDs,
+changed ROM or PNG hashes, changed detection methods and different step
+limits. It ignores the recorded verdicts. The runner hashes the local
+files and scores each guest again. A run with failures exits nonzero.
+The [published reports](../../docs/pipeline-validation.md) list the
+open failures. All 52 n64-tests images need the success message, an
+all-ones register 30 and the terminal self-loop. Timing images also
+require complete [digit capture](timing_roms_analysis.md).
+
 ## Pipeline step limits
 
 Regenerate the manifest to enable the 180 million step limit for the six PeterLemon timer and VI ROMs under `--pipeline`. The default stays at 90 million steps without that flag. The pipeline increments Count every two PClocks. For example, the four waits in `ExceptionCompareDisabled` require 134,217,728 PClocks before setup and display work.
