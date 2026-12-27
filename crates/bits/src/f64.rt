@@ -245,6 +245,10 @@ fn f64_pack_round_ex(sign: u64, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) ->
             × (2047 ≤ positive_part exp_in → result.1 ≡ 20480)
             × ((0 < positive_part exp_in × positive_part exp_in < 2046 × sig_grs % 8 ≡ 0) → result.1 ≡ 0)
             × ((0 < positive_part exp_in × positive_part exp_in < 2046 × 0 < sig_grs % 8) → result.1 ≡ 4096)
+            × ((sign < 2 × 0 < positive_part exp_in × positive_part exp_in < 2046
+                × 36028797018963968 ≤ sig_grs × sig_grs < 72057594037927936)
+                → result.0 ≡ sign * 9223372036854775808 + (positive_part exp_in - 1) * 4503599627370496
+                    + specs.rounded sign sig_grs rm)
     }
 {
     if exp_in <= 0 {
