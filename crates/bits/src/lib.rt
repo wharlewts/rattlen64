@@ -1096,7 +1096,12 @@ pub fn f32_trunc_w_s(bits: u32) -> i32 {
 
 /// MIPS III `CVT.W.S` / `ROUND`/`TRUNC`/`CEIL`/`FLOOR` returning `(i32, exc_flags)`.
 /// Per VR4300i silicon: subnormal, NaN, Inf, or out-of-`i32` range returns `FP_EXC_E`.
-pub fn f32_cvt_w_s_ex(bits: u32, rm: u32) -> (i32, u32) {
+pub fn f32_cvt_w_s_ex(bits: u32, rm: u32) -> (i32, u32)
+    ensures {
+        specs.to-int 8388608 2147483648 150 158 2147483647 bits rm
+            (positive_part result.0) (negative_part result.0) result.1 true
+    }
+{
     if f32_is_zero(bits) {
         return (0, 0);
     }

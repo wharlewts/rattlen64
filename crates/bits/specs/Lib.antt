@@ -3,7 +3,7 @@
 -- four then carries exactly when the retained integer was odd.
 from Prim.Native.Nat use log2, ◌^◌, ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌, ◌+◌, ◌/◌, ◌%◌
 from native.Bool use eqb, ltb
-from std.Bool use Bool, cond
+from std.Bool use Bool, cond, true, false
 from std.Path use ◌≡◌
 
 abbrev pub rounded : (sign g rm : ℕ) → ℕ
@@ -158,3 +158,39 @@ abbrev pub bypass : (unit span a rm : ℕ) (fs : Bool) → ℕ
 bypass unit span a rm fs =
     let sign = a / span in
     cond fs (sign * span + cond (eqb (rm % 4) (2 + sign)) unit 0) a
+
+-- Conversion failure is distinguished from a successful rounded value
+-- equal to the largest positive integer by the returned cause bits.
+abbrev pub reject : (max p n flags : ℕ) → Type 0
+reject max p n flags = p ≡ max × n ≡ 0 × flags ≡ 131072
+
+abbrev pub signed-result : (sign mag p n : ℕ) → Type 0
+signed-result sign mag p n =
+    p ≡ cond (eqb sign 0) mag 0 × n ≡ cond (eqb sign 0) 0 mag
+
+-- The word path allows -2^31 and checks the post-rounding magnitude.
+-- The long path of the modeled exception-returning API uses a 53-bit
+-- magnitude cutoff for either sign.
+abbrev pub to-int :
+    (unit span edge limit max bits rm p n flags : ℕ) (word : Bool) → Type 0
+to-int unit span edge limit max bits rm p n flags word =
+    let magnitude = bits % span in
+    let sign = bits / span in
+    let e = magnitude / unit in
+    let sig = unit + bits % unit in
+    let cap = cond word (2147483647 + sign) 9007199254740991 in
+    let g = shifted (8 * sig) (edge - e) in
+    let r = rounded sign g rm in
+    let exact = sig * 2 ^ (e - edge) in
+    let allowed = cond word (cond (eqb e limit) (eqb bits (span + limit * unit)) true) true in
+    let bad = reject max p n flags in
+    (magnitude ≡ 0 → p ≡ 0 × n ≡ 0 × flags ≡ 0)
+    × ((0 < magnitude × e ≡ 0) → bad)
+    × (limit < e → bad)
+    × (allowed ≡ false → bad)
+    × ((0 < e × e ≤ limit × edge ≤ e) →
+        (cap < exact → bad)
+        × (exact ≤ cap → signed-result sign exact p n × flags ≡ 0))
+    × ((0 < e × e ≤ limit × e < edge × allowed ≡ true) →
+        (cap < r → bad)
+        × (r ≤ cap → signed-result sign r p n × flags ≡ cond (eqb (g % 8) 0) 0 4096))
