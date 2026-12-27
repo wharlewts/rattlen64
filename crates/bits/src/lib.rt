@@ -640,7 +640,21 @@ pub fn f32_sqrt(a: u32, rm: u32, fs: bool) -> u32 {
 }
 
 /// IEEE-754 ordered equality (`C.EQ.S`): false if either operand is NaN; +0.0 == -0.0.
-pub fn f32_cmp_eq(a: u32, b: u32) -> bool {
+pub fn f32_cmp_eq(a: u32, b: u32) -> bool
+    ensures {
+        (2139095040 < a % 2147483648 → result ≡ false)
+            × (2139095040 < b % 2147483648 → result ≡ false)
+            × ((a % 2147483648 ≤ 2139095040 × b % 2147483648 ≤ 2139095040)
+                → (a % 2147483648 + b % 2147483648 ≡ 0 → result ≡ true)
+                × (a ≡ b → result ≡ true)
+                × ((a < 2147483648 × a < b × b < 2147483648) → result ≡ false)
+                × ((b < 2147483648 × b < a × a < 2147483648) → result ≡ false)
+                × ((2147483648 ≤ b × b < a) → result ≡ false)
+                × ((2147483648 ≤ a × a < b) → result ≡ false)
+                × ((2147483648 ≤ a × b < 2147483648 × 0 < a % 2147483648 + b % 2147483648) → result ≡ false)
+                × ((a < 2147483648 × 2147483648 ≤ b × 0 < a % 2147483648 + b % 2147483648) → result ≡ false))
+    }
+{
     if f32_is_nan(a) || f32_is_nan(b) {
         false
     } else if f32_is_zero(a) && f32_is_zero(b) {
@@ -651,7 +665,21 @@ pub fn f32_cmp_eq(a: u32, b: u32) -> bool {
 }
 
 /// IEEE-754 ordered less-than (`C.OLT.S`): false if either operand is NaN or both are zero.
-pub fn f32_cmp_lt(a: u32, b: u32) -> bool {
+pub fn f32_cmp_lt(a: u32, b: u32) -> bool
+    ensures {
+        (2139095040 < a % 2147483648 → result ≡ false)
+            × (2139095040 < b % 2147483648 → result ≡ false)
+            × ((a % 2147483648 ≤ 2139095040 × b % 2147483648 ≤ 2139095040)
+                → (a % 2147483648 + b % 2147483648 ≡ 0 → result ≡ false)
+                × (a ≡ b → result ≡ false)
+                × ((a < 2147483648 × a < b × b < 2147483648) → result ≡ true)
+                × ((b < 2147483648 × b < a × a < 2147483648) → result ≡ false)
+                × ((2147483648 ≤ b × b < a) → result ≡ true)
+                × ((2147483648 ≤ a × a < b) → result ≡ false)
+                × ((2147483648 ≤ a × b < 2147483648 × 0 < a % 2147483648 + b % 2147483648) → result ≡ true)
+                × ((a < 2147483648 × 2147483648 ≤ b × 0 < a % 2147483648 + b % 2147483648) → result ≡ false))
+    }
+{
     if f32_is_nan(a) || f32_is_nan(b) {
         return false;
     }
@@ -670,7 +698,21 @@ pub fn f32_cmp_lt(a: u32, b: u32) -> bool {
 }
 
 /// IEEE-754 ordered less-than-or-equal (`C.OLE.S`): false if either operand is NaN.
-pub fn f32_cmp_le(a: u32, b: u32) -> bool {
+pub fn f32_cmp_le(a: u32, b: u32) -> bool
+    ensures {
+        (2139095040 < a % 2147483648 → result ≡ false)
+            × (2139095040 < b % 2147483648 → result ≡ false)
+            × ((a % 2147483648 ≤ 2139095040 × b % 2147483648 ≤ 2139095040)
+                → (a % 2147483648 + b % 2147483648 ≡ 0 → result ≡ true)
+                × (a ≡ b → result ≡ true)
+                × ((a < 2147483648 × a < b × b < 2147483648) → result ≡ true)
+                × ((b < 2147483648 × b < a × a < 2147483648) → result ≡ false)
+                × ((2147483648 ≤ b × b < a) → result ≡ true)
+                × ((2147483648 ≤ a × a < b) → result ≡ false)
+                × ((2147483648 ≤ a × b < 2147483648 × 0 < a % 2147483648 + b % 2147483648) → result ≡ true)
+                × ((a < 2147483648 × 2147483648 ≤ b × 0 < a % 2147483648 + b % 2147483648) → result ≡ false))
+    }
+{
     if f32_is_nan(a) || f32_is_nan(b) {
         false
     } else {
