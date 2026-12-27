@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from compare_matrix import changes, occurrences
 from systemtest_matrix import GROUPS, IMAGES, outcome, prepare_source
 
 
@@ -12,6 +13,14 @@ END = "NEMU64_DONE reason=emux_exit steps=27 final_pc=0x00000000\n"
 
 
 class MatrixTests(unittest.TestCase):
+    def test_repeated_argument_labels(self):
+        a = "Test 'loop' with '(1,2)' failed: old value\n"
+        b = "Test 'loop' with '(2,1)' failed with exception: Int\n"
+        result = changes(occurrences(a * 2), occurrences(a + b * 3), occurrences(a + b))
+        self.assertEqual(result, dict(original=2, experiment=4, introduced=3,
+                                      still_introduced=1, resolved=1, remaining=1,
+                                      new=1, current=2))
+
     def test_groups(self):
         self.assertEqual(set(IMAGES), set(GROUPS["everything"]))
         self.assertEqual(sum(sum(IMAGES[n][2].values()) for n in GROUPS["historical"]), 1637)
