@@ -9,11 +9,15 @@
  *   0xA010_0000..0xA012_57FF  Uncached 320x240 RGBA16 VI framebuffer (150 KiB)
  *   0xA03F_D000..0xA03F_D0FF  Uncached COP2 memory/sentinel probe buffer
  *   0x803F_E000               Initial stack pointer (grows downward)
- *   0xA03F_E800..0xA03F_E83F  Uncached ExcDiag struct (16 words)
+ *   0xA03F_E800..0xA03F_E83F  ExcDiag (16 words, cached alias for T12)
  *   0xA03F_FFF0..0xA03F_FFF7  Boot RAM size probe scratch (cleared after boot)
  */
 OUTPUT_ARCH(mips)
 ENTRY(_start)
+
+/* Default diagnostic mapping. The timing probe supplies its own KSEG0
+ * page for a warm exception path independent of uncached RDRAM traffic. */
+PROVIDE(probe_excdiag_hi = 0xA03F);
 
 SECTIONS
 {

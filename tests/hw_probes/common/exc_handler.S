@@ -3,7 +3,7 @@
  * for rattlen64 hardware probe ROMs.
  *
  * Exception handler invariants:
- *   - Uses ONLY $k0 ($26) and $k1 ($27) + uncached ExcDiag at 0xA03F_E800.
+ *   - Uses ONLY $k0 ($26) and $k1 ($27) + ExcDiag at physical 0x003F_E800.
  *   - Saves Cause ($13), EPC ($14), Status ($12), BadVAddr ($8), Count ($9)
  *     BEFORE modifying ANY CP0 register.
  *   - Preserves FIRST fault (exc_count == 0 writes first_*; never overwritten
@@ -13,7 +13,7 @@
  *   - If ExcDiag.recovery_pc (+0x08) != 0, sets EPC = recovery_pc and executes
  *     ERET cleanly (works identically for BD=0 and BD=1 branch-delay faults).
  *
- * ExcDiag layout at 0xA03F_E800 (16 x u32 = 64 bytes):
+ * ExcDiag layout (64 bytes) at KSEG1 0xA03F_E800 or KSEG0 0x803F_E800 for T12.
  *   +0x00 exc_count
  *   +0x04 max_exc
  *   +0x08 recovery_pc
@@ -46,12 +46,13 @@
     .globl probe_read_status
 
 /* =========================================================================
- * General & TLB Exception Handler (uses ONLY $k0/$k1 and 0xA03F_E800)
+ * General & TLB Exception Handler (uses ONLY $k0/$k1 and ExcDiag)
  * ========================================================================= */
     .balign 16
 probe_exc_handler:
-    lui   $k1, 0xA03F
-    ori   $k1, $k1, 0xE800          /* $k1 = &ExcDiag (uncached KSEG1) */
+    /* The linker symbol holds the 16-bit LUI immediate itself. */
+    lui   $k1, %lo(probe_excdiag_hi)
+    ori   $k1, $k1, 0xE800          /* Same mapping as the arming kernel */
 
     /* If exc_count == 0, capture FIRST fault before touching any CP0 reg */
     lw    $k0, 0x00($k1)
@@ -96,7 +97,7 @@ probe_exc_handler:
     nop
 
     /* Re-entry bound exceeded: flag overflowed = 1 */
-    lui   $k1, 0xA03F
+    lui   $k1, %lo(probe_excdiag_hi)
     ori   $k1, $k1, 0xE800
     ori   $k0, $zero, 1
     sw    $k0, 0x34($k1)            /* overflowed = 1 */
@@ -108,7 +109,7 @@ probe_exc_handler:
     nop
 
 .Lexc_recover:
-    lui   $k1, 0xA03F
+    lui   $k1, %lo(probe_excdiag_hi)
     ori   $k1, $k1, 0xE800
     lw    $k0, 0x08($k1)            /* recovery_pc */
     bne   $k0, $zero, .Lexc_set_epc_eret

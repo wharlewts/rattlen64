@@ -31,7 +31,11 @@
 
     .globl probe_tm_case
 
-    .equ EXCDIAG_HI,     0xA03F
+    /* Use the cached alias for both arming and handling. Clearing all
+     * 16 words warms the four lines before the measured exception. */
+    .globl probe_excdiag_hi
+    .equ EXCDIAG_HI,     0x803F
+    .equ probe_excdiag_hi, EXCDIAG_HI
     .equ EXCDIAG_LO,     0xE800
     .equ MAX_EXC_LIM,    4
     .equ BUF_K0_HI,      0x8022
@@ -156,7 +160,7 @@ probe_tm_case:
     subu  $v0, $t3, $t2
 
 /* =========================================================================
- * Helper: reset ExcDiag (0xA03F_E800) and arm max_exc=4, recovery_pc=$t8
+ * Helper: reset ExcDiag (0x803F_E800) and arm max_exc=4, recovery_pc=$t8
  * Clobbers: $t0, $t1
  * ========================================================================= */
 .Larm_excdiag:
@@ -256,8 +260,10 @@ probe_tm_case:
     beq   $t0, $t1, .L1012_hot_\idx
     nop
     nop
-    .balign 32
 .L1012_hot_\idx:
+    /* Both paths must execute the same alignment padding. The branch
+     * skips exactly one NOP to align the starting half of Count. */
+    .balign 32
     mfc0  $t2, $9                   /* start_count (preserved by exc_handler) */
     .if \is_adel
     lw    $t4, 2($t5)               /* AdEL: unaligned LW +2 */

@@ -21,4 +21,6 @@ Each invocation creates a fresh directory under `build/` with per-run JSON and r
 
 Records are arrays of sequence, case ID, parameter index, failure flag, expected word, observed word, auxiliary word and detail word. T01–T20 use IDs 1001–1020. See each group's C driver for field packing. T01 reports a missed IP7 after 4,096 polls in auxiliary bit 31. T17 reports a timeout in detail bit 31 on its RSP record. A bounded poll timeout can be a valid observation even when the ROM completes.
 
+T12 measures the warm exception path. Its arming routine clears all four cache lines of the diagnostic buffer through KSEG0. The handler uses the same alias so that uncached diagnostic reads cannot add RDRAM refresh delays inside the measurement. The Count phase check skips exactly one NOP before any alignment padding. Compare T12 results only across runs with the same diagnostic mapping. The other probe groups continue to use KSEG1.
+
 Matching pairs establish repeatability for the emitted fields under these two logging configurations. The remaining 155 records are discovery data. Timing remains UNPINNED and hardware agreement is unresolved for all 20 cases.
