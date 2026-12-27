@@ -12,9 +12,19 @@
 use crate::Cpu;
 use rattlen64_bits::{mips_imm16, mips_opcode, mips_rd, mips_rs, mips_rt, sign_ext16};
 
+ghost { from native.List use get_elem? };
+
 /// Apply a MIPS III PC-relative branch with exact delay-slot / branch-likely nullification
 /// (including delay-slot cascades where `cpu.pc` is the outer branch target).
-fn apply_branch(cpu: &mut Cpu, cur_pc: u64, imm16: u16, taken: bool, likely: bool) {
+fn apply_branch(cpu: &mut Cpu, cur_pc: u64, imm16: u16, taken: bool, likely: bool)
+    ensures {
+        (taken ≡ true → cpu.new.pc ≡ cpu.old.pc
+            × cpu.new.next_pc ≡ (cpu.old.pc + imm16 * 4 + (imm16 / 32768) * 18446744073709289472) % 0x1_0000_0000_0000_0000
+            × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc)
+            × ((taken ≡ false × likely ≡ false) → cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc)
+            × ((taken ≡ false × likely ≡ true) → cpu.new.pc ≡ (cpu.old.pc + 4) % 0x1_0000_0000_0000_0000 × cpu.new.next_pc ≡ (cpu.old.pc + 8) % 0x1_0000_0000_0000_0000 × cpu.new.in_delay_slot ≡ false)
+    }
+{
     let offset = sign_ext16(imm16) << 2;
     let target = cpu.pc.wrapping_add(offset);
     if taken {
@@ -33,7 +43,13 @@ fn apply_branch(cpu: &mut Cpu, cur_pc: u64, imm16: u16, taken: bool, likely: boo
 }
 
 /// Execute JR (funct 0x08) and JALR (funct 0x09).
-pub fn exec_jr_jalr(cpu: &mut Cpu, word: u32, cur_pc: u64) {
+pub fn exec_jr_jalr(cpu: &mut Cpu, word: u32, cur_pc: u64)
+    ensures {
+        cpu.new.pc ≡ cpu.old.pc × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc
+            × ((word / 2097152) % 32 ≡ 0 → cpu.new.next_pc ≡ 0)
+            × (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some cpu.new.next_pc)
+    }
+{
     let target = cpu.read_gpr(mips_rs(word));
     if (word & 0x3F) == 0x09 {
         cpu.write_gpr(mips_rd(word), cpu.pc.wrapping_add(4));
