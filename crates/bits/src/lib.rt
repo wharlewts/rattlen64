@@ -71,6 +71,17 @@ pub fn mips_imm16(word: u32) -> u32
     word & 0xFFFF
 }
 
+/// Reconstruct all 32 bits using the six disjoint R-format fields.
+/// https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+pub fn decoder_roundtrip(word: u32) -> u32
+    ensures { result ≡ word }
+{
+    let high = (mips_opcode(word) << 26).wrapping_add(mips_rs(word) << 21);
+    let mid = (mips_rt(word) << 16).wrapping_add(mips_rd(word) << 11);
+    let low = (mips_sa(word) << 6).wrapping_add(mips_funct(word));
+    high.wrapping_add(mid).wrapping_add(low)
+}
+
 /// Sign-extend a 32-bit value to 64 bits (canonical MIPS III 32-bit GPR sign-extension).
 pub fn sign_ext32(val: u32) -> u64
     ensures { result ≡ val + (val / 2147483648) * 18446744069414584320 }
