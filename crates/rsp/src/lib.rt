@@ -176,7 +176,10 @@ impl Rsp {
 
     /// Write a byte to 4 KiB DMEM (address wrapped modulo 4096).
     pub fn write_dmem_u8(&mut self, addr: u32, val: u8)
-        ensures { get_elem? self.new.dmem (addr % 4096) ≡ Some val }
+        ensures {
+            get_elem? self.new.dmem (addr % 4096) ≡ Some val
+                × ((i : ℕ) → i ≢ addr % 4096 → get_elem? self.new.dmem i ≡ get_elem? self.old.dmem i)
+        }
     {
         let idx = (addr & 0x0FFF) as usize;
         if idx < 4096 {
@@ -260,7 +263,18 @@ impl Rsp {
     }
 
     /// Write byte `byte_idx & 15` (big-endian lane order) into vector register `vt & 31`.
-    pub fn vpr_write_byte(&mut self, vt: u32, byte_idx: u32, val: u8) {
+    pub fn vpr_write_byte(&mut self, vt: u32, byte_idx: u32, val: u8)
+        ensures {
+            ((i : ℕ) → i ≢ vt % 32 → get_elem? self.new.vpr i ≡ get_elem? self.old.vpr i)
+            × ((row updated : List ℕ) → (hw : ℕ)
+                → get_elem? self.old.vpr (vt % 32) ≡ Some row
+                → get_elem? self.new.vpr (vt % 32) ≡ Some updated
+                → get_elem? row ((byte_idx / 2) % 8) ≡ Some hw
+                → (byte_idx % 2 ≡ 0 → get_elem? updated ((byte_idx / 2) % 8) ≡ Some (val * 256 + hw % 256))
+                × (byte_idx % 2 ≡ 1 → get_elem? updated ((byte_idx / 2) % 8) ≡ Some (hw / 256 * 256 + val))
+                × ((i : ℕ) → i ≢ (byte_idx / 2) % 8 → get_elem? updated i ≡ get_elem? row i))
+        }
+    {
         let r = (vt & 0x1F) as usize;
         let b = (byte_idx & 0x0F) as usize;
         let lane = b >> 1;
@@ -329,6 +343,10 @@ impl Rsp {
                 × (8 ≤ n → self.new.acc_hi ≡ self.old.acc_hi)
                 × (8 ≤ n → self.new.acc_mid ≡ self.old.acc_mid)
                 × (8 ≤ n → self.new.acc_lo ≡ self.old.acc_lo)
+                × ((i : ℕ) → i ≢ n →
+                    get_elem? self.new.acc_hi i ≡ get_elem? self.old.acc_hi i
+                    × get_elem? self.new.acc_mid i ≡ get_elem? self.old.acc_mid i
+                    × get_elem? self.new.acc_lo i ≡ get_elem? self.old.acc_lo i)
         }
     {
         if n < 8 {
