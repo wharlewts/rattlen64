@@ -1,11 +1,30 @@
 -- A normalized significand g has three extra low positions. For nearest-even,
 -- add three plus the parity of the retained integer. A half-way residue of
 -- four then carries exactly when the retained integer was odd.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌/◌, ◌%◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌, ◌+◌, ◌/◌, ◌%◌
 from native.Bool use eqb
 from std.Bool use cond
+from std.Path use ◌≡◌
 
 abbrev pub rounded : (sign g rm : ℕ) → ℕ
 rounded sign g rm =
     cond (eqb (rm % 4) 0) ((g + 3 + (g / 8) % 2) / 8)
         (cond (eqb (rm % 4) (2 + sign)) ((g + 7) / 8) (g / 8))
+
+-- The biased exponent of a positive normal is e = a / unit. An even
+-- biased exponent gives an odd unbiased exponent, hence an extra doubling.
+-- Scaling by 16 * unit leaves two extra root bits. A nonzero remainder
+-- supplies the sticky bit consumed by rounded.
+abbrev pub radicand : (unit a : ℕ) → ℕ
+radicand unit a =
+    let m = unit + a % unit in
+    cond (eqb (a / unit % 2) 0) (32 * unit * m) (16 * unit * m)
+
+abbrev pub normal-root : (unit bias a rm value flags : ℕ) → Type 0
+normal-root unit bias a rm value flags =
+    let scaled = radicand unit a in
+    let exp = (a / unit + bias) / 2 in
+    (q : ℕ) → q * q ≤ scaled → scaled < (q + 1) * (q + 1) →
+    let g = 2 * q + cond (eqb (q * q) scaled) 0 1 in
+    value ≡ (exp - 1) * unit + rounded 0 g rm
+    × flags ≡ cond (eqb (g % 8) 0) 0 4096
