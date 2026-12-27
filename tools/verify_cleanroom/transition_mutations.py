@@ -29,8 +29,10 @@ CASES = [
      '    tick_timers(n64);\n    n64.cpu.gpr[0] = 0;','    n64.cpu.gpr[0] = 0;'),
     ('cop0_tlb', 'exception', 'eret',
      '        cop0.status &= !STATUS_ERL;', '        cop0.status &= !STATUS_EXL;'),
+    # Invert the sticky bit without renaming the generated if-r_fin-ne0 field.
     ('bits', 'lib', 'f32_sqrt_ex',
-     'let sticky = if r_fin != 0', 'let sticky = if r_fin == 0'),
+     'let sticky = if r_fin != 0 { 1u64 } else { 0u64 }',
+     'let sticky = if r_fin != 0 { 0u64 } else { 1u64 }'),
     ('bits', 'f64', 'f64_sqrt_ex',
      'sqrt_step55(m_adj << 10)', 'sqrt_step55(m_adj << 9)'),
     ('bits', 'lib', 'f32_div_ex',
@@ -64,6 +66,46 @@ def vi_refusal(log):
     return log.count("the goal fails, where it asks for") == 2
 
 
+# Match each explicit arithmetic obligation inside its own theorem. A field
+# rename, unrelated goal or tactic limit must never count as a rejection.
+_BITS_TARGETS = {
+    56: ('f32_sqrt_ex-returns', 'grind only (default_tactic, known.if-r_fin-ne0)'),
+    57: ('f64-f64_sqrt_ex-returns', 'omega (known.sqrt_step55-r_fin.ensures.value.2)'),
+    58: ('f32_div_ex-returns', 'grind only (default_tactic, known.num.is)'),
+}
+
+
+def bits_refusal(control, log):
+    theorem, tactic = _BITS_TARGETS[control]
+    proof = (ROOT/'bits/proofs/Lib.antt').read_text().splitlines()
+    start = proof.index(theorem + ' known =')
+    stop = proof.index('', start)
+    line = proof.index(f'        {tactic} in', start, stop) + 1
+    errors = [s for s in log.splitlines() if s.startswith('error:')]
+    if (len(errors) != (3 if control == 58 else 2)
+            or errors[-1] != 'error: the theorem of `rattlen64_bits` failed, so nothing is proved'
+            or f'--> proofs/Lib.antt:{line}:9\n' not in log
+            or f'{line} | {proof[line-1]}\n' not in log):
+        return False
+    if control == 57:
+        return (errors[0].startswith('error: `omega`: the goal does not follow from what it read.')
+                and 'the goal fails, at `known.sqrt_step55-r_fin.result.1 * known.sqrt_step55-r_fin.result.1`' in errors[0])
+    if control == 58:
+        # The altered quotient also breaks the significand and range lemma.
+        sig = proof.index('        × 67108864 ≤ g × g < 134217728) = grind only '
+                          '(default_tactic, bounds, disjoint, fields,', start, stop) + 1
+        if (not errors[1].startswith('error: list a lemma about the terms that it did not look into')
+                or f'--> proofs/Lib.antt:{sig}:43\n' not in log
+                or f'{sig} | {proof[sig-1]}\n' not in log
+                or '`grind` found no proof. It did not look into' not in log
+                or 'the goal fails, where it asks for `known.sig_grs.result ≡ ' not in log):
+            return False
+    lhs = 'known.if-r_fin-ne0.sticky' if control == 56 else 'known.num.result'
+    return (errors[0].startswith('error: check the values shown by hand:')
+            and '`grind` found no proof,' in log
+            and f'the goal fails, where it asks for `{lhs} ≡ ' in log)
+
+
 def check(out):
     out.mkdir()
     report = dict(tree=tree_digest(ROOT), cases=[])
@@ -83,6 +125,8 @@ def check(out):
         passed = job.get('exit') == 101 and killed and any(function in s for s in messages)
         if i == 48:
             passed = job.get('exit') == 101 and vi_refusal(log)
+        elif i in _BITS_TARGETS:
+            passed = job.get('exit') == 101 and bits_refusal(i, log)
         row = dict(crate=crate, function=function, rejected=passed)
         if i <= 52:
             row['window'] = i
