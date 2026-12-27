@@ -3,8 +3,9 @@
 The first observable disagreement is the Cause read at `0x80000b24`,
 one instruction after writing Count at `0x80000b20`. With Count set to
 `0xffffffff` and Compare left at zero, default mode returned `0x30008000`
-and pipeline mode returned `0x30000000`. Timing is UNPINNED. No physical
-samples were accepted. Four questions remain open.
+and pipeline mode returned `0x30000000`. Timing is UNPINNED. This initial sweep was
+emulator-only. See [the subsequent warm console measurements](window20-warm.md)
+for the hardware results and remaining differences.
 
 ## Scope and replay
 

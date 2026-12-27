@@ -12,6 +12,11 @@ import zlib
 from pathlib import Path
 
 LIMIT = 50_000_000
+CONTROLS = {
+    "fill": "cfa7c4142fb10d30c8b273ebaa95126a37635c24dfd6cdac191dea69f9185abb",
+    "neighbor": "85212d0de25c528ade61b5bc73761dc8878cf3451ecd6ed4494880df5cc528df",
+    "delay": "a41ad8e6cc8032056fda3ba60236fd8aa18a0d9ecfed3b1c266e7a35b56a12bf",
+}
 IMAGES = {
     "k0/next_order-silent.z64": "bc5797d7bf058c4e39a430fec0df8fec18b97a6b92b403a58e3f12bb5b348139",
     "k0/next_order.z64": "a3eb31d3f0460eb8ce8d706d40f68caa8fe3f7ee40096a0f9ff079ca2123c860",
@@ -32,7 +37,7 @@ KEYS = (
 )
 
 
-def decode(raw, nonce, checkpoint=False):
+def decode(raw, nonce, checkpoint=False, *, warm=False):
     if len(raw) < 56 or len(nonce) != 8 or not any(nonce):
         raise ValueError("short block or invalid nonce")
     count = (len(raw) - 56) // 40
@@ -44,7 +49,7 @@ def decode(raw, nonce, checkpoint=False):
         1,
         56 + 40 * count,
         nonce,
-        0,
+        int(warm),
         8388608,
         count,
         0,
@@ -65,7 +70,10 @@ def decode(raw, nonce, checkpoint=False):
     return rows
 
 
-def parse(log, nonce, pipeline, silent):
+def parse(log, nonce, pipeline, silent, *, warm=False):
+    primers = re.findall(rb"^RATTLEN64_WARM_PRIMER steps=(\d+)$", log, re.MULTILINE)
+    if len(primers) != int(warm) or (warm and not 0 < int(primers[0]) <= LIMIT):
+        raise ValueError("warm primer mismatch")
     done = re.findall(rb"^NEMU64_DONE reason=(\w+) steps=(\d+) ", log, re.MULTILINE)
     if (
         len(done) != 1
@@ -81,7 +89,7 @@ def parse(log, nonce, pipeline, silent):
             if not re.fullmatch(rb"N64[PC] (?:[0-9a-fA-F]{2}){1,32}", line):
                 raise ValueError("malformed telemetry")
             parts[line[:4]].extend(bytes.fromhex(line[5:].decode()))
-    rows = decode(parts[b"N64P"], nonce)
+    rows = decode(parts[b"N64P"], nonce, warm=warm)
     data = parts[b"N64C"]
     if bool(data) == silent:
         raise ValueError("observer configuration")
@@ -90,7 +98,7 @@ def parse(log, nonce, pipeline, silent):
         size = int.from_bytes(data[8:12], "big")
         if not 56 <= size <= len(data):
             raise ValueError("checkpoint size")
-        prefix = decode(data[:size], nonce, True)
+        prefix = decode(data[:size], nonce, True, warm=warm)
         if len(prefix) <= prior or prefix != rows[: len(prefix)]:
             raise ValueError("inconsistent checkpoint")
         prior = len(prefix)
@@ -98,11 +106,15 @@ def parse(log, nonce, pipeline, silent):
     return rows
 
 
-def run(runner, root, k, pipeline, silent):
+def run(runner, root, k, pipeline, silent, *, warm=False):
     name = f"k{k}/next_order{'-silent' if silent else ''}.z64"
-    base = (root / name).read_bytes()
-    if hashlib.sha256(base).hexdigest() != IMAGES[name]:
-        raise ValueError("wrong ROM " + name)
+    return replay(runner, root / name, IMAGES[name], pipeline, silent, warm=warm)
+
+
+def replay(runner, path, digest, pipeline, silent, *, warm=False):
+    base = path.read_bytes()
+    if hashlib.sha256(base).hexdigest() != digest:
+        raise ValueError("wrong ROM " + str(path))
     nonce = secrets.token_bytes(8)
     with tempfile.TemporaryDirectory() as tmp:
         boot = Path(tmp) / "boot.z64"
@@ -112,19 +124,27 @@ def run(runner, root, k, pipeline, silent):
             f.write(nonce)
         cmd = [runner, boot, str(LIMIT)] + (["--pipeline"] if pipeline else [])
         log = subprocess.check_output(cmd, timeout=120)
-        return parse(log, nonce, pipeline, silent)
+        return parse(log, nonce, pipeline, silent, warm=warm)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("runner", type=Path)
     p.add_argument("images", type=Path)
+    p.add_argument(
+        "--warm",
+        action="store_true",
+        help="require a same-ROM primer and warm IPL3 re-entry",
+    )
+    p.add_argument(
+        "--controls", type=Path, help="also replay the three k4 control images"
+    )
     args = p.parse_args()
     for pipeline in (False, True):
         baseline = None
         for k in range(5):
             rows, quiet = [
-                run(args.runner.resolve(), args.images, k, pipeline, s)
+                run(args.runner.resolve(), args.images, k, pipeline, s, warm=args.warm)
                 for s in (False, True)
             ]
             if rows != quiet or (baseline is not None and rows[1:] != baseline):
@@ -137,6 +157,11 @@ def main():
                     {
                         "pipeline": pipeline,
                         "k": k,
+                        "reset": "warm" if args.warm else "cold",
+                        "cause_after_minus_four": rows[KEYS.index((2015, 0))][1],
+                        "timer_deltas": [
+                            rows[KEYS.index((case, 1))][0] for case in range(2020, 2029)
+                        ],
                         "cause": rows[0][0],
                         "count": rows[0][1],
                         "sw1": [
@@ -150,6 +175,35 @@ def main():
                     }
                 )
             )
+
+        if args.controls:
+            for name, digest in CONTROLS.items():
+                control = replay(
+                    args.runner.resolve(),
+                    args.controls / name / "next_order.z64",
+                    digest,
+                    pipeline,
+                    False,
+                    warm=args.warm,
+                )
+                print(
+                    json.dumps(
+                        {
+                            "control": name,
+                            "pipeline": pipeline,
+                            "reset": "warm" if args.warm else "cold",
+                            "prefix": control[0],
+                            "timer_deltas": [
+                                control[KEYS.index((case, 1))][0]
+                                for case in range(2020, 2029)
+                            ],
+                            "polls": [
+                                control[KEYS.index((case, 0))][0]
+                                for case in range(2020, 2029)
+                            ],
+                        }
+                    )
+                )
 
 
 if __name__ == "__main__":

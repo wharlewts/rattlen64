@@ -9,7 +9,7 @@ from timer_prefix import KEYS, parse
 NONCE = b"12345678"
 
 
-def block(count=92, value=1, duplicate=False):
+def block(count=92, value=1, duplicate=False, *, warm=False):
     checkpoint = int(count < 92)
     raw = struct.pack(
         ">III8s7I",
@@ -17,7 +17,7 @@ def block(count=92, value=1, duplicate=False):
         1,
         56 + count * 40,
         NONCE,
-        0,
+        int(warm),
         8388608,
         count,
         0,
@@ -37,6 +37,23 @@ def block(count=92, value=1, duplicate=False):
 
 
 class TestPrefix(unittest.TestCase):
+    def test_warm(self):
+        marker = b"RATTLEN64_WARM_PRIMER steps=50\n"
+        end = b"NEMU64_DONE reason=emux_exit steps=123 final_pc=0x0\n"
+        log = block(1, warm=True) + block(warm=True) + end
+        self.assertEqual(
+            parse(marker + log, NONCE, False, False, warm=True), [(1, 2)] * 92
+        )
+        for data, warm in [
+            (marker + log, False),
+            (log, True),
+            (marker + marker + log, True),
+            (marker + block(1) + block() + end, True),
+            (log, False),
+        ]:
+            with self.assertRaises(ValueError):
+                parse(data, NONCE, False, False, warm=warm)
+
     def test_match(self):
         end = b"NEMU64_DONE reason=emux_exit steps=123 final_pc=0x0\n"
         expected = [(1, 2)] * 92
