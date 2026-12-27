@@ -3,9 +3,11 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌
 from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, bit_xor, ◌≤◌, bit_and, ◌+◌, ◌/◌, ◌*◌, ◌%◌, bit_or
+from native.Bool use eqb, ltb
+from std.Bool use cond
 from RattleIntegers.Integer use positive_part
-from Rattle.rattlen64_bits.specs use radicand
-from native.Nat use mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
+from Rattle.rattlen64_bits.specs use radicand, finish
+from native.Nat use le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
 from native.Bits use zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
 use Rattle.rattlen64_bits.crate.needs as needs
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -438,3 +440,79 @@ f64-f64_sqrt_ex-returns known =
         grind (default_tactic, bit_and-two-pow-sub-one 1) in
     let h = bit_or-eq-add hi sticky (bit_and-eq-zero 1 hi sticky (omega) (grind default_tactic)) in
     grind (default_tactic, bit_and-two-pow-sub-one 1) steps 10000000
+
+quotient-range32 : (x d : ℕ) → d ≤ x → x < 2 * d →
+    33554432 ≤ (33554432 * x) / d × (33554432 * x) / d < 67108864
+quotient-range32 x d h k =
+    let positive : 0 < d = omega in
+    ((le-div_iff_mul-le positive).1 (omega), (div-lt_iff_lt-mul positive).1 (omega))
+
+pub f32_div_ex-returns {𝓁} : needs.f32_div_ex-returns-goal {𝓁}
+f32_div_ex-returns known =
+    let x = known.if-ma-mb.ma_adj in
+    let d = known.f32_unpack_norm-eb.result.1 in
+    let q = known.q.result in
+    let hi = (q * 2) % 18446744073709551616 in
+    let sticky = known.if-rem-ne0.value in
+    let disjoint = bit_or-eq-add hi sticky (bit_and-eq-zero 1 hi sticky (omega) (grind default_tactic)) in
+    let bounds = quotient-range32 x d in
+    let a = known.args.a in
+    let b = known.args.b in
+    let ma = 8388608 + a % 8388608 in
+    let mb = 8388608 + b % 8388608 in
+    let ea = (a / 8388608) % 256 in
+    let eb = (b / 8388608) % 256 in
+    let small = ltb ma mb in
+    let adj = cond small (2 * ma) ma in
+    let num = 33554432 * adj in
+    let norm = (0 < ea × ea < 255 × 0 < eb × eb < 255) in
+    let sg = known.sign.result in
+    let exp = positive_part known.if-ma-mb.exp_out in
+    let g = known.sig_grs.result in
+    let packed = known.f32_pack_round_ex.result in
+    let fields : norm → (x ≡ adj × d ≡ mb × d ≤ x × x < 2 * d
+        × exp ≡ ea + 127 - (eb + cond small 1 0)) = grind default_tactic in
+    let sig : norm → (g ≡ 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1
+        × 67108864 ≤ g × g < 134217728) = grind (default_tactic, bounds) in
+    let raw : (sg < 2 × 67108864 ≤ g × g < 134217728) →
+        finish 8388608 127 sg exp g known.args.rm packed.0 packed.1 =
+        grind only (default_tactic, known.f32_pack_round_ex.ensures.value) in
+    grind (default_tactic, sign-parity) steps 7000000
+
+quotient-range64 : (x d : ℕ) → d ≤ x → x < 2 * d →
+    18014398509481984 ≤ (18014398509481984 * x) / d × (18014398509481984 * x) / d < 36028797018963968
+quotient-range64 x d h k =
+    let positive : 0 < d = omega in
+    ((le-div_iff_mul-le positive).1 (omega), (div-lt_iff_lt-mul positive).1 (omega))
+
+pub f64-f64_div_ex-returns {𝓁} : needs.f64-f64_div_ex-returns-goal {𝓁}
+f64-f64_div_ex-returns known =
+    let x = known.if-ma-mb.rem0 in
+    let d = known.f64_unpack_norm-eb.result.1 in
+    let q = known.div_step55-rem_fin.result.1 in
+    let hi = (q * 2) % 18446744073709551616 in
+    let sticky = known.if-rem_fin-ne0.sticky in
+    let disjoint = bit_or-eq-add hi sticky (bit_and-eq-zero 1 hi sticky (omega) (grind default_tactic)) in
+    let bounds = quotient-range64 x d in
+    let a = known.args.a in
+    let b = known.args.b in
+    let ma = 4503599627370496 + a % 4503599627370496 in
+    let mb = 4503599627370496 + b % 4503599627370496 in
+    let ea = (a / 4503599627370496) % 2048 in
+    let eb = (b / 4503599627370496) % 2048 in
+    let small = ltb ma mb in
+    let adj = cond small (2 * ma) ma in
+    let num = 18014398509481984 * adj in
+    let norm = (0 < ea × ea < 2047 × 0 < eb × eb < 2047) in
+    let sg = known.sign.result in
+    let exp = positive_part known.if-ma-mb.exp_out in
+    let g = known.sig_grs.result in
+    let packed = known.f64_pack_round_ex.result in
+    let fields : norm → (x ≡ adj × d ≡ mb × d ≤ x × x < 2 * d
+        × exp ≡ ea + 1023 - (eb + cond small 1 0)) = grind default_tactic in
+    let sig : norm → (g ≡ 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1
+        × 36028797018963968 ≤ g × g < 72057594037927936) = grind (default_tactic, bounds) in
+    let raw : (sg < 2 × 36028797018963968 ≤ g × g < 72057594037927936) →
+        finish 4503599627370496 1023 sg exp g known.args.rm packed.0 packed.1 =
+        grind only (default_tactic, known.f64_pack_round_ex.ensures.value) in
+    grind (default_tactic, sign-parity) steps 7000000

@@ -2,7 +2,7 @@
 -- add three plus the parity of the retained integer. A half-way residue of
 -- four then carries exactly when the retained integer was odd.
 from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌, ◌+◌, ◌/◌, ◌%◌
-from native.Bool use eqb
+from native.Bool use eqb, ltb
 from std.Bool use cond
 from std.Path use ◌≡◌
 
@@ -28,3 +28,34 @@ normal-root unit bias a rm value flags =
     let g = 2 * q + cond (eqb (q * q) scaled) 0 1 in
     value ≡ (exp - 1) * unit + rounded 0 g rm
     × flags ≡ cond (eqb (g % 8) 0) 0 4096
+
+-- In base-unit coordinates, exponent zero denotes all tiny results.
+-- Its payload depends on the underflow path. We constrain the flags there.
+abbrev pub finish : (unit bias sign exp g rm value flags : ℕ) → Type 0
+finish unit bias sign exp g rm value flags =
+    let top = 2 * bias + 1 in
+    let s = sign * ((top + 1) * unit) in
+    let inf = s + top * unit in
+    let rounded-sig = rounded sign g rm in
+    let amount = s + (exp - 1) * unit + rounded-sig in
+    (exp ≡ 0 → flags ≡ 12288)
+    × (top ≤ exp → flags ≡ 20480
+        × value ≡ cond (eqb (rm % 4) 0) inf
+            (cond (eqb (rm % 4) (2 + sign)) inf (inf - 1)))
+    × ((0 < exp × exp < top) → value ≡ amount
+        × flags ≡ cond (eqb amount inf) 20480 (cond (eqb (g % 8) 0) 0 4096))
+
+abbrev pub ratio : (unit bias a b rm value flags : ℕ) → Type 0
+ratio unit bias a b rm value flags =
+    let width = 2 * bias + 2 in
+    let sign = (a / (width * unit) + b / (width * unit)) % 2 in
+    let ea = a / unit % width in
+    let eb = b / unit % width in
+    let ma = unit + a % unit in
+    let mb = unit + b % unit in
+    let small = ltb ma mb in
+    let exp = ea + bias - (eb + cond small 1 0) in
+    let num = (4 * unit) * cond small (2 * ma) ma in
+    let g = 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1 in
+    (0 < ea × ea < width - 1 × 0 < eb × eb < width - 1) →
+        finish unit bias sign exp g rm value flags
