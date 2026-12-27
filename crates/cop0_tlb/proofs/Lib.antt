@@ -4,7 +4,7 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from RattleGenerated.Prelude use ThisTarget
 from Prim.Native.Nat use ◌/◌, ◌%◌
 from native.Bits use
-    bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero
+    bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero, bit_or-zero
 use Rattle.rattlen64_cop0_tlb.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -84,3 +84,12 @@ cop0-impl-Cop0-write_reg-returns-clause-unnamed-7 known =
 pub cop0-impl-Cop0-write_reg-returns-clause-unnamed-8 {𝓁} : needs.cop0-impl-Cop0-write_reg-returns-clause-unnamed-8-goal {𝓁}
 cop0-impl-Cop0-write_reg-returns-clause-unnamed-8 known =
     grind (bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub exception-raise_exception-returns {𝓁} : needs.exception-raise_exception-returns-goal {𝓁}
+exception-raise_exception-returns known = grind (default_tactic, bit_or-zero)
+
+pub exception-raise_exception-returns-clause-unnamed-2 {𝓁} : needs.exception-raise_exception-returns-clause-unnamed-2-goal {𝓁}
+exception-raise_exception-returns-clause-unnamed-2 known = grind (default_tactic, bit_or-zero)
+
+pub exception-raise_exception-returns-clause-unnamed-3 {𝓁} : needs.exception-raise_exception-returns-clause-unnamed-3-goal {𝓁}
+exception-raise_exception-returns-clause-unnamed-3 known = grind (default_tactic, bit_or-zero)

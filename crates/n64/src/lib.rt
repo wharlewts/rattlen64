@@ -47,6 +47,7 @@ use rattlen64_vr4300::{exec_pure, Cpu};
 
 ghost { from native.List use get_elem?, set };
 ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from Rattle.rattlen64_cop0_tlb.types use Interrupt };
 
 /// COP0 `Cause.IP2` bit (bit 10 = `0x0400`) driven by MI `(MI_INTR & MI_INTR_MASK) != 0`.
 pub const CAUSE_IP2: u32 = 0x0000_0400;
@@ -112,6 +113,10 @@ pub fn sync_mi_irq(cop0: &mut Cop0, mi: &MiRegs)
 /// Raise an exact VR4300i exception via `cop0_tlb::raise_exception` and redirect `cpu.pc`.
 /// In a delay-slot cascade, `EPC` points to `cpu.branch_pc` (the inner branch/jump).
 pub fn raise_n64_exc(n64: &mut N64, pc: u64, in_ds: bool, exc: ExcCode, bad_vaddr: u64)
+    ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 2 ≡ 0 → in_ds ≡ true → n64.new.cop0.cause ≡ bit_and (bit_or n64.old.cop0.cause 2147483648) 0xCFFFFF83 }
+    ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 2 ≡ 0 → in_ds ≡ false → n64.new.cop0.cause ≡ bit_and (bit_and n64.old.cop0.cause 2147483647) 0xCFFFFF83 }
+    ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 4194304 ≡ 0 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_8000_0180 }
+    ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → 0 < bit_and n64.old.cop0.status 4194304 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_BFC0_0380 }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.power_on ≡ n64.old.power_on }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cycles ≡ n64.old.cycles }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.pending_load ≡ n64.old.pending_load }
@@ -263,6 +268,8 @@ fn tick_timers(n64: &mut N64)
 /// Sample the interrupt lines, enter the handler and retire a timer tick on acceptance.
 /// NEC VR4300 manual §6.3. Pipeline stalls have separate timing obligations.
 fn try_interrupt(n64: &mut N64) -> bool
+    ensures { result ≡ true → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 4194304 ≡ 0 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_8000_0180 }
+    ensures { result ≡ true → n64.old.power_on.pipeline_timing ≡ false → 0 < bit_and n64.old.cop0.status 4194304 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_BFC0_0380 }
     ensures { result ≡ true → get_elem? n64.new.cpu.gpr 0 ≡ Some 0 }
     ensures { result ≡ true → n64.old.cop0.status % 8 ≡ 1 }
     ensures { result ≡ false → n64.new.cpu ≡ n64.old.cpu × n64.new.cycles ≡ n64.old.cycles }

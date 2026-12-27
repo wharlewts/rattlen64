@@ -7,6 +7,7 @@
 //! - US5774709A (Branch delay slot handling with single EPC)
 #![dialect(Rust)]
 ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from Rattle.rattlen64_cop0_tlb.types use Interrupt, TlbMod, TlbRefillLoad, TlbRefillStore, TlbInvalidLoad, TlbInvalidStore, AddressErrorLoad, AddressErrorStore, InstructionBusError, DataBusError, Syscall, Breakpoint, ReservedInstruction, CoprocessorUnusable, ArithmeticOverflow, Trap, FloatingPoint, Watch };
 
 use crate::cop0::{
     Cop0, CAUSE_BD, CAUSE_EXCCODE_MASK, STATUS_BEV, STATUS_ERL, STATUS_EXL,
@@ -48,7 +49,26 @@ pub enum ExcCode {
 
 impl ExcCode {
     /// 5-bit hardware `Cause.ExcCode` field value (bits 6..2).
-    pub fn hw_code(self) -> u32 {
+    pub fn hw_code(self) -> u32
+        ensures { self ≡ Interrupt → result ≡ 0 }
+        ensures { self ≡ TlbMod → result ≡ 1 }
+        ensures { self ≡ TlbRefillLoad → result ≡ 2 }
+        ensures { self ≡ TlbRefillStore → result ≡ 3 }
+        ensures { self ≡ TlbInvalidLoad → result ≡ 2 }
+        ensures { self ≡ TlbInvalidStore → result ≡ 3 }
+        ensures { self ≡ AddressErrorLoad → result ≡ 4 }
+        ensures { self ≡ AddressErrorStore → result ≡ 5 }
+        ensures { self ≡ InstructionBusError → result ≡ 6 }
+        ensures { self ≡ DataBusError → result ≡ 7 }
+        ensures { self ≡ Syscall → result ≡ 8 }
+        ensures { self ≡ Breakpoint → result ≡ 9 }
+        ensures { self ≡ ReservedInstruction → result ≡ 10 }
+        ensures { self ≡ CoprocessorUnusable → result ≡ 11 }
+        ensures { self ≡ ArithmeticOverflow → result ≡ 12 }
+        ensures { self ≡ Trap → result ≡ 13 }
+        ensures { self ≡ FloatingPoint → result ≡ 15 }
+        ensures { self ≡ Watch → result ≡ 23 }
+    {
         match self {
             ExcCode::Interrupt => 0,
             ExcCode::TlbMod => 1,
@@ -70,7 +90,27 @@ impl ExcCode {
     }
 
     /// True iff this exception uses the dedicated TLB/XTLB Refill vector (when `EXL == 0`).
-    pub fn is_tlb_refill(self) -> bool {
+    pub fn is_tlb_refill(self) -> bool
+        ensures { self ≡ Interrupt → result ≡ false }
+        ensures { self ≡ TlbMod → result ≡ false }
+        ensures { self ≡ TlbRefillLoad → result ≡ true }
+        ensures { self ≡ TlbRefillStore → result ≡ true }
+        ensures { self ≡ TlbInvalidLoad → result ≡ false }
+        ensures { self ≡ TlbInvalidStore → result ≡ false }
+        ensures { self ≡ AddressErrorLoad → result ≡ false }
+        ensures { self ≡ AddressErrorStore → result ≡ false }
+        ensures { self ≡ InstructionBusError → result ≡ false }
+        ensures { self ≡ DataBusError → result ≡ false }
+        ensures { self ≡ Syscall → result ≡ false }
+        ensures { self ≡ Breakpoint → result ≡ false }
+        ensures { self ≡ ReservedInstruction → result ≡ false }
+        ensures { self ≡ CoprocessorUnusable → result ≡ false }
+        ensures { self ≡ ArithmeticOverflow → result ≡ false }
+        ensures { self ≡ Trap → result ≡ false }
+        ensures { self ≡ FloatingPoint → result ≡ false }
+        ensures { self ≡ Watch → result ≡ false }
+        ensures { self ≢ TlbRefillLoad → self ≢ TlbRefillStore → result ≡ false }
+    {
         match self {
             ExcCode::TlbRefillLoad | ExcCode::TlbRefillStore => true,
             _ => false,
@@ -78,7 +118,27 @@ impl ExcCode {
     }
 
     /// True iff this is any TLB exception (updates `BadVAddr`, `Context`, `XContext`, `EntryHi`).
-    pub fn is_tlb_exc(self) -> bool {
+    pub fn is_tlb_exc(self) -> bool
+        ensures { self ≡ Interrupt → result ≡ false }
+        ensures { self ≡ TlbMod → result ≡ true }
+        ensures { self ≡ TlbRefillLoad → result ≡ true }
+        ensures { self ≡ TlbRefillStore → result ≡ true }
+        ensures { self ≡ TlbInvalidLoad → result ≡ true }
+        ensures { self ≡ TlbInvalidStore → result ≡ true }
+        ensures { self ≡ AddressErrorLoad → result ≡ false }
+        ensures { self ≡ AddressErrorStore → result ≡ false }
+        ensures { self ≡ InstructionBusError → result ≡ false }
+        ensures { self ≡ DataBusError → result ≡ false }
+        ensures { self ≡ Syscall → result ≡ false }
+        ensures { self ≡ Breakpoint → result ≡ false }
+        ensures { self ≡ ReservedInstruction → result ≡ false }
+        ensures { self ≡ CoprocessorUnusable → result ≡ false }
+        ensures { self ≡ ArithmeticOverflow → result ≡ false }
+        ensures { self ≡ Trap → result ≡ false }
+        ensures { self ≡ FloatingPoint → result ≡ false }
+        ensures { self ≡ Watch → result ≡ false }
+        ensures { self ≢ TlbMod → self ≢ TlbRefillLoad → self ≢ TlbRefillStore → self ≢ TlbInvalidLoad → self ≢ TlbInvalidStore → result ≡ false }
+    {
         match self {
             ExcCode::TlbMod
             | ExcCode::TlbRefillLoad
@@ -90,7 +150,27 @@ impl ExcCode {
     }
 
     /// True iff this is an Address Error (`AdEL` / `AdES`, updates `BadVAddr`).
-    pub fn is_addr_err(self) -> bool {
+    pub fn is_addr_err(self) -> bool
+        ensures { self ≡ Interrupt → result ≡ false }
+        ensures { self ≡ TlbMod → result ≡ false }
+        ensures { self ≡ TlbRefillLoad → result ≡ false }
+        ensures { self ≡ TlbRefillStore → result ≡ false }
+        ensures { self ≡ TlbInvalidLoad → result ≡ false }
+        ensures { self ≡ TlbInvalidStore → result ≡ false }
+        ensures { self ≡ AddressErrorLoad → result ≡ true }
+        ensures { self ≡ AddressErrorStore → result ≡ true }
+        ensures { self ≡ InstructionBusError → result ≡ false }
+        ensures { self ≡ DataBusError → result ≡ false }
+        ensures { self ≡ Syscall → result ≡ false }
+        ensures { self ≡ Breakpoint → result ≡ false }
+        ensures { self ≡ ReservedInstruction → result ≡ false }
+        ensures { self ≡ CoprocessorUnusable → result ≡ false }
+        ensures { self ≡ ArithmeticOverflow → result ≡ false }
+        ensures { self ≡ Trap → result ≡ false }
+        ensures { self ≡ FloatingPoint → result ≡ false }
+        ensures { self ≡ Watch → result ≡ false }
+        ensures { self ≢ AddressErrorLoad → self ≢ AddressErrorStore → result ≡ false }
+    {
         match self {
             ExcCode::AddressErrorLoad | ExcCode::AddressErrorStore => true,
             _ => false,
@@ -100,7 +180,20 @@ impl ExcCode {
 
 /// Compute the exact VR4300i exception vector given pre-exception `exl_was_set`,
 /// `bev`, `is_64bit`, and `exc_code`.
-pub fn exc_vector(exl_was_set: bool, bev: bool, is_64bit: bool, exc_code: ExcCode) -> u64 {
+pub fn exc_vector(exl_was_set: bool, bev: bool, is_64bit: bool, exc_code: ExcCode) -> u64
+    ensures { bev ≡ false → exl_was_set ≡ true → result ≡ 0xFFFF_FFFF_8000_0180 }
+    ensures { bev ≡ false → exc_code ≢ TlbRefillLoad → exc_code ≢ TlbRefillStore → result ≡ 0xFFFF_FFFF_8000_0180 }
+    ensures { bev ≡ false → exl_was_set ≡ false → exc_code ≡ TlbRefillLoad → is_64bit ≡ false → result ≡ 0xFFFF_FFFF_8000_0000 }
+    ensures { bev ≡ false → exl_was_set ≡ false → exc_code ≡ TlbRefillLoad → is_64bit ≡ true → result ≡ 0xFFFF_FFFF_8000_0080 }
+    ensures { bev ≡ false → exl_was_set ≡ false → exc_code ≡ TlbRefillStore → is_64bit ≡ false → result ≡ 0xFFFF_FFFF_8000_0000 }
+    ensures { bev ≡ false → exl_was_set ≡ false → exc_code ≡ TlbRefillStore → is_64bit ≡ true → result ≡ 0xFFFF_FFFF_8000_0080 }
+    ensures { bev ≡ true → exl_was_set ≡ true → result ≡ 0xFFFF_FFFF_BFC0_0380 }
+    ensures { bev ≡ true → exc_code ≢ TlbRefillLoad → exc_code ≢ TlbRefillStore → result ≡ 0xFFFF_FFFF_BFC0_0380 }
+    ensures { bev ≡ true → exl_was_set ≡ false → exc_code ≡ TlbRefillLoad → is_64bit ≡ false → result ≡ 0xFFFF_FFFF_BFC0_0200 }
+    ensures { bev ≡ true → exl_was_set ≡ false → exc_code ≡ TlbRefillLoad → is_64bit ≡ true → result ≡ 0xFFFF_FFFF_BFC0_0280 }
+    ensures { bev ≡ true → exl_was_set ≡ false → exc_code ≡ TlbRefillStore → is_64bit ≡ false → result ≡ 0xFFFF_FFFF_BFC0_0200 }
+    ensures { bev ≡ true → exl_was_set ≡ false → exc_code ≡ TlbRefillStore → is_64bit ≡ true → result ≡ 0xFFFF_FFFF_BFC0_0280 }
+{
     let use_refill = !exl_was_set && exc_code.is_tlb_refill();
     if bev {
         if use_refill {
@@ -156,6 +249,12 @@ pub fn raise_exception(
     exc_code: ExcCode,
     bad_vaddr: u64,
 ) -> u64
+    ensures { exc_code ≡ Interrupt → 0 < bit_and cop0.old.status 2 → cop0.new.cause ≡ bit_and cop0.old.cause 0xCFFFFF83 }
+    ensures { exc_code ≡ Interrupt → bit_and cop0.old.status 2 ≡ 0 → in_delay_slot ≡ true → cop0.new.cause ≡ bit_and (bit_or cop0.old.cause 2147483648) 0xCFFFFF83 }
+    ensures { exc_code ≡ Interrupt → bit_and cop0.old.status 2 ≡ 0 → in_delay_slot ≡ false → cop0.new.cause ≡ bit_and (bit_and cop0.old.cause 2147483647) 0xCFFFFF83 }
+    ensures { exc_code ≡ Interrupt → cop0.new.bad_vaddr ≡ cop0.old.bad_vaddr }
+    ensures { exc_code ≢ TlbRefillLoad → exc_code ≢ TlbRefillStore → bit_and cop0.old.status 4194304 ≡ 0 → result ≡ 0xFFFF_FFFF_8000_0180 }
+    ensures { exc_code ≢ TlbRefillLoad → exc_code ≢ TlbRefillStore → 0 < bit_and cop0.old.status 4194304 → result ≡ 0xFFFF_FFFF_BFC0_0380 }
     ensures { cop0.new.count ≡ cop0.old.count × cop0.new.count_half ≡ cop0.old.count_half }
     ensures { cop0.new.compare ≡ cop0.old.compare × cop0.new.error_epc ≡ cop0.old.error_epc }
     ensures { 0 < bit_and cop0.old.status 2 → cop0.new.epc ≡ cop0.old.epc × cop0.new.status ≡ cop0.old.status }
