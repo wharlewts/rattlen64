@@ -136,12 +136,17 @@ repeatability of the emulator.
   on 28 of 48 accumulator rows. The software oracle agrees with the
   emulator. These cases need independent silicon data.
 - InterruptVI and the two scrolling DMA images disagree at the standard
-  capture point. Diagnostic field selection never changes their scores.
+  capture point. All 13 [field-specific checks](video-diagnostics.md)
+  passed. InterruptVI matched the PNG at fields 480 and 481. The 32-bit
+  scroll matched at field 241. The 16-bit scroll matched the guest data
+  but uses a reference with colors outside the RGBA5551 expansion.
 - CoverageTest copies all 303,360 source bytes correctly. The RGBA32
   coverage filter reduced the mismatch from 2,149 to 469 of 75,840
   pixels. All remaining mismatches have full coverage.
 - RSPXBUSRDP now exercises color format, depth and overlapping rectangles.
-  The remaining 816 of 76,800 differing pixels lie at vertical boundaries.
+  The remaining 816 of 76,800 differing pixels lie at horizontal edges.
+  An [alternate display projection](video-diagnostics.md#display-projection-control)
+  matches every pixel in this image but worsens three others.
 - RDRAMTest reached its final loop in 833,564,842 steps. Nine displayed
   characters differ (138 pixels). The probe uses NOR with an all-ones
   operand, producing zero. Writes beyond installed RAM are ignored and

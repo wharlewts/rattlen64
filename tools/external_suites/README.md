@@ -111,6 +111,10 @@ After the five positional arguments to `rom_runner`, use `--vi-field N` to stop 
 
 Use `--vi-rgba` to read the live VI origin and format, expanding RGBA5551 into RGBA8888 or preserving RGBA8888. The requested width must equal the VI stride. This diagnostic does not emulate coverage or display filtering. Both flags work with `--pipeline`. The external suite uses neither flag, so alternate phase and pixel format experiments cannot change its strict results.
 
+Use the [field sequence and display controls](../../docs/video-diagnostics.md)
+to compare the counter transition, DMA data, scroll wrap and active
+display raster. These checks report PNG differences separately.
+
 Run `python3 tools/rom_runner/test_capture.py` after a release build to check DMA and RSP completion, field limits and RGBA5551 expansion on synthetic programs.
 
 ## Pinned CPU and RDP matrix

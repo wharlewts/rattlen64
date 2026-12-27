@@ -53,3 +53,30 @@ class VideoReference(unittest.TestCase):
         self.assertEqual(vi_source_rows(cfg, 320, 240, 640, 480), 237)
         self.assertEqual(vi_source_rows(cfg, 320, 240, 320, 237), 237)
         self.assertEqual(vi_source_rows(cfg, 320, 240, 320, 240), 240)
+
+
+class DisplayControl(unittest.TestCase):
+    def test_read_progressive_rows(self):
+        from display_control import active_rows
+        cfg = (f"VI_GEOMETRY ctrl=2 width=320 h_start={0x006C02EC} "
+               f"v_start={0x002501FF} x_scale=512 y_scale=1024")
+        for mode in (2, 3, 515):
+            self.assertEqual(active_rows(cfg.replace("ctrl=2", f"ctrl={mode}"), 320, 240), 237)
+        for bad in ("", cfg + "\n" + cfg, cfg.replace("ctrl=2", "ctrl=66"),
+                    cfg.replace("1024", "1025"), cfg.replace("512", "256")):
+            with self.assertRaises(ValueError):
+                active_rows(bad, 320, 240)
+
+    def test_even_lines_and_truncation(self):
+        from display_control import differences
+        frame = b"abc!def!ghi!jkl!"
+        # Three source rows projected to eight lines, sampling lines 0, 2, 4, 6.
+        ref = b"abcabcdefghi"
+        self.assertEqual(differences(frame, ref, 1, 4, 3),
+                         dict(native=3, even=0, pixels=4, active_rows=3))
+        for i in range(len(ref)):
+            changed = bytearray(ref)
+            changed[i] ^= 1
+            self.assertEqual(differences(frame, changed, 1, 4, 3)["even"], 1)
+        with self.assertRaises(ValueError):
+            differences(frame[:-1], ref, 1, 4, 3)

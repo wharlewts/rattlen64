@@ -56,7 +56,8 @@ A completed case requires an EMUX exit, Timing summary, and a checked
 The short runs at offsets 4 and above completed in 4,660,815 to
 4,667,474 steps. At offsets 2 and 3, the longest runs completed in
 7,163,052,639 to 7,163,053,033 steps. All six recorded **1,431,655,765
-iterations** against an expected zero. Each loop takes six processor
+iterations** against an expected zero. A second run of the six points using the
+published driver reproduced each full guest log byte for byte. Each loop takes six processor
 clocks, including the interlock after reading Cause. Count advances
 three ticks per loop. Three times the observed iteration count is
 2^32 − 1, consistent with waiting for Count to wrap.

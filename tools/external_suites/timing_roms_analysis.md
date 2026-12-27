@@ -66,3 +66,36 @@ default reruns reproduced all 82 values in the original `default` column.
 The capture runner SHA-256 was
 `4f04a6363183baff0e7181d57b161ded22e31ce0f3ce8764bf2528e6912515f4`.
 All 82 comparisons remain open in each mode.
+
+## Initial VI phase experiment
+
+Changing only the scan position in the model did not produce any
+exact matches in **52,152** measurements. These are 82 instructions
+observed at 636 starting positions. The [per-instruction ranges](../../docs/validation/vi-phase.csv)
+give the minimum and maximum observed iteration counts. The smallest
+overshoot was seven iterations for CPU and 220 for CP1. The largest
+change across phases was 121 iterations for CPU and 119 for CP1.
+The mean absolute error across instructions at a single phase ranged
+from 319.50 to 322.33 for CPU and 590.70 to 593.73 for CP1.
+
+This diagnostic used the same two ROM hashes, cold post-IPL3
+`I_boot` state, no controller inputs, 8 MiB NTSC, UNPINNED pipeline
+and 180 million step limit per image as above. The only initial
+state change was to call `n64.vi.step_vi(p)` once immediately after
+power-on, before the first CPU step. All runs reached `vi_loop`.
+The instrumented binary SHA-256 was
+`4996761df28acca80e559439bacf9a7700bf8015c866cc3400456c0134ea755a`.
+Phase zero reproduced all 82 pipeline counts. No axioms were added.
+
+The set of initial offsets in processor clocks was generated as follows.
+
+```python
+phases = sorted({2976 * i for i in range(525)}
+                | set(range(30))
+                | {2976 * i + d for i in range(0, 525, 25)
+                   for d in (1, 2, 1488, 2975)})
+```
+
+The sweep samples each half-line boundary and selected sub-line
+positions. It leaves the read service time and arbitration model
+unchanged. Other starting states and hardware timing remain open.
