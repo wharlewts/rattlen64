@@ -123,3 +123,38 @@ normalized unit bias sign e x rm value flags fs =
     let g = cond below-carry (x * 2 ^ shift) (jam x 2) in
     let exp = e + cond below-carry 0 1 - shift in
     finish unit bias sign exp (shift - e) g rm value flags fs
+
+-- The larger unsigned magnitude determines the sign unless the operands
+-- cancel exactly. Subnormals share the smallest normal exponent but have
+-- no hidden bit. Jam the smaller operand once at the exponent gap.
+abbrev pub add-exp : (unit mag : ℕ) → ℕ
+add-exp unit mag = cond (ltb mag unit) 1 (mag / unit)
+
+abbrev pub add-sig : (unit mag : ℕ) → ℕ
+add-sig unit mag = cond (ltb mag unit) mag (unit + mag % unit)
+
+abbrev pub sum : (unit bias a b rm value flags : ℕ) (fs : Bool) → Type 0
+sum unit bias a b rm value flags fs =
+    let width = 2 * bias + 2 in
+    let span = width * unit in
+    let x = a % span in
+    let y = b % span in
+    let swap = ltb x y in
+    let hi = cond swap y x in
+    let lo = cond swap x y in
+    let sign = cond swap (b / span) (a / span) in
+    let e = add-exp unit hi in
+    let gap = e - add-exp unit lo in
+    let p = 8 * add-sig unit hi in
+    let q = shifted (8 * add-sig unit lo) gap in
+    let same = eqb (a / span) (b / span) in
+    let raw = cond same (p + q) (p - q) in
+    finite-pair unit width a b →
+        (raw ≡ 0 → value ≡ cond (eqb (rm % 4) 3) span 0 × flags ≡ 0)
+        × (0 < raw → normalized unit bias sign e raw rm value flags fs)
+
+-- The zero-plus-subnormal fast path flushes without setting cause bits.
+abbrev pub bypass : (unit span a rm : ℕ) (fs : Bool) → ℕ
+bypass unit span a rm fs =
+    let sign = a / span in
+    cond fs (sign * span + cond (eqb (rm % 4) (2 + sign)) unit 0) a

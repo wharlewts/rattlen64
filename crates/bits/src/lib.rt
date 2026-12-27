@@ -529,6 +529,10 @@ fn f32_add_special_ex(a: u32, b: u32, rm: u32, fs: bool) -> (bool, u32, u32)
                 → result.0 ≡ true × result.1 ≡ a × result.2 ≡ 0)
             × ((0 < a % 2147483648 × a % 2147483648 < 2139095040 × 0 < b % 2147483648 × b % 2147483648 < 2139095040)
                 → result.0 ≡ false)
+            × ((a % 2147483648 ≡ 0 × 0 < b % 2147483648 × b % 2147483648 < 8388608)
+                → result.0 ≡ true × result.1 ≡ specs.bypass 8388608 2147483648 b rm fs × result.2 ≡ 0)
+            × ((b % 2147483648 ≡ 0 × 0 < a % 2147483648 × a % 2147483648 < 8388608)
+                → result.0 ≡ true × result.1 ≡ specs.bypass 8388608 2147483648 a rm fs × result.2 ≡ 0)
     }
 {
     if f32_is_nan(a) || f32_is_nan(b) {
@@ -589,6 +593,11 @@ pub fn f32_add_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
                 → result.0 ≡ b × result.1 ≡ 0)
             × ((b % 2147483648 ≡ 0 × 8388608 ≤ a % 2147483648 × a % 2147483648 < 2139095040)
                 → result.0 ≡ a × result.1 ≡ 0)
+            × specs.sum 8388608 127 a b rm result.0 result.1 fs
+            × ((a % 2147483648 ≡ 0 × 0 < b % 2147483648 × b % 2147483648 < 8388608)
+                → result.0 ≡ specs.bypass 8388608 2147483648 b rm fs × result.1 ≡ 0)
+            × ((b % 2147483648 ≡ 0 × 0 < a % 2147483648 × a % 2147483648 < 8388608)
+                → result.0 ≡ specs.bypass 8388608 2147483648 a rm fs × result.1 ≡ 0)
     }
 {
     let (done, special, exc) = f32_add_special_ex(a, b, rm, fs);
@@ -651,6 +660,11 @@ pub fn f32_sub_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
                 → result.0 ≡ (b + 2147483648) % 4294967296 × result.1 ≡ 0)
             × ((b % 2147483648 ≡ 0 × 8388608 ≤ a % 2147483648 × a % 2147483648 < 2139095040)
                 → result.0 ≡ a × result.1 ≡ 0)
+            × specs.sum 8388608 127 a ((b + 2147483648) % 4294967296) rm result.0 result.1 fs
+            × ((a % 2147483648 ≡ 0 × 0 < b % 2147483648 × b % 2147483648 < 8388608)
+                → result.0 ≡ specs.bypass 8388608 2147483648 ((b + 2147483648) % 4294967296) rm fs × result.1 ≡ 0)
+            × ((b % 2147483648 ≡ 0 × 0 < a % 2147483648 × a % 2147483648 < 8388608)
+                → result.0 ≡ specs.bypass 8388608 2147483648 a rm fs × result.1 ≡ 0)
     }
 {
     f32_add_ex(a, b ^ 0x8000_0000, rm, fs)
