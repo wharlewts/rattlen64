@@ -1,0 +1,132 @@
+//! I_synthetic, 4 MiB, no controllers, k <= 40,000 steps per cold state.
+//! The four-byte synthetic cart contains only a Domain 1 timing header.
+//! UNPINNED transfer granularity and latency. Register maps:
+//! https://n64brew.dev/wiki/Peripheral_Interface
+//! https://n64brew.dev/wiki/Serial_Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const PI: u64 = 0xFFFF_FFFF_A460_0000;
+const SI: u64 = 0xFFFF_FFFF_A480_0000;
+const RAM: u32 = 0x0010_0000;
+const PIF: u32 = 0x1FC0_07C0;
+
+fn setup(pipeline: bool) -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.pipeline_timing = pipeline;
+    if pipeline { p.count_step = 0; }
+    let mut header = vec![0u8; 4];
+    header[0] = 0x80;
+    header[1] = 0x37;
+    header[2] = 0x12;
+    header[3] = 0x40;
+    let mut n = N64::power_on(header, p);
+    n.bus.pi.dram_addr = RAM;
+    n.bus.pi.cart_addr = 0x1000_0000;
+    n.bus.si.dram_addr = RAM;
+    n
+}
+
+fn store(n: &mut N64, base: u64, offset: u32, val: u32) {
+    n.cpu.gpr[1] = base;
+    n.cpu.gpr[2] = val as u64;
+    n.bus.write_u32(n.cpu.pc as u32 & 0x1FFF_FFFF, 0xAC22_0000 | offset);
+    n.step();
+}
+
+fn run(n: &mut N64, count: u32) {
+    for _i in 0u32..count { n.step(); }
+}
+
+fn pi_completion() -> bool {
+    let mut n = setup(true);
+    store(&mut n, PI, 12, 7);
+    run(&mut n, 100);
+    let busy = n.bus.pi.status & 9 == 1 && n.bus.mi.intr & 16 == 0
+        && n.bus.read_u32(RAM) == 0 && n.pi_dma_count == 0;
+    store(&mut n, PI, 0, 0x2000);
+    let rejected = n.bus.pi.status & 4 != 0 && n.bus.pi.dram_addr == RAM;
+    run(&mut n, 300);
+    let complete = n.bus.pi.status & 9 == 8 && n.bus.mi.intr & 16 != 0
+        && n.bus.read_u32(RAM) == 0x8037_1240 && n.pi_dma_count == 1;
+    store(&mut n, PI, 16, 2);
+    busy && rejected && complete && n.bus.pi.status & 8 == 0 && n.bus.mi.intr & 16 == 0
+}
+
+fn pi_reset() -> bool {
+    let mut n = setup(true);
+    store(&mut n, PI, 12, 7);
+    store(&mut n, PI, 16, 1);
+    run(&mut n, 400);
+    n.bus.pi.status & 9 == 0 && n.bus.mi.intr & 16 == 0
+        && n.bus.read_u32(RAM) == 0 && n.pi_dma_count == 0
+}
+
+fn pi_cycles(addr: u32, width: u32) -> u64 {
+    let mut n = setup(true);
+    n.bus.pi.cart_addr = addr;
+    n.bus.pi.bsd_dom1_pwd = width;
+    store(&mut n, PI, 8, 7);
+    for _i in 0u32..800 {
+        if n.pi_dma_count != 0 { break; }
+        n.step();
+    }
+    n.cycles
+}
+
+fn si_transfer() -> bool {
+    let mut n = setup(true);
+    n.bus.write_u32(RAM, 0x1234_ABCD);
+    store(&mut n, SI, 16, PIF);
+    store(&mut n, SI, 0, RAM.wrapping_add(64));
+    run(&mut n, 5000);
+    let busy = n.bus.si.status & 1 != 0 && n.si_dma_count == 0 && n.bus.pif_ram[0] == 0;
+    run(&mut n, 1500);
+    let written = n.bus.si.status & 0x1001 == 0x1000 && n.bus.mi.intr & 2 != 0
+        && n.bus.pif_ram[0] == 0x12 && n.si_dma_count == 1;
+    store(&mut n, SI, 24, 0);
+    store(&mut n, SI, 4, PIF);
+    let ack = n.bus.mi.intr & 2 == 0 && n.bus.si.status & 0x1001 == 1;
+    run(&mut n, 6500);
+    busy && written && ack && n.si_dma_count == 2 && n.bus.mi.intr & 2 != 0
+        && n.bus.read_u32(RAM.wrapping_add(64)) == 0x1234_ABCD
+}
+
+fn joybus() -> bool {
+    let mut n = setup(true);
+    n.bus.write_u32(RAM, 0x00FE_0000);
+    n.bus.write_u32(RAM.wrapping_add(60), 1);
+    store(&mut n, SI, 16, PIF);
+    run(&mut n, 6400);
+    store(&mut n, SI, 4, PIF);
+    run(&mut n, 7000);
+    let still_busy = n.bus.si.status & 1 != 0 && n.si_dma_count == 1;
+    run(&mut n, 19000);
+    still_busy && n.bus.si.status & 1 == 0 && n.controller_poll_count == 1
+        && n.si_dma_count == 2
+}
+
+fn legacy() -> bool {
+    let mut n = setup(false);
+    store(&mut n, PI, 12, 7);
+    store(&mut n, SI, 16, PIF);
+    n.cycles == 2 && n.pi_dma_count == 1 && n.si_dma_count == 1
+        && n.bus.pif_ram[0] == 0x80
+}
+
+fn main() {
+    let dma = pi_completion();
+    let reset = pi_reset();
+    let base = pi_cycles(0x1000_0000, 18);
+    let domain = base < pi_cycles(0x1000_01FE, 18) && base < pi_cycles(0x1000_0000, 19);
+    let si = si_transfer();
+    let poll = joybus();
+    let control = legacy();
+    println!("PORTS_SMOKE dma={} reset={} domain={} si={} joybus={} control={}",
+        dma, reset, domain, si, poll, control);
+    if dma && reset && domain && si && poll && control {
+        println!("PORTS_SMOKE ALL 6/6 PASSED");
+    } else { println!("PORTS_SMOKE FAILED"); }
+}
