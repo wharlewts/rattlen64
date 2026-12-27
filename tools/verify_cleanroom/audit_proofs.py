@@ -406,7 +406,7 @@ MUTANTS: list[MutantSpec] = [
         rel_path="src/lib.rt",
         function="dcache_index",
         invariant_class="explicit_ensures",
-        description="Use I-cache line size in D-cache index while preserving the 512-entry bound",
+        description="Halve the D-cache selector while preserving the 512-entry bound",
         original=(
             "pub fn dcache_index(paddr: u32) -> usize\n"
             "    ensures { result < 512 × result ≡ (paddr / 16) % 512 }\n"
@@ -418,7 +418,7 @@ MUTANTS: list[MutantSpec] = [
             "pub fn dcache_index(paddr: u32) -> usize\n"
             "    ensures { result < 512 × result ≡ (paddr / 16) % 512 }\n"
             "{\n"
-            "    ((paddr >> 5) & 0x1FF) as usize\n"
+            "    (((paddr >> 4) & 0x1FF) as usize) / 2\n"
             "}"
         ),
     ),
@@ -893,6 +893,12 @@ def classify_mutant_refusal(returncode: int, combined_output: str, crate: str) -
     # Progress lines, syntax errors and timeouts are not proof failures.
     diagnostics = [line for line in lines if line.startswith("error:")]
     goal_errors = [line for line in diagnostics if "has goals that its tactic doesn't prove" in line]
+    # Explicit AnTT proofs emit an omega goal diagnostic instead of the
+    # automatic tactic's missing-proof message. Reject unrelated failures.
+    if crate == "cache" and returncode == 101 and len(diagnostics) == 2:
+        goal_errors.extend(line for line in diagnostics if re.match(
+            r"^error: `omega`: the part `\.[01]` of the goal does not follow from what it read\. "
+            r"All of that holds, and the part fails, at .*known\.args\.paddr", line))
     theorem_error = f"error: the theorem of `rattlen64_{crate}` failed, so nothing is proved"
     if not goal_errors or theorem_error not in diagnostics:
         return False, f"NON_PROOF_FAILURE (rc={returncode})", diagnostics[:12]

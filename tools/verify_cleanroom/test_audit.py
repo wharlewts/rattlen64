@@ -45,6 +45,18 @@ class AuditTests(unittest.TestCase):
                        "process panicked: shift bounds", "error: No such file or directory"):
             self.assertFalse(classify_mutant_refusal(1, output, "n64")[0])
 
+    def test_cache_goal_diagnostic(self):
+        failed = "error: the theorem of `rattlen64_cache` failed, so nothing is proved"
+        goal = ("error: `omega`: the part `.1` of the goal does not follow from what it read. "
+                "All of that holds, and the part fails, at `known.args.paddr` = 16")
+        proof = goal + "\n" + failed
+        self.assertTrue(classify_mutant_refusal(101, proof, "cache")[0])
+        for bad in (goal, failed, proof + "\nerror: mismatched types",
+                    proof.replace("known.args.paddr", "unrelated"), "error: `omega`: timeout\n" + failed):
+            self.assertFalse(classify_mutant_refusal(101, bad, "cache")[0])
+        self.assertFalse(classify_mutant_refusal(1, proof, "cache")[0])
+        self.assertFalse(classify_mutant_refusal(101, proof, "bus")[0])
+
     def test_smoke_propagates_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             runner = Path(tmp) / "cargo-rattle"
