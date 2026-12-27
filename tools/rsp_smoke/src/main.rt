@@ -7,6 +7,8 @@
 //! - T04: Vector add/sub/carry/abs/logic/compare/clip/merge (VADD/VSUB/VADDC/VSUBC/VABS/VAND..VNXOR/VLT..VGE/VCL/VCH/VCR/VMRG)
 //! - T05: Vector reciprocal & inverse square root ROM pipeline (VRCP/VRCPL/VRCPH/VRSQ/VRSQL/VRSQH/VMOV)
 //! - T06: 32x32 fixed-point MAC sequence (VMUDL/VMADM/VMADN/VMADH), VSUBC+VSUB, VCH+VCL, VCR, double-precision VRCPH+VRCPL
+//! - T07: A second VRCPL consumes no stale high half
+//! - T08: Paired SQV/SRV across the DMEM boundary at all byte and element offsets
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -248,6 +250,46 @@ fn test_vector_rcp_rsq() -> bool {
         && rsp.vpr[4][5] == 0x1234
 }
 
+// VRCPH stages the high half for one VRCPL. The next VRCPL
+// with zero input returns the low half of 0x7FFF_FFFF.
+// https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
+fn test_divider_latch() -> bool {
+    let mut rsp = Rsp::new();
+    rsp.vpr[1][0] = 2;
+    rsp.write_imem_u32(0, enc_vc(8, 1, 0, 2, 0x32));
+    rsp.write_imem_u32(4, enc_vc(9, 1, 1, 2, 0x31));
+    rsp.write_imem_u32(8, enc_vc(9, 1, 2, 2, 0x31));
+    rsp.write_imem_u32(12, enc_vc(8, 1, 3, 2, 0x32));
+    rsp.write_imem_u32(16, enc_r(0, 0, 0, 0, 0x0D));
+    rsp.unhalt();
+    let _ = rsp.run(5);
+    rsp.vpr[2][1] == 0x3FFF && rsp.vpr[2][2] == 0xFFFF && rsp.vpr[2][3] == 0x7FFF
+}
+
+// SQV followed by SRV at base + 16 should write a rotated vector.
+// https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
+fn test_vector_store_wrap() -> bool {
+    for offset in 0u32..16 {
+        for elem in 0u32..16 {
+            let mut rsp = Rsp::new();
+            let base = 0xFF0u32.wrapping_add(offset);
+            rsp.write_gpr(1, base);
+            rsp.vpr[1] = [0x1011, 0x1213, 0x1415, 0x1617, 0x1819, 0x1A1B, 0x1C1D, 0x1E1F];
+            rsp.write_imem_u32(0, enc_ls2(0x3A, 1, 1, 4, elem, 0));
+            rsp.write_imem_u32(4, enc_ls2(0x3A, 1, 1, 5, elem, 1));
+            rsp.write_imem_u32(8, enc_r(0, 0, 0, 0, 0x0D));
+            rsp.unhalt();
+            let _ = rsp.run(3);
+            for k in 0u32..4096 {
+                let delta = k.wrapping_sub(base) & 4095;
+                let expected = if delta < 16 { 0x10 | (elem.wrapping_add(delta) & 15) } else { 0 };
+                if rsp.dmem[k as usize] as u32 != expected { return false; }
+            }
+        }
+    }
+    true
+}
+
 /// T06: 32x32 fixed-point multiply (VMUDL/VMADM/VMADN/VMADH), VSUBC+VSUB, VCH+VCL, double-precision VRCPH+VRCPL.
 fn test_extended_matrix_and_clip() -> bool {
     let mut rsp = Rsp::new();
@@ -305,6 +347,8 @@ fn main() {
     let t4 = test_vector_alu_flags();
     let t5 = test_vector_rcp_rsq();
     let t6 = test_extended_matrix_and_clip();
+    let t7 = test_divider_latch();
+    let t8 = test_vector_store_wrap();
 
     println!("RSP_SMOKE T01_SCALAR_MIPS: {}", if t1 { "PASS" } else { "FAIL" });
     println!("RSP_SMOKE T02_VECTOR_LS_US5812147: {}", if t2 { "PASS" } else { "FAIL" });
@@ -313,8 +357,10 @@ fn main() {
     println!("RSP_SMOKE T05_VECTOR_RCP_RSQ_MOV: {}", if t5 { "PASS" } else { "FAIL" });
     println!("RSP_SMOKE T06_EXTENDED_MAC_DIV_SUB: {}", if t6 { "PASS" } else { "FAIL" });
 
-    if t1 && t2 && t3 && t4 && t5 && t6 {
-        println!("RSP_SMOKE ALL 6/6 PASSED");
+    println!("RSP_SMOKE T07_DIVIDER_LATCH: {}", if t7 { "PASS" } else { "FAIL" });
+    println!("RSP_SMOKE T08_STORE_WRAP: {}", if t8 { "PASS" } else { "FAIL" });
+    if t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 {
+        println!("RSP_SMOKE ALL 8/8 PASSED");
     } else {
         println!("RSP_SMOKE FAILED");
     }

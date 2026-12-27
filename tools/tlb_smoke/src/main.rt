@@ -82,10 +82,27 @@ fn check_page_size(pm: u32, page_bytes: u64, slot: u32) -> bool {
         && odd_end == TranslateResult::Mapped(Translation { phys: p1.wrapping_add(even_end_off as u32), cached: false })
 }
 
+// Check all 12-bit fields, including noncanonical masks. This tests
+// pair normalization only. It makes no translation claim for malformed sizes.
+// https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
+fn test_page_mask_pairs() -> bool {
+    for field in 0u32..4096 {
+        let mut expected = 0u32;
+        for pair in 0u32..6 {
+            let offset = pair.wrapping_mul(2);
+            if ((field >> offset) & 3) >= 2 {
+                expected |= 3u32 << offset;
+            }
+        }
+        if normalize_page_mask(field << 13) != (expected << 13) { return false; }
+    }
+    true
+}
+
 fn test_all_7_page_sizes() -> bool {
     let ok_norm = normalize_page_mask(0x01FF_E000) == PAGEMASK_16MB
         && normalize_page_mask(0x0000_4000) == PAGEMASK_16KB;
-    ok_norm
+    ok_norm && test_page_mask_pairs()
         && check_page_size(PAGEMASK_4KB, 4 * 1024, 0)
         && check_page_size(PAGEMASK_16KB, 16 * 1024, 1)
         && check_page_size(PAGEMASK_64KB, 64 * 1024, 2)

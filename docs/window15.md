@@ -116,3 +116,24 @@ at round-to-nearest in both FS settings. The modeled CPU raised FPE,
 set the unimplemented-operation cause and preserved the destination.
 Bypassing the first operand check left the previous 12 groups green
 and failed this new one. All 13 smoke suites passed without mutations.
+
+## Page masks, RSP state and triangle direction
+
+* The [TLB test](../tools/tlb_smoke/src/main.rt) checks all 4,096
+  PageMask fields against independent pair extraction. Bit 24 is
+  retained and copied to bit 23. This is a direct helper check with
+  no instructions, ROM or controller. Translation of noncanonical
+  page sizes remains outside this check.
+* The [RSP test](../tools/rsp_smoke/src/main.rt) issues two VRCPLs
+  after one VRCPH. Reusing the high half on the second low instruction
+  failed the new test. A separate sweep of 256 SQV/SRV pairs checks
+  every DMEM byte for each starting alignment and element offset.
+  An incorrect element rotation at offset 15 failed this test.
+  Both are synthetic RSP programs without a ROM, CPU or controller,
+  bounded at five and three RSP instructions respectively.
+* Reversing the major edge selection at bit 55 failed 12/12 checks
+  on each of triangles, triangles-rgba, triangles-samples and
+  triangles-samples1000. Their unchanged failure counts are 11, 1,
+  0 and 0. All four use the [matrix](validation/systemtest.csv) images
+  with pipeline timing and a 200 million step limit each. The original
+  discrepancy remains unresolved.
