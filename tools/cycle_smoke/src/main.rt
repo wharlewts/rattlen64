@@ -1,0 +1,75 @@
+//! I_synthetic, empty ROM, NTSC 4 MiB, no input, k <= 5 CPU steps per case.
+//! These cases check internal consistency of the UNPINNED pipeline assumptions.
+//! VR4300 instructions and CACHE encodings: https://n64brew.dev/wiki/VR4300
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const OLD: u32 = 0x3403_0007; // ori v1, zero, 7
+const NEW: u32 = 0x3403_0009; // ori v1, zero, 9
+
+fn setup(off: u32, pipeline: bool) -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0x8000_0000 | off);
+    p.pipeline_timing = pipeline;
+    if pipeline { p.count_step = 0; }
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    n.cpu.gpr[1] = 0xFFFF_FFFF_A000_0020;
+    n.cpu.gpr[2] = NEW as u64;
+    n.bus.write_u32(32, OLD);
+    n
+}
+
+fn uncached(off: u32, pipeline: bool, expected: u64) -> bool {
+    let mut n = setup(off, pipeline);
+    n.bus.write_u32(off, 0xAC22_0000); // sw v0, 0(at)
+    for _i in (off >> 2)..9u32 { n.step(); }
+    n.cpu.gpr[3] == expected && n.bus.read_u32(32) == NEW
+}
+
+fn writeback(off: u32, expected: u64) -> bool {
+    let mut n = setup(off, true);
+    n.cpu.gpr[1] = 0xFFFF_FFFF_8000_0020;
+    n.bus.write_u32(off, 0xAC22_0000); // sw v0, 0(at)
+    n.bus.write_u32(off.wrapping_add(4), 0xBC39_0000); // HitWriteBack_D
+    for _i in (off >> 2)..9u32 { n.step(); }
+    n.cpu.gpr[3] == expected && n.bus.read_u32(32) == NEW
+}
+
+fn invalidate() -> bool {
+    let mut n = setup(0, true);
+    n.cpu.gpr[1] = 0xFFFF_FFFF_A000_0008;
+    n.bus.write_u32(0, 0xAC22_0000); // sw v0, 0(at)
+    n.bus.write_u32(4, 0xBC20_0000); // IndexInvalidate_I
+    n.bus.write_u32(8, OLD);
+    for _i in 0u32..3 { n.step(); }
+    let held = n.cpu.gpr[3] == 7 && !n.cache.icache[0].valid;
+    n.cpu.pc = 0xFFFF_FFFF_8000_0008;
+    n.cpu.next_pc = n.cpu.pc.wrapping_add(4);
+    n.step();
+    held && n.cpu.gpr[3] == 9
+}
+
+fn ce(follower: u32, pipeline: bool, expected: u32) -> bool {
+    let mut n = setup(28, pipeline);
+    n.cpu.gpr[2] = 0x1080;
+    n.bus.write_u32(28, 0x44C2_F800); // ctc1 v0, FCSR
+    n.bus.write_u32(32, follower);
+    n.step();
+    n.cop0.cause & 0xB000_007C == (expected << 28) | 0x3C
+        && n.cop0.epc == 0xFFFF_FFFF_8000_001C && !n.cache.icache[1].valid
+}
+
+fn main() {
+    let store = uncached(20, true, 9) && uncached(24, true, 7) && uncached(24, false, 9);
+    let wb = writeback(20, 9) && writeback(24, 7);
+    let inv = invalidate();
+    let fpe = ce(0, true, 0) && ce(0x4400_0000, true, 1)
+        && ce(0x4800_0000, true, 2) && ce(0x4800_0000, false, 0);
+    println!("CYCLE_SMOKE uncached={} writeback={} invalidate={} ce={}", store, wb, inv, fpe);
+    if store && wb && inv && fpe {
+        println!("CYCLE_SMOKE ALL 4/4 PASSED");
+    } else {
+        println!("CYCLE_SMOKE FAILED");
+    }
+}

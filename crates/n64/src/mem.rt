@@ -8,6 +8,7 @@
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/PI.vhd
 #![dialect(Rust)]
 
+use crate::cycle;
 use crate::rdp_ops::{rdp_read_mmio_n64, rdp_write_mmio_n64};
 use crate::rsp_ops::{sync_bus_to_rsp, sync_rsp_to_bus};
 use crate::{raise_n64_exc, sync_mi_irq, N64};
@@ -272,6 +273,7 @@ fn cart_consume_latch(n64: &mut N64) -> (bool, u32) {
 fn prepare_dcache_access(n64: &mut N64, vaddr: u64, phys: u32) {
     if n64.power_on.pipeline_timing {
         crate::pipeline::cached(n64, vaddr, phys);
+        cycle::before_replacement(n64, vaddr, phys);
     }
     if (n64.bus.mi.mode & 0x80) != 0 {
         dcache_ensure_line_vi_mi(
@@ -449,7 +451,12 @@ fn translate_data(
         return (false, Translation { phys: 0, cached: false });
     }
     match translate_vaddr(&n64.cop0, &n64.tlb, vaddr, is_write, false) {
-        TranslateResult::Mapped(t) => (true, t),
+        TranslateResult::Mapped(t) => {
+            if n64.power_on.pipeline_timing && is_write && !t.cached && t.phys < RDRAM_REGION_END {
+                cycle::before_uncached_store(n64, t.phys);
+            }
+            (true, t)
+        }
         TranslateResult::Fault(err) => {
             let fva = fault_vaddr(&n64.cop0, vaddr);
             raise_n64_exc(n64, cur_pc, was_ds, translate_err_to_exc(err, is_write), fva);
@@ -911,6 +918,7 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     }
     if n64.power_on.pipeline_timing {
         crate::pipeline::cache_op(n64, op);
+        cycle::before_cache(n64, op, cur_pc, vaddr, t.phys);
     }
     let next_tag = cache_op_vi_mi(
         &mut n64.cache, &mut n64.bus.rdram, op, vaddr, t.phys, n64.cop0.tag_lo, &mut n64.bus.mi.mode,

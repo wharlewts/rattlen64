@@ -18,6 +18,7 @@ CRATES := \
 SMOKE_TOOLS := \
 	tools/cpu_smoke \
 	tools/interlocks_smoke \
+	tools/cycle_smoke \
 	tools/tlb_smoke \
 	tools/coherence_smoke \
 	tools/rsp_smoke \

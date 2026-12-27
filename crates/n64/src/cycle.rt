@@ -1,0 +1,113 @@
+//! Opt-in instruction visibility model. All lookahead distances and CE selection
+//! are UNPINNED hypotheses from n64-systemtest Cycle, not silicon measurements.
+//! VR4300 manual chapters 2, 5 and 11 (pipeline, exceptions, caches):
+//! https://n64brew.dev/wiki/VR4300
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_instrcache.vhd
+#![dialect(Rust)]
+
+use crate::N64;
+use rattlen64_bits::mips_opcode;
+use rattlen64_bus::RDRAM_REGION_END;
+use rattlen64_cache::icache::peek_icache_u32_vi;
+use rattlen64_cache::ops::{
+    CACHE_OP_CREATE_DIRTY_EXCL_D, CACHE_OP_HIT_INVALIDATE_I, CACHE_OP_HIT_WB_D,
+    CACHE_OP_HIT_WB_INVALIDATE_D, CACHE_OP_INDEX_INVALIDATE_I, CACHE_OP_INDEX_WB_INVALIDATE_D,
+};
+use rattlen64_cache::{
+    dcache_index, dcache_line_base, dcache_tag, icache_fetch_u32_vi, icache_index, icache_tag,
+    peek_rdram_u32,
+};
+use rattlen64_cop0_tlb::{translate_vaddr, TranslateResult};
+
+// A speculative lookup must never raise a fault or sample an MMIO register.
+fn lookahead(n64: &N64, pc: u64) -> (bool, u32) {
+    match translate_vaddr(&n64.cop0, &n64.tlb, pc, false, true) {
+        TranslateResult::Mapped(t) => {
+            let p = if n64.cop0.is_reverse_endian() { t.phys ^ 4 } else { t.phys };
+            (t.cached, p)
+        }
+        TranslateResult::Fault(_) => (false, RDRAM_REGION_END),
+    }
+}
+
+// Materialize only a fill that could observe a different instruction before
+// and after the write. Other lines stay demand-fetched.
+fn fill_before_write(n64: &mut N64, pc: u64, dst: u32) {
+    if (pc as u32 ^ dst) & 0xFE0 != 0 { return; }
+    let (cached, p) = lookahead(n64, pc);
+    if cached && p < RDRAM_REGION_END && (p ^ dst) & !31u32 == 0 {
+        let _ = icache_fetch_u32_vi(&mut n64.cache, &n64.bus.rdram, pc, p);
+    }
+}
+
+// UNPINNED: a buffered uncached store is visible after two instruction
+// fetches. cpu.pc already follows any branch whose delay slot is executing.
+pub fn before_uncached_store(n64: &mut N64, dst: u32) {
+    let next = n64.cpu.pc;
+    fill_before_write(n64, next, dst);
+    if (next & 31) == 28 {
+        fill_before_write(n64, next.wrapping_add(4), dst);
+    }
+}
+
+// UNPINNED: a D-cache writeback (explicit or replacement) follows one
+// instruction fetch. Use the actual victim address, including VIPT aliases.
+fn before_dcache(n64: &mut N64, va: u64, phys: u32, op: u8) {
+    let idx = dcache_index(va as u32);
+    if idx >= n64.cache.dcache.len() { return; }
+    let line = n64.cache.dcache[idx];
+    if !line.valid || !line.dirty { return; }
+    let hit = line.tag == dcache_tag(phys);
+    let writes = match op {
+        CACHE_OP_INDEX_WB_INVALIDATE_D => true,
+        CACHE_OP_HIT_WB_D | CACHE_OP_HIT_WB_INVALIDATE_D => hit,
+        CACHE_OP_CREATE_DIRTY_EXCL_D => !hit,
+        _ => false,
+    };
+    if writes {
+        let next = n64.cpu.pc;
+        fill_before_write(n64, next, dcache_line_base(line.tag, idx));
+    }
+}
+
+// A normal cacheable access evicts on a tag mismatch, like CreateDirtyExclusive.
+pub fn before_replacement(n64: &mut N64, va: u64, phys: u32) {
+    before_dcache(n64, va, phys, CACHE_OP_CREATE_DIRTY_EXCL_D);
+}
+
+// UNPINNED: invalidating the current I-line leaves one already decoded
+// instruction in flight. Consume it once without refilling the invalid line.
+pub fn before_cache(n64: &mut N64, op: u8, cur_pc: u64, va: u64, phys: u32) {
+    if op != CACHE_OP_INDEX_INVALIDATE_I && op != CACHE_OP_HIT_INVALIDATE_I {
+        before_dcache(n64, va, phys, op);
+        return;
+    }
+    let next = n64.cpu.pc;
+    let idx = icache_index(next as u32);
+    if (next ^ cur_pc) & !31u64 != 0 || idx != icache_index(va as u32) { return; }
+    if idx >= n64.cache.icache.len() { return; }
+    let line = n64.cache.icache[idx];
+    if !line.valid || (op == CACHE_OP_HIT_INVALIDATE_I && line.tag != icache_tag(phys)) {
+        return;
+    }
+    let (cached, p) = lookahead(n64, next);
+    if cached && p < RDRAM_REGION_END && line.tag == icache_tag(p) {
+        n64.decoded_pc = next;
+        n64.decoded_word = peek_icache_u32_vi(&n64.cache, &n64.bus.rdram, next, p);
+        n64.decoded_valid = true;
+    }
+}
+
+// UNPINNED: on FCSR CTC1 traps Cause.CE samples the following COP opcode.
+// Read the instruction as fetched, preserving cache state and exception priority.
+pub fn ctc1_ce(n64: &N64, next: u64) -> u32 {
+    let (cached, p) = lookahead(n64, next);
+    if p >= RDRAM_REGION_END { return 0; }
+    let word = if cached {
+        peek_icache_u32_vi(&n64.cache, &n64.bus.rdram, next, p)
+    } else {
+        peek_rdram_u32(&n64.bus.rdram, p)
+    };
+    let op = mips_opcode(word);
+    if op & 0x3C == 0x10 { (op & 3) << 28 } else { 0 }
+}

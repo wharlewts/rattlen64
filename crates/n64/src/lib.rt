@@ -15,6 +15,7 @@
 #![total]
 
 pub mod cop0_ops;
+mod cycle;
 pub mod mem;
 pub mod power_on;
 mod pipeline;
@@ -78,6 +79,9 @@ pub struct N64 {
     pub pending_load: u32,
     pub rdram_service: u32,
     pub interlocks: interlocks::Interlocks,
+    pub decoded_valid: bool,
+    pub decoded_pc: u64,
+    pub decoded_word: u32,
 }
 
 /// Synchronize COP0 `Cause.IP2` with live MI pending status (`MI_INTR & MI_INTR_MASK != 0`).
@@ -246,10 +250,15 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
         }
         _ => {
             n64.cpu.cop0[COP0_STATUS] = n64.cop0.status as u64;
+            let next = n64.cpu.pc;
             exec_pure(&mut n64.cpu, word, cur_pc, was_ds);
             if n64.cpu.exc_raised != 0 {
                 let code = n64.cpu.exc_raised;
+                let ce = if n64.power_on.pipeline_timing && code == 15 && word & 0xFFE0_FFFF == 0x44C0_F800 {
+                    cycle::ctc1_ce(n64, next)
+                } else { 0 };
                 raise_n64_exc(n64, cur_pc, was_ds, code_to_exc(code), 0);
+                n64.cop0.cause |= ce;
                 if code == 11 {
                     n64.cop0.cause = (n64.cop0.cause & !0x3000_0000) | 0x1000_0000;
                 }
@@ -330,6 +339,9 @@ impl N64 {
             pending_load: 0,
             rdram_service: 0,
             interlocks: interlocks::Interlocks::new(),
+            decoded_valid: false,
+            decoded_pc: 0,
+            decoded_word: 0,
         }
     }
 
@@ -344,6 +356,8 @@ impl N64 {
     pub fn step(&mut self)
         ensures { get_elem? self.new.cpu.gpr 0 ≡ Some 0 }
     {
+        let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
+        self.decoded_valid = false;
         sync_mi_irq(&mut self.cop0, &self.bus.mi);
         if self.cop0.has_pending_interrupt() {
             let cur_pc = self.cpu.pc;
@@ -360,7 +374,9 @@ impl N64 {
         let word = match translate_vaddr(&self.cop0, &self.tlb, cur_pc, false, true) {
             TranslateResult::Mapped(t) => {
                 let p = if self.cop0.is_reverse_endian() { t.phys ^ 4 } else { t.phys };
-                if t.cached && p < RDRAM_REGION_END {
+                if decoded && self.power_on.pipeline_timing {
+                    self.decoded_word
+                } else if t.cached && p < RDRAM_REGION_END {
                     icache_fetch_u32_vi(&mut self.cache, &self.bus.rdram, cur_pc, p)
                 } else {
                     self.bus.read_u32(p)

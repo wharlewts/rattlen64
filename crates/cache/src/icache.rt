@@ -78,8 +78,13 @@ pub fn icache_fetch_u32(cache: &mut Cache, rdram: &[u8], paddr: u32) -> u32 {
 
 /// Side-effect-free I-cache peek: returns cached instruction on hit, else backing RDRAM word.
 pub fn peek_icache_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> u32 {
+    peek_icache_u32_vi(cache, rdram, paddr as u64, paddr)
+}
+
+/// Side-effect-free fetch with virtual index and physical tag.
+pub fn peek_icache_u32_vi(cache: &Cache, rdram: &[u8], vaddr: u64, paddr: u32) -> u32 {
     let aligned = paddr & !3u32;
-    let idx = icache_index(aligned);
+    let idx = icache_index(vaddr as u32);
     let tag = icache_tag(aligned);
     if idx < cache.icache.len() {
         let line = cache.icache[idx];
