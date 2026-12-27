@@ -9,11 +9,12 @@
 //! 6. Nested EXL == 1 exception preserving EPC & Cause.BD and routing to General vector
 //! 7. Wired / Random bounds ([Wired..=31]) & TLBWR protection of wired slots
 //! 8. Count / Compare timer & Cause.IP7 assertion + clearing on MTC0 Compare
+//! 9. EPC at the zero-address wrap boundary with and without a delay slot or nested EXL
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
 use rattlen64_cop0_tlb::{
-    eret, normalize_page_mask, raise_exception, tlb_probe, tlb_read, tlb_write_index,
+    eret, next_epc_on_exception, normalize_page_mask, raise_exception, tlb_probe, tlb_read, tlb_write_index,
     tlb_write_random, translate_vaddr, Cop0, ExcCode, Tlb, TranslateError, TranslateResult,
     Translation, CAUSE_BD, CAUSE_IP7, COP0_COMPARE, COP0_RANDOM, COP0_WIRED, PAGEMASK_16KB,
     PAGEMASK_16MB, PAGEMASK_1MB, PAGEMASK_256KB, PAGEMASK_4KB, PAGEMASK_4MB, PAGEMASK_64KB,
@@ -405,6 +406,17 @@ fn test_count_compare_ip7() -> bool {
     ok_before && ok_hit && ok_cleared && ok_wrap && ok_pclk
 }
 
+// Synthetic helper inputs only. The EXL case takes precedence over BD.
+// NEC VR4300 manual section 6.3, https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+fn test_epc_wrap() -> bool {
+    let saved = 0xFFFF_FFFF_8000_1000u64;
+    next_epc_on_exception(false, saved, 0, true) == 0xFFFF_FFFF_FFFF_FFFC
+        && next_epc_on_exception(false, saved, 4, true) == 0
+        && next_epc_on_exception(false, saved, 0, false) == 0
+        && next_epc_on_exception(true, saved, 0, true) == saved
+        && next_epc_on_exception(true, saved, 0, false) == saved
+}
+
 #[unconfined]
 fn main() {
     let t1 = test_all_7_page_sizes();
@@ -415,6 +427,7 @@ fn main() {
     let t6 = test_nested_exl1_preserves_epc();
     let t7 = test_wired_random_and_tlbwr();
     let t8 = test_count_compare_ip7();
+    let t9 = test_epc_wrap();
 
     println!("T1_ALL_7_PAGE_SIZES:        {}", t1);
     println!("T2_ASID_VS_GLOBAL:          {}", t2);
@@ -425,7 +438,9 @@ fn main() {
     println!("T7_WIRED_RANDOM_TLBWR:      {}", t7);
     println!("T8_COUNT_COMPARE_IP7:       {}", t8);
 
-    if t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 {
+    println!("T9_EPC_WRAP:                {}", t9);
+
+    if t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 && t9 {
         println!("ALL_TLB_SMOKE_TESTS_PASSED");
     } else {
         println!("TLB_SMOKE_TEST_FAILED");

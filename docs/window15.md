@@ -78,3 +78,22 @@ across 59 directories. The allowed logic axioms remain `Prim.Axiom.ac`
 and `Prim.Axiom.lem`. The proof scope is the expressed contracts.
 A partial audit with mutations disabled reported successful requested
 checks and left overall certification false.
+
+## Additional negative controls
+
+Three isolated builds used the same timing_no_cmp2 image and pipeline
+state as the load dependency experiment.
+
+| Change | Observation |
+| --- | --- |
+| Add a stall cycle for MFHI and MFLO | 53/1,623 timing failures in the one billion step budget |
+| Track floating-point loads by base register instead of target | 0/1,623 timing failures in the same budget, but [interlock checks](../tools/interlocks_smoke/src/main.rt) failed for dependencies and paired registers |
+| Require both kernel privilege and 64-bit mode for 64-bit instructions | At 40 million steps the control had reached timing tests. The altered build had Cause `0x28` and EPC `0xFFFFFFFFA40002EC` without guest test output |
+
+The [TLB smoke suite](../tools/tlb_smoke/src/main.rt) now tests the
+delay-slot EPC helper at PC zero and four. These five synthetic calls
+use no ROM, CPU steps or controller input. The original eight groups
+still passed when a temporary mutation replaced the wrap at PC zero
+with zero. The ninth group caught the error and the smoke target failed.
+All 13 smoke suites passed on the unchanged console. The helper's
+formal contract still omits the non-nested delay-slot case.
