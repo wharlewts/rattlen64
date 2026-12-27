@@ -1,0 +1,74 @@
+//! I_synthetic, no ROM or controller, NTSC 4 MiB. One to three CPU steps.
+//! The legacy one-issue-per-step timing is UNPINNED.
+//! https://n64brew.dev/wiki/Reality_Signal_Processor/Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn, rsp_ops};
+
+fn running() -> N64 {
+    let mut config = PowerOn::ntsc_4mb(0xA000_0000);
+    config.pipeline_timing = false;
+    config.ipl3_copy_bytes = 0;
+    let mut n = N64::power_on(vec![0u8; 0], config);
+    n.cpu.gpr[1] = 0xFFFF_FFFF_A404_0000;
+    n.rsp.unhalt();
+    rsp_ops::sync_rsp_regs_to_bus(&mut n);
+    n
+}
+
+fn branch(command: u32) -> bool {
+    let mut n = running();
+    n.bus.sp.mem_addr = 0;
+    n.bus.sp.dram_addr = 0x100;
+    n.rsp.dmem[0] = 0x3C;
+    n.bus.rdram[0x100] = 0x5A;
+    n.cpu.gpr[2] = 7;
+    n.bus.write_u32(0, 0);
+    n.bus.write_u32(4, command);
+    n.bus.write_u32(8, 0);
+    n.rsp.write_imem_u32(0, 0x0800_0008); // J 32
+    n.rsp.write_imem_u32(4, 0x2401_0001); // slot writes r1
+    n.rsp.write_imem_u32(8, 0x2402_0002); // fallthrough
+    n.rsp.write_imem_u32(32, 0x2402_0003); // target
+    n.step();
+    let pending = n.rsp.pc == 4 && n.rsp.next_pc == 32;
+    n.step();
+    let slot = n.rsp.gpr[1] == 1 && n.rsp.pc == 32;
+    n.step();
+    let data = if command == 0xAC22_0008 {
+        n.rsp.dmem[0] == 0x5A
+    } else if command == 0xAC22_000C {
+        n.bus.rdram[0x100] == 0x3C
+    } else {
+        n.rsp.dmem[0] == 0x3C && n.bus.rdram[0x100] == 0x5A
+    };
+    pending && slot && data && n.rsp.gpr[2] == 3
+}
+
+fn halt(old: u32, command: u64, expected: u32) -> bool {
+    let mut n = running();
+    n.rsp.cop0[4] = old;
+    rsp_ops::sync_rsp_regs_to_bus(&mut n);
+    n.cpu.gpr[2] = command;
+    n.bus.write_u32(0, 0xAC22_0010);
+    n.step();
+    n.rsp.halted && n.bus.sp.status == expected && n.rsp.pc == 0
+        && n.rsp.cop0[4] == expected
+}
+
+fn main() {
+    let control = branch(0);
+    let read = branch(0xAC22_0008);
+    let write = branch(0xAC22_000C);
+    let set = halt(0, 0x42, 0x21);
+    let clear = halt(0x20, 0x22, 1);
+    let signal = halt(0, 0x402, 0x81);
+    println!("SP control={} read={} write={} set={} clear={} signal={}",
+        control, read, write, set, clear, signal);
+    if control && read && write && set && clear && signal {
+        println!("WINDOW53 ALL 6/6 PASSED");
+    } else {
+        println!("WINDOW53 FAILED");
+    }
+}

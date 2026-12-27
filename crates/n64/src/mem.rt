@@ -110,13 +110,28 @@ fn ai_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
     }
 }
 
+/// A CPU DMA register write refreshes SP memory and readback registers.
+/// It does not write SP_PC. Preserve a branch target pending in the delay slot.
+/// https://n64brew.dev/wiki/Reality_Signal_Processor/Interface
+fn sync_after_sp_dma(n64: &mut N64)
+    ensures { n64.new.rsp.pc ≡ n64.old.rsp.pc × n64.new.rsp.next_pc ≡ n64.old.rsp.next_pc }
+{
+    if !n64.rsp.halted {
+        let pc = n64.rsp.pc;
+        let next_pc = n64.rsp.next_pc;
+        sync_bus_to_rsp(n64);
+        n64.rsp.pc = pc;
+        n64.rsp.next_pc = next_pc;
+    }
+}
+
 /// Execute CPU-triggered SP DMA `RDRAM -> SP` (`0x0404_0008`) without spurious `MI_INTR_SP`.
 fn sp_dma_cpu_rd(n64: &mut N64, val: u32) {
     if !n64.rsp.halted { sync_rsp_to_bus(n64); }
     let sp_irq_was = n64.bus.mi.intr & MI_INTR_SP;
     let _ = sp_dma_rdram_to_sp(&mut n64.bus, val);
     n64.bus.mi.intr = (n64.bus.mi.intr & !MI_INTR_SP) | sp_irq_was;
-    if !n64.rsp.halted { sync_bus_to_rsp(n64); }
+    sync_after_sp_dma(n64);
 }
 
 /// Execute CPU-triggered SP DMA `SP -> RDRAM` (`0x0404_000C`) without spurious `MI_INTR_SP`.
@@ -125,7 +140,7 @@ fn sp_dma_cpu_wr(n64: &mut N64, val: u32) {
     let sp_irq_was = n64.bus.mi.intr & MI_INTR_SP;
     let _ = sp_dma_sp_to_rdram(&mut n64.bus, &mut n64.dma_log, val);
     n64.bus.mi.intr = (n64.bus.mi.intr & !MI_INTR_SP) | sp_irq_was;
-    if !n64.rsp.halted { sync_bus_to_rsp(n64); }
+    sync_after_sp_dma(n64);
 }
 
 /// Handle `SP_STATUS` (`0x0404_0010`) writes: halt/unhalt sync, SP IRQ, and RSP COP0 mirrors.
@@ -138,12 +153,14 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
     if was_halted && !now_halted {
         n64.sp_task_count = n64.sp_task_count.wrapping_add(1);
         sync_bus_to_rsp(n64);
-    } else if !was_halted && now_halted {
-        n64.rsp.halted = true;
-        sync_rsp_to_bus(n64);
     } else {
+        // Apply all status bits before the halt snapshot copies them back.
         n64.rsp.cop0[4] = n64.bus.sp.status;
         n64.rsp.broke = (n64.bus.sp.status & 0x0002) != 0;
+        if !was_halted && now_halted {
+            n64.rsp.halted = true;
+            sync_rsp_to_bus(n64);
+        }
     }
 }
 
