@@ -193,11 +193,21 @@ sqrt_step1-returns known =
 square-next : (q : ℕ) → (q + 1) * (q + 1) ≡ q * q + 2 * q + 1
 square-next q = omega (add-mul q 1 (q + 1), mul-add q q 1)
 
+square-monotone : (a b : ℕ) → a ≤ b → a * a ≤ b * b
+square-monotone a b h = mul-le-mul h h
+
+square-unique : (a b : ℕ) → a * a < (b + 1) * (b + 1) →
+    b * b < (a + 1) * (a + 1) → a ≡ b
+square-unique a b h k =
+    grind (square-monotone (a + 1) b, square-monotone (b + 1) a)
+
 pub sqrt_step26-returns {𝓁} : needs.sqrt_step26-returns-goal {𝓁}
-sqrt_step26-returns known = grind (default_tactic, square-next)
+sqrt_step26-returns known =
+    grind (default_tactic, square-next, square-unique, square-monotone)
 
 pub sqrt_step55-returns {𝓁} : needs.sqrt_step55-returns-goal {𝓁}
-sqrt_step55-returns known = grind (default_tactic, square-next)
+sqrt_step55-returns known =
+    grind (default_tactic, square-next, square-unique, square-monotone)
 
 pub f32_sqrt_ex-returns-then-f32_is_zero {𝓁} : needs.f32_sqrt_ex-returns-then-f32_is_zero-goal {𝓁}
 f32_sqrt_ex-returns-then-f32_is_zero known =
