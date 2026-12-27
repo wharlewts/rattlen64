@@ -189,3 +189,12 @@ sqrt_step1-returns known =
     let b = bit_or-eq-add q 1 (bit_and-eq-zero 2 q 1 (omega) (omega)) in
     let c = bit_or-eq-add root 1 (bit_and-eq-zero 1 root 1 (omega) (omega)) in
     grind (default_tactic, square-even known.args.q, square-odd known.args.q)
+
+square-next : (q : ℕ) → (q + 1) * (q + 1) ≡ q * q + 2 * q + 1
+square-next q = omega (add-mul q 1 (q + 1), mul-add q q 1)
+
+pub sqrt_step26-returns {𝓁} : needs.sqrt_step26-returns-goal {𝓁}
+sqrt_step26-returns known = grind (default_tactic, square-next)
+
+pub sqrt_step55-returns {𝓁} : needs.sqrt_step55-returns-goal {𝓁}
+sqrt_step55-returns known = grind (default_tactic, square-next)

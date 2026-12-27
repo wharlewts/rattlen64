@@ -604,6 +604,8 @@ fn sqrt_step26(rad: u64) -> (u64, u64, u64)
         result.0 ≤ 2 * result.1
             × result.1 < 67108864
             × result.1 * result.1 + result.0 ≡ rad / 4096
+            × result.1 * result.1 ≤ rad / 4096
+            × rad / 4096 < (result.1 + 1) * (result.1 + 1)
             × result.2 ≡ (rad * 4503599627370496) % 18446744073709551616
     }
 {
@@ -621,6 +623,8 @@ pub fn sqrt_step55(rad: u64) -> (u64, u64, u64)
         result.0 ≤ 2 * result.1
             × result.1 < 36028797018963968
             × result.1 * result.1 + result.0 ≡ rad * 70368744177664
+            × result.1 * result.1 ≤ rad * 70368744177664
+            × rad * 70368744177664 < (result.1 + 1) * (result.1 + 1)
             × result.2 ≡ 0
     }
 {
