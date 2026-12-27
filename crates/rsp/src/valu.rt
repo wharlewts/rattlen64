@@ -10,6 +10,7 @@
 use crate::{vtable, Rsp};
 
 ghost { from Prim.Native.Nat use ◌^◌ };
+ghost { from native.Bits use test_bit };
 ghost { from native.List use get_elem?, replicate };
 
 fn clamp_i32_to_i16(x: i32) -> u16 {
@@ -31,12 +32,22 @@ fn bit_is_set(mask: u16, bit: u32) -> bool
     ((mask >> (bit & 15)) & 1) != 0
 }
 
-fn set_bit(mask: u16, bit: u32, val: bool) -> u16 {
+fn set_bit(mask: u16, bit: u32, val: bool) -> u16
+    ensures {
+        test_bit result (bit % 16) ≡ val
+            × ((i : ℕ) → i < 16 → i ≢ bit % 16 → test_bit result i ≡ test_bit mask i)
+    }
+{
     let b = 1u16 << (bit & 15);
     if val { mask | b } else { mask & !b }
 }
 
-fn set_bit_u8(mask: u8, bit: u32, val: bool) -> u8 {
+fn set_bit_u8(mask: u8, bit: u32, val: bool) -> u8
+    ensures {
+        test_bit result (bit % 8) ≡ val
+            × ((i : ℕ) → i < 8 → i ≢ bit % 8 → test_bit result i ≡ test_bit mask i)
+    }
+{
     let b = 1u8 << (bit & 7);
     if val { mask | b } else { mask & !b }
 }

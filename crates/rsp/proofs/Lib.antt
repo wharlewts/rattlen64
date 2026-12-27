@@ -4,8 +4,8 @@ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from native.List use elements, get_elem?, lengths
 
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌
-from Prim.Native.Nat use ℕ, ◌/◌, ◌+◌, ◌%◌, ◌*◌, ◌<◌, bit_or, bit_and
-from native.Bits use bit_and-two-pow-sub-one, bit_and-bit_not-add, bit_or-eq-add, bit_and-eq-zero, bit_or_comm
+from Prim.Native.Nat use ℕ, ◌^◌, ◌/◌, ◌+◌, ◌%◌, ◌*◌, ◌<◌, bit_or, bit_and
+from native.Bits use digit_laws, two-pow-lt-two-pow, test_bit-bit_and, test_bit-bit_or, test_bit-bit_not, test_bit-two-pow, bit_not, bit_and-two-pow-sub-one, bit_and-bit_not-add, bit_or-eq-add, bit_and-eq-zero, bit_or_comm
 use Rattle.rattlen64_rsp.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -100,3 +100,23 @@ pub valu-bit_is_set-returns {𝓁} : needs.valu-bit_is_set-returns-goal {𝓁}
 valu-bit_is_set-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 4 known.args.bit,
            bit_and-two-pow-sub-one 1)
+
+pub valu-set_bit-returns {𝓁} : needs.valu-set_bit-returns-goal {𝓁}
+valu-set_bit-returns known =
+    let idx = known.args.bit % 16 in
+    let flag = 2 ^ idx in
+    let h = two-pow-lt-two-pow idx 16 (omega) in
+    grind (default_tactic, bit_and-two-pow-sub-one 4 known.args.bit,
+           test_bit-bit_and known.args.mask (bit_not 16 flag),
+           test_bit-bit_or known.args.mask flag, test_bit-bit_not 16 flag,
+           test_bit-two-pow idx)
+
+pub valu-set_bit_u8-returns {𝓁} : needs.valu-set_bit_u8-returns-goal {𝓁}
+valu-set_bit_u8-returns known =
+    let idx = known.args.bit % 8 in
+    let flag = 2 ^ idx in
+    let h = two-pow-lt-two-pow idx 8 (omega) in
+    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.bit,
+           test_bit-bit_and known.args.mask (bit_not 8 flag),
+           test_bit-bit_or known.args.mask flag, test_bit-bit_not 8 flag,
+           test_bit-two-pow idx)
