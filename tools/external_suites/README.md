@@ -147,14 +147,17 @@ dependence or reproducing old failures.
 | historical | Cycle, standalone COP0 hazards and Timing with seven Compare cases excluded |
 | controls | All Timing cases, standalone COP0 with Compare restored after Count writes, Base plus COP0 |
 | experimental | Full quick suite with experimental triangles, isolated triangle tests and an RGBA diagnostic |
+| triangle-controls | Four separate diagnostics for Y ordering, edge clipping and sample coverage |
 | everything | Every image above, including quick |
 
 The runner always requests pipeline timing and checks acknowledgement,
 category totals, failure lines, step bounds and a single clean EMUX exit.
 An interrupted run leaves an incomplete entry. A completed group with
-any failed test exits nonzero. The historical and experimental groups
-retain [known failures](../../docs/pipeline-validation.md). Changes to
-the test list or color packing affect diagnostic images only.
+any failed test exits nonzero. The historical, experimental and
+triangle-controls groups retain [known failures](../../docs/pipeline-validation.md). Changes to
+the test list, packing, generated coordinates or CPU reference are
+restricted to the explicitly labeled diagnostics. Rebuild the full
+image directory before using `everything` with the expanded matrix.
 
 With two archived directories containing `HWDIFF_INPUT_SHA256` and
 `HWDIFF_RUNNER_EXIT` records, compare repeated failure labels per image.

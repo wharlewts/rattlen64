@@ -32,6 +32,14 @@ IMAGES = {
                   "846c4a10b5f81947a6968962555b926abf5f5fa0a8f8ae853ac46ce40e9c9945"),
     "triangles-rgba": ("base,experimental_rdp", 200_000_000, {"Base": 12},
                        "33e02fe6a9c79f10d6b612b0610da411bb88b8072c8af89f4e5224899b69ad03"),
+    "triangles-clipped": ("base,experimental_rdp", 200_000_000, {"Base": 12},
+        "647275933ffece85434fa67b28162b343544d2a2c5cfba1086e1b6c876ebb96a"),
+    "triangles-ordered": ("base,experimental_rdp", 200_000_000, {"Base": 12},
+        "6e18940f55c079444998ab756785a292f56edd75decc8d1c98231710d9e92d7e"),
+    "triangles-samples": ("base,experimental_rdp", 200_000_000, {"Base": 12},
+        "99a3239b5d9b09b5c4c58c27d25e4c320f1ff4a92b15168577c2687bb26027cb"),
+    "triangles-samples1000": ("base,experimental_rdp", 200_000_000, {"Base": 12},
+        "c5f96b0a3c51168568929c7c9f0ed14db919466432df92e4b0b8ac57120ac627"),
     "all": ("base,timing,cycle,cop0hazard", 2_000_000_000,
             {"Base": 4746, "Timing": 1630, "Cycle": 9, "CP0-hazards": 5},
             "8536e9b93e62408fe88e377407610e6e93c9f9c11bd7f0e172d50d191a4d3072"),
@@ -51,6 +59,8 @@ IMAGES = {
 GROUPS = {
     "quick": ("all-quick",),
     "quirks": ("quirks",),
+    "triangle-controls": ("triangles-clipped", "triangles-ordered",
+                          "triangles-samples", "triangles-samples1000"),
     "experimental": ("all-rdp", "triangles", "triangles-rgba"),
     "combined": ("all",),
     "historical": ("cycle_only", "cop0hazard_only", "timing_no_cmp2"),
@@ -90,8 +100,52 @@ def triangle_source(tree, rgba):
     color.write_text(text[:start] + body + text[end:])
 
 
+def triangle_control(tree, name):
+    """Separate out-of-order Y, subpixel coverage and color packing effects."""
+    path = tree / "src/tests/rdp/filled_triangle.rs"
+    if digest(path) != "c40643bb8a05a005c9b51ebc8ff06f56cf36a025335c1888ff17dd13f7a52544":
+        raise ValueError("unexpected triangle reference")
+    text = path.read_text()
+    if name == "triangles-clipped":
+        path.write_text(text.replace("while y < y_target {", "while y < y_target && y < yl {"))
+        return
+    anchor = "            let yl = I12_2::new_with_raw_value(y_min + (random.rand_range(0..y_range) as i32));"
+    text = text.replace(anchor, anchor + """
+            let mut ordered = [yh.raw_value(), ym.raw_value(), yl.raw_value()];
+            ordered.sort_unstable();
+            let [yh, ym, yl] = ordered.map(I12_2::new_with_raw_value);""")
+    if name == "triangles-ordered":
+        path.write_text(text)
+        return
+    # Only the randomized test has this fixed 8x8, zero-slope input domain.
+    # Sample each position directly, without generating horizontal spans.
+    # https://hcs64.com/files/RDP_COMMANDS.pdf#page=13
+    start = text.index("let expected =", text.index("let mut ordered"))
+    end = text.index(";", start) + 1
+    text = text[:start] + """let mut expected = [[ARGB8888::BLACK; 8]; 8];
+            for sy in 0i32..32 {
+                if sy < yh.raw_value() || sy >= yl.raw_value() { continue; }
+                let minor = if sy < ym.raw_value() { xm } else { xl };
+                let (a,b) = if triangle.is_right_major() { (xh,minor) } else { (minor,xh) };
+                for sx in 0i32..32 {
+                    if (sx ^ sy) & 1 != 0 { continue; }
+                    let x_fixed = sx << 14;
+                    if x_fixed >= (a.raw_value() & !1) && x_fixed < (b.raw_value() & !1) {
+                        expected[(sy/4) as usize][(sx/4) as usize] = color.with_alpha(0xE0);
+                    }
+                }
+            }""" + text[end:]
+    if name == "triangles-samples1000":
+        text = text.replace("for _ in 0..100 {", "for _ in 0..1000 {")
+    path.write_text(text)
+
+
 def prepare_source(tree, name):
     """Edit only the explicitly labelled diagnostic variants."""
+    if name in GROUPS["triangle-controls"]:
+        triangle_source(tree, True)
+        triangle_control(tree, name)
+        return
     if name in ("triangles", "triangles-rgba"):
         triangle_source(tree, name == "triangles-rgba")
         return

@@ -167,6 +167,27 @@ The remaining randomized input has top Y 0.25, middle Y 10.5 and bottom
 Y 5.25. The guest reference runs the upper edge past the bottom.
 The emulator stops at the bottom. This disagreement remains open.
 
+The [four additional controls](validation/systemtest.csv) use the same
+isolated RGBA build. Each runs from a fresh boot with a 200 million step
+limit. They preserve the first eleven tests. The following results
+describe the randomized test, which stops on the first mismatch.
+
+| Control | Change from the isolated RGBA image | Result |
+| --- | --- | --- |
+| triangles-clipped | Stop the CPU reference at bottom Y | 11/12. Next mismatch has middle Y −0.75 before top Y 2.25. |
+| triangles-ordered | Sort the three generated Y values before issuing each command | 11/12. A fractional left edge changes the first covered column. |
+| triangles-samples | Order Y and compare each pixel to a separate eight-sample calculation | 12/12 including 100 randomized commands |
+| triangles-samples1000 | Extend the same seeded sequence | 12/12 including 1,000 randomized commands |
+
+In the ordered run the left edge is at X ≈ 1.932. The original CPU
+reference rounds it down to quarter-pixel index 7 and includes column
+1. The last sample position in that column is 1.75. The direct check
+tests alternating sample positions in each of the four subrows and
+first covers column 2. All slopes are zero in these randomized commands.
+The 1,000-command sequence includes the 100-command prefix. These
+controls test a sampling assumption. They leave the original score and
+the behavior of out-of-order edges on silicon unresolved.
+
 The renderer implements a limited one-cycle unshaded path with constant
 blend color and forced full coverage. See the [edge coefficient format](https://hcs64.com/files/RDP_COMMANDS.pdf#page=13)
 and [MiSTer rasterizer](https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd).

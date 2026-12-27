@@ -1,4 +1,5 @@
 """Systemtest regression evidence must be complete and mode-specific."""
+import csv
 from pathlib import Path
 import tempfile
 import unittest
@@ -29,6 +30,32 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(sum(IMAGES["all-rdp"][2].values()), 6407)
         for _, _, _, sha in IMAGES.values():
             self.assertRegex(sha, "^[a-f0-9]{64}$")
+
+    def test_report_matches_pinned_matrix(self):
+        report = Path(__file__).resolve().parents[2] / "docs/validation/systemtest.csv"
+        with report.open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), len(IMAGES))
+        self.assertEqual({r["image"] for r in rows}, set(IMAGES))
+        for row in rows:
+            name = row["image"]
+            with self.subTest(name=name):
+                _, limit, counts, digest = IMAGES[name]
+                self.assertEqual(row["sha256"], digest)
+                self.assertEqual(int(row["limit"]), limit)
+                self.assertTrue(0 < int(row["steps"]) <= limit)
+                self.assertEqual(int(row["tests"]), sum(counts.values()))
+                self.assertTrue(0 <= int(row["failed"]) <= sum(counts.values()))
+
+    def test_triangle_controls_do_not_replace_originals(self):
+        controls = set(GROUPS["triangle-controls"])
+        self.assertTrue(controls.isdisjoint(GROUPS["experimental"]))
+        self.assertTrue(controls.isdisjoint(GROUPS["quick"]))
+        names = controls | set(GROUPS["experimental"])
+        self.assertEqual(len({IMAGES[name][3] for name in names}), len(names))
+        for name in controls:
+            with self.assertRaises(ValueError):
+                outcome(name, HEADER + ROW + END)
 
     def test_unmodified_and_control_use_the_same_assertions(self):
         for name in ("cop0hazard_only", "restore-compare"):
