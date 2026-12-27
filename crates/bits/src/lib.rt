@@ -397,7 +397,6 @@ pub fn f32_pack_round_ex(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool
         let sig = (shifted >> 3) as u32;
         let guard = ((shifted >> 2) & 1) as u32;
         let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
-        let inexact = (guard | sticky) != 0;
         let rounded = sig.wrapping_add(round_inc(sign, sig & 1, guard, sticky, rm));
         if rounded >= 0x0080_0000 {
             return ((sign << 31) | 0x0080_0000, FP_EXC_U | FP_EXC_I);

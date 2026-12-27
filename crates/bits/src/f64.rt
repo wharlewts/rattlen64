@@ -277,7 +277,6 @@ fn f64_pack_round_ex(sign: u64, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) ->
         let sig = shifted >> 3;
         let guard = ((shifted >> 2) & 1) as u32;
         let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };
-        let inexact = (guard | sticky) != 0;
         let inc = round_inc(sign as u32, (sig & 1) as u32, guard, sticky, rm) as u64;
         let rounded = sig.wrapping_add(inc);
         if rounded >= 0x0010_0000_0000_0000 {
