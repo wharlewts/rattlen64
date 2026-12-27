@@ -477,6 +477,20 @@ fn exec_vzero(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
     }
 }
 
+// UNPINNED. Warm adjacent-issue controls in docs/window30.md.
+// https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
+// step has advanced pc to the next issue slot, including branch targets.
+// Model the observed read timing without executing the following transfer.
+fn early_sum(rsp: &Rsp, funct: u32, vt: u32, vd: usize) -> bool {
+    if funct != 0x1C && funct != 0x1E && funct != 0x1F
+        && (funct < 0x3C || funct > 0x3E) {
+        return false;
+    }
+    let next = rsp.read_imem_u32(rsp.pc as u32);
+    let transfer = (next >> 26) == 0x12 && ((next >> 21) & 0x1D) == 0;
+    funct < 0x3C || !transfer || (rsp.recent.reg == vt && vt != vd as u32)
+}
+
 /// Top-level COP2 Vector ALU dispatcher (`op = 0x12`, bit 25 = 1).
 pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32) {
     let e = (word >> 21) & 0x0F;
@@ -484,9 +498,7 @@ pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32) {
     let vs = (word >> 11) & 0x1F;
     let vd = ((word >> 6) & 0x1F) as usize;
     let funct = word & 0x3F;
-    // VSUM, V30 and V31 have distinct spacing in the systemtest probes.
-    // UNPINNED. https://github.com/thelemmy/nemu64-test/blob/f53165dafa82e8fccf516527f797e8a7a9e4988d/src/tests/rsp/op_vector_arithmetic.rs
-    let early = rsp.pipeline_timing && (funct == 0x1C || funct == 0x1E || funct == 0x1F);
+    let early = rsp.pipeline_timing && early_sum(rsp, funct, vt, vd);
     let vs_v = rsp.operand(vs, early);
     let vt_v = Rsp::broadcast(rsp.operand(vt, early), e);
     match funct {

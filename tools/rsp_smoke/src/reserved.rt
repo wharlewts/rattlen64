@@ -39,7 +39,7 @@ fn prepare(r: &mut Rsp, shape: u32, gap: u32, multiply: bool) {
 
 fn expected_low(op: u32, gap: u32, lane: u16, early: bool) -> u16 {
     if op == 0x3F { return 0xAFFD; }
-    if early && op < 0x20 {
+    if early {
         if gap <= 1 { return 9; }
         if gap == 2 { return 12u16.wrapping_add(lane); }
     }

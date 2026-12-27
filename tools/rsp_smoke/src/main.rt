@@ -344,7 +344,7 @@ fn test_extended_matrix_and_clip() -> bool {
 }
 
 // Synthetic issue-distance controls for the UNPINNED hypothesis in docs/window16.md.
-fn lqv_case(pipeline: bool, op: u32, gap: u32) -> bool {
+fn lqv_case(pipeline: bool, op: u32, gap: u32, flags: bool) -> bool {
     let mut rsp = Rsp::new();
     rsp.pipeline_timing = pipeline;
     rsp.vpr[0] = [1u16; 8];
@@ -358,10 +358,11 @@ fn lqv_case(pipeline: bool, op: u32, gap: u32) -> bool {
     rsp.write_imem_u32(4, enc_ls2(0x32, 0, 1, 4, 0, 1));
     let pc = 8u32.wrapping_add(gap.wrapping_mul(4));
     rsp.write_imem_u32(pc, enc_vc(0, 1, 0, 2, op));
-    rsp.write_imem_u32(pc.wrapping_add(4), enc_r(0, 0, 0, 0, 0x0D));
+    if flags { rsp.write_imem_u32(pc.wrapping_add(4), enc_cop2_mv(2, 16, 0, 0)); }
+    rsp.write_imem_u32(pc.wrapping_add(8), enc_r(0, 0, 0, 0, 0x0D));
     rsp.unhalt();
     let _ = rsp.run(12);
-    let early = pipeline && op < 0x20;
+    let early = pipeline && (!flags || op < 0x3C || gap == 0);
     let expected = if early && gap <= 1 { 3u16 } else if early && gap == 2 { 6 } else { 12 };
     for i in 0usize..8 {
         if rsp.vpr[0][i] != 4 || rsp.vpr[1][i] != 8 ||
@@ -401,7 +402,9 @@ fn test_lqv_spacing() -> bool {
     let ops = [0x1Cu32, 0x1E, 0x1F, 0x3C, 0x3D, 0x3E];
     for i in 0usize..6 {
         for gap in 0u32..4 {
-            if !lqv_case(false, ops[i], gap) || !lqv_case(true, ops[i], gap) { return false; }
+            for flags in 0u32..2 {
+                if !lqv_case(false, ops[i], gap, flags!=0) || !lqv_case(true, ops[i], gap, flags!=0) { return false; }
+            }
         }
     }
     true
