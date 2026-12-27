@@ -735,6 +735,9 @@ fn sqrt_step26(rad: u64) -> (u64, u64, u64)
             × result.1 * result.1 + result.0 ≡ rad / 4096
             × result.1 * result.1 ≤ rad / 4096
             × rad / 4096 < (result.1 + 1) * (result.1 + 1)
+            × (4611686018427387904 ≤ rad → 33554432 ≤ result.1)
+            × ((root : ℕ) → root * root ≤ rad / 4096
+                → rad / 4096 < (root + 1) * (root + 1) → root ≡ result.1)
             × result.2 ≡ (rad * 4503599627370496) % 18446744073709551616
     }
 {
@@ -754,6 +757,9 @@ pub fn sqrt_step55(rad: u64) -> (u64, u64, u64)
             × result.1 * result.1 + result.0 ≡ rad * 70368744177664
             × result.1 * result.1 ≤ rad * 70368744177664
             × rad * 70368744177664 < (result.1 + 1) * (result.1 + 1)
+            × (4611686018427387904 ≤ rad → 18014398509481984 ≤ result.1)
+            × ((root : ℕ) → root * root ≤ rad * 70368744177664
+                → rad * 70368744177664 < (root + 1) * (root + 1) → root ≡ result.1)
             × result.2 ≡ 0
     }
 {
