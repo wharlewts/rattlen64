@@ -288,7 +288,17 @@ impl Rsp {
         }
     }
 
-    fn operand(&self, reg: u32, early: bool) -> [u16; 8] {
+    fn operand(&self, reg: u32, early: bool) -> [u16; 8]
+        ensures {
+            (early ≡ false → get_elem? self.now.vpr (reg % 32) ≡ Some result)
+                × ((early ≡ true × self.now.oldest.reg ≡ reg % 32) → result ≡ self.now.oldest.before)
+                × ((early ≡ true × self.now.oldest.reg ≢ reg % 32 × self.now.older.reg ≡ reg % 32) → result ≡ self.now.older.before)
+                × ((early ≡ true × self.now.oldest.reg ≢ reg % 32 × self.now.older.reg ≢ reg % 32
+                    × self.now.recent.reg ≡ reg % 32) → result ≡ self.now.recent.before)
+                × ((self.now.oldest.reg ≢ reg % 32 × self.now.older.reg ≢ reg % 32 × self.now.recent.reg ≢ reg % 32)
+                    → get_elem? self.now.vpr (reg % 32) ≡ Some result)
+        }
+    {
         let idx = reg & 31;
         if early && self.oldest.reg == idx { return self.oldest.before; }
         if early && self.older.reg == idx { return self.older.before; }

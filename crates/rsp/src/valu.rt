@@ -9,6 +9,9 @@
 
 use crate::{vtable, Rsp};
 
+ghost { from Prim.Native.Nat use ◌^◌ };
+ghost { from native.List use get_elem?, replicate };
+
 fn clamp_i32_to_i16(x: i32) -> u16 {
     if x > 32767 {
         0x7FFF
@@ -19,7 +22,12 @@ fn clamp_i32_to_i16(x: i32) -> u16 {
     }
 }
 
-fn bit_is_set(mask: u16, bit: u32) -> bool {
+fn bit_is_set(mask: u16, bit: u32) -> bool
+    ensures {
+        ((mask / (2 ^ (bit % 16))) % 2 ≡ 0 → result ≡ false)
+            × ((mask / (2 ^ (bit % 16))) % 2 ≡ 1 → result ≡ true)
+    }
+{
     ((mask >> (bit & 15)) & 1) != 0
 }
 
@@ -388,7 +396,17 @@ fn exec_vcr(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
     }
 }
 
-fn exec_vsar(rsp: &mut Rsp, vd: usize, e: u32) {
+fn exec_vsar(rsp: &mut Rsp, vd: usize, e: u32)
+    ensures {
+        (32 ≤ vd → rsp.new ≡ rsp.old)
+            × ((vd < 32 × e ≡ 8) → get_elem? rsp.new.vpr vd ≡ Some rsp.old.acc_hi)
+            × ((vd < 32 × e ≡ 9) → get_elem? rsp.new.vpr vd ≡ Some rsp.old.acc_mid)
+            × ((vd < 32 × e ≡ 10) → get_elem? rsp.new.vpr vd ≡ Some rsp.old.acc_lo)
+            × ((vd < 32 × e ≢ 8 × e ≢ 9 × e ≢ 10) → get_elem? rsp.new.vpr vd ≡ Some (replicate 8 0))
+            × ((i : ℕ) → i ≢ vd → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi × rsp.new.acc_mid ≡ rsp.old.acc_mid × rsp.new.acc_lo ≡ rsp.old.acc_lo
+    }
+{
     let out = match e {
         8 => rsp.acc_hi,
         9 => rsp.acc_mid,

@@ -77,3 +77,24 @@ impl-Rsp-vpr_write_byte-returns known =
            bit_and-two-pow-sub-one 4 known.args.byte_idx,
            bit_and-two-pow-sub-one 1 known.b.result,
            write-high, write-low)
+
+pub impl-Rsp-operand-returns {𝓁} : needs.impl-Rsp-operand-returns-goal {𝓁}
+impl-Rsp-operand-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub impl-Rsp-operand-returns-then-reg-idx {𝓁} : needs.impl-Rsp-operand-returns-then-reg-idx-goal {𝓁}
+impl-Rsp-operand-returns-then-reg-idx known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub impl-Rsp-operand-returns-then-reg-idx-2 {𝓁} : needs.impl-Rsp-operand-returns-then-reg-idx-2-goal {𝓁}
+impl-Rsp-operand-returns-then-reg-idx-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub impl-Rsp-operand-returns-then-reg-idx-3 {𝓁} : needs.impl-Rsp-operand-returns-then-reg-idx-3-goal {𝓁}
+impl-Rsp-operand-returns-then-reg-idx-3 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub valu-bit_is_set-returns {𝓁} : needs.valu-bit_is_set-returns-goal {𝓁}
+valu-bit_is_set-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 4 known.args.bit,
+           bit_and-two-pow-sub-one 1)
