@@ -514,6 +514,14 @@ pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32)
     ensures {
         (word % 64 ≡ 55 → rsp.new ≡ rsp.old)
             × (word % 64 ≡ 63 → rsp.new ≡ rsp.old)
+            × (word % 64 ≡ 29
+                → rsp.new.acc_hi ≡ rsp.old.acc_hi × rsp.new.acc_mid ≡ rsp.old.acc_mid × rsp.new.acc_lo ≡ rsp.old.acc_lo
+                × ((word / 2097152) % 16 ≡ 8 → get_elem? rsp.new.vpr ((word / 64) % 32) ≡ Some rsp.old.acc_hi)
+                × ((word / 2097152) % 16 ≡ 9 → get_elem? rsp.new.vpr ((word / 64) % 32) ≡ Some rsp.old.acc_mid)
+                × ((word / 2097152) % 16 ≡ 10 → get_elem? rsp.new.vpr ((word / 64) % 32) ≡ Some rsp.old.acc_lo)
+                × (((word / 2097152) % 16 ≢ 8 × (word / 2097152) % 16 ≢ 9 × (word / 2097152) % 16 ≢ 10)
+                    → get_elem? rsp.new.vpr ((word / 64) % 32) ≡ Some (replicate 8 0))
+                × ((i : ℕ) → i ≢ (word / 64) % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i))
     }
 {
     let e = (word >> 21) & 0x0F;

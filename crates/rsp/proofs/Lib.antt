@@ -50,7 +50,9 @@ impl-Rsp-vpr_read_byte-returns known =
 
 pub valu-exec_cop2_compute-returns {𝓁} : needs.valu-exec_cop2_compute-returns-goal {𝓁}
 valu-exec_cop2_compute-returns known =
-    grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.word)
+    grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.word,
+           bit_and-two-pow-sub-one 4 (known.args.word / 2097152),
+           bit_and-two-pow-sub-one 5 (known.args.word / 64))
 
 -- Updating either byte preserves its neighbour.
 write-high : (a b : ℕ) → b < 256 →
