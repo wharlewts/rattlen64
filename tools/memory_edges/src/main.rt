@@ -1,0 +1,75 @@
+//! I_synthetic. Direct SP DMA helpers, no CPU steps, no hardware evidence.
+//! https://n64brew.dev/wiki/Reality_Signal_Processor/Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_cache::{dcache_read_u32, cache_op, CACHE_OP_HIT_INVALIDATE_D};
+use rattlen64_rcp_dma::{sp_dma_sp_to_rdram, sp_dma_rdram_to_sp, DmaLog};
+
+const INSIDE: u32 = 0x1357_9BDF;
+const OUTSIDE: u32 = 0xCAFE_4107;
+const GUARD: u32 = 0x2468_ACE1;
+
+fn word(bank: &[u8], index: usize) -> u32 {
+    let mut value = 0u32;
+    for i in 0usize..4 {
+        value = (value << 8) | bank[index.wrapping_add(i)] as u32;
+    }
+    value
+}
+
+fn prime(n: &mut N64, last: u32, start: u32) -> bool {
+    n.bus.write_u32(0, GUARD);
+    n.bus.write_u32(last, INSIDE);
+    n.bus.write_u32(start, OUTSIDE);
+    for i in 0usize..16 { n.bus.sp_dmem[i] = if i < 8 { 0x55 } else { 0x77 }; }
+    let a = dcache_read_u32(&mut n.cache, &mut n.bus.rdram, last);
+    let b = dcache_read_u32(&mut n.cache, &mut n.bus.rdram, start);
+    a == INSIDE && b == 0 && n.bus.read_u32(last) == INSIDE && n.bus.read_u32(start) == 0
+}
+
+fn trial(bytes: u32, offset: u32, length: u32, write: bool) -> bool {
+    let mut n = N64::power_on(vec![0u8; 0], PowerOn::ntsc_cic6102(bytes as usize, 0x8000_1000));
+    let last = bytes.wrapping_sub(4);
+    if !prime(&mut n, last, bytes) { return false; }
+    n.bus.sp.mem_addr = 0;
+    n.bus.sp.dram_addr = bytes.wrapping_sub(offset);
+    if write {
+        let mut log = DmaLog::new();
+        let _ = sp_dma_sp_to_rdram(&mut n.bus, &mut log, length);
+    } else {
+        let _ = sp_dma_rdram_to_sp(&mut n.bus, length);
+    }
+    let stale = dcache_read_u32(&mut n.cache, &mut n.bus.rdram, last);
+    let ram = n.bus.read_u32(last);
+    let absent = n.bus.read_u32(bytes);
+    let _ = cache_op(&mut n.cache, &mut n.bus.rdram, CACHE_OP_HIT_INVALIDATE_D, last, 0);
+    let _ = cache_op(&mut n.cache, &mut n.bus.rdram, CACHE_OP_HIT_INVALIDATE_D, bytes, 0);
+    let fresh = dcache_read_u32(&mut n.cache, &mut n.bus.rdram, last);
+    let after = dcache_read_u32(&mut n.cache, &mut n.bus.rdram, bytes);
+    let a = word(&n.bus.sp_dmem, 4);
+    let b = word(&n.bus.sp_dmem, 8);
+    println!("EDGE {} {} {} {} {} {} {} {} {} {} {}", bytes, offset, length, write,
+             stale, ram, absent, fresh, after, a, b);
+    let installed = if write && offset == 8 { 0x5555_5555 } else { INSIDE };
+    let sp4 = if write { 0x5555_5555 } else if offset == 8 { INSIDE } else { 0 };
+    let sp8 = if write || length == 7 { 0x7777_7777 } else { 0 };
+    stale == INSIDE && ram == installed && fresh == installed && absent == 0 && after == 0
+        && n.bus.read_u32(0) == GUARD && a == sp4 && b == sp8
+}
+
+fn main() {
+    let mut ok = 0u32;
+    for i in 0u32..2 {
+        let size = 0x0040_0000u32 << i;
+        for j in 0u32..2 {
+            if trial(size, 8, 7, j == 1) { ok = ok.wrapping_add(1); }
+            if trial(size, 8, 15, j == 1) { ok = ok.wrapping_add(1); }
+            if trial(size, 0, 7, j == 1) { ok = ok.wrapping_add(1); }
+            if trial(size, 8, 0x1007, j == 1) { ok = ok.wrapping_add(1); }
+            if trial(size, 8, 0x801007, j == 1) { ok = ok.wrapping_add(1); }
+        }
+    }
+    println!("MEMORY_EDGES {}/20", ok);
+}

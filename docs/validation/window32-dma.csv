@@ -1,0 +1,13 @@
+id,transfer,sp_offset,raw_length,default_polls,default_count,pipeline_polls,pipeline_count,dma32-1_polls,dma32-1_count,dma32-2_polls,dma32-2_count,dma32-3_polls,dma32-3_count
+3200,eight_read,0x100,0x7,1,8,1,27,2,86,2,86,2,86
+3201,sixteen_read,0x100,0xf,1,8,1,4,3,55,3,55,4,70
+3202,two_read,0x100,0x1007,1,8,1,4,3,56,3,56,3,55
+3203,skip_read,0x100,0x801007,1,8,1,4,3,55,6,96,3,56
+3204,wrap_read,0xff8,0xf,1,8,1,4,3,55,3,58,4,67
+3205,bank_read,0x1ff8,0xf,1,8,1,4,3,55,3,56,3,56
+3206,eight_write,0x100,0x7,1,8,1,4,2,40,2,40,2,40
+3207,sixteen_write,0x100,0xf,1,8,1,4,2,40,2,40,2,41
+3208,two_write,0x100,0x1007,1,8,1,4,2,40,2,40,2,40
+3209,skip_write,0x100,0x801007,1,8,1,4,2,42,2,40,2,40
+3210,wrap_write,0xff8,0xf,1,8,1,4,2,52,2,52,2,52
+3211,bank_write,0x1ff8,0xf,1,8,1,4,2,40,2,40,2,40

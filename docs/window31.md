@@ -27,7 +27,8 @@ Timing is UNPINNED. No additional proof axiom.
 
 Both timing modes produced those counts on each comparison. The
 [warm replay](window20-warm.md) primes the same image to guest exit
-before re-entry. The reference runner SHA-256 is
+before re-entry, with a 50 million step bound for each phase.
+The reference runner SHA-256 is
 `611449be1c9877e5e50fbb5783298e6d76f144c0f2fb33aa733f002d7f731800`.
 The candidate runner is
 `95fa9ea3f4bd12f90911e27d1c3ec2fb35add8321fb70b86d196e5e650e2a02c`.

@@ -27,6 +27,10 @@ The scripts read locally supplied inputs and do not distribute them.
 
 ## Draw 119
 
+The following mask counts describe the historical Window 25 model.
+[Window 31](window31.md) records the warm hardware correction and
+the updated checker for the current model.
+
 Run `python3 tools/window25/check.py rdp`. From the printed coefficients,
 the reduced command has YH, YM, YL of 1, 42, 21 in quarter-lines.
 Decoded signed 16.16 XH, XM, XL are 919850, −124888, 725860. All
