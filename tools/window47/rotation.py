@@ -4,8 +4,15 @@ import csv
 from pathlib import Path
 import sys
 
-from holdout import RUNNERS
+from holdout import RUNNERS as FROZEN
 from polling import records
+
+RUNNERS = {
+    **FROZEN,
+    "fifo-rows": "7912fb2e2b9102a8ef1a0105a988b514059d107572d77cae1378aed9e7e16d74",
+    "fifo-pages": "d968b94d13e7db717b695b381420126142937b3aa1030c0c6f83b956248b344f",
+    "fifo-directional": "7e8b2a35b3194db0987902fe820af494cbaa287326f1dd186832f4a746b16b8b",
+}
 
 IMAGES = {
     'rowx00': '501fd18485a4d4a4132e46b0c6ffac29520be9fb9afd057919fe3086b34cf67d',
