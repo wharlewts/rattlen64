@@ -5,8 +5,9 @@ from RattleGenerated.Prelude use ThisTarget, ◌≡◌
 from Prim.Native.Nat use log2, ℕ, ◌^◌, ◌-◌, ◌<◌, bit_xor, ◌≤◌, bit_and, ◌+◌, ◌/◌, ◌*◌, ◌%◌, bit_or
 from native.Bool use eqb, ltb
 from std.Bool use cond
-from RattleIntegers.Integer use positive_part
-from Rattle.rattlen64_bits.specs use exp64, mantissa, radicand, finish, jam
+from RattleIntegers.Integer use positive_part, negative_part
+unfoldable from Rattle.rattlen64_bits.specs use exp64, mantissa
+from Rattle.rattlen64_bits.specs use finite-pair, radicand, finish, jam
 from native.Nat use mul_comm, pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
 from native.Bits use log2_self-le, lt-log2_self, two-pow-le-two-pow, two-pow-pos, bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
 use Rattle.rattlen64_bits.crate.needs as needs
@@ -400,6 +401,7 @@ subnormal32 x k small range low below above =
     grind (step, pow-add 2 8 (k - 8), mul_left_comm x 256 v)
 
 pub f32_unpack_norm-returns {𝓁} : needs.f32_unpack_norm-returns-goal {𝓁}
+unfolding exp64 mantissa
 f32_unpack_norm-returns known =
     let frac = known.f32_frac-frac.result in
     let disjoint = bit_and-eq-zero 23 8388608 frac (omega) (omega) in
@@ -421,6 +423,7 @@ subnormal64 x k small range low below above =
     grind (step, pow-add 2 11 (k - 11), mul_left_comm x 2048 v)
 
 pub f64-f64_unpack_norm-returns {𝓁} : needs.f64-f64_unpack_norm-returns-goal {𝓁}
+unfolding exp64 mantissa
 f64-f64_unpack_norm-returns known =
     let frac = known.f64_frac-frac.result in
     let disjoint = bit_and-eq-zero 52 4503599627370496 frac (omega) (omega) in
@@ -476,22 +479,23 @@ f32_div_ex-returns known =
     let bounds = quotient-range32 x d in
     let a = known.args.a in
     let b = known.args.b in
-    let ma = 8388608 + a % 8388608 in
-    let mb = 8388608 + b % 8388608 in
-    let ea = (a / 8388608) % 256 in
-    let eb = (b / 8388608) % 256 in
+    let ma = mantissa 8388608 256 a in
+    let mb = mantissa 8388608 256 b in
+    let ea = exp64 8388608 256 a in
+    let eb = exp64 8388608 256 b in
     let small = ltb ma mb in
     let adj = cond small (2 * ma) ma in
     let num = 33554432 * adj in
-    let norm = (0 < ea × ea < 255 × 0 < eb × eb < 255) in
+    let norm = finite-pair 8388608 256 a b in
     let sg = known.sign.result in
     let exp = positive_part known.if-ma-mb.exp_out in
     let g = known.sig_grs.result in
     let packed = known.f32_pack_round_ex.result in
     let fields : norm → (x ≡ adj × d ≡ mb × d ≤ x × x < 2 * d
-        × exp ≡ ea + 127 - (eb + cond small 1 0)) = grind default_tactic in
+        × mb < 16777216 × exp ≡ ea + 127 - (eb + cond small 1 0)) = grind default_tactic in
     let sig : norm → (g ≡ 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1
-        × 67108864 ≤ g × g < 134217728) = grind (default_tactic, bounds) in
+        × 67108864 ≤ g × g < 134217728) = grind only (default_tactic, bounds, disjoint, fields,
+            known.num, known.q, known.rem, known.den, known.sig_grs, known.if-rem-ne0) in
     let raw : (sg < 2 × 67108864 ≤ g × g < 134217728) →
         finish 8388608 127 sg exp g known.args.rm packed.0 packed.1 =
         grind only (default_tactic, known.f32_pack_round_ex.ensures.value) in
@@ -514,14 +518,14 @@ f64-f64_div_ex-returns known =
     let bounds = quotient-range64 x d in
     let a = known.args.a in
     let b = known.args.b in
-    let ma = 4503599627370496 + a % 4503599627370496 in
-    let mb = 4503599627370496 + b % 4503599627370496 in
-    let ea = (a / 4503599627370496) % 2048 in
-    let eb = (b / 4503599627370496) % 2048 in
+    let ma = mantissa 4503599627370496 2048 a in
+    let mb = mantissa 4503599627370496 2048 b in
+    let ea = exp64 4503599627370496 2048 a in
+    let eb = exp64 4503599627370496 2048 b in
     let small = ltb ma mb in
     let adj = cond small (2 * ma) ma in
     let num = 18014398509481984 * adj in
-    let norm = (0 < ea × ea < 2047 × 0 < eb × eb < 2047) in
+    let norm = finite-pair 4503599627370496 2048 a b in
     let sg = known.sign.result in
     let exp = positive_part known.if-ma-mb.exp_out in
     let g = known.sig_grs.result in
@@ -578,29 +582,42 @@ pub f32_mul_ex-returns {𝓁} : needs.f32_mul_ex-returns-goal {𝓁}
 f32_mul_ex-returns known =
     let a = known.args.a in
     let b = known.args.b in
-    let ea = (a / 8388608) % 256 in
-    let eb = (b / 8388608) % 256 in
-    let x = 8388608 + a % 8388608 in
-    let y = 8388608 + b % 8388608 in
+    let ea = exp64 8388608 256 a in
+    let eb = exp64 8388608 256 b in
+    let x = mantissa 8388608 256 a in
+    let y = mantissa 8388608 256 b in
+    let norm : finite-pair 8388608 256 a b = grind default_tactic in
+    let un : known.f32_unpack_norm-ea.result.1 ≡ x × known.f32_unpack_norm-eb.result.1 ≡ y
+        × 8388608 ≤ x × 8388608 ≤ y × x < 16777216 × y < 16777216 = grind default_tactic in
     let bounds = product-bounds 8388608 x y (omega) (omega) (omega) (omega) in
-    let norm = (0 < ea × ea < 255 × 0 < eb × eb < 255) in
-    let unpack : norm → (known.f32_unpack_norm-ea.result.1 ≡ x × known.f32_unpack_norm-eb.result.1 ≡ y) =
-        grind default_tactic in
-    grind (default_tactic, sign-parity) steps 8200000
+    let sg : known.sign.result ≡ (a / 2147483648 + b / 2147483648) % 2 =
+        grind (default_tactic, sign-parity) in
+    let base = known.wrapping_sub-exp_base.result in
+    let ex : positive_part base + 255 ≡ ea + eb + negative_part base
+        × negative_part base ≤ 255 × positive_part base < 636 = grind default_tactic in
+    let prod : known.wrapping_mul-prod.result ≡ x * y = grind default_tactic in
+    grind only (default_tactic, norm, bounds, sg, ex, prod, known.if-shr-ne0) steps 8200000
 
 pub f64-f64_mul_ex-returns {𝓁} : needs.f64-f64_mul_ex-returns-goal {𝓁}
 f64-f64_mul_ex-returns known =
     let a = known.args.a in
     let b = known.args.b in
-    let ea = (a / 4503599627370496) % 2048 in
-    let eb = (b / 4503599627370496) % 2048 in
-    let x = 4503599627370496 + a % 4503599627370496 in
-    let y = 4503599627370496 + b % 4503599627370496 in
+    let ea = exp64 4503599627370496 2048 a in
+    let eb = exp64 4503599627370496 2048 b in
+    let x = mantissa 4503599627370496 2048 a in
+    let y = mantissa 4503599627370496 2048 b in
+    let norm : finite-pair 4503599627370496 2048 a b = grind default_tactic in
+    let un : known.f64_unpack_norm-ea.result.1 ≡ x × known.f64_unpack_norm-eb.result.1 ≡ y
+        × 4503599627370496 ≤ x × 4503599627370496 ≤ y × x < 9007199254740992 × y < 9007199254740992 = grind default_tactic in
     let bounds = product-bounds 4503599627370496 x y (omega) (omega) (omega) (omega) in
-    let norm = (0 < ea × ea < 2047 × 0 < eb × eb < 2047) in
-    let unpack : norm → (known.f64_unpack_norm-ea.result.1 ≡ x × known.f64_unpack_norm-eb.result.1 ≡ y) =
-        grind default_tactic in
-    grind (default_tactic, sign-parity, wide-jam49, wide-jam50) steps 8200000
+    let sg : known.sign.result ≡ (a / 9223372036854775808 + b / 9223372036854775808) % 2 =
+        grind (default_tactic, sign-parity) in
+    let base = known.wrapping_sub-exp_base.result in
+    let ex : positive_part base + 1151 ≡ ea + eb + negative_part base
+        × negative_part base ≤ 1151 × positive_part base < 4220 = grind default_tactic in
+    let prod : known.mul64_wide_u-hi.result.0 * 18446744073709551616 + known.mul64_wide_u-hi.result.1 ≡ x * y
+        × known.mul64_wide_u-hi.result.1 < 18446744073709551616 = grind default_tactic in
+    grind only (default_tactic, norm, bounds, sg, ex, prod, known.if-shr-ne0, wide-jam49, wide-jam50) steps 8200000
 
 pub f64-f64_cvt_d_s-returns-then-f32_is_inf {𝓁} : needs.f64-f64_cvt_d_s-returns-then-f32_is_inf-goal {𝓁}
 f64-f64_cvt_d_s-returns-then-f32_is_inf known =
