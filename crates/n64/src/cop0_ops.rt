@@ -6,6 +6,7 @@
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
 #![dialect(Rust)]
 
+use crate::cop0_hazards;
 use crate::mem::phys_read_u8;
 use crate::{raise_n64_exc, N64};
 use rattlen64_bits::{mips_funct, mips_opcode, mips_rd, mips_rs, mips_rt, sign_ext32};
@@ -70,6 +71,9 @@ fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64) {
         && n64.cop0.wired <= n64.cop0.random
         && n64.cop0.random <= 31
     {
+        if n64.power_on.pipeline_timing {
+            cop0_hazards::before_write(&mut n64.cop0_hazards, &n64.cop0, rd, val);
+        }
         n64.cop0.write_reg(rd, val);
     }
 }
@@ -103,8 +107,8 @@ pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
         return;
     }
     match rs {
-        0x00 => n64.cpu.write_gpr(rt, sign_ext32(n64.cop0.read_reg(rd) as u32)),
-        0x01 => n64.cpu.write_gpr(rt, n64.cop0.read_reg(rd)),
+        0x00 => n64.cpu.write_gpr(rt, sign_ext32(cop0_hazards::read(n64, rd) as u32)),
+        0x01 => n64.cpu.write_gpr(rt, cop0_hazards::read(n64, rd)),
         0x02 | 0x06 | 0x08 => {} // CFC0 / CTC0 / BC0: recognised inert no-ops on VR4300i
         // VR4300i hardware MTC0 transfers the full 64-bit GPR value (identical to DMTC0).
         0x04 | 0x05 => write_cop0_checked(n64, rd, n64.cpu.read_gpr(rt)),

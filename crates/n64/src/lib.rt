@@ -14,6 +14,7 @@
 #![targets("x86_64-linux")]
 #![total]
 
+pub mod cop0_hazards;
 pub mod cop0_ops;
 mod cycle;
 pub mod mem;
@@ -54,6 +55,7 @@ pub const CAUSE_IP2: u32 = 0x0000_0400;
 pub struct N64 {
     pub cpu: Cpu,
     pub cop0: Cop0,
+    pub cop0_hazards: cop0_hazards::Cop0Hazards,
     pub tlb: Tlb,
     pub cache: Cache,
     pub bus: Bus,
@@ -220,8 +222,8 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
         pipeline::issue(n64, word);
     }
     execute(n64, word, cur_pc, was_ds);
-    if n64.power_on.pipeline_timing && n64.cop0.wired <= 31 {
-        let _ = n64.cop0.tick_random();
+    if n64.power_on.pipeline_timing {
+        cop0_hazards::tick_random(n64);
     }
     if n64.power_on.pipeline_timing && !n64.cpu.in_delay_slot
         && n64.cpu.pc == after_slot && pipeline::likely(word)
@@ -314,6 +316,7 @@ impl N64 {
         N64 {
             cpu,
             cop0,
+            cop0_hazards: cop0_hazards::Cop0Hazards::new(),
             tlb: Tlb::new(),
             cache: Cache::new(),
             bus,
@@ -359,7 +362,7 @@ impl N64 {
         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
         self.decoded_valid = false;
         sync_mi_irq(&mut self.cop0, &self.bus.mi);
-        if self.cop0.has_pending_interrupt() {
+        if cop0_hazards::pending_interrupt(self) {
             let cur_pc = self.cpu.pc;
             let was_ds = self.cpu.in_delay_slot;
             self.pending_load = 0;
