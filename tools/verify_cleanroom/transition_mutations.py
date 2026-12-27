@@ -1,4 +1,4 @@
-"""Additional targeted negative controls for the Windows 47–52 contracts."""
+"""Additional targeted negative controls for the console transition and numeric contracts."""
 import argparse
 import json
 from pathlib import Path
@@ -23,6 +23,18 @@ CASES = [
     ('rsp', 'valu', 'exec_vsar', '8 => rsp.acc_hi,', '8 => rsp.acc_lo,'),
     ('n64', 'cop0_hazards', 'sample_interrupt',
      '    crate::sync_mi_irq(&mut n64.cop0, &n64.bus.mi);\n', ''),
+    ('n64', 'mem', 'sync_after_sp_dma',
+     '        n64.rsp.next_pc = next_pc;', '        n64.rsp.next_pc = pc;'),
+    ('n64', 'lib', 'try_interrupt',
+     '    tick_timers(n64);\n    n64.cpu.gpr[0] = 0;','    n64.cpu.gpr[0] = 0;'),
+    ('cop0_tlb', 'exception', 'eret',
+     '        cop0.status &= !STATUS_ERL;', '        cop0.status &= !STATUS_EXL;'),
+    ('bits', 'lib', 'f32_sqrt_ex',
+     'let sticky = if r_fin != 0', 'let sticky = if r_fin == 0'),
+    ('bits', 'f64', 'f64_sqrt_ex',
+     'sqrt_step55(m_adj << 10)', 'sqrt_step55(m_adj << 9)'),
+    ('bits', 'lib', 'f32_div_ex',
+     'let num = ma_adj << 25;', 'let num = ma_adj << 24;'),
 ]
 
 
@@ -71,7 +83,11 @@ def check(out):
         passed = job.get('exit') == 101 and killed and any(function in s for s in messages)
         if i == 48:
             passed = job.get('exit') == 101 and vi_refusal(log)
-        row = dict(window=i, crate=crate, function=function, rejected=passed)
+        row = dict(crate=crate, function=function, rejected=passed)
+        if i <= 52:
+            row['window'] = i
+        else:
+            row['control'] = f'T{i}'
         print(json.dumps(row), flush=True)
         report['cases'].append(row)
     (out/'results.json').write_text(json.dumps(report, indent=2)+'\n')
