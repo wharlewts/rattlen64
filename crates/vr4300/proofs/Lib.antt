@@ -4,8 +4,8 @@ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from native.List use elements, get_elem?, lengths
 
 from RattleGenerated.Prelude use ThisTarget
-from Prim.Native.Nat use ℕ, ◌/◌, ◌+◌, ◌%◌
-from native.Bits use bit_and-two-pow-sub-one, bit_and-bit_not-add, bit_xor-add-bit_and
+from Prim.Native.Nat use ℕ
+from native.Bits use bit_and-two-pow-sub-one
 use Rattle.rattlen64_vr4300.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -19,3 +19,7 @@ impl-Cpu-read_gpr-returns known =
 pub impl-Cpu-write_gpr-returns {𝓁} : needs.impl-Cpu-write_gpr-returns-goal {𝓁}
 impl-Cpu-write_gpr-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub branch-exec_jr_jalr-returns {𝓁} : needs.branch-exec_jr_jalr-returns-goal {𝓁}
+branch-exec_jr_jalr-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.word)

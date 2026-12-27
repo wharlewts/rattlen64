@@ -46,6 +46,11 @@ fn apply_branch(cpu: &mut Cpu, cur_pc: u64, imm16: u16, taken: bool, likely: boo
 pub fn exec_jr_jalr(cpu: &mut Cpu, word: u32, cur_pc: u64)
     ensures {
         cpu.new.pc ≡ cpu.old.pc × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc
+            × (word % 64 ≢ 9 → cpu.new.gpr ≡ cpu.old.gpr)
+            × ((word % 64 ≡ 9 × (word / 2048) % 32 ≡ 0) → cpu.new.gpr ≡ cpu.old.gpr)
+            × ((word % 64 ≡ 9 × 0 < (word / 2048) % 32)
+                → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((cpu.old.pc + 4) % 0x1_0000_0000_0000_0000))
+            × ((i : ℕ) → i ≢ (word / 2048) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
             × ((word / 2097152) % 32 ≡ 0 → cpu.new.next_pc ≡ 0)
             × (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some cpu.new.next_pc)
     }

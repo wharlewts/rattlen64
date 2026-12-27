@@ -91,6 +91,7 @@ impl Cpu {
         ensures {
             (reg % 32 ≡ 0 → self.new.gpr ≡ self.old.gpr)
                 × (0 < reg % 32 → get_elem? self.new.gpr (reg % 32) ≡ Some val)
+                × ((i : ℕ) → i ≢ reg % 32 → get_elem? self.new.gpr i ≡ get_elem? self.old.gpr i)
                 × get_elem? self.new.gpr 0 ≡ get_elem? self.old.gpr 0
                 × self.new.pc ≡ self.old.pc
                 × self.new.next_pc ≡ self.old.next_pc
