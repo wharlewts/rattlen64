@@ -69,7 +69,10 @@ class TaskPair(unittest.TestCase):
         # vectors independently from predictions, with input bytes pinned.
         rows = json.loads(Path(__file__).with_name("rsp_warm.json").read_text())
         schedules = dict([*cases(), *threshold()])
-        self.assertEqual([row["id"] for row in rows.values()], list(range(2400, 2410)))
+        self.assertEqual(
+            [row["id"] for row in rows.values()],
+            list(range(2400, 2410)) + list(range(2420, 2429)),
+        )
         mismatches = {0: [], 2: [], 3: []}
         for name, row in rows.items():
             image = schedules[name]
@@ -83,6 +86,8 @@ class TaskPair(unittest.TestCase):
                 if diff:
                     self.assertEqual(diff, ["lo"])
                     failed.append(row["id"])
-        self.assertEqual(mismatches[0], list(range(2400, 2410)))
-        self.assertEqual(mismatches[2], [2407, 2408])
+        self.assertEqual(
+            mismatches[0], list(range(2400, 2410)) + [2420] + list(range(2423, 2429))
+        )
+        self.assertEqual(mismatches[2], [2407, 2408, 2420] + list(range(2423, 2429)))
         self.assertEqual(mismatches[3], [])

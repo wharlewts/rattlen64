@@ -166,4 +166,22 @@ second load becomes a NOP. At gap two, three slots predict 12+i and
 two slots predict 36+2i. All nine simulations matched immediate on
 the core RTL.
 
-Keep timing UNPINNED. No axiom or new proof is proposed.
+### Held-out threshold results
+
+The operator then repeated threshold three times under the same warm
+protocol. The three-slot candidate and predictions were fixed before
+these captures. The nine additional tasks matched the candidate across
+all 48 halfwords on each repetition, including reversed reload order,
+shifted issue slots and the single-load control. With the alternate
+seed, low became 19 across all eight lanes. The two-NOP cases returned
+12+i for each of 1C, 1E and 1F. Three and four NOPs returned 36+2i for
+1C. Paired, spacing and threshold together gave 2/19 matches for
+default, 10/19 for the old pipeline and 19/19 for three slots per
+repetition. The nine independent boot comparisons matched all 741
+records for the candidate including completion checks.
+
+These observations constrain aligned LQV sequences for the three
+tested functions. Other instructions, unaligned loads, physical cold
+boots and the combined restart schedules reserved above remain
+untested on silicon. The disagreement with the pinned RTL remains
+open. Keep timing UNPINNED. No axiom or new proof is proposed.
