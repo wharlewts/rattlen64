@@ -20,12 +20,12 @@ IMAGES = {
 }
 
 
-def records(root, profile, mode, seen):
+def records(root, profile, mode, seen, *, images=IMAGES, runner=RUNNER, engine=None):
     name = f'{profile}-{mode}'
     path = root/name
     m = json.loads((path/'manifest.json').read_text())
     report = json.loads((path/'run_report.json').read_text())
-    if (m['rom_sha256'] != IMAGES[profile] or m['reset'] != 'warm'
+    if (m['rom_sha256'] != images[profile] or m['reset'] != 'warm'
             or m['memory_bytes'] != 8388608 or m['controller_inputs'] != 'none'
             or report['nonce'] != m['nonce'] or report['verdict'] != 'pass' or m['nonce'] in seen):
         raise ValueError(f'invalid trial {name}')
@@ -45,7 +45,7 @@ def records(root, profile, mode, seen):
         if (not seal['expansion_pak'] or seal['unresolved_count'] or report['expected_pass_count'] != 12
                 or report['discovery_count'] != 96 or report['domain'] != 'console'):
             raise ValueError(f'invalid capture {name}')
-    elif (report['mode'] != mode or report['runner_sha256'] != RUNNER
+    elif (report['mode'] != (engine or mode) or report["runner_sha256"] != runner
           or report['max_steps'] != 50000000 or report['domain'] != 'emulator'):
         raise ValueError(f'invalid emulator mode {name}')
     rows = list(map(json.loads, (path/'records.jsonl').read_text().splitlines()))
