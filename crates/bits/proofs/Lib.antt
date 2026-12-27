@@ -330,12 +330,43 @@ f64-f64_sub_ex-returns known =
            bit_and-bit_not-add 64 known.args.b 9223372036854775807,
            bit_and-two-pow-sub-one 63 known.args.b)
 
+
+-- Reassembling disjoint sign, exponent and fraction fields is addition.
+high32 : (a b : ℕ) → b < 2147483648 →
+    bit_or ((a * 2147483648) % 4294967296) b ≡ (a * 2147483648) % 4294967296 + b
+high32 a b h =
+    let hi = (a * 2147483648) % 4294967296 in
+    bit_or-eq-add hi b (bit_and-eq-zero 31 hi b (omega) h)
+
+low32 : (a b : ℕ) → a % 8388608 ≡ 0 →
+    bit_or a (bit_and b 8388607) ≡ a + b % 8388608
+low32 a b h =
+    let lo = bit_and b 8388607 in
+    let mask = bit_and-two-pow-sub-one 23 b in
+    omega (bit_or-eq-add a lo (bit_and-eq-zero 23 a lo h (omega)))
+
 pub f32_pack_round_ex-returns {𝓁} : needs.f32_pack_round_ex-returns-goal {𝓁}
 f32_pack_round_ex-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 1 (known.args.sig_grs / 4),
-           bit_and-two-pow-sub-one 2 known.args.sig_grs, bit_or-eq-zero_iff)
+           bit_and-two-pow-sub-one 2 known.args.sig_grs, bit_or-eq-zero_iff,
+           bit_and-two-pow-sub-one 1, high32, low32)
+
+-- Reassembling disjoint sign, exponent and fraction fields is addition.
+high64 : (a b : ℕ) → b < 9223372036854775808 →
+    bit_or ((a * 9223372036854775808) % 18446744073709551616) b ≡ (a * 9223372036854775808) % 18446744073709551616 + b
+high64 a b h =
+    let hi = (a * 9223372036854775808) % 18446744073709551616 in
+    bit_or-eq-add hi b (bit_and-eq-zero 63 hi b (omega) h)
+
+low64 : (a b : ℕ) → a % 4503599627370496 ≡ 0 →
+    bit_or a (bit_and b 4503599627370495) ≡ a + b % 4503599627370496
+low64 a b h =
+    let lo = bit_and b 4503599627370495 in
+    let mask = bit_and-two-pow-sub-one 52 b in
+    omega (bit_or-eq-add a lo (bit_and-eq-zero 52 a lo h (omega)))
 
 pub f64-f64_pack_round_ex-returns {𝓁} : needs.f64-f64_pack_round_ex-returns-goal {𝓁}
 f64-f64_pack_round_ex-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 1 (known.args.sig_grs / 4),
-           bit_and-two-pow-sub-one 2 known.args.sig_grs, bit_or-eq-zero_iff)
+           bit_and-two-pow-sub-one 2 known.args.sig_grs, bit_or-eq-zero_iff,
+           bit_and-two-pow-sub-one 1, high64, low64)

@@ -1,0 +1,11 @@
+-- A normalized significand g has three extra low positions. For nearest-even,
+-- add three plus the parity of the retained integer. A half-way residue of
+-- four then carries exactly when the retained integer was odd.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌/◌, ◌%◌
+from native.Bool use eqb
+from std.Bool use cond
+
+abbrev pub rounded : (sign g rm : ℕ) → ℕ
+rounded sign g rm =
+    cond (eqb (rm % 4) 0) ((g + 3 + (g / 8) % 2) / 8)
+        (cond (eqb (rm % 4) (2 + sign)) ((g + 7) / 8) (g / 8))
