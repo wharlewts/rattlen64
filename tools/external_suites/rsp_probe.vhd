@@ -2,7 +2,8 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.pRSP.all;
-entity bench is generic(op:natural:=28; gap:natural:=0; dest:natural:=3; mul:natural:=6; restart:boolean:=false); end;
+use std.textio.all;
+entity bench is generic(op:natural:=28; gap:natural:=0; dest:natural:=3; mul:natural:=6; restart:boolean:=false; paired:boolean:=false); end;
 architecture test of bench is
 signal clk,ce,rst,halt:std_logic:='0';
 signal second:boolean:=false;
@@ -10,13 +11,36 @@ signal a:std_logic_vector(9 downto 0);
 signal inst:std_logic_vector(31 downto 0);
 signal da,di,dout:tDMEMarray;
 signal we:std_logic_vector(15 downto 0);
+signal entry:unsigned(11 downto 0):=x"000";
+type image_t is array(0 to 351) of std_logic_vector(7 downto 0);
+impure function load_image return image_t is
+ file src:text;
+ variable line_in:line;
+ variable buf:image_t:=(others=>x"00");
+begin
+ if paired then
+  file_open(src,"task.hex",read_mode);
+  for i in buf'range loop
+   readline(src,line_in);
+   hread(line_in,buf(i));
+  end loop;
+  assert endfile(src) severity failure;
+  file_close(src);
+ end if;
+ return buf;
+end;
+constant image:image_t:=load_image;
 -- 0..4 seed sources and multiply operands. VMUDM issues at 6 or 11.
 -- LQV V1 and V2 issue at 12 and 13, then 0..4 scalar NOPs.
 -- VSAR reads all three slices. SQV exports those and V1..V3.
 function word(i:integer; resumed:boolean) return std_logic_vector is
  variable w:std_logic_vector(31 downto 0):=(others=>'0');
 begin
- if restart and not resumed then
+ if paired then
+  if i<40 then
+   w:=image(4*i)&image(4*i+1)&image(4*i+2)&image(4*i+3);
+  end if;
+ elsif restart and not resumed then
   -- Seed V0 from a previous low result of 1+8, V1=8.
   case i is
    when 0 => w:=x"C8002000";
@@ -69,7 +93,7 @@ dut: entity work.RSP_core port map (
    ce_1x=>ce,
    reset_1x=>rst,
    PC_trigger=>'0',
-  PC_in=>x"000",
+  PC_in=>entry,
   break_out=>halt,
   imem_addr=>a,
   imem_dataRead=>inst,
@@ -91,7 +115,13 @@ begin
   inst<=word(to_integer(unsigned(a)),second);
   for i in 0 to 15 loop
    di(i)<=x"00";
-   if i mod 2=1 then
+   if paired then
+    if not is_x(da(i)) then
+     if unsigned(da(i))<12 then
+      di(i)<=image(160+16*to_integer(unsigned(da(i)))+i);
+     end if;
+    end if;
+   elsif i mod 2=1 then
     case da(i) is
      when x"00"=> di(i)<=x"01";
      when x"01"=> di(i)<=x"08";
@@ -126,10 +156,15 @@ begin
   if i=resume_at then ce<='1'; end if;
   wait for 3 ns; clk<='1'; wait for 3 ns; clk<='0';
   if halt='1' and restart and not second then
+   if paired then entry<=x"030"; end if;
    second<=true;
    ce<='0';
    resume_at:=i+9;
    report "PAUSE";
+  end if;
+  if paired and halt='1' and (second or not restart) then
+   wait for 3 ns; clk<='1'; wait for 3 ns; clk<='0';
+   exit;
   end if;
   exit when not restart and i=49;
  end loop;

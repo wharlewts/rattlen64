@@ -69,7 +69,7 @@ def expected(op, dest, gap, early):
     return {reg: "".join(f"{x:04X}" for x in lanes) for reg, lanes in regs.items()}
 
 
-def observed(log, restart=False):
+def observed(log, restart=False, paired=False):
     paused = False
     rows = {}
     halted = False
@@ -79,7 +79,8 @@ def observed(log, restart=False):
             if not re.search(r"@(3|27|33)ns:.*NUMERIC_STD.*metavalue", line):
                 raise ValueError(f"unexpected simulation warning: {line}")
         if line.endswith(": PAUSE"):
-            if not restart or paused or halted or rows != {7: "0009"*8, 8: "0008"*8}:
+            seed = {} if paired else {7: "0009"*8, 8: "0008"*8}
+            if not restart or paused or halted or rows != seed:
                 raise ValueError("unexpected pre-break state")
             paused = True
         if line.endswith(": HALT"):
@@ -93,16 +94,18 @@ def observed(log, restart=False):
                 raise ValueError("invalid vector store")
             rows[key] = value
     keys = {7, 8, 1, 3, 10, 11, 12} if restart else {1, 2, 3, 10, 11, 12}
+    if paired:
+        keys = set(range(6, 12))
     if paused != restart or not halted or set(rows) != keys:
         raise ValueError("incomplete RSP program")
     return rows
 
 
-def simulate(cmd, work, args, restart=False):
+def simulate(cmd, work, args, restart=False, paired=False):
     flags = ["--ieee-asserts=disable-at-0", "--assert-level=error"]
     log = subprocess.run(cmd + args + flags, cwd=work, check=True, text=True,
                          stdout=subprocess.PIPE, timeout=30).stdout
-    return observed(log, restart)
+    return observed(log, restart, paired)
 
 
 def resumed(op):
