@@ -10,8 +10,25 @@ use rattlen64_bits::{
     mips_funct, mips_imm16, mips_opcode, mips_rd, mips_rs, mips_rt, mips_sa, sign_ext16, sign_ext32,
 };
 
+ghost { from native.List use get_elem? };
+ghost { from Prim.Native.Nat use bit_and, bit_or, bit_xor, ◌^◌ };
+ghost { from native.Bits use bit_not };
+
 /// Execute I-type integer ALU instructions (ADDI/ADDIU/SLTI/SLTIU/ANDI/ORI/XORI/LUI/DADDI/DADDIU).
-pub fn exec_imm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+pub fn exec_imm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures {
+        (a : ℕ)
+        → ((word / 2097152) % 32 ≡ 0 → a ≡ 0)
+        → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a)
+        → 0 < (word / 65536) % 32
+        → (word / 67108864 ≡ 12 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_and a (word % 65536)))
+            × (word / 67108864 ≡ 13 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_or a (word % 65536)))
+            × (word / 67108864 ≡ 14 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_xor a (word % 65536)))
+            × (word / 67108864 ≡ 9 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) + (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) / 2147483648) * 18446744069414584320))
+            × (word / 67108864 ≡ 15 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320))
+            × (word / 67108864 ≡ 25 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((a + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616))
+    }
+{
     let op = mips_opcode(word);
     let rs_val = cpu.read_gpr(mips_rs(word));
     let rt = mips_rt(word);
@@ -54,7 +71,26 @@ pub fn exec_imm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
 }
 
 /// Execute 32-bit and 64-bit SPECIAL shift instructions.
-pub fn exec_special_shift(cpu: &mut Cpu, word: u32) {
+pub fn exec_special_shift(cpu: &mut Cpu, word: u32)
+    ensures {
+        (a b : ℕ)
+        → ((word / 2097152) % 32 ≡ 0 → a ≡ 0)
+        → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a)
+        → ((word / 65536) % 32 ≡ 0 → b ≡ 0)
+        → (0 < (word / 65536) % 32 → get_elem? cpu.old.gpr ((word / 65536) % 32) ≡ Some b)
+        → 0 < (word / 2048) % 32
+        → (word % 64 ≡ 0 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((((b % 4294967296) * 2 ^ ((word / 64) % 32)) % 4294967296) + ((((b % 4294967296) * 2 ^ ((word / 64) % 32)) % 4294967296) / 2147483648) * 18446744069414584320))
+            × (word % 64 ≡ 2 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (((b % 4294967296) / 2 ^ ((word / 64) % 32)) + (((b % 4294967296) / 2 ^ ((word / 64) % 32)) / 2147483648) * 18446744069414584320))
+            × (word % 64 ≡ 4 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((((b % 4294967296) * 2 ^ (a % 32)) % 4294967296) + ((((b % 4294967296) * 2 ^ (a % 32)) % 4294967296) / 2147483648) * 18446744069414584320))
+            × (word % 64 ≡ 6 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (((b % 4294967296) / 2 ^ (a % 32)) + (((b % 4294967296) / 2 ^ (a % 32)) / 2147483648) * 18446744069414584320))
+            × (word % 64 ≡ 20 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((b * 2 ^ (a % 64)) % 18446744073709551616))
+            × (word % 64 ≡ 22 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (b / 2 ^ (a % 64)))
+            × (word % 64 ≡ 56 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((b * 2 ^ ((word / 64) % 32)) % 18446744073709551616))
+            × (word % 64 ≡ 58 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (b / 2 ^ ((word / 64) % 32)))
+            × (word % 64 ≡ 60 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((b * 2 ^ ((word / 64) % 32 + 32)) % 18446744073709551616))
+            × (word % 64 ≡ 62 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (b / 2 ^ ((word / 64) % 32 + 32)))
+    }
+{
     let funct = mips_funct(word);
     let rs_val = cpu.read_gpr(mips_rs(word));
     let rt_val = cpu.read_gpr(mips_rt(word));
@@ -102,7 +138,24 @@ fn exec_special_trap(cpu: &mut Cpu, funct: u32, rs: u64, rt: u64, cur_pc: u64, w
 }
 
 /// Execute SPECIAL integer arithmetic and logical instructions.
-pub fn exec_special_alu(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+pub fn exec_special_alu(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures {
+        (a b : ℕ)
+        → ((word / 2097152) % 32 ≡ 0 → a ≡ 0)
+        → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a)
+        → ((word / 65536) % 32 ≡ 0 → b ≡ 0)
+        → (0 < (word / 65536) % 32 → get_elem? cpu.old.gpr ((word / 65536) % 32) ≡ Some b)
+        → 0 < (word / 2048) % 32
+        → (word % 64 ≡ 36 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (bit_and a b))
+            × (word % 64 ≡ 37 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (bit_or a b))
+            × (word % 64 ≡ 38 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (bit_xor a b))
+            × (word % 64 ≡ 33 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (((a + b) % 4294967296) + (((a + b) % 4294967296) / 2147483648) * 18446744069414584320))
+            × (word % 64 ≡ 35 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (((a + (4294967296 - (b % 4294967296))) % 4294967296) + (((a + (4294967296 - (b % 4294967296))) % 4294967296) / 2147483648) * 18446744069414584320))
+            × (word % 64 ≡ 39 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (bit_not 64 (bit_or a b)))
+            × (word % 64 ≡ 45 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((a + b) % 18446744073709551616))
+            × (word % 64 ≡ 47 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((a + (18446744073709551616 - b)) % 18446744073709551616))
+    }
+{
     let funct = mips_funct(word);
     let rs = cpu.read_gpr(mips_rs(word));
     let rt = cpu.read_gpr(mips_rt(word));

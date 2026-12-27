@@ -23,3 +23,7 @@ impl-Cpu-write_gpr-returns known =
 pub branch-exec_jr_jalr-returns {𝓁} : needs.branch-exec_jr_jalr-returns-goal {𝓁}
 branch-exec_jr_jalr-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.word)
+
+pub alu-exec_special_shift-returns {𝓁} : needs.alu-exec_special_shift-returns-goal {𝓁}
+alu-exec_special_shift-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5, bit_and-two-pow-sub-one 6)
