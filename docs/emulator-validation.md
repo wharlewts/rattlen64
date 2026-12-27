@@ -1,5 +1,8 @@
 # Emulator validation · 2026-12-26
 
+This report records the baseline. See [pipeline validation](pipeline-validation.md)
+for the follow-up runs, including all seven previously excluded Compare cases.
+
 ## What changed
 
 The previous Controller Pak handler acknowledged writes but always read zeroes. The new T07 smoke test failed before the change and passed afterward. Each PIF now owns four independent 32 KiB RAM regions. Attached ports retain bytes across commands and detachment. The stateless dispatch helper remains available for callers that supply no backing storage.

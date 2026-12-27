@@ -91,3 +91,82 @@ After the five positional arguments to `rom_runner`, use `--vi-field N` to stop 
 Use `--vi-rgba` to read the live VI origin and format, expanding RGBA5551 into RGBA8888 or preserving RGBA8888. The requested width must equal the VI stride. This diagnostic does not emulate coverage or display filtering. Both flags work with `--pipeline`. The external suite uses neither flag, so alternate phase and pixel format experiments cannot change its strict results.
 
 Run `python3 tools/rom_runner/test_capture.py` after a release build to check DMA and RSP completion, field limits and RGBA5551 expansion on synthetic programs.
+
+## Pinned CPU and RDP matrix
+
+Use a trusted checkout of n64-systemtest revision
+`f53165dafa82e8fccf516527f797e8a7a9e4988d` with its Rust toolchain,
+`nust64` and locked dependencies cached locally. The builder uses
+`cargo run --offline --locked --release` in disposable source copies.
+It verifies each binary against the SHA-256 in
+[systemtest_matrix.py](systemtest_matrix.py). No ROM is distributed.
+
+```sh
+(cd tools/nemu64_runner && cargo-rattle build --release)
+matrix=tools/external_suites/systemtest_matrix.py
+runner=tools/nemu64_runner/target/release/nemu64_runner
+work=$(mktemp -d)
+python3 "$matrix" --build-from /path/to/n64-systemtest --roms "$work/roms" --group everything
+python3 "$matrix" --runner "$runner" --roms "$work/roms" --out "$work/quick"
+python3 "$matrix" --runner "$runner" --roms "$work/roms" --out "$work/all" --group everything
+```
+
+The default `quick` group includes Base, Timing, Cycle, CP0-hazards and
+Poorly-understood-quirk. The other groups are useful for checking order
+dependence or reproducing old failures.
+
+| Group | Contents |
+| --- | --- |
+| combined | Same source without the five quirk cases |
+| quirks | Only the five quirk cases |
+| historical | Cycle, standalone COP0 hazards and Timing with seven Compare cases excluded |
+| controls | All Timing cases, standalone COP0 with Compare restored after Count writes, Base plus COP0 |
+| experimental | Full quick suite with experimental triangles, isolated triangle tests and an RGBA diagnostic |
+| everything | Every image above, including quick |
+
+The runner always requests pipeline timing and checks acknowledgement,
+category totals, failure lines, step bounds and a single clean EMUX exit.
+An interrupted run leaves an incomplete entry. A completed group with
+any failed test exits nonzero. The historical and experimental groups
+retain [known failures](../../docs/pipeline-validation.md). Changes to
+the test list or color packing affect diagnostic images only.
+
+With two archived directories containing `HWDIFF_INPUT_SHA256` and
+`HWDIFF_RUNNER_EXIT` records, compare repeated failure labels per image.
+
+```sh
+python3 tools/external_suites/compare_matrix.py /path/to/baseline /path/to/experiment "$work/all"
+```
+
+## Capture and inventory checks
+
+Regenerate the manifest after changing images or reference files. Each
+result records the actual ROM SHA-256. Schema 1.1 distinguishes single
+and double precision fractal IDs and pins available PNG digests. Stale
+inputs cause errors before the guest starts.
+
+Exact PNG checks use `--vi-filter` for the live VI format. In RGBA32
+antialiasing modes 0 and 1, this applies a six-neighbor coverage filter.
+It leaves fully covered pixels unchanged. The raw `--vi-rgba` diagnostic
+remains available. Neither option models hidden RGBA16 coverage bits,
+divot processing or gamma. No reference comparison searches across
+fields, crops or offsets to improve the score.
+
+## RDRAM range control
+
+The original RDRAMTest uses NOR with all ones. A zero read beyond
+installed memory therefore looks like a successful write. To compare
+with a nonzero pattern, run this diagnostic on a temporary copy.
+
+```sh
+python3 tools/external_suites/rdram_control.py \
+  --rom /path/to/PeterLemon-N64/RDRAMTest/RDRAMTest.N64 \
+  --runner tools/rom_runner/target/release/rom_runner
+```
+
+The script verifies the original image and PNG, changes one instruction
+to XOR in memory, verifies the new image digest and compares every pixel
+in both modes. This is an emulator-only experiment outside the suite.
+The original image and PNG stay untouched. The synthetic boundary test
+in `tools/rom_runner/test_capture.py` independently writes a nonzero
+word to addresses on either side of the 8 MiB limit.

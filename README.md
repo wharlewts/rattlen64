@@ -27,23 +27,26 @@ No copyrighted ROMs, BIOS dumps, or game files are included in this repo. Bring 
 
 ## Where things stand
 
-See the [verification report](docs/emulator-validation.md) for the exact builds, proof scope, emulator results and unresolved hardware questions.
+The opt-in `--pipeline` model passes **6,395/6,395** checks in the
+unmodified quick suite. The earlier three-image run went from 1,485
+failures to two. Both remaining failures depend on timer state in
+standalone COP0. See the [pipeline validation report](docs/pipeline-validation.md)
+for images, limits, order controls and unresolved results, and the
+[earlier validation report](docs/emulator-validation.md) for the baseline.
 
-What passes today:
-- `nemu64-test` (`n64-systemtest` v3.0.0): 4,742 upstream subtests passed. The separate combined build passed 4,746
-- `PeterLemon-N64` core CPU and CP1 suite: 123 of 125 ROMs pass (all 123 functional ROMs pass)
-- `PeterLemon-N64` extra hardware ROMs (RSP, RDP, RDRAM, Interrupt, RCP): 50 of 65 pass (including `COP1FullMode`, `RDPTest`, and the core `RSPTest/CPU` and `RSPTest/CP2` suites)
-- `n64-tests` (and `simpleboot`): all 52 ROMs pass (~3.2M instruction executions)
-- `n64-systembench`: all 6 ROMs run cleanly to completion with zero exceptions
-- [20 paired probes](tests/hw_probes/README.md) cover CP0, COP2, cache, timing, MI Repeat and COP1. Run `make -C tests/hw_probes run` after building the runner.
-- `tests/litmus_roms/`: custom freestanding VR4300i C01-C10 cache, DMA, FPU, LL/SC, and TLB litmus ROM passes 10/10
-- `tools/diff_fuzz/`: ~515k differential vectors across RSP VU (vs `parallel-rsp`), COP1 FPU (vs C `fenv`/SSE2), and VR4300i CPU (vs C reference) with 0 mismatches
+- The upstream and combined base suites passed 4,742 and 4,746 checks respectively.
+- The external inventory passed 235/249 images, including 123/125 core PeterLemon tests, 53/65 extra tests and all 52 n64-tests boot variants.
+- All six systembench images completed. Pipeline timing was within 10% for all 34 measurements in the full benchmark. Some latencies were calibrated from this benchmark. The separate RSP slice lacks a hardware timing reference.
+- [20 paired probes](tests/hw_probes/README.md) cover CP0, COP2, cache, timing, MI Repeat and COP1. The two reporting modes matched across 193 records.
+- [Differential tests](tools/diff_fuzz/README.md) matched 575,529 software reference vectors across RSP, COP1 and CPU.
 
-What is still rough:
-- [Optional suites](docs/emulator-validation.md#optional-suites-and-remaining-failures) reported 9 cycle failures, 5 COP0 hazard failures and 1,471 timing failures. Seven Compare cases were excluded.
-- Cycle timing is not hardware-accurate yet. The 2 remaining core `PeterLemon-N64` failures are `CPUTIMINGNTSC` and `CP1TIMINGNTSC`, and `n64-systembench` passes functionally but does not yet hit real-N64 cycle counts within 30% (see `tools/external_suites/timing_roms_analysis.md`).
-- 15 of the 65 extra PeterLemon ROMs (mostly reserved RSP opcodes and edge-case interrupt/DMA tests) still fail.
-- RDP currently tracks commands and RDRAM write bounds rather than full pixel rasterization, so this is a headless hardware/verification engine, not a playable desktop emulator with video and audio output.
+### Open problems
+
+The two NTSC timing images, six reserved RSP probes and six display or
+memory images still fail. The experimental triangle tests also expose
+a color-layout disagreement. Hardware timing and the COP2 latch model
+remain unpinned. The engine is headless, with partial RDP rasterization
+and no desktop audio or video output.
 
 ## Quick start
 
@@ -73,8 +76,12 @@ Build and run a test ROM directly:
 
 ```sh
 (cd tools/nemu64_runner && cargo-rattle build --release)
-./tools/nemu64_runner/target/release/nemu64_runner /path/to/nemu64-test.z64
+./tools/nemu64_runner/target/release/nemu64_runner /path/to/nemu64-test.z64 2000000000 --pipeline
 ```
+
+Omit `--pipeline` for the default timing model. The
+[pinned matrix](tools/external_suites/README.md#pinned-cpu-and-rdp-matrix)
+checks the image hashes, step limits and complete guest summaries.
 
 To build the freestanding C01-C10 VR4300i litmus ROM (requires `mips-linux-gnu-gcc`):
 
