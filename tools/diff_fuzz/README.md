@@ -68,3 +68,19 @@ instructions or check FCSR and exception delivery. For example, an
 operation with a subnormal input can yield a normal product in the
 value oracle while COP1 raises an exception before writing the result.
 See the [single-instruction control](../../docs/window15.md#interrupt-masks-and-floating-point-inputs).
+
+## Check a complete release run
+
+Store one report per mask in a dedicated directory, using the default
+3,000 RSP vectors per opcode and masks 0 through 63. Then run
+
+```sh
+python3 tools/diff_fuzz/check_masks.py "$REPORTS"/*.json
+```
+
+This checks the report contents independently of filenames. It rejects
+missing or duplicate masks, changed track seeds, omitted opcodes, count
+drift and recorded failures. The [per-opcode counts](release_counts.csv)
+come from the Window 26 baseline and were checked on both complete
+inventories. Keep the individual run exit codes and build and reference
+hashes alongside the reports. The checker only validates the supplied data.
