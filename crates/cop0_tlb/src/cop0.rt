@@ -179,6 +179,8 @@ impl Cop0 {
                 × result ≤ 31
                 × self.new.random ≡ result
         }
+        ensures { self.new.status ≡ self.old.status × self.new.epc ≡ self.old.epc }
+        ensures { self.new.count_half ≡ self.old.count_half × self.new.compare ≡ self.old.compare }
     {
         let next = next_random(self.random, self.wired);
         self.random = next;

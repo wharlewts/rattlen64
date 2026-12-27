@@ -6,6 +6,7 @@
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
 //! - US5774709A (Branch delay slot handling with single EPC)
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 use crate::cop0::{
     Cop0, CAUSE_BD, CAUSE_EXCCODE_MASK, STATUS_BEV, STATUS_ERL, STATUS_EXL,
@@ -155,6 +156,14 @@ pub fn raise_exception(
     exc_code: ExcCode,
     bad_vaddr: u64,
 ) -> u64
+    ensures { cop0.new.count ≡ cop0.old.count × cop0.new.count_half ≡ cop0.old.count_half }
+    ensures { cop0.new.compare ≡ cop0.old.compare × cop0.new.error_epc ≡ cop0.old.error_epc }
+    ensures { 0 < bit_and cop0.old.status 2 → cop0.new.epc ≡ cop0.old.epc × cop0.new.status ≡ cop0.old.status }
+    ensures { bit_and cop0.old.status 2 ≡ 0 → cop0.new.status ≡ bit_or cop0.old.status 2 }
+    ensures { bit_and cop0.old.status 2 ≡ 0 → in_delay_slot ≡ false → cop0.new.epc ≡ pc }
+    ensures {
+        bit_and cop0.old.status 2 ≡ 0 → in_delay_slot ≡ true →
+        cop0.new.epc ≡ (pc + 18446744073709551612) % 18446744073709551616 }
     ensures {
         cop0.new.wired ≡ cop0.old.wired
             × cop0.new.random ≡ cop0.old.random
@@ -194,7 +203,16 @@ pub fn raise_exception(
 
 /// Execute `ERET`: clear `ERL` and return `ErrorEPC` if `ERL == 1`, else clear `EXL`
 /// and return `EPC`.
-pub fn eret(cop0: &mut Cop0) -> u64 {
+pub fn eret(cop0: &mut Cop0) -> u64
+    ensures { cop0.new.epc ≡ cop0.old.epc × cop0.new.error_epc ≡ cop0.old.error_epc }
+    ensures { cop0.new.count ≡ cop0.old.count × cop0.new.cause ≡ cop0.old.cause }
+    ensures {
+        0 < bit_and cop0.old.status 4 →
+        result ≡ cop0.old.error_epc × cop0.new.status ≡ bit_and cop0.old.status 0xFFFFFFFB }
+    ensures {
+        bit_and cop0.old.status 4 ≡ 0 →
+        result ≡ cop0.old.epc × cop0.new.status ≡ bit_and cop0.old.status 0xFFFFFFFD }
+{
     if (cop0.status & STATUS_ERL) != 0 {
         cop0.status &= !STATUS_ERL;
         cop0.error_epc
