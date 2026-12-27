@@ -1,0 +1,49 @@
+//! Full-resolution RGBA32 VI coverage filter, before resampling.
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/VI_filter.vhd
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/VI_filter_pen.vhd
+//! Edge samples outside the supplied image are absent. No hidden bits,
+//! fetch anomalies, divot, gamma or dither restoration in this stage.
+#![dialect(Rust)]
+
+// Track the second extreme on each side of the center. A single
+// full-coverage outlier cannot change a channel.
+fn filtered_channel(data: &[u8], i: usize, stride: usize, channel: usize, weight: i32) -> u8 {
+    let center = i.wrapping_add(channel);
+    if center >= data.len() || stride < 4 { return 0; }
+    let c = data[center];
+    let mut low = c;
+    let mut high = c;
+    let mut lo2 = c;
+    let mut hi2 = c;
+    let x = i % stride;
+    for tap in 0u32..6 {
+        let row = if tap < 2 { i } else if tap < 4 { i.wrapping_sub(stride) }
+            else { i.wrapping_add(stride) };
+        let dx = if tap < 2 { 8usize } else { 4usize };
+        let left = tap & 1 == 0;
+        if (left && x < dx) || (!left && x.wrapping_add(dx) >= stride) { continue; }
+        let neighbor = if left { row.wrapping_sub(dx) } else { row.wrapping_add(dx) };
+        if neighbor >= data.len() || data.len().wrapping_sub(neighbor) < 4 { continue; }
+        if data[neighbor.wrapping_add(3)] < 224 { continue; }
+        let k = neighbor.wrapping_add(channel);
+        if k >= data.len() { continue; }
+        let v = data[k];
+        if v < low { lo2 = low; low = v; } else if v < lo2 { lo2 = v; }
+        if v > high { hi2 = high; high = v; } else if v > hi2 { hi2 = v; }
+    }
+    let delta = (lo2 as i32).wrapping_add(hi2 as i32).wrapping_sub((c as i32) << 1);
+    (c as i32).wrapping_add(delta.wrapping_mul(weight).wrapping_add(4) >> 3) as u8
+}
+
+/// Return the filtered RGB channel. The fourth byte keeps the original
+/// coverage. Call only for 32-bit pixels with AA mode zero or one.
+pub fn coverage_byte(data: &[u8], pos: usize, width: u32) -> u8 {
+    if pos >= data.len() { return 0; }
+    let channel = pos & 3;
+    let i = pos & !3usize;
+    let a = i.wrapping_add(3);
+    if channel == 3 || a >= data.len() || width == 0 { return data[pos]; }
+    let weight = 7i32.wrapping_sub((data[a] >> 5) as i32);
+    if weight == 0 { return data[pos]; }
+    filtered_channel(data, i, (width as usize) << 2, channel, weight)
+}

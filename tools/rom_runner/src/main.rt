@@ -3,7 +3,7 @@
 //! Bus, and non-coherent RCP DMA (PI/SI/SP/MI/VI).
 //!
 //! Usage:
-//!   rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height] [--pipeline] [--vi-field N] [--vi-rgba]
+//!   rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height] [--pipeline] [--vi-field N] [--vi-rgba|--vi-filter]
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -67,17 +67,19 @@ fn parse_usize_arg(args: &[String], idx: usize, default_val: usize) -> usize {
     }
 }
 
-fn parse_modes(args: &[String]) -> Option<(bool, u64, bool)> {
+fn parse_modes(args: &[String]) -> Option<(bool, u64, bool, bool)> {
     let mut pipeline = false;
     let mut field = 0u64;
     let mut rgba = false;
+    let mut filter = false;
     let mut idx = 6usize;
     while idx < args.len() {
         let flag = args[idx].as_str();
         if flag == "--pipeline" && !pipeline {
             pipeline = true;
-        } else if flag == "--vi-rgba" && !rgba {
+        } else if (flag == "--vi-rgba" || flag == "--vi-filter") && !rgba {
             rgba = true;
+            filter = flag == "--vi-filter";
         } else if flag == "--vi-field" && field == 0 {
             idx = idx.wrapping_add(1);
             field = parse_usize_arg(args, idx, 0) as u64;
@@ -87,7 +89,7 @@ fn parse_modes(args: &[String]) -> Option<(bool, u64, bool)> {
         }
         idx = idx.wrapping_add(1);
     }
-    Some((pipeline, field, rgba))
+    Some((pipeline, field, rgba, filter))
 }
 
 fn execute(n64: &mut N64, max_cycles: usize, field: u64) -> (usize, &'static str) {
@@ -145,7 +147,7 @@ fn expand_5551(raw: &[u8]) -> Vec<u8> {
 }
 
 #[unconfined]
-fn dump_frame(n64: &N64, w: usize, h: usize, path: &str, rgba: bool) -> Option<(usize, usize)> {
+fn dump_frame(n64: &N64, w: usize, h: usize, path: &str, rgba: bool, filter: bool) -> Option<(usize, usize)> {
     let fb_phys = if rgba {
         (n64.vi.origin & 0x00FF_FFFF) as usize
     } else if n64.bus.vi.origin != 0 && (n64.bus.vi.origin & 0x00FF_FFFF) < 0x0080_0000 {
@@ -159,8 +161,14 @@ fn dump_frame(n64: &N64, w: usize, h: usize, path: &str, rgba: bool) -> Option<(
     let len = n64.bus.rdram.len();
     if fb_phys >= len || w == 0 || h == 0 || h > (len - fb_phys) / bpp / w { return None; }
     let raw = &n64.bus.rdram[fb_phys..fb_phys + w * h * bpp];
-    let expanded = if bpp == 2 { expand_5551(raw) } else { Vec::new() };
-    let pixels = if bpp == 2 { expanded.as_slice() } else { raw };
+    let aa = filter && mode == 3 && (n64.vi.ctrl & 0x200) == 0;
+    let mut expanded = if bpp == 2 { expand_5551(raw) } else { Vec::new() };
+    if aa {
+        for i in 0usize..raw.len() {
+            expanded.push(rattlen64_vi_ai::coverage::coverage_byte(raw, i, w as u32));
+        }
+    }
+    let pixels = if aa || bpp == 2 { expanded.as_slice() } else { raw };
     let mut nonbg = 0usize;
     for i in 0usize..(pixels.len() / 4) {
         let p = i << 2;
@@ -175,7 +183,7 @@ fn dump_frame(n64: &N64, w: usize, h: usize, path: &str, rgba: bool) -> Option<(
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
-        println!("USAGE: rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height] [--pipeline] [--vi-field N] [--vi-rgba]");
+        println!("USAGE: rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height] [--pipeline] [--vi-field N] [--vi-rgba|--vi-filter]");
         return;
     }
     let rom_path = &args[1];
@@ -198,7 +206,7 @@ fn main() {
     normalize_rom_endianness(&mut rom);
     let boot_pc = be_u32(rom[8], rom[9], rom[10], rom[11]);
     let mut power_on = PowerOn::ntsc_8mb(boot_pc);
-    let (pipeline, field, rgba) = match parse_modes(&args) {
+    let (pipeline, field, rgba, filter) = match parse_modes(&args) {
         Some(options) => options,
         None => { println!("ROM_ERROR invalid options"); return; }
     };
@@ -216,7 +224,7 @@ fn main() {
             return;
         }
     }
-    let (fb_phys, nonbg) = match dump_frame(&n64, fb_w, fb_h, dump_path, rgba) {
+    let (fb_phys, nonbg) = match dump_frame(&n64, fb_w, fb_h, dump_path, rgba, filter) {
         Some(pair) => pair,
         None => { println!("ROM_ERROR invalid framebuffer or write error"); return; }
     };

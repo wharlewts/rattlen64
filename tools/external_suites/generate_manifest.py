@@ -234,7 +234,9 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
             "entry_point": read_rom_entry_point(rom_path),
             "subsystems": subsystems_for_peterlemon(cat, rel),
             "recommended_runner": "rom_runner",
-            "default_cycles": 20_000_000,
+            # The extended-memory loop redraws an address every 256 bytes.
+            # At 20M steps the image is still rendering the first row.
+            "default_cycles": 900_000_000 if cat == "rdram_test" else 20_000_000,
             "detection": {
                 "mechanism": mech,
                 "width": w,

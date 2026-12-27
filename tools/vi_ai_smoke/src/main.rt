@@ -268,7 +268,29 @@ fn test_ai_empty_and_zero_len_noop() -> bool {
     empty_ok && zero_ok && disabled_ok
 }
 
+// I_synthetic, no CPU steps or controllers. Check both signs and the
+// rejection of isolated or partially covered neighbors.
+fn test_coverage() -> bool {
+    let mut buf = vec![0u8; 20];
+    buf[0] = 255;
+    buf[3] = 224;
+    buf[8] = 31;
+    buf[9] = 224;
+    buf[16] = 255;
+    buf[19] = 192;
+    let single = rattlen64_vi_ai::coverage::coverage_byte(&buf, 8, 5) == 31;
+    buf[19] = 224;
+    let pair = rattlen64_vi_ai::coverage::coverage_byte(&buf, 8, 5) == 227
+        && rattlen64_vi_ai::coverage::coverage_byte(&buf, 9, 5) == 28;
+    buf[11] = 255;
+    single && pair && rattlen64_vi_ai::coverage::coverage_byte(&buf, 8, 5) == 31
+        && rattlen64_vi_ai::coverage::coverage_byte(&buf, 11, 5) == 255
+        && rattlen64_vi_ai::coverage::coverage_byte(&buf, 20, 5) == 0
+}
+
 fn main() {
+    let t7 = test_coverage();
+    println!("VI_AI_SMOKE T07_COVERAGE: {}", if t7 { "PASS" } else { "FAIL" });
     let t1 = test_vi_scanline_and_vintr_irq();
     let t2 = test_vi_current_write_clears_irq();
     let t3 = test_vi_full_frame_wrap();
@@ -283,8 +305,8 @@ fn main() {
     println!("VI_AI_SMOKE T05_AI_DMA_DRAIN_AND_IRQ_CLEAR: {}", if t5 { "PASS" } else { "FAIL" });
     println!("VI_AI_SMOKE T06_AI_EMPTY_AND_ZERO_LEN_NOOP: {}", if t6 { "PASS" } else { "FAIL" });
 
-    if t1 && t2 && t3 && t4 && t5 && t6 {
-        println!("VI_AI_SMOKE ALL 6/6 PASSED");
+    if t1 && t2 && t3 && t4 && t5 && t6 && t7 {
+        println!("VI_AI_SMOKE ALL 7/7 PASSED");
     } else {
         println!("VI_AI_SMOKE FAILED");
     }
