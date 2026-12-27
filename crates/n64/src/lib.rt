@@ -438,6 +438,7 @@ impl N64 {
         ensures { result.cycles ≡ 0 × result.vi_ticks ≡ 0 × result.emux_exit ≡ false }
         ensures { result.controller_poll_count ≡ 0 × result.dp_sync_count ≡ 0 }
         ensures { result.bus.pif_ram ≡ result.pif.ram × result.power_on ≡ power_on }
+        ensures { result.rsp.pipeline_timing ≡ true }
     {
         let mut bus = init_bus(rom, power_on);
         let pif = Pif::with_cic_6102_boot();
@@ -455,7 +456,11 @@ impl N64 {
         cpu.cop0[COP0_STATUS] = cop0.status as u64;
         cpu.fcsr = power_on.fcsr_init;
         let mut rsp = Rsp::new();
-        rsp.pipeline_timing = power_on.pipeline_timing;
+        // Operand history affects reserved vector results in either clock mode.
+        // The issue schedule still follows power_on.pipeline_timing. UNPINNED
+        // outside the controls in docs/window30.md and docs/window56.md.
+        // https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
+        rsp.pipeline_timing = true;
         cpu.gpr[0] = 0;
 
         N64 {

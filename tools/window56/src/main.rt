@@ -132,7 +132,45 @@ fn vectors() -> bool {
         && vector(false, load, 0x3F, 0, 0x55)
 }
 
+// Use uncached NOPs so each CPU step advances one clock. The RSP issues
+// once per step in default mode and only on RCP edges in pipeline mode.
+fn startup(expanded: bool, pipeline: bool, funct: u32, expected: u16) -> bool {
+    let mut config = if expanded {
+        PowerOn::ntsc_8mb(0xA000_0000)
+    } else {
+        PowerOn::ntsc_4mb(0xA000_0000)
+    };
+    config.pipeline_timing = pipeline;
+    config.ipl3_copy_bytes = 0;
+    let mut n = N64::power_on(vec![0u8; 0], config);
+    let initial = n.rsp.pipeline_timing && n.rsp.halted && n.power_on.pipeline_timing == pipeline;
+    n.rsp.unhalt();
+    n.rsp.vpr[2] = [1u16; 8];
+    n.rsp.acc_lo = [0x55u16; 8];
+    n.rsp.write_dmem_u16(0, 4);
+    n.rsp.write_imem_u32(0, 0xC802_2000);
+    n.rsp.write_imem_u32(4, 0x4A02_00C0 | funct);
+    for i in 1u32..7 {
+        n.step();
+        let issued = if pipeline { (i * 2) / 3 } else { i };
+        if n.cycles != i as u64 || n.rsp.pc != (issued * 4) as u16 { return false; }
+        let low = if issued < 2 { 0x55u16 } else { expected };
+        if n.rsp.acc_lo[0] != low { return false; }
+    }
+    initial && n.rsp.vpr[2][0] == 4
+}
+
+fn startup_group(expanded: bool, pipeline: bool) -> bool {
+    startup(expanded, pipeline, 0x1C, 1)
+        && startup(expanded, pipeline, 0x3E, 1)
+        && startup(expanded, pipeline, 0x3F, 0x55)
+        && startup(expanded, pipeline, 0x10, 4)
+}
+
 fn main() {
+    println!("startup default4={} default8={} pipeline4={} pipeline8={}",
+        startup_group(false, false), startup_group(true, false),
+        startup_group(false, true), startup_group(true, true));
     let scan = threshold(524, 3093, 1_526_272) && threshold(525, 3093, 1_523_712)
         && threshold(526, 3093, 1_520_640) && threshold(525, 3010, 1_523_712);
     let parity_ok = parity(524, 1_562_044, 0, 1, 0) && parity(524, 1_562_044, 1, 0, 1)

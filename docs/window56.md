@@ -124,3 +124,20 @@ for mode in '' --pipeline; do
       --timeout 450 --require-inventory subset.csv --json-out "base$mode.json" $mode
 done
 ```
+
+## N64 startup controls
+
+The startup change enables RSP operand history at N64 construction in
+both CPU timing modes. The standalone RSP fixture can still switch it
+off. No clock setting is changed. The startup line in the native smoke
+test should show four true groups, covering both 4 and 8 MiB in each
+mode. Before the change the two default groups failed.
+
+These separate I_synthetic controls use the same empty image, NTSC and
+no inputs, with k = 6 uncached CPU NOPs. After each step we check CPU
+clocks, SP PC and accumulator lane zero. The default RSP issues six
+instructions. The pipeline RSP issues four, on clocks 2, 3, 5 and 6.
+A single LQV changes v2 lane zero from 1 to 4. Reserved functions 1C
+and 3E read 1, VADD reads 4 and VNULL preserves 0x55. The startup
+contract covers enabling the history flag. Instructions and schedules
+are bounded execution tests, with timing still UNPINNED.
