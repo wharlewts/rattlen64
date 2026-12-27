@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rsp_pair import REGS, cases, export, prediction
+from rsp_pair import REGS, cases, export, history, prediction, threshold
 from rtl_rsp import observed
 
 
@@ -63,3 +63,26 @@ class TaskPair(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 observed(log, True, True)
+
+    def test_warm_capture(self):
+        # One console, three equal warm observations per task. Decode all six
+        # vectors independently from predictions, with input bytes pinned.
+        rows = json.loads(Path(__file__).with_name("rsp_warm.json").read_text())
+        schedules = dict([*cases(), *threshold()])
+        self.assertEqual([row["id"] for row in rows.values()], list(range(2400, 2410)))
+        mismatches = {0: [], 2: [], 3: []}
+        for name, row in rows.items():
+            image = schedules[name]
+            for key in ("imem", "dmem"):
+                self.assertEqual(hashlib.sha256(image[key]).hexdigest(), row[key])
+            vectors = list(struct.iter_unpack(">8H", bytes.fromhex(row["lanes"])))
+            self.assertEqual(len(vectors), 6)
+            for depth, failed in mismatches.items():
+                model = history(image, depth)
+                diff = [k for k, v in zip(REGS, vectors) if model[k] != list(v)]
+                if diff:
+                    self.assertEqual(diff, ["lo"])
+                    failed.append(row["id"])
+        self.assertEqual(mismatches[0], list(range(2400, 2410)))
+        self.assertEqual(mismatches[2], [2407, 2408])
+        self.assertEqual(mismatches[3], [])

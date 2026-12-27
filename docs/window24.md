@@ -1,10 +1,11 @@
 # Window 24 · RSP operand timing across BREAK
 
-The first difference is **ACC_LO lane 0**. With two adjacent LQVs and
-VSUM, the pinned RTL and default emulator produced 0x0024. Pipeline
-mode produced 0x0009. Introducing a BREAK and restarting at the first
-load preserved all 48 halfwords within each backend. Keep the two-slot
-predictor experimental. The physical timing distinction remains open.
+**The warm N64 kept both old operands through one intervening NOP.**
+On the VSUM pair with adjacent LQVs and no gap, the first difference
+was ACC_LO lane 0. RTL and default mode produced 0x0024, while pipeline
+and the console gave 0x0009. With a one-NOP gap the console still gave
+0x0009, where pipeline predicted 0x000C. Introducing a BREAK and
+restarting at the first load preserved all 48 halfwords on each backend.
 
 ## Replay
 
@@ -118,8 +119,51 @@ scores cannot resolve the operand disagreement.
 | VSUBB | fc378a9e6006243f762cb86af532b966996f4a32e89feaada26e9c1ba96a495b |
 | VSUT | a4c12703c3702bd6e87f37a1b6f25b8149bfd62a0500ddf00bc1dbb8b2269606 |
 
-Window 26 should compare paired and spacing separately against repeated
-nonce-qualified captures within each reset class. The ten paired timing
-distinctions and 36 original conflicts remain unresolved on silicon in
-this offline result. Timing is UNPINNED. No model change, axiom or new
-proof is proposed.
+## Physical follow-up
+
+One console, warm I_boot through direct IPL3 boot with 8 MiB, no
+controller input. Three independent resets each of paired and spacing
+completed with the ROM hashes above. Each attempt had a pre-run
+manifest and a unique echoed nonce, increasing sequence, matching twin
+captures, successful readback and completion checks. The host waited
+three seconds. Each SP run was bounded by 196,608 status polls.
+Each task ends at slot 35, including the intermediate BREAK for 2401.
+No physical cold trials enter this comparison.
+
+The three repetitions agreed in every recorded halfword. The console
+returned nine in all eight low lanes of all ten tasks, including both
+one-NOP cases. Default missed 10/10. Pipeline missed only 2407 and
+2408. The first pipeline mismatch in paired was record 103 and in
+spacing it was record 12. The other 40 halfwords per task agreed
+across the console and both modes. Changing old operands is a necessary
+control because the constant nine alone cannot identify its source.
+
+The [sanitized warm observations](../tools/external_suites/rsp_warm.json)
+encode six big-endian vectors per ID in V0, V1, V2, high, middle and low
+order. The regression checks the two SP image hashes and compares
+every halfword with immediate, two-slot and three-slot predictions.
+Raw telemetry and ROMs stay private.
+
+An isolated pipeline experiment retained one extra pre-LQV vector
+through scalar issues and consecutive LQVs. It kept the original
+history flush on BREAK, intervening vector instructions and other
+vector loads. It reproduced all six warm captures in full-system
+replay and still passed 8/12 reserved ROMs. Those ten tasks constrain
+the minimum delay only. Test the upper boundary independently with
+
+```sh
+python3 tools/external_suites/rsp_pair.py edges --threshold --rtl "$MISTER"
+```
+
+The additional private threshold image has SHA-256
+`3663f2f2a70217319a9faad7f5877a5749b1523497005c8d8c21bb9441d4f96e`.
+IDs 2420–2422 vary VSUM spacing from two through four NOPs. 2423 and
+2424 use functions 1E and 1F at gap two. 2425 shifts both loads and
+consumer by one slot, 2426 reverses the loads, 2427 loads V0 alone
+and 2428 seeds old values three and sixteen. The latter four preserve
+the consumer distance from the first reload. In 2427 the missing
+second load becomes a NOP. At gap two, three slots predict 12+i and
+two slots predict 36+2i. All nine simulations matched immediate on
+the core RTL.
+
+Keep timing UNPINNED. No axiom or new proof is proposed.

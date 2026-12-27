@@ -92,28 +92,61 @@ def task(
     }
 
 
-def prediction(case, delayed):
+def threshold():
+    """Hold operand values fixed while changing issue distance and order."""
+    for gap in (2, 3, 4):
+        yield f"gap{gap}", task(gap=gap)
+    for op in (30, 31):
+        yield f"v{op}_gap2", task(op=op, gap=2)
+    for name, loads in (
+        ("shifted", [0, 0xC8002002, 0xC8012003]),
+        ("reverse", [0xC8012003, 0xC8002002]),
+        ("only_v0", [0xC8002002, 0]),
+        ("old_3_16", [0xC8002002, 0xC8012003]),
+    ):
+        t = task(gap=1)
+        w = list(struct.unpack(">40I", t["imem"]))
+        w[12 : 12 + len(loads)] = loads
+        if name == "shifted":
+            w[15], w[16] = 0, w[15]
+        if name == "old_3_16":
+            t["dmem"] = struct.pack(">16H", *([3] * 8 + [16] * 8)) + t["dmem"][32:]
+        t["imem"] = struct.pack(">40I", *w)
+        yield name, t
+
+
+def history(case, depth):
+    """Only these tasks: complete aligned LQVs, one accumulator seed, no MTC2."""
     op = case["op"]
-    regs = [list(range(4, 12)), list(range(32, 40)), [1] * 8]
+    w = struct.unpack(">40I", case["imem"])
+    inputs = list(struct.iter_unpack(">8H", case["dmem"]))
+    issue = w.index(0x4A010000 | case["dest"] << 6 | op) if op is not None else 19
+    regs = [[0] * 8 for _ in range(3)]
+    operand = {}
+    for slot, word in enumerate(w[:issue]):
+        if word >> 16 not in (0xC800, 0xC801, 0xC802):
+            continue
+        reg = word >> 16 & 31
+        if issue - slot <= depth and op in OPS[:3]:
+            operand.setdefault(reg, regs[reg])
+        regs[reg] = list(inputs[word & 127])
     acc = [0, 0, 0] if case["zero"] else [0xFFFF, 0xFFFE, 0xAFFD]
     regs.extend([[word] * 8 for word in acc])
-    if op is None:
-        regs[:2] = [[1] * 8, [8] * 8]
-    elif op != 63:
-        old = delayed and not case["direct"] and op in OPS[:3]
-        regs[5] = [
-            (1 if old and case["gap"] == 0 else a)
-            + (8 if old and case["gap"] < 2 else b)
-            for a, b in zip(*regs[:2])
-        ]
+    if op not in (None, 63):
+        a, b = [operand.get(i, regs[i]) for i in range(2)]
+        regs[5] = [(x + y) & 0xFFFF for x, y in zip(a, b)]
         regs[case["dest"]] = [0] * 8
     return dict(zip(REGS, regs))
 
 
-def export(out):
+def prediction(case, delayed):
+    return history(case, 2 if delayed else 0)
+
+
+def export(out, schedules=cases):
     out.mkdir(parents=True, exist_ok=False)
     table = {}
-    for name, case in cases():
+    for name, case in schedules():
         meta = dict(
             case,
             seed=SEED,
@@ -128,11 +161,11 @@ def export(out):
     (out / "tasks.json").write_text(json.dumps(table, indent=2) + "\n")
 
 
-def replay(root, work, ghdl):
+def replay(root, work, ghdl, schedules=cases):
     from rtl_rsp import compile_probe, simulate
 
     cmd = compile_probe(root, work, ghdl)
-    for name, case in cases():
+    for name, case in schedules():
         # RSP_core starts with completed memory. The DMA control shares
         # the same bytes as continuous and adds no RTL coverage.
         if case["dma"]:
@@ -158,8 +191,10 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("--rtl", type=Path)
     parser.add_argument("--ghdl", default="ghdl")
+    parser.add_argument("--threshold", action="store_true")
     args = parser.parse_args()
-    export(args.out)
+    schedules = threshold if args.threshold else cases
+    export(args.out, schedules)
     if args.rtl:
         with tempfile.TemporaryDirectory() as tmp:
-            replay(args.rtl, Path(tmp), args.ghdl)
+            replay(args.rtl, Path(tmp), args.ghdl, schedules)
