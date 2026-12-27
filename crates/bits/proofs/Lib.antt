@@ -439,6 +439,8 @@ f32_sqrt_ex-returns known =
     let q = known.sqrt_step26-r_fin.result.1 in
     let hi = (q * 2) % 18446744073709551616 in
     let sticky = known.if-r_fin-ne0.sticky in
+    let jammed : sticky ≡ cond (eqb known.sqrt_step26-r_fin.result.0 0) 0 1 =
+        grind only (default_tactic, known.if-r_fin-ne0) in
     let rad = (known.if-e_unb-ne0.m_adj * 549755813888) % 18446744073709551616 in
     let ex : (0 < a × a < 2139095040) →
         positive_part known.wrapping_add-e_out.result ≡ (exp64 8388608 256 a + 127 - 64) / 2 =
@@ -456,6 +458,8 @@ f64-f64_sqrt_ex-returns known =
     let hi = (q * 2) % 18446744073709551616 in
     let sticky = known.if-r_fin-ne0.sticky in
     let rad = (known.if-e_unb-ne0.m_adj * 1024) % 18446744073709551616 in
+    let scaled : q * q + known.sqrt_step55-r_fin.result.0 ≡ rad * 70368744177664 =
+        omega (known.sqrt_step55-r_fin.ensures.value.2) in
     let ex : (0 < a × a < 9218868437227405312) →
         positive_part known.wrapping_add-e_out.result ≡ (exp64 4503599627370496 2048 a + 1023 - 64) / 2 =
         grind (default_tactic, bit_and-two-pow-sub-one 1) in
@@ -475,6 +479,8 @@ pub f32_div_ex-returns {𝓁} : needs.f32_div_ex-returns-goal {𝓁}
 f32_div_ex-returns known =
     let x = known.if-ma-mb.ma_adj in
     let d = known.f32_unpack_norm-eb.result.1 in
+    let scaled : known.num.result ≡ (33554432 * x) % 18446744073709551616 =
+        grind only (default_tactic, known.num.is) in
     let q = known.q.result in
     let hi = (q * 2) % 18446744073709551616 in
     let sticky = known.if-rem-ne0.value in
