@@ -245,3 +245,11 @@ f64-mul64_wide_u-returns known =
     let disjoint = bit_and-eq-zero 32 hi lo (omega) (omega) in
     grind (default_tactic, bit_or_comm lo hi, bit_or-eq-add hi lo disjoint,
            limb-expansion x y u v)
+
+pub f64-div_step1-returns {𝓁} : needs.f64-div_step1-returns-goal {𝓁}
+f64-div_step1-returns known =
+    let q = known.args.q in
+    let d = known.args.mb in
+    let shifted = (q * 2) % 18446744073709551616 in
+    let low = bit_or-eq-add shifted 1 (bit_and-eq-zero 1 shifted 1 (omega) (omega)) in
+    grind (default_tactic, mul_assoc 2 q d, add-mul (2 * q) 1 d)
