@@ -13,8 +13,8 @@ We ran all 190 PeterLemon and PeterLemon Extra images at
 `b1ce5af22044ddf699c5580e1dfd0cb917508cdd`. The release rom_runner
 SHA-256 was `bb79ea86285001285b9f808944e5677f73c4256fe452e9efcacbb5c1cc1cf86f`.
 Default passed 176/190 and pipeline passed 181/190. All image and reference
-digests, budgets and statuses matched the [inventory](validation/external.csv).
-The other 59 images are outside this experiment.
+digests, budgets and statuses matched the [historical inventory](https://github.com/wharlewts/rattlen64/blob/95d7e2f1a9ad9334ac9413ab8240af56e7904560/docs/validation/external.csv).
+The other 59 images were run in a separate batch below.
 
 These are post-IPL3 cold NTSC I_boot cases with 8 MiB, no input and
 per-mode step bounds k in that inventory. No console work or new proof
@@ -66,9 +66,68 @@ below becomes 228. Without truncation that channel stays 229.
 | Blend toward row above with reduced precision | 939 | 1,262 |
 | Uniform 1/256 downward blend with reduced precision | 1,256 | 2,138 |
 
+Two separate post-execution controls left the stopping steps unchanged
+in each timing mode. Flipping H_START bit 0, V_START bit 3, Y_SCALE bit
+10 and field bit 0 together left all output bytes unchanged. Setting
+CTRL bit 9 instead disabled the AA filter and restored the raw image,
+changing 1,680 pixels. These mutations isolate the dump path after
+guest execution. They do not test VI interrupt delivery.
+
 Both timing modes supply identical image data, so this remains one
 fitted example. It cannot identify the original renderer, establish
 an N64 filter stage or justify changing the runner or scoreboard.
+
+## Isolating RSP history
+
+The separate 59-image baseline extension passed all
+checks in both modes. The [replay instructions](../tools/window56/README.md)
+describe the two isolated experiments and the startup comparison. Keep
+the original image and reference hashes and the exact step limits k.
+All are I_boot, cold NTSC, 8 MiB, no controller. The nemu64 runner
+executes IPL3 and rom_runner starts post-IPL3. Timing is UNPINNED.
+Systembench uses the inventory's completion check without a timing gate.
+
+In a temporary baseline runner, setting only
+`n64.rsp.pipeline_timing = true` immediately after construction
+changed exactly five default results among 190 PeterLemon images.
+VACC passed all eight rows, up from zero. VSAC and the three VEXT
+images each reached 8/8 from 4/8. All 190 pipeline records were
+unchanged. The RSP flag enables LQV snapshots and reserved operand
+selection. The machine's issue and timer paths read a separate
+`power_on.pipeline_timing` field. See the [warm controls](window30.md)
+for the measured subset and VNULL exception.
+
+Moving the same flag to N64 construction gave **240/249 in default
+mode**, up from 235/249. Every result matched the history-only run
+plus the 59-image baseline extension after excluding host elapsed time.
+The startup pipeline suite printed 240/249, equal to its baseline total.
+Temporary storage was lost before the detailed startup pipeline report
+could be archived. The 190 pipeline history-only results and all baseline
+records were retained. Individual startup pipeline results require a new
+run before claiming that all 249 outcomes are unchanged.
+
+## Fractional timing control
+
+A different temporary runner accumulated 525 units per PClock, crossing
+a half-line every 1,562,500 units for V_SYNC 525. This retains the
+nominal field budget without dropping 100 clocks. It worsened every
+exact pipeline comparison in both NTSC timing images. The sum of
+absolute iteration errors increased from 13,534 to 13,675 for CPU
+and from 23,747 to 23,884 for CP1. Individual CPU errors grew by
+one to six iterations and CP1 errors by three to five. Keep both
+images and all 82 exact checks unresolved.
+
+## Runner SHA-256 values
+
+| Build | SHA-256 |
+|---|---|
+| Baseline nemu64 | `d2e397bf29b2d6e5b07c152740b8be450cd4cc732089d17425b4a98a6010ae5b` |
+| History-only rom | `c9851d4528027300e0cc8d699423e6893afe01968a701673b25e9fc4b0b47654` |
+| Startup rom | `43b6bd488d628e46cee172d01d2e779fa36bcbe6af1d2f2e4f4f125890b486d2` |
+| Startup nemu64 | `852caa09e0e9740471b82b2dd97dd1131a30c25a8ce518f7692b469f152a5a1b` |
+| Geometry control | `c5b559838973ed7db2f19b036a9ef12c4ddf75c4eabf4c8dbf6b340d5b7abdb7` |
+| AA bypass | `15c2aa552711cce79da2905d8bd1ce7708d66b4810eaba9bc10b22e0d09ed5a0` |
+| Fractional VI rom | `c4eb378c9bce3317103a5a11adcf6ef80c22863bc55422790fa1de48e3bbb4fb` |
 
 ## Review ledger
 
@@ -117,7 +176,7 @@ pins all four files. For the strict baseline, use the [local manifest](../tools/
 and fresh output paths. Each invocation exits 1 because failures remain.
 
 ```sh
-grep -E '^(id,|peterlemon(_extra)?/)' docs/validation/external.csv > subset.csv
+git show b1ce5af:docs/validation/external.csv | grep -E '^(id,|peterlemon(_extra)?/)' > subset.csv
 for mode in '' --pipeline; do
     python3 tools/external_suites/run_external_suites.py --manifest "$MANIFEST" \
       --suite peterlemon,peterlemon_extra --rom-runner "$RUNNER" --workers 3 \

@@ -71,7 +71,7 @@ def compare(frame, target):
     return {name: {"pixels": p, "channels": c} for name, (p, c) in counts.items()}
 
 
-def run(folder, runner):
+def run(folder, runner, geometry=None, bypass=None):
     for name, digest in FILES.items():
         if sha256_or_none(folder / name) != digest:
             raise ValueError("input changed: " + name)
@@ -88,11 +88,28 @@ def run(folder, runner):
             raise ValueError(
                 "guest output disagrees with the independent native filter"
             )
+        if geometry is not None and capture(folder, geometry, pipeline, True) != (
+            steps,
+            frame,
+        ):
+            raise ValueError("display geometry affected the dump")
+        if bypass is not None and (
+            capture(folder, bypass, pipeline, True) != (steps, raw) or raw == frame
+        ):
+            raise ValueError("AA bypass did not restore the source")
         counts = compare(frame, target)
         results.append({"pipeline": pipeline, "steps": steps, "differences": counts})
     return {
         "inputs": FILES,
         "runner_sha256": sha256_or_none(runner),
+        "diagnostic_runners": {
+            name: sha256_or_none(path)
+            for name, path in (("geometry", geometry), ("bypass", bypass))
+            if path is not None
+        },
+        "raw_to_filtered_pixels": sum(
+            raw[i : i + 4] != native[i : i + 4] for i in range(0, len(raw), 4)
+        ),
         "results": results,
     }
 
@@ -101,5 +118,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("runner", type=Path)
+    parser.add_argument("--geometry", type=Path)
+    parser.add_argument("--bypass", type=Path)
     args = parser.parse_args()
-    print(json.dumps(run(args.folder, args.runner.resolve()), indent=2))
+    print(
+        json.dumps(
+            run(
+                args.folder,
+                args.runner.resolve(),
+                args.geometry.resolve() if args.geometry else None,
+                args.bypass.resolve() if args.bypass else None,
+            ),
+            indent=2,
+        )
+    )
