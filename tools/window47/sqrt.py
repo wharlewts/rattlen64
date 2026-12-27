@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--products', action='store_true', help='test normal operands with exact rational MUL/DIV controls')
     parser.add_argument('--full', action='store_true', help='all positive finite nonzero binary32 inputs')
     parser.add_argument('--build-only', type=Path, help='write a standalone executable for a worker')
     args = parser.parse_args()
@@ -21,7 +22,7 @@ def main():
             text = re.sub(r"(?m)^ghost \{ from [^{}]*\};\n", "", text)
             text = re.sub(r'(?m)^#!\[.*?\]\n|^ +ensures \{[^{}]*\}\n', '', text)
             if module == 'lib':
-                text += '\n' + (HERE/'sqrt.rs').read_text()
+                text += '\n' + (HERE/('products.rs' if args.products else 'sqrt.rs')).read_text()
             (work/(module+'.rs')).write_text(text)
         subprocess.run([os.environ.get('RUSTC', 'rustc'), '--edition=2021', '-O',
                         '-C', 'overflow-checks=yes', 'lib.rs', '-o', 'sqrt'], cwd=work, check=True)
