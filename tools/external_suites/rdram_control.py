@@ -47,7 +47,7 @@ def run(rom, runner):
             ok, detail = eval_pixel_vs_png(raw, 320, 240, str(png), out)
             results.append(dict(pipeline=pipeline, passed=ok, detail=detail, runner=out))
     return dict(original_sha256=ORIGINAL, control_sha256=CONTROL, reference_sha256=REFERENCE,
-                domain="I_boot", reset="cold IPL3", memory_bytes=8 << 20, controllers="none",
+                domain="I_boot", reset="cold post-IPL3", memory_bytes=8 << 20, controllers="none",
                 max_steps=LIMIT, runner_sha256=sha256_or_none(runner), results=results)
 
 

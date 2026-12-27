@@ -13,10 +13,13 @@ cover offline builds, strict run checks and comparison of archived logs.
 ## Scope
 
 The runner builds use console revision `ee01991` and host tools through
-`43a32bf`. Each image starts from `I_boot`, cold NTSC post-IPL3 with
-8 MiB RDRAM, no controller input or warm resets. The runner loads the
-cartridge payload and constructs initial state. This skips physical
-boot authentication and execution of IPL3. Each limit below counts CPU
+`43a32bf`. The ROM domain is `I_boot`, cold NTSC, 8 MiB RDRAM, no
+controller input and no warm resets. The two runners have distinct
+initial states. `nemu64_runner` starts at `0xA4000040` and executes
+IPL3 for systemtest, systembench, paired probes and litmus images.
+`rom_runner` constructs a post-IPL3 state at the header entry point
+for PeterLemon and n64-tests images. Both skip physical authentication.
+Each limit below counts CPU
 steps, including guest loops. Every timing estimate remains **UNPINNED**.
 There were no physical console runs, game scenarios or new proof axioms.
 
@@ -68,9 +71,11 @@ focused timer variants passed their seven checks.
 
 ### Why two standalone checks remain
 
-The standalone image initializes Compare to zero. CountHazards writes
-Count near wraparound and restores the earlier Count value. A Compare
-match sets the pending timer interrupt, IP7. The subsequent software
+The standalone IPL3 writes zero to Compare at PC `0xA4000074`,
+acknowledging IP7. In CountHazards the first Count write sets it to zero
+at PC `0x800C2674`. The model sees equality with Compare and sets IP7
+at step 33,736,478 (zero-based), before the later wraparound cases.
+Restoring Count at PC `0x800C2698` leaves IP7 set. The subsequent software
 interrupt tests expect the entire Cause register to equal `0x0100`.
 Both observe `0x8100`. The difference is exactly IP7. The [VR4300
 manual, section 6.3.4](https://hack64.net/docs/VR43XX.pdf) describes
@@ -83,6 +88,13 @@ not perform that acknowledgement.
 | Write the unchanged Compare value after restoring Count | 5/5 |
 | Move CountHazards after the software-interrupt cases | 5/5 |
 | Unmodified Base plus COP0 | 4,751/4,751 |
+
+A separate instrumented build (SHA-256
+`d51215f8d3276fd352d49686d7f3cc1d666150dc88f328abce01d34adff5067d`)
+logged Count, Compare and Cause transitions around each CPU step.
+Removing the trace lines yielded byte-identical logs for the original,
+Compare-restoring and reordered images. Their limits and hashes are in
+the two image tables above.
 
 These results isolate a test-order dependency under this model. No
 interrupt bits are masked in scoring. The historical image remains
