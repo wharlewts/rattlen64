@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from generate_manifest import peterlemon_budgets
+from generate_manifest import finalize_entries, peterlemon_budgets
 from run_external_suites import run_one_test, step_budget
 
 
@@ -22,6 +22,28 @@ def result(out, rc=0, bench=False, strict=False, pipeline=False, category="fixtu
                 cycles=500_000_000, timeout=1, strict_timing=strict, pipeline=pipeline)
     with patch("subprocess.run", return_value=subprocess.CompletedProcess([], rc, out, "")):
         return run_one_test(task)
+
+
+class Inventory(unittest.TestCase):
+    def test_distinguishes_single_and_double(self):
+        tests = [dict(id="group/math", source_rel=f"{v}/math.N64", detection={})
+                 for v in ("Single", "Double")]
+        finalize_entries(tests)
+        self.assertEqual([t["id"] for t in tests], ["group/math/Single", "group/math/Double"])
+        with self.assertRaises(ValueError):
+            finalize_entries([tests[0].copy(), tests[0].copy()])
+
+    def test_stale_reference(self):
+        test = dict(id="group/image", suite="fixture", category="fixture",
+                    detection={"ref_png": __file__}, rom_path=__file__,
+                    sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
+        finalize_entries([test])
+        self.assertEqual(test["detection"]["ref_png_sha256"], test["sha256"])
+        test["detection"]["ref_png_sha256"] = "0" * 64
+        with patch("subprocess.run") as launch:
+            result = run_one_test({"test": test})
+            launch.assert_not_called()
+        self.assertEqual(result["status"], "ERROR")
 
 
 class StepBudgets(unittest.TestCase):

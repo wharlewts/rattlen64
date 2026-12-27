@@ -99,6 +99,22 @@ def peterlemon_budgets(test_id: str, category: str) -> dict[str, int]:
     return {"default_cycles": 8_000_000}
 
 
+def finalize_entries(tests):
+    """Keep both precision variants distinct and pin any reference PNG."""
+    counts = Counter(t["id"] for t in tests)
+    seen = set()
+    for t in tests:
+        if counts[t["id"]] > 1:
+            variant = Path(t["source_rel"]).parent.name
+            t["id"] = f"{t['id']}/{variant}"
+        if t["id"] in seen:
+            raise ValueError(f"ambiguous ROM identifier {t['id']}")
+        seen.add(t["id"])
+        det = t["detection"]
+        if det.get("ref_png"):
+            det["ref_png_sha256"] = sha256_file(Path(det["ref_png"]))
+
+
 def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
     pl_root = refs_root / "repos" / "PeterLemon-N64"
     pl_catalog_path = rattlen64_root / "tests" / "peterlemon_catalog.json"
@@ -394,9 +410,10 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
                 },
             })
 
+    finalize_entries(tests)
     suite_counts = Counter(t["suite"] for t in tests)
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "refs_root": str(refs_root),
         "staged_roms_root": str(roms_root),

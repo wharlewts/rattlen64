@@ -426,7 +426,19 @@ def run_one_test(task: dict) -> dict:
         return {"id": t["id"], "suite": t["suite"], "category": t["category"],
                 "status": "ERROR", "detail": "unreadable ROM or manifest SHA-256 mismatch",
                 "rom_sha256": sha, "elapsed_s": 0.0}
+    detection = t["detection"]
+    if detection.get("ref_png_sha256"):
+        try:
+            ref = sha256_or_none(detection["ref_png"])
+        except OSError:
+            ref = None
+        if ref != detection["ref_png_sha256"]:
+            return {"id": t["id"], "suite": t["suite"], "category": t["category"],
+                    "status": "ERROR", "detail": "reference PNG changed since staging",
+                    "rom_sha256": sha, "elapsed_s": 0.0}
     result = execute_test(task)
+    if detection.get("ref_png_sha256"):
+        result["ref_png_sha256"] = detection["ref_png_sha256"]
     result["rom_sha256"] = sha
     return result
 
