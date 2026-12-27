@@ -77,3 +77,9 @@ Run the parser regressions without ROMs using `python3 -m unittest discover -s t
 Rebuild the benchmark ROMs with `python3 tools/external_suites/build_systembench.py --src /path/to/n64-systembench` and regenerate the manifest. The earlier RSP slice set single-step mode and could report completion after one instruction. Its output is rejected.
 
 The v2 slice reports `SP_STATUS` after the microcode halts. The checker requires HALT and BROKE with single-step clear, a positive Count measurement and a consistent pair of 24-bit DP clock samples. Pipeline runs also require a nonzero DP clock delta. The default model advances this clock on DP commands only. The slice has no independent timing target, so `--strict-timing` continues to fail it even on successful completion.
+
+## VI reference geometry
+
+The framebuffer runner reports the live VI control, width, video windows and scale registers as `VI_GEOMETRY`. Native PNG comparisons still check the entire framebuffer. A vertically doubled reference must match both copies of every row.
+
+For a different display size, the checker accepts only unambiguous progressive RGBA32 geometry with zero subpixel offsets, an exact source stride and an integral number of active rows. It compares the VI active area directly or maps it to the full horizontal video span and twice the allocated height by sampling pixel centers. Every reference RGB pixel is checked exactly. Unsupported dimensions, downscaling, missing register data and color differences fail the comparison. This checks framebuffer content and display dimensions. VI filtering, coverage reconstruction and frame phase remain unresolved.

@@ -279,26 +279,59 @@ def eval_fpu_matrix_vs_png(fb: bytes, w: int, h: int, ref_png: str | None) -> tu
     return (bad == 0), f"{49 - bad}/49 cells exact match"
 
 
-def eval_pixel_vs_png(fb: bytes, w: int, h: int, ref_png: str | None) -> tuple[bool, str]:
+def vi_source_rows(out: str, w: int, h: int, pw: int, ph: int) -> int | None:
+    """Use live progressive VI dimensions only for a different display raster.
+
+    VI horizontal units are pixels, vertical units are half-lines. The source
+    steps have ten fractional bits. Reject subpixel offsets and fractional
+    source sizes rather than silently dropping samples.
+    https://n64brew.dev/wiki/Video_Interface
+    """
+    if pw == w and ph in (h, 2 * h):
+        return h  # Native image or vertical line duplication.
+    rows = re.findall(
+        r"^VI_GEOMETRY ctrl=(\d+) width=(\d+) h_start=(\d+) v_start=(\d+) "
+        r"x_scale=(\d+) y_scale=(\d+)$", out, re.M)
+    if len(rows) != 1:
+        return None
+    ctrl, stride, hx, vy, xs, ys = map(int, rows[0])
+    if ctrl & 0x43 != 3 or stride != w or not (0 < xs <= 0xFFF and 0 < ys <= 0xFFF):
+        return None
+    h_span = (hx & 0x3FF) - (hx >> 16)
+    v_span = (vy & 0x3FF) - (vy >> 16)
+    active_h, fraction = divmod(v_span * ys, 2048)
+    if h_span * xs != w * 1024 or fraction or not (0 < active_h <= h):
+        return None
+    if pw < w or ph < active_h:
+        return None
+    if (pw, ph) in ((w, active_h), (h_span, 2 * h)):
+        return active_h
+    return None
+
+
+def eval_pixel_vs_png(fb: bytes, w: int, h: int, ref_png: str | None,
+                      out: str = "") -> tuple[bool, str]:
     if not ref_png or not os.path.exists(ref_png):
         return False, "missing_ref_png"
     pw, ph, ref_rgb = decode_png_rgb(ref_png)
-    if pw != w or ph not in (h, h * 2):
+    active_h = vi_source_rows(out, w, h, pw, ph)
+    if active_h is None:
         return False, f"dim_mismatch fb={w}x{h} ref={pw}x{ph}"
-    yscale = 2 if ph == h * 2 else 1
+    # Project source pixels onto every reference pixel center. Never scale
+    # down, search offsets, filter colors or discard a duplicated scanline.
+    offsets = [4 * ((2 * x + 1) * w // (2 * pw)) for x in range(pw)]
     mismatches = 0
-    for y in range(h):
-        py = y * yscale
-        for x in range(w):
-            fo = (y * w + x) * 4
-            po = (py * pw + x) * 3
-            if (
-                fb[fo] != ref_rgb[po]
-                or fb[fo + 1] != ref_rgb[po + 1]
-                or fb[fo + 2] != ref_rgb[po + 2]
-            ):
+    for y in range(ph):
+        fy = (2 * y + 1) * active_h // (2 * ph)
+        base = fy * w * 4
+        po = y * pw * 3
+        for dx in offsets:
+            fo = base + dx
+            if fb[fo:fo + 3] != ref_rgb[po:po + 3]:
                 mismatches += 1
-    return (mismatches == 0), f"mismatched_pixels={mismatches}/{w * h}"
+            po += 3
+    return mismatches == 0, (f"mismatched_pixels={mismatches}/{pw * ph} "
+                             f"source={w}x{active_h} ref={pw}x{ph}")
 
 
 # ---------------------------------------------------------------------------
@@ -584,7 +617,7 @@ def run_one_test(task: dict) -> dict:
     if mech == "framebuffer_fpu_matrix":
         ok, detail = eval_fpu_matrix_vs_png(fb, w, h, ref_png)
     elif mech == "framebuffer_ref_png":
-        ok, detail = eval_pixel_vs_png(fb, w, h, ref_png)
+        ok, detail = eval_pixel_vs_png(fb, w, h, ref_png, out)
     elif mech == "framebuffer_visual_nonbg":
         nonbg = sum(
             1
