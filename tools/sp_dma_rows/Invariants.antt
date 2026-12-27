@@ -1,0 +1,11 @@
+-- Bound the fixed-point accumulator for every request.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattlen64_n64.crate.given use row_service-service-given
+from Prim.Native.Nat use ◌≤◌, ◌*◌
+
+abbrev pub row_service-service {𝓁} : row_service-service-given {𝓁, _}
+row_service-service = record {
+  loop-r = λ now. 60928 ≤ now.total × now.total ≤ now.r * 1240000;
+}
