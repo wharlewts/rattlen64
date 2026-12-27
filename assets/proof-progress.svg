@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 146" width="800" height="146" role="img" aria-labelledby="title">
+  <title id="title">Estimated progress toward a 1:1 hardware proof is 20%. One milestone complete, two partial, two open.</title>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".3">
+      <stop stop-color="#102d3e"/><stop offset="1" stop-color="#101529"/>
+    </linearGradient>
+    <pattern id="partial" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <rect width="10" height="10" fill="#263d61"/>
+      <rect width="4" height="10" fill="#699aff"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="146" rx="18" fill="url(#bg)"/>
+  <g font-family="DejaVu Sans, sans-serif">
+    <text x="26" y="94" font-size="63" font-weight="bold" letter-spacing="-3" fill="#57efbf">20%</text>
+    <text x="209" y="41" font-size="23" font-weight="bold" fill="#f4f7ff">1:1 hardware proof</text>
+    <rect x="628" y="19" width="142" height="30" rx="15" fill="#233452"/>
+    <text x="699" y="39" text-anchor="middle" font-size="13" font-weight="bold" letter-spacing="2" fill="#c7d9ff">ESTIMATE</text>
+    <g transform="translate(210 64)">
+      <rect width="104" height="16" rx="5" fill="#57efbf"/>
+      <rect x="114" width="104" height="16" rx="5" fill="url(#partial)"/>
+      <rect x="228" width="104" height="16" rx="5" fill="url(#partial)"/>
+      <rect x="342" width="104" height="16" rx="5" fill="#39455d"/>
+      <rect x="456" width="104" height="16" rx="5" fill="#39455d"/>
+    </g>
+    <g font-size="17">
+      <text x="210" y="117" fill="#57efbf">1 complete</text>
+      <text x="382" y="117" fill="#a9c5ff">2 partial</text>
+      <text x="609" y="117" fill="#c4cede">2 open</text>
+    </g>
+  </g>
+</svg>

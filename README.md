@@ -4,6 +4,30 @@
 
 # RattleN64
 
+<p align="center">
+  <a href="#how-close-are-we-to-a-11-proof">
+    <img src="assets/proof-progress.svg" width="800" alt="20% estimated progress toward a 1:1 hardware proof. One milestone complete, two partial, two open.">
+  </a>
+</p>
+
+**20% estimated proof progress** · One of [five equally weighted milestones](#how-close-are-we-to-a-11-proof) is complete. The rates below measure separate checks and do not add up to a hardware accuracy score.
+
+| Check | Result | Pass or match rate |
+|---|---:|---:|
+| [Audited console crates](docs/window26.md#proof-and-regression-gates) | 12 / 12 | 100% |
+| [Mutation checks](docs/window26.md#proof-and-regression-gates) | 20 / 20 | 100% |
+| [Quick suite](docs/pipeline-validation.md), pipeline | 6,395 / 6,395 | 100% |
+| [External images](docs/validation/external.csv), pipeline | 237 / 249 | 95.2% |
+| External images, default | 235 / 249 | 94.4% |
+| [Differential software vectors](tools/diff_fuzz/README.md), 64 masks | 36,833,856 / 36,833,856 | 100% |
+| [Warm RSP schedules](docs/window24.md), pipeline | 19 / 19 | 100% |
+| [Warm COP2 attempts](docs/window23.md), pipeline, complete records | 12 / 66 | 18.2% |
+| [Warm timer attempts](docs/window22.md), pipeline, complete records | 0 / 42 | 0% |
+
+The warm COP2 and timer probes target known discrepancies. A single differing field counts as a failed attempt. [See the full validation report](docs/window26.md).
+
+## Overview
+
 RattleN64 is a headless Nintendo 64 hardware model written in Rattle. Its 12 core crates use `#![total]`, integer soft-float and explicit contracts. The proofs cover program obligations and stated contracts. Hardware fidelity is a separate testing question.
 
 The goal is a clean, self-contained N64 machine you can both prove properties about and actually run test ROMs on. Everything in `crates/` is pure plain data with no host I/O: VR4300i CPU, integer soft-float COP1, COP0 and 32-entry TLB, 16 KiB I-cache and 8 KiB writeback D-cache, RCP DMA engines, RSP scalar + 128-bit vector unit, RDP command/bounds tracking, PIF/Joybus/EEPROM, VI/AI timing, and a page-diff snapshot/rewind tape.
@@ -44,24 +68,9 @@ be proved even when the modeled operation disagrees with a console.
 For example, all current proof checks passed while the pipeline missed
 the IP7 observation after a Count restore in [Window 22](docs/window22.md).
 
-### Measured results
+### Interpreting the results
 
-These percentages have different denominators. Some tests overlap.
-The warm console rows count matches for specific linked programs.
-
-| Check | Result | Pass or match rate |
-|---|---:|---:|
-| [Audited console crates](docs/window26.md#proof-and-regression-gates) | 12 / 12 | 100% |
-| [Quick suite](docs/pipeline-validation.md), pipeline | 6,395 / 6,395 | 100% |
-| [External images](docs/validation/external.csv), pipeline | 237 / 249 | 95.2% |
-| External images, default | 235 / 249 | 94.4% |
-| [Differential software vectors](tools/diff_fuzz/README.md), 64 masks | 36,833,856 / 36,833,856 | 100% |
-| [Warm RSP schedules](docs/window24.md), pipeline | 19 / 19 | 100% |
-| [Warm COP2 attempts](docs/window23.md), pipeline, complete records | 12 / 66 | 18.2% |
-| [Warm timer attempts](docs/window22.md), pipeline, complete records | 0 / 42 | 0% |
-
-The timer and COP2 images deliberately target known disagreements.
-A single differing field can fail a whole attempt. The RSP change
+The RSP change
 improved the measured schedules from 10/19 to 19/19, with all 741
 records matching over three warm repetitions per image. The broader
 image scores stayed unchanged.
