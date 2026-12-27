@@ -269,7 +269,18 @@ pub fn round_inc(sign: u32, lsb: u32, guard: u32, sticky: u32, rm: u32) -> u32
 }
 
 /// VR4300i overflow result per FCSR rounding mode (`rm`).
-fn f32_overflow(sign: u32, rm: u32) -> u32 {
+fn f32_overflow(sign: u32, rm: u32) -> u32
+    ensures {
+        ((sign ≡ 0 × rm % 4 ≡ 0) → result ≡ 2139095040)
+            × ((sign ≡ 0 × rm % 4 ≡ 1) → result ≡ 2139095039)
+            × ((sign ≡ 0 × rm % 4 ≡ 2) → result ≡ 2139095040)
+            × ((sign ≡ 0 × rm % 4 ≡ 3) → result ≡ 2139095039)
+            × ((sign ≡ 1 × rm % 4 ≡ 0) → result ≡ 4286578688)
+            × ((sign ≡ 1 × rm % 4 ≡ 1) → result ≡ 4286578687)
+            × ((sign ≡ 1 × rm % 4 ≡ 2) → result ≡ 4286578687)
+            × ((sign ≡ 1 × rm % 4 ≡ 3) → result ≡ 4286578688)
+    }
+{
     let s = sign << 31;
     let mode = rm & 3;
     let max_fin = s | 0x7F7F_FFFF;

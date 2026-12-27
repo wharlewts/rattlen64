@@ -154,3 +154,17 @@ f64-f64_flush_tiny-returns known =
 pub f64-f64_flush_underflow-returns {𝓁} : needs.f64-f64_flush_underflow-returns-goal {𝓁}
 f64-f64_flush_underflow-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm)
+
+pub f32_overflow-returns {𝓁} : needs.f32_overflow-returns-goal {𝓁}
+f32_overflow-returns known =
+    let hi = (known.args.sign * 2147483648) % 4294967296 in
+    let max = bit_or-eq-add hi 2139095039 (bit_and-eq-zero 31 hi 2139095039 (omega) (omega)) in
+    let inf = bit_or-eq-add hi 2139095040 (bit_and-eq-zero 31 hi 2139095040 (omega) (omega)) in
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm)
+
+pub f64-f64_overflow-returns {𝓁} : needs.f64-f64_overflow-returns-goal {𝓁}
+f64-f64_overflow-returns known =
+    let hi = (known.args.sign * 9223372036854775808) % 18446744073709551616 in
+    let max = bit_or-eq-add hi 9218868437227405311 (bit_and-eq-zero 63 hi 9218868437227405311 (omega) (omega)) in
+    let inf = bit_or-eq-add hi 9218868437227405312 (bit_and-eq-zero 63 hi 9218868437227405312 (omega) (omega)) in
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm)

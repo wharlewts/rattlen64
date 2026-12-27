@@ -157,7 +157,18 @@ fn mul64_wide_u(a: u64, b: u64) -> (u64, u64) {
 }
 
 /// VR4300i f64 overflow result per FCSR rounding mode (`rm`).
-fn f64_overflow(sign: u64, rm: u32) -> u64 {
+fn f64_overflow(sign: u64, rm: u32) -> u64
+    ensures {
+        ((sign ≡ 0 × rm % 4 ≡ 0) → result ≡ 9218868437227405312)
+            × ((sign ≡ 0 × rm % 4 ≡ 1) → result ≡ 9218868437227405311)
+            × ((sign ≡ 0 × rm % 4 ≡ 2) → result ≡ 9218868437227405312)
+            × ((sign ≡ 0 × rm % 4 ≡ 3) → result ≡ 9218868437227405311)
+            × ((sign ≡ 1 × rm % 4 ≡ 0) → result ≡ 18442240474082181120)
+            × ((sign ≡ 1 × rm % 4 ≡ 1) → result ≡ 18442240474082181119)
+            × ((sign ≡ 1 × rm % 4 ≡ 2) → result ≡ 18442240474082181119)
+            × ((sign ≡ 1 × rm % 4 ≡ 3) → result ≡ 18442240474082181120)
+    }
+{
     let s = sign << 63;
     let mode = rm & 3;
     let max_fin = s | 0x7FEF_FFFF_FFFF_FFFF;
