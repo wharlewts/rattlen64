@@ -430,7 +430,13 @@ fn f32_norm_and_pack_ex(sign: u32, exp_in: i32, sig: u64, rm: u32, fs: bool) -> 
 }
 
 /// Unpack a finite non-zero f32 into `(biased_exp, significand)` without normalizing subnormals.
-fn f32_unpack_add(bits: u32) -> (i32, u32) {
+fn f32_unpack_add(bits: u32) -> (i32, u32)
+    ensures {
+        (0 < ((bits / 8388608) % 256) → result.0 ≡ pos ((bits / 8388608) % 256))
+            × (0 < ((bits / 8388608) % 256) → result.1 ≡ 8388608 + bits % 8388608)
+            × (((bits / 8388608) % 256) ≡ 0 → result.0 ≡ pos 1 × result.1 ≡ bits % 8388608)
+    }
+{
     let exp = f32_exp(bits);
     let frac = f32_frac(bits);
     if exp == 0 {
@@ -441,7 +447,12 @@ fn f32_unpack_add(bits: u32) -> (i32, u32) {
 }
 
 /// Normalize a finite non-zero f32 operand so bit 23 is always set (for multiplication).
-pub fn f32_unpack_norm(bits: u32) -> (i32, u32) {
+pub fn f32_unpack_norm(bits: u32) -> (i32, u32)
+    ensures {
+        (0 < ((bits / 8388608) % 256) → result.0 ≡ pos ((bits / 8388608) % 256))
+            × (0 < ((bits / 8388608) % 256) → result.1 ≡ 8388608 + bits % 8388608)
+    }
+{
     let exp = f32_exp(bits);
     let frac = f32_frac(bits);
     if exp != 0 {
