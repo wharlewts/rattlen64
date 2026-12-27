@@ -1,2 +1,33 @@
 -- Default proof tactic for rattlen64_cache.
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from RattleGenerated.Prelude use ThisTarget
+from Prim.Native.Nat use ℕ, ◌/◌
+from native.Bits use bit_and-two-pow-sub-one
+use Rattle.rattlen64_cache.crate.needs as needs
+
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub dcache_index-returns {𝓁} : needs.dcache_index-returns-goal {𝓁}
+dcache_index-returns known =
+    omega (bit_and-two-pow-sub-one 9 (known.args.paddr / 16))
+
+pub dcache_offset-returns {𝓁} : needs.dcache_offset-returns-goal {𝓁}
+dcache_offset-returns known =
+    omega (bit_and-two-pow-sub-one 4 known.args.paddr)
+
+pub dcache_tag-returns {𝓁} : needs.dcache_tag-returns-goal {𝓁}
+dcache_tag-returns known =
+    omega (bit_and-two-pow-sub-one 20 (known.args.paddr / 4096))
+
+pub icache_index-returns {𝓁} : needs.icache_index-returns-goal {𝓁}
+icache_index-returns known =
+    omega (bit_and-two-pow-sub-one 9 (known.args.paddr / 32))
+
+pub icache_offset-returns {𝓁} : needs.icache_offset-returns-goal {𝓁}
+icache_offset-returns known =
+    omega (bit_and-two-pow-sub-one 5 known.args.paddr)
+
+pub icache_tag-returns {𝓁} : needs.icache_tag-returns-goal {𝓁}
+icache_tag-returns known =
+    omega (bit_and-two-pow-sub-one 20 (known.args.paddr / 4096))

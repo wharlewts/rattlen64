@@ -127,21 +127,21 @@ impl Cache {
 
 /// D-cache index `paddr[12:4]` (`0..512`). Matches `cpu_datacache.vhd` (`tag_addr(12 downto 4)`).
 pub fn dcache_index(paddr: u32) -> usize
-    ensures { result < 512 }
+    ensures { result < 512 × result ≡ (paddr / 16) % 512 }
 {
     ((paddr >> 4) & 0x1FF) as usize
 }
 
 /// D-cache byte offset within 16-byte line `paddr[3:0]` (`0..16`).
 pub fn dcache_offset(paddr: u32) -> usize
-    ensures { result < 16 }
+    ensures { result < 16 × result ≡ paddr % 16 }
 {
     (paddr & 0x0F) as usize
 }
 
 /// D-cache 20-bit physical tag `paddr[31:12]`. Matches `cpu_datacache.vhd` (`RW_addr(31 downto 12)`).
 pub fn dcache_tag(paddr: u32) -> u32
-    ensures { result < 1048576 }
+    ensures { result < 1048576 × result ≡ paddr / 4096 }
 {
     (paddr >> 12) & 0x000F_FFFF
 }
@@ -155,14 +155,14 @@ pub fn dcache_line_base(tag: u32, index: usize) -> u32 {
 
 /// I-cache index `paddr[13:5]` (`0..512`). Matches `cpu_instrcache.vhd` (`read_addr(13 downto 5)`).
 pub fn icache_index(paddr: u32) -> usize
-    ensures { result < 512 }
+    ensures { result < 512 × result ≡ (paddr / 32) % 512 }
 {
     ((paddr >> 5) & 0x1FF) as usize
 }
 
 /// I-cache byte offset within 32-byte line `paddr[4:0]` (`0..32`).
 pub fn icache_offset(paddr: u32) -> usize
-    ensures { result < 32 }
+    ensures { result < 32 × result ≡ paddr % 32 }
 {
     (paddr & 0x1F) as usize
 }
@@ -174,7 +174,7 @@ pub fn icache_line_base(tag: u32, index: usize) -> u32 {
 
 /// I-cache 20-bit physical tag `paddr[31:12]`. Matches `cpu_instrcache.vhd` (`read_addr(31 downto 12)`).
 pub fn icache_tag(paddr: u32) -> u32
-    ensures { result < 1048576 }
+    ensures { result < 1048576 × result ≡ paddr / 4096 }
 {
     (paddr >> 12) & 0x000F_FFFF
 }
