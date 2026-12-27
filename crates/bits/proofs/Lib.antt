@@ -168,3 +168,14 @@ f64-f64_overflow-returns known =
     let max = bit_or-eq-add hi 9218868437227405311 (bit_and-eq-zero 63 hi 9218868437227405311 (omega) (omega)) in
     let inf = bit_or-eq-add hi 9218868437227405312 (bit_and-eq-zero 63 hi 9218868437227405312 (omega) (omega)) in
     grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm)
+
+pub sqrt_step1-returns {𝓁} : needs.sqrt_step1-returns-goal {𝓁}
+sqrt_step1-returns known =
+    let r = (known.args.r * 4) % 18446744073709551616 in
+    let q = (known.args.q * 4) % 18446744073709551616 in
+    let root = (known.args.q * 2) % 18446744073709551616 in
+    let top = known.args.rad / 4611686018427387904 in
+    let a = bit_or-eq-add r top (bit_and-eq-zero 2 r top (omega) (omega)) in
+    let b = bit_or-eq-add q 1 (bit_and-eq-zero 2 q 1 (omega) (omega)) in
+    let c = bit_or-eq-add root 1 (bit_and-eq-zero 1 root 1 (omega) (omega)) in
+    grind default_tactic
