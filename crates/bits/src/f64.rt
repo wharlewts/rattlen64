@@ -134,7 +134,13 @@ pub fn clz64(x: u64) -> u32 {
 }
 
 /// Unsigned 64x64 -> 128-bit product returning `(hi, lo)` via pure 64-bit arithmetic.
-fn mul64_wide_u(a: u64, b: u64) -> (u64, u64) {
+fn mul64_wide_u(a: u64, b: u64) -> (u64, u64)
+    ensures {
+        result.0 * 18446744073709551616 + result.1 ≡ a * b
+            × result.0 ≡ (a * b) / 18446744073709551616
+            × result.1 ≡ (a * b) % 18446744073709551616
+    }
+{
     let a_lo = a & 0xFFFF_FFFF;
     let a_hi = a >> 32;
     let b_lo = b & 0xFFFF_FFFF;
@@ -498,7 +504,14 @@ pub fn f64_div(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
 }
 
 /// IEEE-754 / VR4300i double-precision square root (`SQRT.D`) returning `(bits, exc_flags)`.
-pub fn f64_sqrt_ex(a: u64, rm: u32, fs: bool) -> (u64, u32) {
+pub fn f64_sqrt_ex(a: u64, rm: u32, fs: bool) -> (u64, u32)
+    ensures {
+        (9218868437227405312 < a % 9223372036854775808 → result.0 ≡ 9221120237041090559 × result.1 ≡ 0)
+            × (a % 9223372036854775808 ≡ 0 → result.0 ≡ a × result.1 ≡ 0)
+            × ((9223372036854775808 < a × a ≤ 18442240474082181120) → result.0 ≡ 9221120237041090559 × result.1 ≡ 65536)
+            × (a ≡ 9218868437227405312 → result.0 ≡ a × result.1 ≡ 0)
+    }
+{
     if f64_is_nan(a) {
         return (F64_QNAN, 0);
     }

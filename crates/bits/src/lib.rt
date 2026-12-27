@@ -679,7 +679,14 @@ pub fn f32_div(a: u32, b: u32, rm: u32, fs: bool) -> u32 {
 }
 
 /// IEEE-754 / VR4300i single-precision square root (`SQRT.S`) returning `(bits, exc_flags)`.
-pub fn f32_sqrt_ex(a: u32, rm: u32, fs: bool) -> (u32, u32) {
+pub fn f32_sqrt_ex(a: u32, rm: u32, fs: bool) -> (u32, u32)
+    ensures {
+        (2139095040 < a % 2147483648 → result.0 ≡ 2143289343 × result.1 ≡ 0)
+            × (a % 2147483648 ≡ 0 → result.0 ≡ a × result.1 ≡ 0)
+            × ((2147483648 < a × a ≤ 4286578688) → result.0 ≡ 2143289343 × result.1 ≡ 65536)
+            × (a ≡ 2139095040 → result.0 ≡ a × result.1 ≡ 0)
+    }
+{
     if f32_is_nan(a) {
         return (F32_QNAN, 0);
     }
