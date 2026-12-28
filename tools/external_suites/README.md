@@ -270,3 +270,34 @@ Add `--compare-boot-count` to repeat those 86 edges with first-write
 calibration enabled. The [Window 27 source checks](../../docs/window27-reviews.md)
 also cover MiSTer instruction tags and isolated CPU paths from external
 ares and CEN64 checkouts. All three probes run without ROMs.
+
+## Replay the 242 runner comparisons
+
+[The paired inventory](../../docs/validation/runner-pairs.csv) records the
+SHA-256 of the ROM, raw stdout and full framebuffer, plus dimensions,
+requested budget, observed steps and halt reason. The two historical
+executables agreed on these bytes. To check a fresh release build against
+those observations, use the same staged images as the external suite.
+
+```sh
+(cd tools/rom_runner && cargo-rattle build --release)
+python3 tools/external_suites/verify_runner_pairs.py \
+  --manifest tools/external_suites/suite_manifest.json \
+  --runner tools/rom_runner/target/release/rom_runner \
+  --workers 4 --out "$(mktemp -d)/pairs"
+```
+
+The verifier uses the paired limits, including 20 million steps for
+RDRAMTest. The broader external suite gives that image 900 million steps
+and uses VI filtering for some other images. These are separate checks.
+The paired run uses I_synthetic, NTSC 8 MiB post-IPL3 state, neutral
+controller input without updates and the default UNPINNED clock model.
+It excludes pipeline mode and the seven nemu64_runner images. A matching
+replay checks deterministic output only. It adds no theorem or axiom and
+does not resolve any discrepancy with silicon.
+
+The output directory contains a manifest and one JSON line per case in
+`results.jsonl`. The command exits nonzero on mismatches or errors. The
+ordinary external suite also records `stdout_sha256` before text parsing
+and `frame_sha256` for captured framebuffer bytes. Compare like modes,
+images, detection methods and step budgets when reviewing changes.

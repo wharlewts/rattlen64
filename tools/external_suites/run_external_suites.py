@@ -549,18 +549,26 @@ def run_one_test(task: dict) -> dict:
             return {"id": t["id"], "suite": t["suite"], "category": t["category"],
                     "status": "ERROR", "detail": "reference PNG changed since staging",
                     "rom_sha256": sha, "elapsed_s": 0.0}
+    digests = {}
     try:
-        result = execute_test(task)
+        result = execute_test(task, digests)
     except (OSError, ValueError, zlib.error, struct.error) as exc:
         result = {"id": t["id"], "suite": t["suite"], "category": t["category"],
                   "status": "ERROR", "detail": str(exc), "elapsed_s": 0.0}
     if detection.get("ref_png_sha256"):
         result["ref_png_sha256"] = detection["ref_png_sha256"]
+    result.update(digests)
     result["rom_sha256"] = sha
     return result
 
 
-def execute_test(task: dict) -> dict:
+def capture_stdout(proc, digests):
+    """Hash raw output before the text parser normalizes newlines."""
+    digests["stdout_sha256"] = hashlib.sha256(proc.stdout).hexdigest()
+    return proc.stdout.decode().replace("\r\n", "\n").replace("\r", "\n")
+
+
+def execute_test(task: dict, digests: dict) -> dict:
     t = task["test"]
     runner_bin = task["runner_bin"]
     runner_mode = task["runner_mode"]
@@ -591,11 +599,10 @@ def execute_test(task: dict) -> dict:
             proc = subprocess.run(
                 [runner_bin, rom_path, str(cycles), *flags],
                 capture_output=True,
-                text=True,
                 timeout=timeout_s,
             )
             elapsed = round(time.monotonic() - t0, 3)
-            out = proc.stdout
+            out = capture_stdout(proc, digests)
         except subprocess.TimeoutExpired:
             return {
                 "id": t["id"],
@@ -613,7 +620,7 @@ def execute_test(task: dict) -> dict:
             return {
                 "id": t["id"], "suite": t["suite"], "category": t["category"],
                 "status": "ERROR", "detail": f"runner error (exit {proc.returncode})",
-                "elapsed_s": elapsed, "tail": (proc.stderr or out)[-1024:],
+                "elapsed_s": elapsed, "tail": (proc.stderr.decode(errors="replace") or out)[-1024:],
             }
 
         if mech == "isviewer_systembench":
@@ -707,11 +714,10 @@ def execute_test(task: dict) -> dict:
             proc = subprocess.run(
                 [runner_bin, rom_path, str(cycles), fb_path, str(w), str(h), *flags],
                 capture_output=True,
-                text=True,
                 timeout=timeout_s,
             )
             elapsed = round(time.monotonic() - t0, 3)
-            out = proc.stdout.strip()
+            out = capture_stdout(proc, digests).strip()
         except subprocess.TimeoutExpired:
             return {
                 "id": t["id"],
@@ -725,9 +731,10 @@ def execute_test(task: dict) -> dict:
         if proc.returncode or out.startswith("RATTLEN64_PIPELINE enabled\n") != pipeline:
             return {"id": t["id"], "suite": t["suite"], "category": t["category"],
                     "status": "ERROR", "detail": "runner failed or timing mode mismatch",
-                    "elapsed_s": elapsed, "tail": (proc.stderr or out)[-1024:]}
+                    "elapsed_s": elapsed, "tail": (proc.stderr.decode(errors="replace") or out)[-1024:]}
         capture_result(out, cycles, pipeline, mech == "framebuffer_ref_png")
         fb = Path(fb_path).read_bytes() if os.path.exists(fb_path) else b""
+        digests["frame_sha256"] = hashlib.sha256(fb).hexdigest()
     finally:
         if os.path.exists(fb_path):
             os.remove(fb_path)
