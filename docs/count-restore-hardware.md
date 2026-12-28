@@ -27,17 +27,31 @@ the same prediction on these fields.
 | Calibration, 12 layouts | 36 | 21 | 36 | 21 | 36 |
 | Held out, four layouts | 12 | 6 | 12 | 6 | 12 |
 | Compare targets, nine layouts | 27 | 18 | 27 | 9 | 27 |
+| Cause visibility, 11 layouts | 33 | 15 | 33 | 30 | 33 |
 
 A match requires both words of 2015 record 0 and the EPCs in records 2
-and 5. For translated targets it also requires Compare in record 1.
+and 5. For visibility tests and translated targets it also requires Compare in record 1.
 The first word in record 0 is a Count sample except for base and single9,
 where it retains the earlier Cause. Both EPCs concern software interrupts.
 This does not show delivery of a masked timer interrupt. The four held-out
 layouts remove the loop branch at gaps 9 and 10 or start five ticks below
 Compare at gaps 11 and 12. The translated tests repeat gaps 8–10 at
 Compare 0, 0x40000000 and 0x80000000. All three silent gap9 controls
-agreed on the selected fields. Full 92-record digests differ on all 75
+agreed on the selected fields. Full 92-record digests differ on all 108
 scored trials for all four hypotheses. Those differences remain open.
+
+## When Cause changes
+
+Eleven new layouts place two Cause reads around the restore. In this
+group both words of record 0 contain Cause. At gap nine, IP7 was clear
+one instruction before restore and set on the first instruction after
+it, as well as at spacings two, three and four. With a Compare write
+immediately after restore, IP7 was clear on the next read and at the
+later samples. Moving the Compare write to immediately before restore
+left IP7 set at both reads. The gap-eight control stayed clear and
+gap ten stayed set. All three repetitions agreed in each layout.
+These are reads from separate images. No single execution observes
+every position.
 
 ## Testing the extra clock
 
@@ -62,7 +76,7 @@ ticks. The fixed difference and absolute VI phase are unresolved.
 ## Scope and reproduction
 
 [Every image digest](validation/restore-inputs.csv) and the
-[99 observations](validation/restore-observations.csv) are listed separately.
+[132 observations](validation/restore-observations.csv) are listed separately.
 These are I_boot, warm IPL3, NTSC, 8 MiB with Expansion Pak, no controller
 input. Hardware horizon k is completion of 92 ordered records within the
 three-second observation window. CPU step counts were not measured.

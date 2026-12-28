@@ -11,7 +11,7 @@ class RestoreScore(unittest.TestCase):
     def setUp(self):
         with DATA.open() as stream:
             self.rows = list(csv.DictReader(stream))
-        self.groups = ['calibration', 'held', 'translated', 'rate']
+        self.groups = ['calibration', 'held', 'translated', 'rate', 'visibility']
 
     def test_held(self):
         scores = report(self.rows, self.groups)
