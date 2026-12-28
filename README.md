@@ -59,7 +59,7 @@ Output and framebuffer bytes agreed in every pair.
 The contract update reproduced those output hashes across 4,660,144,300
 steps. Short runs can regress. This measures host iteration time only.
 
-Masked Count and Cause timing remains unresolved. The experimental timer
+[Masked Count and Cause timing](docs/count-restore-hardware.md) remains unresolved. The experimental timer
 change stays separate. Keep timing-dependent conclusions on hold.
 
 <details>
