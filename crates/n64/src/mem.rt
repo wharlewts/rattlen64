@@ -661,6 +661,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
             × ((i : ℕ) → i ≢ rt % 32 → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
             × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
     }
@@ -674,6 +675,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
             × ((i : ℕ) → i ≢ rt % 32 → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
             × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
     }
@@ -743,6 +745,7 @@ pub fn exec_load_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
             × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
     }
@@ -760,6 +763,7 @@ pub fn exec_load_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
             × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
     }

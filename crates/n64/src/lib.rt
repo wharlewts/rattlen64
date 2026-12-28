@@ -361,6 +361,7 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
             × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
     }
@@ -390,6 +391,7 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
             × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
     }
@@ -446,6 +448,7 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
             × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
     }
@@ -475,6 +478,7 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
             × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
     }
@@ -666,6 +670,7 @@ impl N64 {
             × self.new.cpu.pc ≡ self.old.cpu.next_pc
             × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
             × self.new.cpu.in_delay_slot ≡ false
+            × self.new.cpu.hi ≡ self.old.cpu.hi × self.new.cpu.lo ≡ self.old.cpu.lo × self.new.cpu.fpr ≡ self.old.cpu.fpr × self.new.cpu.fcsr ≡ self.old.cpu.fcsr × self.new.cpu.ll_bit ≡ self.old.cpu.ll_bit
         }
         ensures {
         (word base value : ℕ) →
@@ -685,6 +690,7 @@ impl N64 {
             × self.new.cpu.pc ≡ self.old.cpu.next_pc
             × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
             × self.new.cpu.in_delay_slot ≡ false
+            × self.new.cpu.hi ≡ self.old.cpu.hi × self.new.cpu.lo ≡ self.old.cpu.lo × self.new.cpu.fpr ≡ self.old.cpu.fpr × self.new.cpu.fcsr ≡ self.old.cpu.fcsr × self.new.cpu.ll_bit ≡ self.old.cpu.ll_bit
         }
         ensures {
         (word base : ℕ) →
@@ -706,6 +712,7 @@ impl N64 {
             × self.new.cpu.pc ≡ self.old.cpu.next_pc
             × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
             × self.new.cpu.in_delay_slot ≡ false
+            × self.new.cpu.hi ≡ self.old.cpu.hi × self.new.cpu.lo ≡ self.old.cpu.lo × self.new.cpu.fpr ≡ self.old.cpu.fpr × self.new.cpu.fcsr ≡ self.old.cpu.fcsr × self.new.cpu.ll_bit ≡ self.old.cpu.ll_bit
         }
         ensures {
         (word base value : ℕ) →
@@ -731,6 +738,7 @@ impl N64 {
             × self.new.cpu.pc ≡ self.old.cpu.next_pc
             × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
             × self.new.cpu.in_delay_slot ≡ false
+            × self.new.cpu.hi ≡ self.old.cpu.hi × self.new.cpu.lo ≡ self.old.cpu.lo × self.new.cpu.fpr ≡ self.old.cpu.fpr × self.new.cpu.fcsr ≡ self.old.cpu.fcsr × self.new.cpu.ll_bit ≡ self.old.cpu.ll_bit
         }
     {
         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
