@@ -46,7 +46,7 @@ The first row compares all 12 console crates with Window 63. The other two compa
 
 The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,888 modules**, including 2,681 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
-The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. The differential gate remains red.
+The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 
 ### Runner performance
 

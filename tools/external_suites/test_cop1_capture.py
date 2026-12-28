@@ -23,3 +23,33 @@ class BoundaryCapture(unittest.TestCase):
                 list(c.extract('cvtwd', bad * 32))
         with self.assertRaises(ValueError):
             list(c.extract('cvtwd', row * 31))
+
+
+class PublishedBoundary(unittest.TestCase):
+    def test_inventory(self):
+        table = c.Path(__file__).resolve().parents[2] / 'docs/validation/cop1-boundary.csv'
+        with table.open() as stream:
+            rows = list(c.csv.DictReader(stream))
+        self.assertEqual(len(rows), 160)
+        for n, name in enumerate(c.PROFILES):
+            for i, packet in enumerate(c.packets(name)):
+                row = rows[n*32+i]
+                a, lo, b, low, initial = packet
+                self.assertEqual((row['profile'], row['rom_sha256'], int(row['id'])),
+                                 (name, c.PROFILES[name][2], 3200+i))
+                self.assertEqual((int(row['a'], 16), int(row['b_or_guard'], 16),
+                                  int(row['initial'], 16)), (a << 32 | lo, b << 32 | low, initial))
+                for field in c.FIELDS:
+                    self.assertEqual(len({row[f'{k}_{field}'] for k in
+                                          ('default', 'pipeline', '1', '2', '3')}), 1)
+                if name == 'mulraw' and i in (0, 4):
+                    self.assertEqual((row['1_result'], row['1_fcsr']),
+                                     ('8000000000000000', '0100300c'))
+                if name != 'mulraw' and i in (4, 5, 6, 7):
+                    if name == 'cvtwd' and i == 7:
+                        self.assertEqual((row['1_result'], row['1_fcsr'], row['1_cause'],
+                                          row['1_epc'], row['1_exceptions']),
+                                         ('deadbeef', '01020003', '0000003c', '800006ac', '1'))
+                    else:
+                        self.assertEqual((row['1_result'], row['1_fcsr'], row['1_exceptions']),
+                                         ('80000000', f'{initial | 0x1004:08x}', '0'))
