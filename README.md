@@ -10,29 +10,29 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 <p align="center">
   <a href="#console-update">
-    <img src="assets/contract-coverage-db91094e.svg" width="800" alt="Contract coverage rose to 49.7% of functions, 67.9% of dependency names and 100% of called dependency names.">
+    <img src="assets/contract-coverage-b63932e6.svg" width="800" alt="Contract coverage rose to 49.8% of functions, 68.1% of dependency names and 100% of called dependency names.">
   </a>
 </p>
 
 ## Console update
 
-**December 28, 2026** · The model now has **81 more functions with explicit postconditions** than [Window 63](docs/validation/window63.json). Nine new [D-cache contracts](tools/verify_cleanroom/README.md#vipt-d-cache-hit-controls) cover resident-line checks and big-endian reads and writes of 1, 2, 4 and 8 bytes. The prover rejected all 13 targeted cache mutations.
+**December 28, 2026** · The model now has **82 more functions with explicit postconditions** than [Window 63](docs/validation/window63.json). The [D-cache contracts](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) now cover single-line hits, line fills, dirty eviction and MI Repeat writeback. The prover rejected 25 targeted cache mutations.
 
 | What the audit counts | Earlier | Current | Still uncovered |
 |---|---:|---:|---:|
-| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 393 / 791 (49.7%) | 398 |
-| Public dependency names under `strict` | 241 / 389 (62.0%) | 264 / 389 (67.9%) | 125 |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 394 / 791 (49.8%) | 397 |
+| Public dependency names under `strict` | 241 / 389 (62.0%) | 265 / 389 (68.1%) | 124 |
 | Called dependency names under `used_functional` | 17 / 28 (60.7%) | 28 / 28 (100%) | 0 |
 
-The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28 contract patches, using Maraca 0.1.17 with explicit sibling dependency paths. The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
+The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28 contract patches, using [Maraca 0.1.17](docs/validation/dependency-coverage.json) with explicit sibling dependency paths. The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
 
 <details>
-<summary>Where the 125 remaining strict coverage gaps are</summary>
+<summary>Where the 124 remaining strict coverage gaps are</summary>
 
 | Dependency | Covered | Missing |
 |---|---:|---:|
 | `bits` | 68 / 103 | 35 |
-| `cache` | 33 / 54 | 21 |
+| `cache` | 34 / 54 | 20 |
 | `rsp` | 14 / 34 | 20 |
 | `rcp_dma` | 16 / 32 | 16 |
 | `pif` | 24 / 37 | 13 |
@@ -44,7 +44,7 @@ The first row compares all 12 console crates with Window 63. The other two compa
 
 </details>
 
-The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,881 modules**, including 2,674 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,888 modules**, including 2,681 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. The differential gate remains red.
 
@@ -130,7 +130,7 @@ The [model audit](docs/validation/console-audit.json) checks whether the code sa
 
 | Milestone | Status | What remains |
 |---|---|---|
-| M1 · Verify the model against its contracts | Audit passed for this revision | Cover the remaining 125 dependency names and pass strict verification across the workspace. |
+| M1 · Verify the model against its contracts | Audit passed for this revision | Cover the remaining 124 dependency names and pass strict verification across the workspace. |
 | M2 · Specify hardware behavior independently | In progress | Specify inputs, reset states, undefined values and timing rules for each subsystem. |
 | M3 · Check the specification on physical consoles | In progress | Resolve timer, COP2 and rendering differences. Check held-out predictions separately on warm resets and cold boots. |
 | M4 · Prove each subsystem matches its specification | Open | Show that each transition preserves the relationship between model and reference states. |

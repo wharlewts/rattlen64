@@ -1,0 +1,8 @@
+inventory,mode,domain,cases,frames,failed_cases,timer_budget_stops,sum_step_limits,shared_sha256
+external.csv,default,I_boot,7,0,0,0,600000000,dd5250a74896606b5a35df6b71d0a4d941acaa26c747c06398d6ee3ddf672f16
+external.csv,default,I_synthetic,242,242,9,0,11496000000,b84a3341022c9af04c1d60d7e40fcc20a08f451df7cd6fbd1664ee96f848bd19
+external.csv,pipeline,I_boot,7,0,0,0,840000000,a131bb7956e8e79ef6e08123fbccbb1d449a26d5447ce2d72e40b5ae5b17888b
+external.csv,pipeline,I_synthetic,242,242,9,0,12036000000,d2f9a1c2233056c87420eaad70ec5d1c93932f96f79b00949fef88a594c431f5
+runner-pairs.csv,default,I_synthetic,242,242,0,0,10616000000,4ba940c1d0e0e15d5a7413aaf1e1b2165af6f3266f29f382c072c333b6e3409c
+systemtest.csv,pipeline,I_boot,16,0,8,0,10500000000,948460c81bf3122b0b4550aef0e2b5a10c02dcbdde5afe77cfc8c10112a73892
+timer-boundary.csv,pipeline,I_boot,78,0,0,6,390000000,446505a69119bbfb1f267ae3828f4513ed4b4cf4575d685bf202e1142ac086cc

@@ -6,7 +6,8 @@ from native.List use elements, lengths, get_elem?-eq-get_or, get_or-eq_default
 from RattleGenerated.Prelude use ThisTarget
 from Prim.Native.Nat use ◌/◌, ◌%◌, ◌*◌, ◌+◌
 from native.Bits use
-    bit_or-zero, bit_and-two-pow-sub-one, mul-two-pow-bit_or, bit_and-two-pow, test_bit_def
+    bit_or-zero, bit_and-two-pow-sub-one, bit_and-bit_not-two-pow-sub-one,
+    mul-two-pow-bit_or, bit_and-two-pow, test_bit_def
 use Rattle.rattlen64_cache.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -136,3 +137,37 @@ pub dcache-dcache_write_u64_vi-returns {𝓁} : needs.dcache-dcache_write_u64_vi
 dcache-dcache_write_u64_vi-returns known =
     grind (default_tactic, get_elem?-eq-get_or, bit_and-two-pow-sub-one 32 known.args.val,
            bit_and-two-pow-sub-one 32 (known.args.val / 4294967296))
+
+-- A fill updates a single index and reads RDRAM after the victim writeback.
+pub dcache-dcache_ensure_line_vi_mi-returns-clause-unnamed-5 {𝓁} : needs.dcache-dcache_ensure_line_vi_mi-returns-clause-unnamed-5-goal {𝓁}
+dcache-dcache_ensure_line_vi_mi-returns-clause-unnamed-5 known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths, get_elem?-eq-get_or)
+
+pub dcache-dcache_ensure_line_vi_mi-returns-clause-unnamed-6 {𝓁} : needs.dcache-dcache_ensure_line_vi_mi-returns-clause-unnamed-6-goal {𝓁}
+dcache-dcache_ensure_line_vi_mi-returns-clause-unnamed-6 known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths, get_elem?-eq-get_or,
+           bit_and-bit_not-two-pow-sub-one 32 4 known.args.paddr (omega))
+
+pub dcache-dcache_ensure_line_vi_mi-loop-off-preserved {𝓁} : needs.dcache-dcache_ensure_line_vi_mi-loop-off-preserved-goal {𝓁}
+dcache-dcache_ensure_line_vi_mi-loop-off-preserved known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths, get_elem?-eq-get_or)
+
+-- Split the hardware masks into a block number, destination offset and source lane.
+pub dcache-dcache_writeback_keep_dirty_mi-loop-off-preserved {𝓁} :
+    needs.dcache-dcache_writeback_keep_dirty_mi-loop-off-preserved-goal {𝓁}
+dcache-dcache_writeback_keep_dirty_mi-loop-off-preserved known =
+    let base = known.dcache_line_base-base.result in
+    let block = bit_and-bit_not-two-pow-sub-one 32 11 base (omega) in
+    let low = known.wrapping_add.result % 2048 in
+    let slot = known.loop-off.off % 8 in
+    grind (default_tactic, block,
+           bit_and-two-pow-sub-one 7 known.args.mode.old,
+           bit_and-two-pow-sub-one 11 known.wrapping_add.result,
+           mul-two-pow-bit_or 11 (base / 2048) low (omega),
+           bit_and-two-pow-sub-one 3 known.loop-off.off,
+           mul-two-pow-bit_or 3 1 slot (omega))
+
+pub dcache-dcache_writeback_keep_dirty_mi-returns-clause-unnamed-7 {𝓁} :
+    needs.dcache-dcache_writeback_keep_dirty_mi-returns-clause-unnamed-7-goal {𝓁}
+dcache-dcache_writeback_keep_dirty_mi-returns-clause-unnamed-7 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 7 known.args.mode.old)

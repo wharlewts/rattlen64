@@ -1,0 +1,36 @@
+-- The MI Repeat window wraps inside one 2 KiB block. The consumed prefix
+-- contains at most 128 bytes, so every write has a distinct destination.
+-- https://n64brew.dev/wiki/MIPS_Interface
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and
+from native.List use get_elem?, length
+from std.List use List
+from std.Path use ◌≡◌
+
+-- Each copied byte is conditional on its destination fitting in RDRAM.
+abbrev pub linear : (base count : ℕ) (bytes old new : List ℕ) → Type 0
+linear base count bytes old new =
+    length new ≡ length old
+    × ((j : ℕ) → j < base → get_elem? new j ≡ get_elem? old j)
+    × ((j : ℕ) → base + count ≤ j → get_elem? new j ≡ get_elem? old j)
+    × ((j : ℕ) → j < count → base + j < length old →
+        get_elem? new (base + j) ≡ get_elem? bytes j)
+
+-- The last doubleword cycles through the written prefix. Offsets from
+-- count through 2047 cover the rest of the block in the same cyclic order.
+abbrev pub repeated : (base count : ℕ) (bytes old new : List ℕ) → Type 0
+repeated base count bytes old new =
+    let block = (base / 2048) * 2048 in
+    length new ≡ length old
+    × ((j : ℕ) → j < block → get_elem? new j ≡ get_elem? old j)
+    × ((j : ℕ) → block + 2048 ≤ j → get_elem? new j ≡ get_elem? old j)
+    × ((j : ℕ) → count ≤ j → j < 2048 →
+        let addr = block + (base + j) % 2048 in get_elem? new addr ≡ get_elem? old addr)
+    × ((j : ℕ) → j < count → let addr = block + (base + j) % 2048 in
+        addr < length old → get_elem? new addr ≡ get_elem? bytes (8 + j % 8))
+
+abbrev pub flush : (base mode next : ℕ) (bytes old new : List ℕ) → Type 0
+flush base mode next bytes old new =
+    (bit_and mode 128 ≡ 0 → next ≡ mode × linear base 16 bytes old new)
+    × (0x03F0_0000 ≤ base → next ≡ mode × linear base 16 bytes old new)
+    × (¬ (bit_and mode 128 ≡ 0) → base < 0x03F0_0000 →
+        next ≡ bit_and mode 0xFFFF_FF7F × repeated base (mode % 128 + 1) bytes old new)
