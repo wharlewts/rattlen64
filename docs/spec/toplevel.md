@@ -1,0 +1,126 @@
+# Top-level theorem
+
+This page says what "rattlen64 is proved" would mean. It then says how much of that is proved today:
+one instruction step, for LW and SW, in the untimed mode, under the listed conditions.
+
+The goal is a theorem about the model `N64::step` and a written reference. It is not a theorem about
+silicon. The reference is checked against consoles by experiment, and an experiment is not a proof.
+
+## Reference state
+
+A reference state `r` has only what software can observe or what later instructions depend on.
+
+| Part | Contents |
+|---|---|
+| `gpr` | 32 values below 2^64. Register 0 is always 0 |
+| `pc`, `next_pc`, `slot` | The next instruction, the one after it, and whether the next one is a delay slot |
+| `hi`, `lo`, `fpr`, `fcsr` | The other CPU registers |
+| `cop0`, `tlb` | Privileged state |
+| `ram` | A list of bytes. An absent byte reads as 0 |
+| `dcache`, `icache` | Lines with `valid`, `dirty`, `tag` and data bytes |
+| `dev` | RSP, RDP, MI, PI, SI, VI, AI and PIF state |
+
+Caches are part of the reference. On an N64 a program can see a stale line, so memory cannot be described
+by one coherent byte map.
+
+## Relation to the model
+
+`Rel m r` holds when the model state `m` and the reference state `r` agree:
+
+- every architectural field of `r` equals the field of `m` with the same meaning
+- `gpr` is compared for registers 1 to 31, and register 0 reads as 0 in both
+- `ram` equals `m.bus.rdram`, and each cache line equals the model's line at the same index.
+
+These model fields are bookkeeping. `Rel` ignores them: `cycles`, `decoded_valid`, `decoded_pc`,
+`decoded_word`, the cache event counters, `written_mask`, `dma_log` and the interrupt counters.
+A proof must still show that they cannot change an architectural result.
+
+## Allowed outcomes
+
+`Next r` is a set of pairs `(event, r')`, not one state. An outcome outside the set is an error.
+The set has more than one member only where a named source of freedom allows it:
+
+1. **Arbitration and refresh.** The time at which a bus request finishes, within a stated interval.
+2. **Asynchronous inputs.** Controller data, and the phase between clock domains at power-on.
+3. **Undefined results.** Cases the VR4300 manual leaves undefined, each listed by name.
+
+A timed theorem needs a set. In [Window 59](../window59.md) the same test image, run again on the same
+console, gave one, two and three busy polls. A model that predicts one number cannot be proved
+equal to that. It can be proved to give a member of the set.
+
+In the untimed mode the CPU instruction result has no such freedom. `Next r` then has one member for
+each supported instruction. The untimed mode says nothing about when anything happens.
+
+## The theorem
+
+```
+step_sound :
+  (m : N64) (r : Reference) → Rel m r → Supported m →
+  Σ (e, r') . (e, r') ∈ Next r × Rel (step m) r'
+
+run_sound :
+  (n : ℕ) (m : N64) (r : Reference) → Rel m r → (∀ k < n. Supported (step^k m)) →
+  Σ trace . Trace n r trace × Rel (step^n m) (last trace)
+```
+
+`run_sound` follows from `step_sound` by induction on `n`. `Supported` lists the conditions under which
+a step is covered. The project is finished when `Supported` holds for every state reachable from
+power-on, with the timed mode on and with the real allowed intervals in `Next`.
+
+Neither `step_sound` nor `run_sound` exists in AnTT yet. `Rel` and `Next` above are definitions on this page.
+The next section is the part that is proved.
+
+## What is proved
+
+Four `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/n64/src/lib.rt) are cases of
+`step_sound`, written with model fields in place of `r`. Their reference functions are in
+[`crates/n64/specs/Lib.antt`](../../crates/n64/specs/Lib.antt): `effective`, `word_at`, `store_word`, `sign_word`,
+`line_index` and `gpr_is`.
+
+`pa` is the physical address, `line` is the resident line, and `rt` is the target or source register.
+
+| Case | New register `rt` | Memory and cache | Not stated |
+|---|---|---|---|
+| LW, uncached | Sign-extended RDRAM word at `pa` | RDRAM unchanged | Cache |
+| SW, uncached | Unchanged | RDRAM is the old RDRAM with the low 32 bits of `rt` stored at `pa` | Cache |
+| LW, cached hit | Sign-extended word of `line` | Whole cache and RDRAM unchanged | |
+| SW, cached hit | Unchanged | `line` gets the word and becomes dirty. Its tag, all other lines, the I-cache and RDRAM are unchanged | `written_mask`, event counters |
+
+All four also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
+by 4 modulo 2^64, and the next instruction is not in a delay slot. An older clause states that register 0 is 0.
+No clause states the final `hi`, `lo`, FPU, COP0, TLB or device state. Those are open parts of `Rel`.
+
+### Conditions
+
+| Condition | Reason |
+|---|---|
+| `pipeline_timing` is off | Timed steps are not covered |
+| `Status` bits 4 and 3 (KSU) are 0 | Kernel mode |
+| Not (`IE` = 1 and `EXL` = `ERL` = 0) | Interrupts cannot be taken. Pending ones are not covered |
+| The RSP is halted | A running RSP can write shared state in the same step |
+| `pc` is aligned, in KSEG1, below physical `0x03F0_0000` | The fetch is uncached. Fetches through the I-cache are not covered |
+| The effective address is aligned and below physical `0x03F0_0000` | Exceptions, MMIO and cartridge access are not covered |
+| The data is in KSEG1 (uncached cases) or KSEG0 (cached cases) | TLB-mapped and XKPHYS addresses are not covered |
+| Uncached SW: all four bytes are inside installed RDRAM, and MI Repeat is off | |
+| Cached: `Config.K0` is not 2, MI Repeat is off, and the line is present, valid and has the right tag | Misses, fills and dirty evictions are not covered |
+
+The conditions can be met. [`tools/lw_sw_witness`](../../tools/lw_sw_witness/src/main.rt) builds one concrete
+state for each case, checks the conditions and compares the result with literal values. That is a test of
+four states and not a proof.
+
+### What the proof rests on
+
+- The Rattle compiler, the standard library contracts and the two proof kernels.
+- The axioms `Prim.Axiom.ac` and `Prim.Axiom.lem`. The work adds no axiom and no `requires`.
+- The reference functions being a correct reading of the MIPS III manual. A person must check them.
+  They are short for that reason.
+- No console was used for this result.
+
+## Next cases, in order
+
+1. Cached LW and SW misses, including a dirty eviction.
+2. Instruction fetch through the I-cache. Games run from KSEG0, so real code needs this.
+3. The unstated fields in the table above, so that each case gives all of `Rel`.
+4. `Reference`, `Rel` and `Next` as AnTT definitions, with these four clauses as lemmas.
+5. The other loads and stores, then ALU and branch instructions, then exceptions.
+6. The timed mode, with intervals for bus completion measured on consoles.
