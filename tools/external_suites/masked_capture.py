@@ -33,7 +33,7 @@ def sealed(path):
     return evidence, blobs
 
 
-def verify(evidence, blobs, image, profile):
+def verify(evidence, blobs, image, profile, keys=KEYS):
     manifest, report, stage = [json.loads(blobs[key + '.json'])
                                for key in ('manifest', 'run_report', 'stage')]
     nonce = manifest['nonce']
@@ -52,21 +52,22 @@ def verify(evidence, blobs, image, profile):
             and manifest['domain'] == report['domain'] == 'console', 'backend')
     require(stage['staged'] is True and stage['nonce_verified'] is True and
             stage['boot_mode'] == 'warm' and stage['rom_write_cfg1'] == 4, 'stage')
-    require(report['verdict'] == 'pass' and report['total'] == len(KEYS) and
+    require(report['verdict'] == 'pass' and report['total'] == len(keys) and
             report['capture']['offline_replay_rejected'] is True, 'capture')
-    require([(r['id'], r['index']) for r in manifest['cases']] == KEYS, 'cases')
+    require([(r['id'], r['index']) for r in manifest['cases']] == keys, 'cases')
     require(evidence['bounds'] == {'seconds': 3.0, 'steps': None}
             and manifest['wait_seconds'] == 3, 'horizon')
     return nonce
 
 
-def wire(blobs, nonce):
+def wire(blobs, nonce, keys=KEYS):
     a, b = (blobs['window-' + k + '.bin'] for k in 'ab')
     require(len(a) == 24576 and a == b, 'dual capture')
-    rows = decode(a[:56 + 40 * len(KEYS)], bytes.fromhex(nonce), warm=True)
+    rows = decode(a[:56 + 40 * len(keys)], bytes.fromhex(nonce), warm=True,
+                  records=[(case, index, 0) for case, index in keys])
     records = [json.loads(line) for line in blobs['records.jsonl'].splitlines()]
-    require(len(records) == len(KEYS), 'record count')
-    for seq, (key, row, record) in enumerate(zip(KEYS, rows, records), 1):
+    require(len(records) == len(keys), 'record count')
+    for seq, (key, row, record) in enumerate(zip(keys, rows, records), 1):
         require((record['id'], record['index']) == key and
                 record['seq'] == seq and record['nonce'] == nonce and
                 (record['aux'], record['detail']) == row, 'record identity')
