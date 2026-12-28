@@ -14,6 +14,7 @@ Isolation guarantee:
 import argparse
 import concurrent.futures
 import json
+from pathlib import Path
 import os
 import random
 import shutil
@@ -63,7 +64,7 @@ def run_cmd(cmd, cwd=None, env=None):
     return res
 
 
-def setup_isolated_build(build_dir: str, crates_dir: str, parallel_rsp_dir: str):
+def setup_isolated_build(build_dir: str, crates_dir: str, parallel_rsp_dir: str, workers=6):
     """Copy committed crates into isolated build_dir and compile all 3 Rattle + C/C++ oracle binaries."""
     os.makedirs(build_dir, exist_ok=True)
     iso_crates = os.path.join(build_dir, "crates")
@@ -162,7 +163,7 @@ def setup_isolated_build(build_dir: str, crates_dir: str, parallel_rsp_dir: str)
         return out
 
     t0 = time.monotonic()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, workers)) as ex:
         f_rr = ex.submit(build_rattle_pkg, rsp_pkg, "rattle_rsp_fuzz")
         f_rf = ex.submit(build_rattle_pkg, fpu_pkg, "rattle_fpu_fuzz")
         f_rc = ex.submit(build_rattle_pkg, cpu_pkg, "rattle_cpu_fuzz")
@@ -782,23 +783,83 @@ def generate_cpu_vectors(seed: int = 0x43505503):
     return vectors, tags
 
 
+def run_mask(args, bins, mask, report_path, start):
+    seeds = {"rsp_vu": 0x52535001 ^ mask, "cop1_fpu": 0x46505502 ^ mask,
+             "vr4300_cpu": 0x43505503 ^ mask}
+    tracks = {}
+    for name, key, generate in (("rsp_vu", "rsp", generate_rsp_vectors),
+                                ("cop1_fpu", "fpu", generate_fpu_vectors),
+                                ("vr4300_cpu", "cpu", generate_cpu_vectors)):
+        options = {"per_op": args.rsp_per_op} if key == "rsp" else {}
+        vectors, tags = generate(seed=seeds[name], **options)
+        result = execute_parallel_track(name, bins["rattle_" + key], bins["oracle_" + key],
+                                        vectors, tags, args.workers)
+        samples = defaultdict(list)
+        for tag, vec, exp, got in result.pop("raw_mismatches"):
+            if len(samples[tag]) >= 5:
+                continue
+            if key == "rsp":
+                sample = decode_rsp_mismatch(tag, vec, exp, got)
+            else:
+                expected = "expected_c_fenv" if key == "fpu" else "expected_ares_c"
+                sample = {"op": tag, "input": vec, expected: exp, "actual_rattlen64": got}
+            samples[tag].append(sample)
+        result["minimal_reproducers"] = dict(samples)
+        tracks[name] = result
+        print(f"[{name}] {result['passed']}/{result['vectors_tested']} passed "
+              f"({result['mismatches']} mismatches) in {result['elapsed_sec']}s "
+              f"({result['vectors_per_sec']} vec/s)", flush=True)
+        del vectors, tags
+
+    total = sum(t["vectors_tested"] for t in tracks.values())
+    failures = sum(t["mismatches"] for t in tracks.values())
+    report = {
+        "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "workers": args.workers, "seed_xor": mask, "seeds": seeds, "rsp_per_op": args.rsp_per_op,
+        "total_vectors_tested": total, "total_passed": total - failures, "total_mismatches": failures,
+        "total_elapsed_sec": round(time.monotonic() - start, 3), "tracks": tracks,
+    }
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    with report_path.open("x" if args.release_masks is not None else "w") as stream:
+        json.dump(report, stream, indent=2)
+    print(f"[report] Wrote {report_path} (total={total}, mismatches={failures})", flush=True)
+    return failures
+
+
+def run_release(args, bins):
+    from check_masks import validate
+
+    reports = [args.release_masks / f"{mask}.json" for mask in range(64)]
+    for mask, path in enumerate(reports):
+        run_mask(args, bins, mask, path, time.monotonic())
+    total = validate(json.loads(p.read_bytes()) for p in reports)
+    print(f"64 masks, {total} vectors, zero mismatches")
+
+
 def main():
     ap = argparse.ArgumentParser(description="High-throughput parallel differential fuzzer for rattlen64")
     ap.add_argument("--workers", type=int, default=min(16, os.cpu_count() or 4))
     ap.add_argument("--crates-dir", default=os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "crates")), help="Read-only path to crates/ directory")
     ap.add_argument("--parallel-rsp-dir", default=os.environ.get("PARALLEL_RSP_DIR", "refs/parallel-rsp"))
     ap.add_argument("--build-dir", default=f"/tmp/diff_fuzz_build_{os.getpid()}")
-    ap.add_argument("--report", default=os.path.join(SCRIPT_DIR, "diff_fuzz_report.json"))
+    ap.add_argument("--report")
+    ap.add_argument("--release-masks", type=Path, metavar="NEW_DIRECTORY",
+                    help="build once and run all 64 release masks with one report per mask")
     ap.add_argument("--rsp-per-op", type=int, default=3000)
-    ap.add_argument("--seed-xor", type=lambda n: int(n, 0), default=0,
+    ap.add_argument("--seed-xor", type=lambda n: int(n, 0),
                     help="XOR a 32-bit integer into each track seed (default preserves the original streams)")
     ap.add_argument("--keep-build", action="store_true")
     args = ap.parse_args()
 
+    if args.release_masks is not None:
+        if args.report is not None or args.seed_xor is not None or args.rsp_per_op != 3000:
+            ap.error("--release-masks requires default vectors and supplies its own seeds and reports")
+        if args.release_masks.resolve().is_relative_to(Path(args.build_dir).resolve()):
+            ap.error("place release reports outside the temporary build directory")
+    if args.seed_xor is None:
+        args.seed_xor = 0
     if not 0 <= args.seed_xor <= 0xFFFFFFFF or min(args.workers, args.rsp_per_op) < 1:
         ap.error("need a 32-bit unsigned seed mask, positive workers and positive vectors per op")
-    seeds = {"rsp_vu": 0x52535001 ^ args.seed_xor, "cop1_fpu": 0x46505502 ^ args.seed_xor,
-             "vr4300_cpu": 0x43505503 ^ args.seed_xor}
     # Only remove the private directory we successfully created ourselves.
     try:
         os.makedirs(args.build_dir, exist_ok=False)
@@ -806,75 +867,15 @@ def main():
         ap.error("--build-dir must point to a new directory")
     t_start = time.monotonic()
     try:
-        bins = setup_isolated_build(args.build_dir, args.crates_dir, args.parallel_rsp_dir)
-
-        print(f"[track1] Generating RSP VU vectors ({len(RSP_OPCODES)} opcodes x {args.rsp_per_op})...", flush=True)
-        rsp_vecs, rsp_tags = generate_rsp_vectors(seed=seeds["rsp_vu"], per_op=args.rsp_per_op)
-        t1 = execute_parallel_track("rsp_vu", bins["rattle_rsp"], bins["oracle_rsp"], rsp_vecs, rsp_tags, args.workers)
-        # Format minimal reproducers per failing opcode
-        t1_repros = defaultdict(list)
-        for tag, vec, exp, got in t1.pop("raw_mismatches"):
-            if len(t1_repros[tag]) < 5:
-                t1_repros[tag].append(decode_rsp_mismatch(tag, vec, exp, got))
-        t1["minimal_reproducers"] = dict(t1_repros)
-        print(
-            f"[track1] RSP VU: {t1['passed']}/{t1['vectors_tested']} passed "
-            f"({t1['mismatches']} mismatches) in {t1['elapsed_sec']}s ({t1['vectors_per_sec']} vec/s)",
-            flush=True,
-        )
-
-        print("[track2] Generating VR4300i COP1 f32/f64 soft-float vectors...", flush=True)
-        fpu_vecs, fpu_tags = generate_fpu_vectors(seed=seeds["cop1_fpu"])
-        t2 = execute_parallel_track("cop1_fpu", bins["rattle_fpu"], bins["oracle_fpu"], fpu_vecs, fpu_tags, args.workers)
-        t2_repros = defaultdict(list)
-        for tag, vec, exp, got in t2.pop("raw_mismatches"):
-            if len(t2_repros[tag]) < 5:
-                t2_repros[tag].append({"op": tag, "input": vec, "expected_c_fenv": exp, "actual_rattlen64": got})
-        t2["minimal_reproducers"] = dict(t2_repros)
-        print(
-            f"[track2] COP1 FPU: {t2['passed']}/{t2['vectors_tested']} passed "
-            f"({t2['mismatches']} mismatches) in {t2['elapsed_sec']}s ({t2['vectors_per_sec']} vec/s)",
-            flush=True,
-        )
-
-        print("[track3] Generating VR4300i CPU unaligned L/S + 64-bit ALU/shift/mul/div vectors...", flush=True)
-        cpu_vecs, cpu_tags = generate_cpu_vectors(seed=seeds["vr4300_cpu"])
-        t3 = execute_parallel_track("vr4300_cpu", bins["rattle_cpu"], bins["oracle_cpu"], cpu_vecs, cpu_tags, args.workers)
-        t3_repros = defaultdict(list)
-        for tag, vec, exp, got in t3.pop("raw_mismatches"):
-            if len(t3_repros[tag]) < 5:
-                t3_repros[tag].append({"op": tag, "input": vec, "expected_ares_c": exp, "actual_rattlen64": got})
-        t3["minimal_reproducers"] = dict(t3_repros)
-        print(
-            f"[track3] VR4300 CPU: {t3['passed']}/{t3['vectors_tested']} passed "
-            f"({t3['mismatches']} mismatches) in {t3['elapsed_sec']}s ({t3['vectors_per_sec']} vec/s)",
-            flush=True,
-        )
-
-        total_vec = t1["vectors_tested"] + t2["vectors_tested"] + t3["vectors_tested"]
-        total_mis = t1["mismatches"] + t2["mismatches"] + t3["mismatches"]
-        report = {
-            "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "workers": args.workers,
-            "seed_xor": args.seed_xor,
-            "seeds": seeds,
-            "rsp_per_op": args.rsp_per_op,
-            "total_vectors_tested": total_vec,
-            "total_passed": total_vec - total_mis,
-            "total_mismatches": total_mis,
-            "total_elapsed_sec": round(time.monotonic() - t_start, 3),
-            "tracks": {
-                "rsp_vu": t1,
-                "cop1_fpu": t2,
-                "vr4300_cpu": t3,
-            },
-        }
-        os.makedirs(os.path.dirname(os.path.abspath(args.report)), exist_ok=True)
-        with open(args.report, "w") as f:
-            json.dump(report, f, indent=2)
-        print(f"[report] Wrote {args.report} (total={total_vec}, mismatches={total_mis})", flush=True)
-        if total_mis:
-            raise SystemExit(1)
+        if args.release_masks is not None:
+            args.release_masks.mkdir(parents=True, exist_ok=False)
+        bins = setup_isolated_build(args.build_dir, args.crates_dir, args.parallel_rsp_dir, args.workers)
+        if args.release_masks is None:
+            report = Path(args.report) if args.report is not None else Path(SCRIPT_DIR) / "diff_fuzz_report.json"
+            if run_mask(args, bins, args.seed_xor, report, t_start):
+                raise SystemExit(1)
+        else:
+            run_release(args, bins)
     finally:
         if not args.keep_build and os.path.exists(args.build_dir):
             shutil.rmtree(args.build_dir, ignore_errors=True)

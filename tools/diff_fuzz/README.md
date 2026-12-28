@@ -84,3 +84,19 @@ drift and recorded failures. The [per-opcode counts](release_counts.csv)
 come from the Window 26 baseline and were checked on both complete
 inventories. Keep the individual run exit codes and build and reference
 hashes alongside the reports. The checker only validates the supplied data.
+
+To compile the six binaries once for the complete release run, supply a
+new report directory and keep the sources and reference checkout fixed.
+
+```sh
+python3 tools/diff_fuzz/run_diff_fuzz.py --workers 4 \
+  --parallel-rsp-dir /path/to/parallel-rsp \
+  --release-masks "$(mktemp -d)/reports"
+```
+
+The driver writes 64 reports and passes them to the same inventory
+validator. A comparison mismatch preserves the report and lets the
+remaining masks run. The final validation fails on any mismatch.
+Infrastructure errors can stop the run early. Per-mask elapsed times
+exclude the shared build. The original single-mask command still
+includes the build in its elapsed time.

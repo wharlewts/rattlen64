@@ -67,3 +67,66 @@ class DriverTests(unittest.TestCase):
             self.assertEqual(result["seeds"]["rsp_vu"], 0x52535001 ^ 7)
             rsp.assert_called_once_with(seed=result["seeds"]["rsp_vu"], per_op=3000)
             self.assertFalse(build.exists())
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_build_once_and_validate_all_reports(self):
+        from test_check_masks import report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "reports"
+            build = Path(tmp) / "build"
+            argv = ["driver", "--release-masks", str(out), "--build-dir", str(build)]
+
+            def record(args, bins, mask, path, start):
+                self.assertEqual(path, out / f"{mask}.json")
+                path.write_text(json.dumps(report(mask)))
+
+            with (patch("sys.argv", argv), redirect_stdout(StringIO()),
+                  patch.object(driver, "setup_isolated_build") as setup,
+                  patch.object(driver, "run_mask", side_effect=record) as run):
+                driver.main()
+            setup.assert_called_once()
+            self.assertEqual(run.call_count, 64)
+            self.assertFalse(build.exists())
+            self.assertEqual(len(list(out.glob("*.json"))), 64)
+
+    def test_invalid_release_report_stops_acceptance(self):
+        from test_check_masks import report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "reports"
+            build = Path(tmp) / "build"
+            argv = ["driver", "--release-masks", str(out), "--build-dir", str(build)]
+
+            def record(args, bins, mask, path, start):
+                path.write_text(json.dumps(report(mask % 63)))
+
+            with (patch("sys.argv", argv), redirect_stdout(StringIO()),
+                  patch.object(driver, "setup_isolated_build"),
+                  patch.object(driver, "run_mask", side_effect=record)):
+                with self.assertRaisesRegex(ValueError, "duplicate mask"):
+                    driver.main()
+            self.assertFalse(build.exists())
+            self.assertTrue((out / "63.json").exists())
+
+    def test_invalid_output_and_options_rejected_before_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "reports"
+            build = Path(tmp) / "build"
+            for extra in (["--seed-xor", "0"], ["--report", "one"], ["--rsp-per-op", "1"]):
+                argv = ["driver", "--release-masks", str(out)] + extra
+                with patch("sys.argv", argv), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                    driver.main()
+            argv = ["driver", "--release-masks", str(build / "reports"), "--build-dir", str(build)]
+            with patch("sys.argv", argv), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                driver.main()
+            out.mkdir()
+            argv = ["driver", "--release-masks", str(out), "--build-dir", str(build)]
+            with (patch("sys.argv", argv), redirect_stdout(StringIO()),
+                  patch.object(driver, "setup_isolated_build") as setup):
+                with self.assertRaises(FileExistsError):
+                    driver.main()
+                setup.assert_not_called()
+            self.assertTrue(out.exists())
+            self.assertFalse(build.exists())
