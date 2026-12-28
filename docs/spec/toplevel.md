@@ -81,14 +81,14 @@ Four `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/
 
 | Case | New register `rt` | Memory and cache | Not stated |
 |---|---|---|---|
-| LW, uncached | Sign-extended RDRAM word at `pa` | RDRAM unchanged | Cache |
-| SW, uncached | Unchanged | RDRAM is the old RDRAM with the low 32 bits of `rt` stored at `pa` | Cache |
+| LW, uncached | Sign-extended RDRAM word at `pa` | Whole cache and RDRAM unchanged | |
+| SW, uncached | Unchanged | RDRAM is the old RDRAM with the low 32 bits of `rt` stored at `pa`. Whole cache unchanged | |
 | LW, cached hit | Sign-extended word of `line` | Whole cache and RDRAM unchanged | |
 | SW, cached hit | Unchanged | `line` gets the word and becomes dirty. Its tag, all other lines, the I-cache and RDRAM are unchanged | `written_mask`, event counters |
 
 All four also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
-by 4 modulo 2^64, and the next instruction is not in a delay slot. An older clause states that register 0 is 0.
-No clause states the final `hi`, `lo`, FPU, COP0, TLB or device state. Those are open parts of `Rel`.
+by 4 modulo 2^64, and the next instruction is not in a delay slot. `hi`, `lo`, the FPU registers, `fcsr` and the LL bit are unchanged. An older clause states that register 0 is 0.
+No clause states the final COP0, TLB or device state. Those are open parts of `Rel`.
 
 ### Conditions
 

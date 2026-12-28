@@ -363,7 +363,7 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
             × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
     }
     ensures {
         (base value : ℕ) → word / 67108864 ≡ 0x2B →
@@ -375,7 +375,7 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
         pa + 4 ≤ length n64.old.bus.rdram →
         n64.new.bus.rdram ≡ store_word n64.old.bus.rdram pa (value % 4294967296)
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
     }
     ensures {
         (base : ℕ) → word / 67108864 ≡ 0x23 →
@@ -450,7 +450,7 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
             × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
     }
     ensures {
         (base value : ℕ) → word / 67108864 ≡ 0x2B →
@@ -462,7 +462,7 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
         pa + 4 ≤ length n64.old.bus.rdram →
         n64.new.bus.rdram ≡ store_word n64.old.bus.rdram pa (value % 4294967296)
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
     }
     ensures {
         (base : ℕ) → word / 67108864 ≡ 0x23 →
@@ -667,6 +667,7 @@ impl N64 {
         (0 < rt_field word → get_elem? self.new.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at self.old.bus.rdram pa)))
             × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? self.new.cpu.gpr i ≡ get_elem? self.old.cpu.gpr i)
             × self.new.bus.rdram ≡ self.old.bus.rdram
+            × self.new.cache ≡ self.old.cache
             × self.new.cpu.pc ≡ self.old.cpu.next_pc
             × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
             × self.new.cpu.in_delay_slot ≡ false
@@ -687,6 +688,7 @@ impl N64 {
         pa + 4 ≤ length self.old.bus.rdram →
         self.new.bus.rdram ≡ store_word self.old.bus.rdram pa (value % 4294967296)
             × ((i : ℕ) → 0 < i → get_elem? self.new.cpu.gpr i ≡ get_elem? self.old.cpu.gpr i)
+            × self.new.cache ≡ self.old.cache
             × self.new.cpu.pc ≡ self.old.cpu.next_pc
             × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
             × self.new.cpu.in_delay_slot ≡ false
