@@ -93,3 +93,28 @@ exception-raise_exception-returns-clause-unnamed-2 known = grind (default_tactic
 
 pub exception-raise_exception-returns-clause-unnamed-3 {𝓁} : needs.exception-raise_exception-returns-clause-unnamed-3-goal {𝓁}
 exception-raise_exception-returns-clause-unnamed-3 known = grind (default_tactic, bit_or-zero)
+
+pub cop0-impl-Cop0-effective_mode-returns {𝓁} : needs.cop0-impl-Cop0-effective_mode-returns-goal {𝓁}
+cop0-impl-Cop0-effective_mode-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 (known.args.self.now.status / 8))
+
+-- Bit 31 of a KSEG1 address is one, so it never takes a KUSEG return.
+pub translate-translate_32bit-returns {𝓁} : needs.translate-translate_32bit-returns-goal {𝓁}
+translate-translate_32bit-returns known =
+    grind (default_tactic, bit_and-div-two-pow 31 known.args.vaddr 2147483648,
+           bit_and-two-pow-sub-one 1 (known.args.vaddr / 2147483648))
+
+pub translate-translate_32bit-returns-then-status-ne0 {𝓁} : needs.translate-translate_32bit-returns-then-status-ne0-goal {𝓁}
+translate-translate_32bit-returns-then-status-ne0 known =
+    grind (default_tactic, bit_and-div-two-pow 31 known.args.vaddr 2147483648,
+           bit_and-two-pow-sub-one 1 (known.args.vaddr / 2147483648))
+
+pub translate-translate_32bit-returns-then-vaddr-eq0 {𝓁} : needs.translate-translate_32bit-returns-then-vaddr-eq0-goal {𝓁}
+translate-translate_32bit-returns-then-vaddr-eq0 known =
+    grind (default_tactic, bit_and-div-two-pow 31 known.args.vaddr 2147483648,
+           bit_and-two-pow-sub-one 1 (known.args.vaddr / 2147483648))
+
+-- An aligned fetch never takes the misaligned-PC return.
+pub translate-translate_vaddr-returns-then-vaddr-ne0-clause-unnamed-2 {𝓁} : needs.translate-translate_vaddr-returns-then-vaddr-ne0-clause-unnamed-2-goal {𝓁}
+translate-translate_vaddr-returns-then-vaddr-ne0-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.vaddr)

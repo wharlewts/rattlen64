@@ -47,6 +47,7 @@ use rattlen64_vr4300::{exec_pure, Cpu};
 
 ghost { from native.List use get_elem?, set };
 ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word };
 ghost { from Rattle.rattlen64_cop0_tlb.types use Interrupt };
 
 /// COP0 `Cause.IP2` bit (bit 10 = `0x0400`) driven by MI `(MI_INTR & MI_INTR_MASK) != 0`.
@@ -204,7 +205,9 @@ fn vi_step_cycles(vi_line_period: u32) -> u32 {
 
 /// The default model issues one RSP instruction per retired CPU instruction.
 /// Pipeline mode issues from tick_timers, including during stalls.
-fn step_rsp_n64(n64: &mut N64) {
+fn step_rsp_n64(n64: &mut N64)
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.old.rsp.halted ≡ true → n64.new ≡ n64.old }
+{
     if !n64.power_on.pipeline_timing {
         rsp_ops::step_rsp_n64(n64);
     }
@@ -212,6 +215,7 @@ fn step_rsp_n64(n64: &mut N64) {
 
 /// Advance VR4300i `Random`, `Count`/`Compare` (`IP7`), `VI` (`MI_INTR_VI`), and `AI` (`MI_INTR_AI`).
 fn tick_timers(n64: &mut N64)
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.bus.rdram ≡ n64.old.bus.rdram }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cpu ≡ n64.old.cpu }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.pending_load ≡ n64.old.pending_load }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cycles ≡ (n64.old.cycles + 1) % 18446744073709551616 }
@@ -273,6 +277,11 @@ fn try_interrupt(n64: &mut N64) -> bool
     ensures { result ≡ true → get_elem? n64.new.cpu.gpr 0 ≡ Some 0 }
     ensures { result ≡ true → n64.old.cop0.status % 8 ≡ 1 }
     ensures { result ≡ false → n64.new.cpu ≡ n64.old.cpu × n64.new.cycles ≡ n64.old.cycles }
+    ensures {
+        result ≡ false → n64.new.bus ≡ n64.old.bus × n64.new.tlb ≡ n64.old.tlb × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.cache ≡ n64.old.cache
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.cop0.status ≡ n64.old.cop0.status
+    }
     ensures {
         result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
         n64.new.pending_load ≡ 0 × n64.new.cpu.in_delay_slot ≡ false
@@ -338,7 +347,33 @@ fn is_64bit_insn(word: u32) -> bool {
 }
 
 /// Dispatch one fetched 32-bit MIPS III instruction word across all N64 subsystems.
-fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+    ensures {
+        (base : ℕ) → word / 67108864 ≡ 0x23 →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_A000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        (0 < rt_field word → get_elem? n64.new.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at n64.old.bus.rdram pa)))
+            × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
+            × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
+            × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on
+    }
+    ensures {
+        (base value : ℕ) → word / 67108864 ≡ 0x2B →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base → gpr_is n64.old.cpu.gpr (rt_field word) value →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_A000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        pa + 4 ≤ length n64.old.bus.rdram →
+        n64.new.bus.rdram ≡ store_word n64.old.bus.rdram pa (value % 4294967296)
+            × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     if n64.cop0.effective_mode() != MODE_KERNEL
         && !n64.cop0.is_64bit_mode()
         && is_64bit_insn(word)
@@ -361,7 +396,33 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     }
 }
 
-fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+    ensures {
+        (base : ℕ) → word / 67108864 ≡ 0x23 →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_A000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        (0 < rt_field word → get_elem? n64.new.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at n64.old.bus.rdram pa)))
+            × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
+            × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
+            × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on
+    }
+    ensures {
+        (base value : ℕ) → word / 67108864 ≡ 0x2B →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base → gpr_is n64.old.cpu.gpr (rt_field word) value →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_A000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        pa + 4 ≤ length n64.old.bus.rdram →
+        n64.new.bus.rdram ≡ store_word n64.old.bus.rdram pa (value % 4294967296)
+            × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     let op = mips_opcode(word);
     match op {
         0x10 => exec_cop0_n64(n64, word, cur_pc, was_ds),
@@ -514,6 +575,42 @@ impl N64 {
     /// and VI/AI/Count timer tick.
     pub fn step(&mut self)
         ensures { get_elem? self.new.cpu.gpr 0 ≡ Some 0 }
+        ensures {
+        (word base : ℕ) →
+        self.old.power_on.pipeline_timing ≡ false → self.old.rsp.halted ≡ true →
+        (self.old.cop0.status / 8) % 4 ≡ 0 → self.old.cop0.status % 8 ≢ 1 →
+        let pp = self.old.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+        0xFFFF_FFFF_A000_0000 ≤ self.old.cpu.pc → self.old.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+        word ≡ word_at self.old.bus.rdram pp → word / 67108864 ≡ 0x23 →
+        gpr_is self.old.cpu.gpr (base_field word) base →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_A000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        (0 < rt_field word → get_elem? self.new.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at self.old.bus.rdram pa)))
+            × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? self.new.cpu.gpr i ≡ get_elem? self.old.cpu.gpr i)
+            × self.new.bus.rdram ≡ self.old.bus.rdram
+            × self.new.cpu.pc ≡ self.old.cpu.next_pc
+            × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+            × self.new.cpu.in_delay_slot ≡ false
+        }
+        ensures {
+        (word base value : ℕ) →
+        self.old.power_on.pipeline_timing ≡ false → self.old.rsp.halted ≡ true →
+        (self.old.cop0.status / 8) % 4 ≡ 0 → self.old.cop0.status % 8 ≢ 1 →
+        let pp = self.old.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+        0xFFFF_FFFF_A000_0000 ≤ self.old.cpu.pc → self.old.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+        word ≡ word_at self.old.bus.rdram pp → word / 67108864 ≡ 0x2B →
+        gpr_is self.old.cpu.gpr (base_field word) base →
+        gpr_is self.old.cpu.gpr (rt_field word) value →
+        bit_and self.old.bus.mi.mode 128 ≡ 0 →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_A000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        pa + 4 ≤ length self.old.bus.rdram →
+        self.new.bus.rdram ≡ store_word self.old.bus.rdram pa (value % 4294967296)
+            × ((i : ℕ) → 0 < i → get_elem? self.new.cpu.gpr i ≡ get_elem? self.old.cpu.gpr i)
+            × self.new.cpu.pc ≡ self.old.cpu.next_pc
+            × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+            × self.new.cpu.in_delay_slot ≡ false
+        }
     {
         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
         self.decoded_valid = false;

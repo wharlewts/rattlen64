@@ -356,7 +356,9 @@ impl Cop0 {
     }
 
     /// Effective privilege mode: `EXL == 1` or `ERL == 1` forces Kernel mode (0).
-    pub fn effective_mode(&self) -> u32 {
+    pub fn effective_mode(&self) -> u32
+        ensures { (self.now.status / 8) % 4 ≡ 0 → result ≡ 0 }
+    {
         if (self.status & (STATUS_EXL | STATUS_ERL)) != 0 {
             MODE_KERNEL
         } else {
@@ -382,7 +384,9 @@ impl Cop0 {
     }
 
     /// Returns true iff Reverse Endian (`Status.RE`, bit 25) is active (User mode only).
-    pub fn is_reverse_endian(&self) -> bool {
+    pub fn is_reverse_endian(&self) -> bool
+        ensures { (self.now.status / 8) % 4 ≡ 0 → result ≡ false }
+    {
         self.effective_mode() == MODE_USER && (self.status & 0x0200_0000) != 0
     }
 

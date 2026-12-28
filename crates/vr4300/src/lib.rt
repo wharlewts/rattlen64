@@ -97,6 +97,7 @@ impl Cpu {
                 × self.new.pc ≡ self.old.pc
                 × self.new.next_pc ≡ self.old.next_pc
         }
+        ensures { self.new.in_delay_slot ≡ self.old.in_delay_slot }
     {
         let idx = (reg & 0x1F) as usize;
         if idx != 0 && idx < 32 {
