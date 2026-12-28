@@ -28,7 +28,11 @@ pub const CACHE_OP_HIT_WB_I: u8 = 0x18;
 pub const CACHE_OP_HIT_WB_D: u8 = 0x19;
 
 /// Execute primary I-cache operations (`0x00`, `0x04`, `0x08`, `0x10`, `0x14`, `0x18`).
-fn cache_op_icache(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, paddr: u32, tag_lo: u32) -> u32 {
+fn cache_op_icache(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, paddr: u32, tag_lo: u32) -> u32
+    ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
+    ensures { cache.new.dcache ≡ cache.old.dcache }
+    ensures { ¬ (op % 32 ≡ 4) → result ≡ tag_lo }
+{
     let idx = icache_index(vaddr as u32);
     if idx >= cache.icache.len() {
         return tag_lo;
@@ -74,14 +78,13 @@ fn cache_op_icache(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, padd
 
 /// Execute D-cache index operations (`0x01`, `0x05`, `0x09`, `0x0D`).
 fn cache_op_dcache_index(
-    cache: &mut Cache,
-    rdram: &mut [u8],
-    op: u8,
-    vaddr: u64,
-    paddr: u32,
-    tag_lo: u32,
-    mode: &mut u32,
-) -> u32 {
+    cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64,
+    paddr: u32, tag_lo: u32, mode: &mut u32,
+) -> u32
+    ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
+    ensures { cache.new.icache ≡ cache.old.icache }
+    ensures { ¬ (op % 32 ≡ 5) → result ≡ tag_lo }
+{
     let idx = dcache_index(vaddr as u32);
     if idx >= cache.dcache.len() {
         return tag_lo;
@@ -137,7 +140,10 @@ fn cache_op_dcache_index(
 /// Execute D-cache hit operations (`0x11`, `0x15`, `0x19`).
 fn cache_op_dcache_hit(
     cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, paddr: u32, mode: &mut u32,
-) {
+)
+    ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
+    ensures { cache.new.icache ≡ cache.old.icache }
+{
     let idx = dcache_index(vaddr as u32);
     if idx >= cache.dcache.len() {
         return;
@@ -191,7 +197,10 @@ pub fn cache_op_vi_mi(
     paddr: u32,
     tag_lo: u32,
     mode: &mut u32,
-) -> u32 {
+) -> u32
+    ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
+    ensures { ¬(op % 32 ≡ 4) → ¬(op % 32 ≡ 5) → result ≡ tag_lo }
+{
     let code = op & 0x1F;
     match code {
         CACHE_OP_INDEX_INVALIDATE_I

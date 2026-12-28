@@ -122,6 +122,7 @@ impl Cpu {
         ensures { self.new.gpr ≡ self.old.gpr × self.new.fpr ≡ self.old.fpr }
         ensures { self.new.hi ≡ self.old.hi × self.new.lo ≡ self.old.lo }
         ensures { self.new.in_delay_slot ≡ false }
+        ensures { self.new.fcsr ≡ self.old.fcsr }
         ensures { self.new.next_pc ≡ (self.new.pc + 4) % 0x1_0000_0000_0000_0000 }
         ensures { self.new.exc_raised ≡ bit_and exc_code 31 }
         ensures {

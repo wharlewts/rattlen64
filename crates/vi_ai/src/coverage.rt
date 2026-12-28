@@ -4,6 +4,8 @@
 //! Edge samples outside the supplied image are absent. No hidden bits,
 //! fetch anomalies, divot, gamma or dither restoration in this stage.
 #![dialect(Rust)]
+ghost { from native.List use get_elem? };
+ghost { from Prim.Native.Nat use bit_and };
 
 // Track the second extreme on each side of the center. A single
 // full-coverage outlier cannot change a channel.
@@ -37,7 +39,11 @@ fn filtered_channel(data: &[u8], i: usize, stride: usize, channel: usize, weight
 
 /// Return the filtered RGB channel. The fourth byte keeps the original
 /// coverage. Call only for 32-bit pixels with AA mode zero or one.
-pub fn coverage_byte(data: &[u8], pos: usize, width: u32) -> u8 {
+pub fn coverage_byte(data: &[u8], pos: usize, width: u32) -> u8
+    ensures { length data.now ≤ pos → result ≡ 0 }
+    ensures { pos < length data.now → width ≡ 0 → get_elem? data.now pos ≡ Some result }
+    ensures { pos < length data.now → bit_and pos 3 ≡ 3 → get_elem? data.now pos ≡ Some result }
+{
     if pos >= data.len() { return 0; }
     let channel = pos & 3;
     let i = pos & !3usize;

@@ -14,6 +14,44 @@
 
 | Check | Result | Rate |
 |---|---:|---:|
+| [Console crates checked by both kernels](docs/validation/console-replay.json) | 12 / 12 | 100% |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 384 / 791 | 48.5% |
+| [Called dependency names with contracts](#console-update) | 28 / 28 | 100% |
+| [Strict dependency names with contracts](#console-update) | 255 / 389 | 65.6% |
+
+## Console update
+
+The December 28 update revises COP1 rounding near minimum normal, cancellation,
+integer conversion and exception flags. It adds contracts for cache operations,
+misaligned instruction fetches, FPR transfers and PI DMA. Both independent
+AnTT kernels checked **8,869 modules each**, including 2,662 console modules.
+The [replay inventory](docs/validation/console-replay.json) identifies the
+12 console crates, axioms and source digest. The loader protocol and host
+runner are outside this proof.
+
+With sibling dependencies declared explicitly for the Maraca 0.1.17 audit,
+the n64 member covered all 28 names reported by `used_functional`.
+**134 names remain uncovered under strict policy.** These counts describe
+the audited dependency graph. They do not establish full hardware behavior.
+
+The optimized host runner reduced total elapsed time from 451.299 s to
+358.041 s (**1.26×**) across 242 paired non-game runs from the
+[external inventory](docs/validation/external.csv). Both versions used the
+same console model, default step budgets, synthetic NTSC 8 MiB post-IPL3
+state and neutral input. Output and framebuffer bytes agreed in every pair.
+The contract update reproduced those output hashes across 4,660,144,300
+steps. Short runs can regress. This measures host iteration time only.
+
+Masked Count and Cause timing remains unresolved. The experimental timer
+change stays separate. Keep timing-dependent conclusions on hold.
+
+### Earlier validation results
+
+The following checks describe the linked revisions. They are historical
+baselines for comparing future changes.
+
+| Check | Result | Rate |
+|---|---:|---:|
 | [Audited console crates](docs/window63-arithmetic.md#release-checks) | 12 / 12 | 100% |
 | [Mutation checks](docs/window63-arithmetic.md#release-checks) | 25 / 25 | 100% |
 | [Functions with explicit postconditions](docs/window63-arithmetic.md#release-checks) | 312 / 787 | 39.6% |
@@ -74,7 +112,7 @@ weighted equally. It measures completed proof milestones. The effort required fo
 
 | Proof milestone | Status | Evidence or work remaining |
 |---|---|---|
-| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12/12 crates, 787 functions, 25/25 mutation checks and 8,721 modules replayed per kernel |
+| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12 console crates, 791 functions and 8,869 modules replayed per kernel |
 | Specify observable hardware behavior independently | Partial | Define the reference state, allowed inputs, reset classes, undefined values and timing tolerances |
 | Establish the reference against silicon | Partial | Reconcile timer, COP2 and rendering discrepancies and repeat selected probes from physical cold boot |
 | Prove subsystem equivalence | Open | Relate the initial states and show each modeled transition preserves the reference relation |
@@ -112,8 +150,8 @@ links earlier variable results to the preceding checkpoint.
 
 ### Open problems
 
-Two NTSC timing images, V073 and six display or memory images still fail
-with `--pipeline`. Default mode also fails VACC, VSAC, VEXTN, VEXTQ and VEXTT. The experimental triangle tests also expose
+The earlier external suite recorded nine failures in each mode, including
+two NTSC timing images and V073. The experimental triangle tests also expose
 a color-layout disagreement. Hardware timing and the COP2 latch model
 remain unpinned. The engine is headless, with partial RDP rasterization
 and no desktop audio or video output.
@@ -143,7 +181,26 @@ make recheck
 make audit
 ```
 
-Build and run a test ROM directly:
+Run the native boundary regression and replay the console proofs in a fresh directory.
+
+```sh
+(cd tools/boundaries && cargo-rattle build --release)
+python3 -B tools/boundaries/check.py
+python3 -B tools/verify_cleanroom/replay_core.py --out "$(mktemp -d)/proof"
+```
+
+The boundary regression checks FPR lanes, fetch alignment, PI DMA and cache
+behavior with synthetic inputs. Of 120 fetches, 22 aligned cases are checked
+only against prior output. The test uses no controller or ROM file.
+
+Build the faster framebuffer runner and run a local test image.
+
+```sh
+(cd tools/rom_runner && cargo-rattle build --release)
+./tools/rom_runner/target/release/rom_runner /path/to/test.z64 8000000
+```
+
+For the IS-Viewer runner, use the following commands.
 
 ```sh
 (cd tools/nemu64_runner && cargo-rattle build --release)

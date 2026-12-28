@@ -1,11 +1,11 @@
 -- Default proof tactic for rattlen64_vr4300.
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
-from native.List use elements, get_elem?, lengths
+from native.List use get_elem?-eq-get_or, elements, get_elem?, lengths
 
 from RattleGenerated.Prelude use ThisTarget
 from Prim.Native.Nat use ℕ
-from native.Bits use bit_and-two-pow-sub-one
+from native.Bits use bit_and-le_right, bit_and-two-pow-sub-one
 use Rattle.rattlen64_vr4300.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -31,3 +31,35 @@ alu-exec_special_shift-returns known =
 pub branch-exec_primary_branch_jump-returns {𝓁} : needs.branch-exec_primary_branch_jump-returns-goal {𝓁}
 branch-exec_primary_branch_jump-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 26 known.args.word)
+
+pub cop1-read_fpr_u32-returns {𝓁} : needs.cop1-read_fpr_u32-returns-goal {𝓁}
+cop1-read_fpr_u32-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)
+
+pub cop1-read_fpr_u32-returns-clause-unnamed-2 {𝓁} : needs.cop1-read_fpr_u32-returns-clause-unnamed-2-goal {𝓁}
+cop1-read_fpr_u32-returns-clause-unnamed-2 known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)
+
+pub cop1-read_fpr_u32-returns-clause-unnamed-3 {𝓁} : needs.cop1-read_fpr_u32-returns-clause-unnamed-3-goal {𝓁}
+cop1-read_fpr_u32-returns-clause-unnamed-3 known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)
+
+pub cop1-write_fpr_u32-returns {𝓁} : needs.cop1-write_fpr_u32-returns-goal {𝓁}
+cop1-write_fpr_u32-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)
+
+pub cop1-write_fpr_u32-returns-clause-unnamed-2 {𝓁} : needs.cop1-write_fpr_u32-returns-clause-unnamed-2-goal {𝓁}
+cop1-write_fpr_u32-returns-clause-unnamed-2 known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)
+
+pub cop1-write_fpr_u32-returns-clause-unnamed-3 {𝓁} : needs.cop1-write_fpr_u32-returns-clause-unnamed-3-goal {𝓁}
+cop1-write_fpr_u32-returns-clause-unnamed-3 known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)
+
+pub cop1-read_fpr_u64-returns {𝓁} : needs.cop1-read_fpr_u64-returns-goal {𝓁}
+cop1-read_fpr_u64-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)
+
+pub cop1-read_fpr_u64-returns-clause-unnamed-2 {𝓁} : needs.cop1-read_fpr_u64-returns-clause-unnamed-2-goal {𝓁}
+cop1-read_fpr_u64-returns-clause-unnamed-2 known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)

@@ -11,6 +11,7 @@
 //! - `N64_MiSTer/rtl/VI.vhd`
 //! - https://n64brew.dev/wiki/Video_Interface
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_and };
 
 /// VI MMIO register byte offsets within `0x0440_0000..=0x0440_0037`.
 pub const VI_CTRL_OFF: u32 = 0x00;
@@ -55,6 +56,7 @@ pub const VI_MAX_HALFLINES: u32 = 1023;
 
 /// Map a VI MMIO byte offset (`0x00..=0x3F`) to register word index `0..=15`.
 pub fn vi_reg_index(offset: u32) -> u32
+    ensures { result ≡ (offset % 64) / 4 }
     ensures { result ≤ 15 }
     ensures { offset ≡ 0x10 → result ≡ 4 }
 {
@@ -63,6 +65,7 @@ pub fn vi_reg_index(offset: u32) -> u32
 
 /// Mask `line` to its 10-bit even scanline bits `[9:1]` (`line & 0x3FE`).
 pub fn vi_even_line(line: u32) -> u32
+    ensures { result ≡ ((line % 1024) / 2) * 2 }
     ensures { (result % 2) ≡ 0 }
     ensures { result ≤ 0x03FE }
 {
@@ -73,6 +76,9 @@ pub fn vi_even_line(line: u32) -> u32
 /// Defaults to NTSC `525` when `v_sync == 0`, and clamps to `2..=1023` so
 /// zero division is formally impossible.
 pub fn vi_effective_half_lines(v_sync: u32) -> u32
+    ensures { v_sync % 1024 ≡ 0 → result ≡ 525 }
+    ensures { v_sync % 1024 ≡ 1 → result ≡ 2 }
+    ensures { v_sync % 1024 ≥ 2 → result ≡ v_sync % 1024 }
     ensures { result ≥ 2 }
     ensures { result ≤ 1023 }
 {
@@ -129,7 +135,16 @@ pub fn vi_crossed_vintr(
     wraps: u64,
     limit: u32,
     target: u32,
-) -> bool {
+) -> bool
+    ensures { target ≥ limit → result ≡ false }
+    ensures { target < limit → wraps ≥ 2 → result ≡ true }
+    ensures { target < limit → wraps ≡ 1 → cur_hl < target → result ≡ true }
+    ensures { target < limit → wraps ≡ 1 → target ≤ new_hl → result ≡ true }
+    ensures { wraps ≡ 1 → target ≤ cur_hl → new_hl < target → result ≡ false }
+    ensures { target < limit → wraps ≡ 0 → cur_hl < target → target ≤ new_hl → result ≡ true }
+    ensures { wraps ≡ 0 → target ≤ cur_hl → result ≡ false }
+    ensures { wraps ≡ 0 → new_hl < target → result ≡ false }
+{
     if target >= limit {
         false
     } else if wraps >= 2 {
@@ -217,7 +232,9 @@ impl Vi {
     }
 
     /// Returns `true` iff `MI_INTR_VI` is currently latched.
-    pub fn irq_pending(&self) -> bool {
+    pub fn irq_pending(&self) -> bool
+        ensures { result ≡ self.now.vi_irq }
+    {
         self.vi_irq
     }
 
@@ -232,6 +249,7 @@ impl Vi {
 
     /// Atomically consume and clear the latched `vi_irq` flag.
     pub fn take_irq(&mut self) -> bool
+        ensures { result ≡ self.old.vi_irq }
         ensures { self.new.vi_irq ≡ false }
         ensures { self.new.v_current ≡ self.old.v_current }
     {
@@ -241,7 +259,23 @@ impl Vi {
     }
 
     /// Read one 32-bit word from the 14-register VI MMIO bank (`0x0440_0000..=0x0440_0037`).
-    pub fn read_mmio(&self, offset: u32) -> u32 {
+    pub fn read_mmio(&self, offset: u32) -> u32
+        ensures { (offset % 64) / 4 ≡ 0 → result ≡ bit_and self.now.ctrl 0x0001FFFF }
+        ensures { (offset % 64) / 4 ≡ 1 → result ≡ bit_and self.now.origin 0x00FFFFFF }
+        ensures { (offset % 64) / 4 ≡ 2 → result ≡ bit_and self.now.width 0x00000FFF }
+        ensures { (offset % 64) / 4 ≡ 3 → result ≡ self.now.v_intr % 1024 }
+        ensures { (offset % 64) / 4 ≡ 4 → result ≡ self.now.v_current % 1024 }
+        ensures { (offset % 64) / 4 ≡ 5 → result ≡ bit_and self.now.burst 0x3FFFFFFF }
+        ensures { (offset % 64) / 4 ≡ 6 → result ≡ self.now.v_sync % 1024 }
+        ensures { (offset % 64) / 4 ≡ 7 → result ≡ bit_and self.now.h_sync 0x001F0FFF }
+        ensures { (offset % 64) / 4 ≡ 8 → result ≡ bit_and self.now.leap 0x0FFF0FFF }
+        ensures { (offset % 64) / 4 ≡ 9 → result ≡ bit_and self.now.h_start 0x03FF03FF }
+        ensures { (offset % 64) / 4 ≡ 10 → result ≡ bit_and self.now.v_start 0x03FF03FF }
+        ensures { (offset % 64) / 4 ≡ 11 → result ≡ bit_and self.now.v_burst 0x03FF03FF }
+        ensures { (offset % 64) / 4 ≡ 12 → result ≡ bit_and self.now.x_scale 0x0FFF0FFF }
+        ensures { (offset % 64) / 4 ≡ 13 → result ≡ bit_and self.now.y_scale 0x0FFF0FFF }
+        ensures { (offset % 64) / 4 ≥ 14 → result ≡ 0 }
+    {
         match vi_reg_index(offset) {
             0 => self.ctrl & VI_CTRL_MASK,
             1 => self.origin & VI_ORIGIN_MASK,
@@ -294,6 +328,9 @@ impl Vi {
     /// Returns `true` iff `vi_irq` (`MI_INTR_VI`) was asserted during this step.
     /// Formally total, loop-free, and division-by-zero safe.
     pub fn step_vi(&mut self, cycles: u32) -> bool
+        ensures { result ≡ true → self.new.vi_irq ≡ true }
+        ensures { result ≡ false → self.new.vi_irq ≡ self.old.vi_irq }
+        ensures { self.old.v_sync ≡ 0 → result ≡ false }
         ensures { self.new.v_current ≤ 0x03FF }
         ensures { self.new.half_line < 1024 }
         ensures { self.new.field ≤ 1 }

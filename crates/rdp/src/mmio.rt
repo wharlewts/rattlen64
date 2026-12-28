@@ -6,6 +6,7 @@
 //! - `gopher64/src/device/rdp.rs`
 //! - `docs/extracted/rdp_command_spec.md` §1
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_and };
 
 use crate::{
     align_dp_addr, Rdp, DPC_ADDR_MASK, DPC_CLR_CLOCK_CTR, DPC_CLR_CMD_CTR, DPC_CLR_FLUSH,
@@ -17,7 +18,34 @@ use crate::{
 };
 
 /// Assemble the 11-bit `DPC_STATUS` (`0x0410_000C`) read value.
-pub fn read_status_word(rdp: &Rdp) -> u32 {
+pub fn read_status_word(rdp: &Rdp) -> u32
+    ensures { result < 2048 }
+    ensures { rdp.now.xbus_dmem_dma ≡ true → (result / 1) % 2 ≡ 1 }
+    ensures { rdp.now.xbus_dmem_dma ≡ false → (result / 1) % 2 ≡ 0 }
+    ensures { rdp.now.freeze ≡ true → (result / 2) % 2 ≡ 1 }
+    ensures { rdp.now.freeze ≡ false → (result / 2) % 2 ≡ 0 }
+    ensures { rdp.now.flush ≡ true → (result / 4) % 2 ≡ 1 }
+    ensures { rdp.now.flush ≡ false → (result / 4) % 2 ≡ 0 }
+    ensures { rdp.now.start_gclk ≡ true → (result / 8) % 2 ≡ 1 }
+    ensures { rdp.now.start_gclk ≡ false → (result / 8) % 2 ≡ 0 }
+    ensures { rdp.now.tmem_busy ≡ true → (result / 16) % 2 ≡ 1 }
+    ensures { rdp.now.tmem > 0 → (result / 16) % 2 ≡ 1 }
+    ensures { rdp.now.tmem_busy ≡ false → rdp.now.tmem ≡ 0 → (result / 16) % 2 ≡ 0 }
+    ensures { rdp.now.pipe_busy ≡ true → (result / 32) % 2 ≡ 1 }
+    ensures { rdp.now.pipebusy > 0 → (result / 32) % 2 ≡ 1 }
+    ensures { rdp.now.pipe_busy ≡ false → rdp.now.pipebusy ≡ 0 → (result / 32) % 2 ≡ 0 }
+    ensures { rdp.now.cmd_busy ≡ true → (result / 64) % 2 ≡ 1 }
+    ensures { rdp.now.bufbusy > 0 → (result / 64) % 2 ≡ 1 }
+    ensures { rdp.now.cmd_busy ≡ false → rdp.now.bufbusy ≡ 0 → (result / 64) % 2 ≡ 0 }
+    ensures { rdp.now.cbuf_ready ≡ true → (result / 128) % 2 ≡ 1 }
+    ensures { rdp.now.cbuf_ready ≡ false → (result / 128) % 2 ≡ 0 }
+    ensures { rdp.now.dma_busy ≡ true → (result / 256) % 2 ≡ 1 }
+    ensures { rdp.now.dma_busy ≡ false → (result / 256) % 2 ≡ 0 }
+    ensures { rdp.now.end_valid ≡ true → (result / 512) % 2 ≡ 1 }
+    ensures { rdp.now.end_valid ≡ false → (result / 512) % 2 ≡ 0 }
+    ensures { rdp.now.start_valid ≡ true → (result / 1024) % 2 ≡ 1 }
+    ensures { rdp.now.start_valid ≡ false → (result / 1024) % 2 ≡ 0 }
+{
     let mut s: u32 = 0;
     if rdp.xbus_dmem_dma { s |= DPC_STATUS_XBUS_DMEM_DMA; }
     if rdp.freeze { s |= DPC_STATUS_FREEZE; }
@@ -34,7 +62,41 @@ pub fn read_status_word(rdp: &Rdp) -> u32 {
 }
 
 /// Read one 32-bit word from the DP MMIO register bank (`0x0410_0000..=0x0410_001F`).
-pub fn read_mmio_word(rdp: &Rdp, offset: u32) -> u32 {
+pub fn read_mmio_word(rdp: &Rdp, offset: u32) -> u32
+    ensures { (bit_and offset 31) / 4 ≡ 0 → result ≡ bit_and rdp.now.start 0x00FF_FFF8 }
+    ensures { (bit_and offset 31) / 4 ≡ 1 → result ≡ bit_and rdp.now.end 0x00FF_FFF8 }
+    ensures { (bit_and offset 31) / 4 ≡ 2 → result ≡ bit_and rdp.now.current 0x00FF_FFF8 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → result < 2048 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.xbus_dmem_dma ≡ true → (result / 1) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.xbus_dmem_dma ≡ false → (result / 1) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.freeze ≡ true → (result / 2) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.freeze ≡ false → (result / 2) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.flush ≡ true → (result / 4) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.flush ≡ false → (result / 4) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.start_gclk ≡ true → (result / 8) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.start_gclk ≡ false → (result / 8) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.tmem_busy ≡ true → (result / 16) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.tmem > 0 → (result / 16) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.tmem_busy ≡ false → rdp.now.tmem ≡ 0 → (result / 16) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.pipe_busy ≡ true → (result / 32) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.pipebusy > 0 → (result / 32) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.pipe_busy ≡ false → rdp.now.pipebusy ≡ 0 → (result / 32) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.cmd_busy ≡ true → (result / 64) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.bufbusy > 0 → (result / 64) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.cmd_busy ≡ false → rdp.now.bufbusy ≡ 0 → (result / 64) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.cbuf_ready ≡ true → (result / 128) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.cbuf_ready ≡ false → (result / 128) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.dma_busy ≡ true → (result / 256) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.dma_busy ≡ false → (result / 256) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.end_valid ≡ true → (result / 512) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.end_valid ≡ false → (result / 512) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.start_valid ≡ true → (result / 1024) % 2 ≡ 1 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → rdp.now.start_valid ≡ false → (result / 1024) % 2 ≡ 0 }
+    ensures { (bit_and offset 31) / 4 ≡ 4 → result ≡ bit_and rdp.now.clock 0x00FF_FFFF }
+    ensures { (bit_and offset 31) / 4 ≡ 5 → result ≡ bit_and rdp.now.bufbusy 0x00FF_FFFF }
+    ensures { (bit_and offset 31) / 4 ≡ 6 → result ≡ bit_and rdp.now.pipebusy 0x00FF_FFFF }
+    ensures { (bit_and offset 31) / 4 ≡ 7 → result ≡ bit_and rdp.now.tmem 0x00FF_FFFF }
+{
     match (offset & 0x1F) >> 2 {
         0 => rdp.start & DPC_ADDR_MASK,
         1 => rdp.end & DPC_ADDR_MASK,

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from audit_proofs import strip_antt_comments_and_strings, CRATES, MUTANTS, audit_verdict, classify_mutant_refusal
+from audit_proofs import console_crates, strip_antt_comments_and_strings, CRATES, MUTANTS, audit_verdict, classify_mutant_refusal
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,7 +27,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(strip_antt_comments_and_strings(source).split(), ["val", "axiom", "proof"])
 
     def test_inventory(self):
-        crates = {p.parent.name for p in (ROOT / "crates").glob("*/Rattle.json")}
+        crates = console_crates(ROOT / "crates")
         self.assertCountEqual(CRATES, crates)
         self.assertCountEqual((m.crate for m in MUTANTS), [*crates, "rdp", "cache", "bits", "bus", "rsp", "n64"] + ["cop0_tlb"] * 7)
         for m in MUTANTS:

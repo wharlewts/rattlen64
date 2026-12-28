@@ -10,6 +10,8 @@
 //! - `parallel-rdp/interface.cpp`
 //! - `docs/extracted/rdp_command_spec.md` §2–§4
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from native.List use get_or };
 
 use crate::opcodes::{
     cmd_word_len, OP_FILL_RECT, OP_SET_BLEND_COLOR, OP_SET_COLOR_IMAGE, OP_SET_COMBINE,
@@ -29,7 +31,9 @@ pub const STEP_EXECUTED: u8 = 1;
 pub const STEP_PARTIAL: u8 = 2;
 
 /// Read one byte from backing RDRAM (24-bit address; out-of-range reads return 0).
-fn fetch_rdram_u8(rdram: &[u8], addr: u32) -> u8 {
+fn fetch_rdram_u8(rdram: &[u8], addr: u32) -> u8
+    ensures { result ≡ get_or rdram.now (bit_and addr 16777215) 0 }
+{
     let idx = (addr & 0x00FF_FFFF) as usize;
     if idx < rdram.len() {
         rdram[idx]
@@ -39,7 +43,9 @@ fn fetch_rdram_u8(rdram: &[u8], addr: u32) -> u8 {
 }
 
 /// Read one byte from 4 KiB SP DMEM (address wrapped modulo 4096 via `& 0x0FFF`).
-fn fetch_dmem_u8(dmem: &[u8], addr: u32) -> u8 {
+fn fetch_dmem_u8(dmem: &[u8], addr: u32) -> u8
+    ensures { result ≡ get_or dmem.now (bit_and addr 4095) 0 }
+{
     let idx = (addr & DPC_XBUS_MASK) as usize;
     if idx < dmem.len() {
         dmem[idx]
@@ -49,7 +55,22 @@ fn fetch_dmem_u8(dmem: &[u8], addr: u32) -> u8 {
 }
 
 /// Read one big-endian 32-bit word from XBUS DMEM (4 KiB wrap) or RDRAM (24-bit).
-fn fetch_be_u32(xbus: bool, addr: u32, rdram: &[u8], dmem: &[u8]) -> u32 {
+fn fetch_be_u32(xbus: bool, addr: u32, rdram: &[u8], dmem: &[u8]) -> u32
+    ensures {
+        xbus ≡ true → result ≡ bit_or (bit_or (bit_or
+                (get_or dmem.now (bit_and addr 4095) 0 * 16777216)
+                (get_or dmem.now (bit_and ((addr + 1) % 4294967296) 4095) 0 * 65536))
+                (get_or dmem.now (bit_and ((addr + 2) % 4294967296) 4095) 0 * 256))
+                (get_or dmem.now (bit_and ((addr + 3) % 4294967296) 4095) 0)
+    }
+    ensures {
+        xbus ≡ false → result ≡ bit_or (bit_or (bit_or
+                (get_or rdram.now (bit_and addr 16777215) 0 * 16777216)
+                (get_or rdram.now (bit_and ((addr + 1) % 4294967296) 16777215) 0 * 65536))
+                (get_or rdram.now (bit_and ((addr + 2) % 4294967296) 16777215) 0 * 256))
+                (get_or rdram.now (bit_and ((addr + 3) % 4294967296) 16777215) 0)
+    }
+{
     if xbus {
         let b0 = fetch_dmem_u8(dmem, addr) as u32;
         let b1 = fetch_dmem_u8(dmem, addr.wrapping_add(1)) as u32;
@@ -66,7 +87,36 @@ fn fetch_be_u32(xbus: bool, addr: u32, rdram: &[u8], dmem: &[u8]) -> u32 {
 }
 
 /// Fetch one big-endian 64-bit RDP command word from XBUS DMEM or RDRAM.
-pub fn fetch_cmd_word(xbus: bool, addr: u32, rdram: &[u8], dmem: &[u8]) -> u64 {
+pub fn fetch_cmd_word(xbus: bool, addr: u32, rdram: &[u8], dmem: &[u8]) -> u64
+    ensures {
+        let base = ((addr / 8) % 2097152) * 8 in
+        xbus ≡ true → result ≡ bit_or
+            ((bit_or (bit_or (bit_or
+                (get_or dmem.now (bit_and base 4095) 0 * 16777216)
+                (get_or dmem.now (bit_and (base + 1) 4095) 0 * 65536))
+                (get_or dmem.now (bit_and (base + 2) 4095) 0 * 256))
+                (get_or dmem.now (bit_and (base + 3) 4095) 0)) * 4294967296)
+            (bit_or (bit_or (bit_or
+                (get_or dmem.now (bit_and (base + 4) 4095) 0 * 16777216)
+                (get_or dmem.now (bit_and (base + 5) 4095) 0 * 65536))
+                (get_or dmem.now (bit_and (base + 6) 4095) 0 * 256))
+                (get_or dmem.now (bit_and (base + 7) 4095) 0))
+    }
+    ensures {
+        let base = ((addr / 8) % 2097152) * 8 in
+        xbus ≡ false → result ≡ bit_or
+            ((bit_or (bit_or (bit_or
+                (get_or rdram.now (bit_and base 16777215) 0 * 16777216)
+                (get_or rdram.now (bit_and (base + 1) 16777215) 0 * 65536))
+                (get_or rdram.now (bit_and (base + 2) 16777215) 0 * 256))
+                (get_or rdram.now (bit_and (base + 3) 16777215) 0)) * 4294967296)
+            (bit_or (bit_or (bit_or
+                (get_or rdram.now (bit_and (base + 4) 16777215) 0 * 16777216)
+                (get_or rdram.now (bit_and (base + 5) 16777215) 0 * 65536))
+                (get_or rdram.now (bit_and (base + 6) 16777215) 0 * 256))
+                (get_or rdram.now (bit_and (base + 7) 16777215) 0))
+    }
+{
     let base = align_dp_addr(addr);
     let hi = fetch_be_u32(xbus, base, rdram, dmem) as u64;
     let lo = fetch_be_u32(xbus, base.wrapping_add(4), rdram, dmem) as u64;
@@ -155,6 +205,10 @@ fn exec_set_scissor(rdp: &mut Rdp, w0: u64)
 
 /// Dispatch one decoded RDP command (`op` in `0x00..=0x3F`) to update architectural state.
 pub fn exec_command(rdp: &mut Rdp, op: u8, w0: u64)
+    ensures { bit_and op 63 ≡ 0x29 → rdp.new.sync_full_irq ≡ true }
+    ensures { bit_and op 63 ≡ 0x29 → rdp.new.sync_full_count ≡ (rdp.old.sync_full_count + 1) % 18446744073709551616 }
+    ensures { bit_and op 63 ≡ 0x29 → rdp.new.pipe_busy ≡ false × rdp.new.cmd_busy ≡ false }
+    ensures { bit_and op 63 ≡ 0x29 → rdp.new.pipebusy ≡ 0 × rdp.new.bufbusy ≡ 0 }
     ensures { rdp.new.commands_executed ≡ rdp.old.commands_executed }
     ensures { rdp.new.start ≡ rdp.old.start × rdp.new.end ≡ rdp.old.end }
     ensures { rdp.new.current ≡ rdp.old.current }

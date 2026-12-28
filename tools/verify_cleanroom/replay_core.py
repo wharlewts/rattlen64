@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 import time
 
-from audit_proofs import CRATES
+from audit_proofs import CRATES, console_crates
 
 ROOT = Path(__file__).resolve().parents[2]
 AXIOMS = ("Prim.Axiom.ac", "Prim.Axiom.lem")
@@ -28,8 +28,10 @@ STEP_LIMIT = 500_000_000
 
 def tree_digest(crates):
     digest = hashlib.sha256()
-    for p in sorted(crates.rglob("*")):
-        if p.is_file() and "target" not in p.relative_to(crates).parts:
+    for crate in sorted(console_crates(crates)):
+        for p in sorted((crates / crate).rglob("*")):
+            if not p.is_file() or "target" in p.relative_to(crates).parts:
+                continue
             digest.update(p.relative_to(crates).as_posix().encode() + b"\0")
             digest.update(hashlib.sha256(p.read_bytes()).digest())
     return digest.hexdigest()
@@ -142,9 +144,9 @@ def main():
     start = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="rattle-core-") as work:
         crates = Path(work) / "crates"
-        shutil.copytree(ROOT / "crates", crates, ignore=shutil.ignore_patterns("target"))
-        if {p.parent.name for p in crates.glob("*/Rattle.json")} != set(CRATES):
-            raise ValueError("crate inventory mismatch")
+        source = ROOT / "crates"
+        for name in console_crates(source):
+            shutil.copytree(source / name, crates / name, ignore=shutil.ignore_patterns("target"))
         digest = tree_digest(crates)
         build(crates, out, args.jobs)
         print("Checking console, logic and library modules with both kernels", flush=True)

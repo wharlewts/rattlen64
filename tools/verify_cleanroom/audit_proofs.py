@@ -1016,15 +1016,26 @@ def audit_verdict(base_passed: bool, mutations: dict) -> dict:
             "overall_passed": base_passed and complete}
 
 
+def console_crates(src_crates: pathlib.Path) -> list[str]:
+    """Check the twelve console crates, allowing the separate loader protocol."""
+    discovered = {p.parent.name for p in src_crates.glob("*/Rattle.json")}
+    if "loader_protocol" in discovered:
+        manifest = json.loads((src_crates / "loader_protocol/Rattle.json").read_text())
+        if manifest.get("name") != "rattlen64_loader_protocol":
+            raise ValueError("Unexpected loader protocol manifest")
+        discovered.remove("loader_protocol")
+    if discovered != set(CRATES):
+        raise ValueError(f"Audit crate inventory mismatch: {sorted(discovered ^ set(CRATES))}")
+    return CRATES
+
+
 def run_local_audit(args: argparse.Namespace) -> dict[str, Any]:
     """Execute the full audit locally using isolated `/tmp` staging directories."""
     src_crates = pathlib.Path(args.crates_root).resolve()
     if not src_crates.is_dir():
         raise FileNotFoundError(f"Crates directory not found: {src_crates}")
 
-    discovered = {p.parent.name for p in src_crates.glob("*/Rattle.json")}
-    if discovered != set(CRATES):
-        raise ValueError(f"Audit crate inventory mismatch: {sorted(discovered ^ set(CRATES))}")
+    console_crates(src_crates)
 
     if sorted(m.crate for m in MUTANTS) != sorted([*CRATES, "rdp", "cache", "bits", "bus", "rsp", "n64"] + ["cop0_tlb"] * 7):
         raise ValueError("Expected one mutation per crate plus seven COP0, one scissor and one cache check")

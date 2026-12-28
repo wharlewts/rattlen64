@@ -4,3 +4,6 @@ version = "0.1.0"
 edition = "2021"
 kind = "lib"
 description = "Formally verified headless N64 Reality Display Processor (RDP) DP MMIO register bank, 64-opcode command processor, XBUS/RDRAM FIFO fetch, and SyncFull IRQ model"
+
+[policy]
+level = "strict"

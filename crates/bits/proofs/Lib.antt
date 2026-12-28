@@ -7,7 +7,7 @@ from native.Bool use eqb, ltb
 from std.Bool use cond
 from std.Logic use ◌⊎◌
 from RattleIntegers.Integer use positive_part, negative_part
-unfoldable from Rattle.rattlen64_bits.specs use exp64, mantissa, normalized, finish
+unfoldable from Rattle.rattlen64_bits.specs use exp64, mantissa, normalized, finish, mul-finish
 from Rattle.rattlen64_bits.specs use add-exp, add-sig, rounded, shifted, finite-pair, radicand, jam
 from native.Nat use mul-le-mul_left, div-mul-le_self, div-le_self, mod-add-div', div-div-eq-div-mul, mul_comm, pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, le-div_iff_mul-le, div-lt_iff_lt-mul, mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
 from native.Bits use mul-two-pow-lt-two-pow, two-pow-lt-two-pow, log2_self-le, lt-log2_self, two-pow-le-two-pow, two-pow-pos, bit_or-zero, bit_or-add-bit_and, zero-bit_xor, bit_xor_step, bit_or_comm, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-bit_not-add, bit_xor-add-bit_and, bit_or-eq-zero_iff
@@ -500,7 +500,7 @@ f32_div_ex-returns known =
     let exp = positive_part known.if-ma-mb.exp_out in
     let deficit = negative_part known.if-ma-mb.exp_out in
     let g = known.sig_grs.result in
-    let packed = known.f32_pack_round_ex.result in
+    let packed = known.f32_mul_finish.result in
     let fields : norm → (x ≡ adj × d ≡ mb × d ≤ x × x < 2 * d
         × mb < 16777216 × exp ≡ ea + 127 - (eb + cond small 1 0)
         × deficit ≡ eb + cond small 1 0 - (ea + 127)) = grind default_tactic in
@@ -508,8 +508,8 @@ f32_div_ex-returns known =
         × 67108864 ≤ g × g < 134217728) = grind only (default_tactic, bounds, disjoint, fields,
             known.num, known.q, known.rem, known.den, known.sig_grs, known.if-rem-ne0) in
     let raw : (sg < 2 × 67108864 ≤ g × g < 134217728) →
-        finish 8388608 127 sg exp deficit g known.args.rm packed.0 packed.1 known.args.fs =
-        grind only (default_tactic, known.f32_pack_round_ex.ensures.value) in
+        mul-finish 8388608 127 sg exp deficit g known.args.rm packed.0 packed.1 known.args.fs =
+        grind only (default_tactic, known.f32_mul_finish.ensures.value) in
     grind (default_tactic, sign-parity) steps 7000000
 
 quotient-range64 : (x d : ℕ) → d ≤ x → x < 2 * d →
@@ -541,15 +541,15 @@ f64-f64_div_ex-returns known =
     let exp = positive_part known.if-ma-mb.exp_out in
     let deficit = negative_part known.if-ma-mb.exp_out in
     let g = known.sig_grs.result in
-    let packed = known.f64_pack_round_ex.result in
+    let packed = known.f64_mul_finish.result in
     let fields : norm → (x ≡ adj × d ≡ mb × d ≤ x × x < 2 * d
         × exp ≡ ea + 1023 - (eb + cond small 1 0)
         × deficit ≡ eb + cond small 1 0 - (ea + 1023)) = grind default_tactic in
     let sig : norm → (g ≡ 2 * (num / mb) + cond (eqb (num % mb) 0) 0 1
         × 36028797018963968 ≤ g × g < 72057594037927936) = grind (default_tactic, bounds) in
     let raw : (sg < 2 × 36028797018963968 ≤ g × g < 72057594037927936) →
-        finish 4503599627370496 1023 sg exp deficit g known.args.rm packed.0 packed.1 known.args.fs =
-        grind only (default_tactic, known.f64_pack_round_ex.ensures.value) in
+        mul-finish 4503599627370496 1023 sg exp deficit g known.args.rm packed.0 packed.1 known.args.fs =
+        grind only (default_tactic, known.f64_mul_finish.ensures.value) in
     grind (default_tactic, sign-parity) steps 7000000
 
 force-low : (x : ℕ) → bit_or x 1 ≡ 2 * (x / 2) + 1
@@ -754,15 +754,15 @@ f64-f64_cvt_s_d_ex-returns known =
     let sign = known.sign.result in
     let exp = known.wrapping_add-exp32.result in
     let g = known.shr_sticky_u64-sig_grs.result in
-    let packed = known.f32_pack_round_ex.result in
+    let packed = known.f32_mul_finish.result in
     let fields : sign ≡ a / 9223372036854775808
         × positive_part exp ≡ exp64 4503599627370496 2048 a - 960
         × negative_part exp ≡ 960 - exp64 4503599627370496 2048 a
         × g ≡ jam (mantissa 4503599627370496 2048 a) 67108864
         × sign < 2 × 67108864 ≤ g × g < 134217728 = grind default_tactic in
-    let raw : finish 8388608 127 sign (positive_part exp) (negative_part exp)
+    let raw : mul-finish 8388608 127 sign (positive_part exp) (negative_part exp)
         g known.args.rm packed.0 packed.1 known.args.fs =
-        grind only (default_tactic, fields, known.f32_pack_round_ex.ensures.value) in
+        grind only (default_tactic, fields, known.f32_mul_finish.ensures.value) in
     grind default_tactic
 
 -- When no carry bit is present, align the most significant one at k.
@@ -1019,3 +1019,47 @@ f64-f32_cvt_s_l_ex-returns known =
     grind (default_tactic, keep, two-pow-pos i, two-pow-lt-two-pow i 64,
            bit_and-two-pow-sub-one 1, bit_or-eq-zero_iff, high32, low32,
            pow-add 2 i 1, div-div-eq-div-mul x (2 ^ i) 2) steps 8000000
+
+pub f32_mul_finish-returns-then-exp-gt0 {𝓁} : needs.f32_mul_finish-returns-then-exp-gt0-goal {𝓁}
+unfolding mul-finish
+f32_mul_finish-returns-then-exp-gt0 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f64-f64_mul_finish-returns-then-exp-gt0 {𝓁} : needs.f64-f64_mul_finish-returns-then-exp-gt0-goal {𝓁}
+unfolding mul-finish
+f64-f64_mul_finish-returns-then-exp-gt0 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f32_mul_finish-returns-then-outward {𝓁} : needs.f32_mul_finish-returns-then-outward-goal {𝓁}
+unfolding mul-finish
+f32_mul_finish-returns-then-outward known =
+    let hi = (known.args.sign * 2147483648) % 4294967296 in
+    let bits = bit_or-eq-add hi 8388608 (bit_and-eq-zero 31 hi 8388608 (omega) (omega)) in
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f64-f64_mul_finish-returns-then-outward {𝓁} : needs.f64-f64_mul_finish-returns-then-outward-goal {𝓁}
+unfolding mul-finish
+f64-f64_mul_finish-returns-then-outward known =
+    let hi = (known.args.sign * 9223372036854775808) % 18446744073709551616 in
+    let bits = bit_or-eq-add hi 4503599627370496 (bit_and-eq-zero 63 hi 4503599627370496 (omega) (omega)) in
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f32_mul_finish-returns {𝓁} : needs.f32_mul_finish-returns-goal {𝓁}
+unfolding mul-finish
+f32_mul_finish-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f64-f64_mul_finish-returns {𝓁} : needs.f64-f64_mul_finish-returns-goal {𝓁}
+unfolding mul-finish
+f64-f64_mul_finish-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f32_mul_finish-returns-then-not-fs {𝓁} : needs.f32_mul_finish-returns-then-not-fs-goal {𝓁}
+unfolding mul-finish
+f32_mul_finish-returns-then-not-fs known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f64-f64_mul_finish-returns-then-not-fs {𝓁} : needs.f64-f64_mul_finish-returns-then-not-fs-goal {𝓁}
+unfolding mul-finish
+f64-f64_mul_finish-returns-then-not-fs known =
+    grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000

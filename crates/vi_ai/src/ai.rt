@@ -14,6 +14,7 @@
 //! - `N64_MiSTer/rtl/AI.vhd`
 //! - https://n64brew.dev/wiki/Audio_Interface
 #![dialect(Rust)]
+ghost { from native.List use get_or };
 
 use crate::vi::VI_NTSC_CPU_HZ;
 
@@ -48,6 +49,7 @@ pub const AI_VI_CLOCK_NTSC_HZ: u64 = 48_681_812;
 
 /// Map an AI MMIO byte offset (`0x00..=0x1F`) to register word index `0..=7`.
 pub fn ai_reg_index(offset: u32) -> u32
+    ensures { result ≡ (offset % 32) / 4 }
     ensures { result ≤ 7 }
     ensures { offset ≡ 0x0C → result ≡ 3 }
 {
@@ -56,6 +58,7 @@ pub fn ai_reg_index(offset: u32) -> u32
 
 /// Mask `addr` to a 24-bit 8-byte-aligned AI RDRAM address (`addr & 0x00FF_FFF8`).
 pub fn ai_align_addr(addr: u32) -> u32
+    ensures { result ≡ ((addr / 8) % 0x0020_0000) * 8 }
     ensures { (result % 8) ≡ 0 }
     ensures { result ≤ 0x00FF_FFF8 }
 {
@@ -64,6 +67,7 @@ pub fn ai_align_addr(addr: u32) -> u32
 
 /// Mask `len` to an 18-bit 8-byte-aligned AI DMA byte length (`len & 0x0003_FFF8`).
 pub fn ai_align_len(len: u32) -> u32
+    ensures { result ≡ ((len / 8) % 0x0000_8000) * 8 }
     ensures { (result % 8) ≡ 0 }
     ensures { result ≤ 0x0003_FFF8 }
     ensures { len < 8 → result ≡ 0 }
@@ -181,12 +185,17 @@ impl Ai {
     }
 
     /// Returns `true` iff `MI_INTR_AI` is currently latched.
-    pub fn irq_pending(&self) -> bool {
+    pub fn irq_pending(&self) -> bool
+        ensures { result ≡ self.now.ai_irq }
+    {
         self.ai_irq
     }
 
     /// Remaining byte length of the active FIFO head (`0` if FIFO is empty).
-    pub fn active_len(&self) -> u32 {
+    pub fn active_len(&self) -> u32
+        ensures { self.now.fifo_count ≡ 0 → result ≡ 0 }
+        ensures { self.now.fifo_count > 0 → result ≡ get_or self.now.fifo_len 0 0 }
+    {
         if self.fifo_count > 0 {
             self.fifo_len[0]
         } else {
@@ -195,7 +204,10 @@ impl Ai {
     }
 
     /// Current RDRAM address of the active FIFO head (`0` if FIFO is empty).
-    pub fn active_addr(&self) -> u32 {
+    pub fn active_addr(&self) -> u32
+        ensures { self.now.fifo_count ≡ 0 → result ≡ 0 }
+        ensures { self.now.fifo_count > 0 → result ≡ get_or self.now.fifo_addr 0 0 }
+    {
         if self.fifo_count > 0 {
             self.fifo_addr[0]
         } else {
@@ -213,6 +225,7 @@ impl Ai {
 
     /// Atomically consume and clear the latched `ai_irq` flag.
     pub fn take_irq(&mut self) -> bool
+        ensures { result ≡ self.old.ai_irq }
         ensures { self.new.ai_irq ≡ false }
         ensures { self.new.fifo_count ≡ self.old.fifo_count }
     {
@@ -226,7 +239,14 @@ impl Ai {
     /// - bit 30 = `dma_busy` (`fifo_count > 0`)
     /// - bit 25 = `dma_enabled`
     /// - bit  0 = `fifo_full` (`fifo_count == 2`)
-    pub fn read_status(&self) -> u32 {
+    pub fn read_status(&self) -> u32
+        ensures { self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ false → result ≡ 0x00000000 }
+        ensures { self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ true → result ≡ 0x02000000 }
+        ensures { self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ false → result ≡ 0x40000000 }
+        ensures { self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ true → result ≡ 0x42000000 }
+        ensures { self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ false → result ≡ 0xC0000001 }
+        ensures { self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ true → result ≡ 0xC2000001 }
+    {
         let mut s: u32 = 0;
         if self.fifo_count >= 2 {
             s |= AI_STATUS_FIFO_FULL | AI_STATUS_FIFO_FULL_LO;
@@ -244,7 +264,16 @@ impl Ai {
     ///
     /// Reading `AI_STATUS` (`0x0C`) returns status bits; all other offsets return
     /// remaining bytes of the active FIFO head (`0` when empty), matching hardware.
-    pub fn read_mmio(&self, offset: u32) -> u32 {
+    pub fn read_mmio(&self, offset: u32) -> u32
+        ensures { ¬((offset % 32) / 4 ≡ 3) → self.now.fifo_count ≡ 0 → result ≡ 0 }
+        ensures { ¬((offset % 32) / 4 ≡ 3) → self.now.fifo_count > 0 → result ≡ get_or self.now.fifo_len 0 0 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ false → result ≡ 0x00000000 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ true → result ≡ 0x02000000 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ false → result ≡ 0x40000000 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ true → result ≡ 0x42000000 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ false → result ≡ 0xC0000001 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ true → result ≡ 0xC2000001 }
+    {
         match ai_reg_index(offset) {
             3 => self.read_status(),
             _ => self.active_len(),
@@ -256,6 +285,11 @@ impl Ai {
     /// Returns `true` if enqueued. When FIFO transitions `0 -> 1`, begins active
     /// transfer and latches `ai_irq = true` (`MI_INTR_AI`). Preserves `fifo_count <= 2`.
     pub fn enqueue(&mut self, raw_len: u32) -> bool
+        ensures { self.old.fifo_count < 2 → (raw_len / 8) % 0x8000 > 0 → result ≡ true }
+        ensures { (raw_len / 8) % 0x8000 ≡ 0 → result ≡ false }
+        ensures { result ≡ true → self.new.fifo_count ≡ self.old.fifo_count + 1 }
+        ensures { result ≡ true → self.old.fifo_count ≡ 0 → self.new.ai_irq ≡ true }
+        ensures { result ≡ false → self.new.ai_irq ≡ self.old.ai_irq }
         ensures { self.new.fifo_count ≤ 2 }
         ensures { raw_len ≡ 0 → self.new.ai_irq ≡ self.old.ai_irq }
         ensures { raw_len ≡ 0 → result ≡ false }
@@ -289,6 +323,9 @@ impl Ai {
     /// Writing ANY value to `AI_STATUS` (`0x0C`) clears `ai_irq` (`MI_INTR_AI`).
     /// Preserves `fifo_count <= 2` across every MMIO register write.
     pub fn write_mmio(&mut self, offset: u32, val: u32)
+        ensures { (offset % 32) / 4 ≡ 3 → self.new.ai_irq ≡ false }
+        ensures { ¬((offset % 32) / 4 ≡ 1) → ¬((offset % 32) / 4 ≡ 3) → self.new.ai_irq ≡ self.old.ai_irq }
+        ensures { (offset % 32) / 4 ≡ 0 → self.new.next_addr ≡ ((val / 8) % 0x0020_0000) * 8 }
         ensures { offset ≡ 0x0C → self.new.ai_irq ≡ false }
         ensures { self.new.fifo_count ≤ 2 }
     {

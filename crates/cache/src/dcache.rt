@@ -117,7 +117,17 @@ pub fn dcache_ensure_line_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, pa
     dcache_ensure_line_vi_mi(cache, rdram, vaddr, paddr, &mut mode);
 }
 
-pub fn dcache_ensure_line_vi_mi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32, mode: &mut u32) {
+pub fn dcache_ensure_line_vi_mi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32, mode: &mut u32)
+    ensures { length cache.new.dcache ≡ length cache.old.dcache × length cache.new.icache ≡ length cache.old.icache }
+    ensures { cache.new.icache ≡ cache.old.icache }
+    ensures { ((vaddr % 4294967296) / 16) % 512 ≥ length cache.old.dcache → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+    ensures {
+        ((vaddr % 4294967296) / 16) % 512 < length cache.old.dcache →
+        (before : _) → get_elem? cache.old.dcache (((vaddr % 4294967296) / 16) % 512) ≡ Some before →
+        before.valid ≡ true × before.tag ≡ paddr / 4096 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old
+    }
+{
     let idx = dcache_index(vaddr as u32);
     let tag = dcache_tag(paddr);
     if idx >= cache.dcache.len() {

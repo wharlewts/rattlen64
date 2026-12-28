@@ -11,6 +11,7 @@
 //! - https://n64brew.dev/wiki/Reality_Signal_Processor
 //! - https://n64brew.dev/wiki/Reality_Display_Processor
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 /// MIPS Interface (MI) registers at physical 0x0430_0000.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,7 +23,12 @@ pub struct MiRegs {
 }
 
 impl MiRegs {
-    pub fn new() -> MiRegs {
+    pub fn new() -> MiRegs
+        ensures { result.mode ≡ 0 }
+        ensures { result.version ≡ 0x0202_0102 }
+        ensures { result.intr ≡ 0 }
+        ensures { result.mask ≡ 0 }
+    {
         MiRegs {
             mode: 0,
             // Standard N64 RCP revision ID (https://n64brew.dev/wiki/MIPS_Interface)
@@ -32,7 +38,17 @@ impl MiRegs {
         }
     }
 
-    pub fn read(&self, offset: u32) -> u32 {
+    pub fn read(&self, offset: u32) -> u32
+        ensures { bit_and offset 0x0F ≡ 0x00 → result ≡ self.now.mode }
+        ensures { bit_and offset 0x0F ≡ 0x04 → result ≡ self.now.version }
+        ensures { bit_and offset 0x0F ≡ 0x08 → result ≡ self.now.intr }
+        ensures { bit_and offset 0x0F ≡ 0x0C → result ≡ self.now.mask }
+        ensures {
+            ¬(bit_and offset 0x0F ≡ 0x00) → ¬(bit_and offset 0x0F ≡ 0x04) →
+            ¬(bit_and offset 0x0F ≡ 0x08) → ¬(bit_and offset 0x0F ≡ 0x0C) →
+            result ≡ 0
+        }
+    {
         match offset & 0x0F {
             0x00 => self.mode,
             0x04 => self.version,
@@ -42,7 +58,24 @@ impl MiRegs {
         }
     }
 
-    pub fn write(&mut self, offset: u32, val: u32) {
+    pub fn write(&mut self, offset: u32, val: u32)
+        ensures { self.new.version ≡ self.old.version }
+        ensures { bit_and offset 15 ≡ 0 → ¬(bit_and val 0x800 ≡ 0) → self.new.intr ≡ bit_and self.old.intr 0xFFFF_FFDF }
+        ensures { ¬(bit_and offset 15 ≡ 0) → self.new.intr ≡ self.old.intr }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 0 → self.new.mask ≡ self.old.mask }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 1 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFFE }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 2 → self.new.mask ≡ bit_or self.old.mask 1 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 4 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFFD }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 8 → self.new.mask ≡ bit_or self.old.mask 2 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 16 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFFB }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 32 → self.new.mask ≡ bit_or self.old.mask 4 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 64 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFF7 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 128 → self.new.mask ≡ bit_or self.old.mask 8 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 256 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFEF }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 512 → self.new.mask ≡ bit_or self.old.mask 16 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 1024 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFDF }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 2048 → self.new.mask ≡ bit_or self.old.mask 32 }
+    {
         match offset & 0x0F {
             0x00 => self.write_mode(val),
             0x0C => self.write_mask(val),
@@ -50,7 +83,11 @@ impl MiRegs {
         }
     }
 
-    fn write_mode(&mut self, val: u32) {
+    fn write_mode(&mut self, val: u32)
+        ensures { bit_and val 0x800 ≡ 0 → self.new.intr ≡ self.old.intr }
+        ensures { ¬(bit_and val 0x800 ≡ 0) → self.new.intr ≡ bit_and self.old.intr 0xFFFF_FFDF }
+        ensures { self.new.version ≡ self.old.version }
+    {
         // https://n64brew.dev/wiki/MIPS_Interface and https://github.com/thelemmy/nemu64-test/pull/33
         // Only SetRepeat latches a new count. ClearRepeat preserves it, and
         // simultaneous set and clear leave both the latch and count alone.
@@ -66,7 +103,24 @@ impl MiRegs {
         if (val & (1 << 13)) != 0 { self.mode |= 1 << 9; }
     }
 
-    fn write_mask(&mut self, val: u32) {
+    fn write_mask(&mut self, val: u32)
+        ensures { val ≡ 0 → self.new.mask ≡ self.old.mask }
+        ensures { val ≡ 1 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFFE }
+        ensures { val ≡ 2 → self.new.mask ≡ bit_or self.old.mask 1 }
+        ensures { val ≡ 4 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFFD }
+        ensures { val ≡ 8 → self.new.mask ≡ bit_or self.old.mask 2 }
+        ensures { val ≡ 16 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFFB }
+        ensures { val ≡ 32 → self.new.mask ≡ bit_or self.old.mask 4 }
+        ensures { val ≡ 64 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFF7 }
+        ensures { val ≡ 128 → self.new.mask ≡ bit_or self.old.mask 8 }
+        ensures { val ≡ 256 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFEF }
+        ensures { val ≡ 512 → self.new.mask ≡ bit_or self.old.mask 16 }
+        ensures { val ≡ 1024 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFDF }
+        ensures { val ≡ 2048 → self.new.mask ≡ bit_or self.old.mask 32 }
+        ensures { self.new.version ≡ self.old.version }
+        ensures { self.new.intr ≡ self.old.intr }
+        ensures { self.new.mode ≡ self.old.mode }
+    {
         if (val & (1 << 0)) != 0 { self.mask &= !(1 << 0); }
         if (val & (1 << 1)) != 0 { self.mask |= 1 << 0; }
         if (val & (1 << 2)) != 0 { self.mask &= !(1 << 1); }
@@ -103,7 +157,23 @@ pub struct PiRegs {
 }
 
 impl PiRegs {
-    pub fn new() -> PiRegs {
+    pub fn new() -> PiRegs
+        ensures { result.dram_addr ≡ 0 }
+        ensures { result.cart_addr ≡ 0 }
+        ensures { result.rd_len ≡ 0 }
+        ensures { result.wr_len ≡ 0 }
+        ensures { result.status ≡ 0 }
+        ensures { result.io_latch ≡ 0 }
+        ensures { result.io_busy_ticks ≡ 0 }
+        ensures { result.bsd_dom1_lat ≡ 0 }
+        ensures { result.bsd_dom1_pwd ≡ 0 }
+        ensures { result.bsd_dom1_pgs ≡ 0 }
+        ensures { result.bsd_dom1_rls ≡ 0 }
+        ensures { result.bsd_dom2_lat ≡ 0 }
+        ensures { result.bsd_dom2_pwd ≡ 0 }
+        ensures { result.bsd_dom2_pgs ≡ 0 }
+        ensures { result.bsd_dom2_rls ≡ 0 }
+    {
         PiRegs {
             dram_addr: 0,
             cart_addr: 0,
@@ -123,7 +193,30 @@ impl PiRegs {
         }
     }
 
-    pub fn read(&self, offset: u32) -> u32 {
+    pub fn read(&self, offset: u32) -> u32
+        ensures { bit_and offset 0x3F ≡ 0x00 → result ≡ self.now.dram_addr }
+        ensures { bit_and offset 0x3F ≡ 0x04 → result ≡ self.now.cart_addr }
+        ensures { bit_and offset 0x3F ≡ 0x08 → result ≡ self.now.rd_len }
+        ensures { bit_and offset 0x3F ≡ 0x0C → result ≡ self.now.wr_len }
+        ensures { bit_and offset 0x3F ≡ 0x10 → result ≡ self.now.status }
+        ensures { bit_and offset 0x3F ≡ 0x14 → result ≡ self.now.bsd_dom1_lat }
+        ensures { bit_and offset 0x3F ≡ 0x18 → result ≡ self.now.bsd_dom1_pwd }
+        ensures { bit_and offset 0x3F ≡ 0x1C → result ≡ self.now.bsd_dom1_pgs }
+        ensures { bit_and offset 0x3F ≡ 0x20 → result ≡ self.now.bsd_dom1_rls }
+        ensures { bit_and offset 0x3F ≡ 0x24 → result ≡ self.now.bsd_dom2_lat }
+        ensures { bit_and offset 0x3F ≡ 0x28 → result ≡ self.now.bsd_dom2_pwd }
+        ensures { bit_and offset 0x3F ≡ 0x2C → result ≡ self.now.bsd_dom2_pgs }
+        ensures { bit_and offset 0x3F ≡ 0x30 → result ≡ self.now.bsd_dom2_rls }
+        ensures {
+            ¬(bit_and offset 0x3F ≡ 0x00) → ¬(bit_and offset 0x3F ≡ 0x04) →
+            ¬(bit_and offset 0x3F ≡ 0x08) → ¬(bit_and offset 0x3F ≡ 0x0C) →
+            ¬(bit_and offset 0x3F ≡ 0x10) → ¬(bit_and offset 0x3F ≡ 0x14) →
+            ¬(bit_and offset 0x3F ≡ 0x18) → ¬(bit_and offset 0x3F ≡ 0x1C) →
+            ¬(bit_and offset 0x3F ≡ 0x20) → ¬(bit_and offset 0x3F ≡ 0x24) →
+            ¬(bit_and offset 0x3F ≡ 0x28) → ¬(bit_and offset 0x3F ≡ 0x2C) →
+            ¬(bit_and offset 0x3F ≡ 0x30) → result ≡ 0
+        }
+    {
         match offset & 0x3F {
             0x00 => self.dram_addr,
             0x04 => self.cart_addr,
@@ -142,7 +235,27 @@ impl PiRegs {
         }
     }
 
-    pub fn write(&mut self, offset: u32, val: u32) {
+    pub fn write(&mut self, offset: u32, val: u32)
+        ensures { bit_and offset 0x3F ≡ 0x00 → self.new.dram_addr ≡ bit_and val 0x00FF_FFFE }
+        ensures { bit_and offset 0x3F ≡ 0x04 → self.new.cart_addr ≡ bit_and val 0xFFFF_FFFE }
+        ensures { bit_and offset 0x3F ≡ 0x08 → self.new.rd_len ≡ bit_and val 0x00FF_FFFF }
+        ensures { bit_and offset 0x3F ≡ 0x0C → self.new.wr_len ≡ bit_and val 0x00FF_FFFF }
+        ensures { bit_and offset 0x3F ≡ 0x14 → self.new.bsd_dom1_lat ≡ bit_and val 0xFF }
+        ensures { bit_and offset 0x3F ≡ 0x18 → self.new.bsd_dom1_pwd ≡ bit_and val 0xFF }
+        ensures { bit_and offset 0x3F ≡ 0x1C → self.new.bsd_dom1_pgs ≡ bit_and val 0x0F }
+        ensures { bit_and offset 0x3F ≡ 0x20 → self.new.bsd_dom1_rls ≡ bit_and val 0x03 }
+        ensures { bit_and offset 0x3F ≡ 0x24 → self.new.bsd_dom2_lat ≡ bit_and val 0xFF }
+        ensures { bit_and offset 0x3F ≡ 0x28 → self.new.bsd_dom2_pwd ≡ bit_and val 0xFF }
+        ensures { bit_and offset 0x3F ≡ 0x2C → self.new.bsd_dom2_pgs ≡ bit_and val 0x0F }
+        ensures { bit_and offset 0x3F ≡ 0x30 → self.new.bsd_dom2_rls ≡ bit_and val 0x03 }
+        ensures { bit_and offset 63 ≡ 16 → bit_and val 1 ≡ 0 → bit_and val 2 ≡ 0 → self.new.status ≡ self.old.status }
+        ensures { bit_and offset 63 ≡ 16 → ¬(bit_and val 1 ≡ 0) → bit_and val 2 ≡ 0 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFC }
+        ensures { bit_and offset 63 ≡ 16 → bit_and val 1 ≡ 0 → ¬(bit_and val 2 ≡ 0) → self.new.status ≡ bit_and self.old.status 0xFFFF_FFF7 }
+        ensures {
+            bit_and offset 63 ≡ 16 → ¬(bit_and val 1 ≡ 0) →
+            ¬(bit_and val 2 ≡ 0) → self.new.status ≡ bit_and (bit_and self.old.status 0xFFFF_FFFC) 0xFFFF_FFF7
+        }
+    {
         match offset & 0x3F {
             0x00 => self.dram_addr = val & 0x00FF_FFFE,
             0x04 => self.cart_addr = val & 0xFFFF_FFFE,
@@ -177,7 +290,14 @@ pub struct RiRegs {
 }
 
 impl RiRegs {
-    pub fn new() -> RiRegs {
+    pub fn new() -> RiRegs
+        ensures { result.mode ≡ 0x0E }
+        ensures { result.config ≡ 0x40 }
+        ensures { result.current_load ≡ 0 }
+        ensures { result.select ≡ 0x14 }
+        ensures { result.refresh ≡ 0x0006_3634 }
+        ensures { result.latency ≡ 0 }
+    {
         RiRegs {
             mode: 0x0E,
             config: 0x40,
@@ -188,7 +308,20 @@ impl RiRegs {
         }
     }
 
-    pub fn read(&self, offset: u32) -> u32 {
+    pub fn read(&self, offset: u32) -> u32
+        ensures { bit_and offset 0x1F ≡ 0x00 → result ≡ self.now.mode }
+        ensures { bit_and offset 0x1F ≡ 0x04 → result ≡ self.now.config }
+        ensures { bit_and offset 0x1F ≡ 0x08 → result ≡ self.now.current_load }
+        ensures { bit_and offset 0x1F ≡ 0x0C → result ≡ self.now.select }
+        ensures { bit_and offset 0x1F ≡ 0x10 → result ≡ self.now.refresh }
+        ensures { bit_and offset 0x1F ≡ 0x14 → result ≡ self.now.latency }
+        ensures {
+            ¬(bit_and offset 0x1F ≡ 0x00) → ¬(bit_and offset 0x1F ≡ 0x04) →
+            ¬(bit_and offset 0x1F ≡ 0x08) → ¬(bit_and offset 0x1F ≡ 0x0C) →
+            ¬(bit_and offset 0x1F ≡ 0x10) → ¬(bit_and offset 0x1F ≡ 0x14) →
+            result ≡ 0
+        }
+    {
         match offset & 0x1F {
             0x00 => self.mode,
             0x04 => self.config,
@@ -200,7 +333,14 @@ impl RiRegs {
         }
     }
 
-    pub fn write(&mut self, offset: u32, val: u32) {
+    pub fn write(&mut self, offset: u32, val: u32)
+        ensures { bit_and offset 0x1F ≡ 0x00 → self.new.mode ≡ bit_and val 0x0F }
+        ensures { bit_and offset 0x1F ≡ 0x04 → self.new.config ≡ bit_and val 0x7F }
+        ensures { bit_and offset 0x1F ≡ 0x08 → self.new.current_load ≡ val }
+        ensures { bit_and offset 0x1F ≡ 0x0C → self.new.select ≡ bit_and val 0x7F }
+        ensures { bit_and offset 0x1F ≡ 0x10 → self.new.refresh ≡ bit_and val 0x0007_FFFF }
+        ensures { bit_and offset 0x1F ≡ 0x14 → self.new.latency ≡ bit_and val 0x0F }
+    {
         match offset & 0x1F {
             0x00 => self.mode = val & 0x0F,
             0x04 => self.config = val & 0x7F,
@@ -223,7 +363,12 @@ pub struct SiRegs {
 }
 
 impl SiRegs {
-    pub fn new() -> SiRegs {
+    pub fn new() -> SiRegs
+        ensures { result.dram_addr ≡ 0 }
+        ensures { result.pif_ad_rd64b ≡ 0 }
+        ensures { result.pif_ad_wr64b ≡ 0 }
+        ensures { result.status ≡ 0 }
+    {
         SiRegs {
             dram_addr: 0,
             pif_ad_rd64b: 0,
@@ -232,7 +377,17 @@ impl SiRegs {
         }
     }
 
-    pub fn read(&self, offset: u32) -> u32 {
+    pub fn read(&self, offset: u32) -> u32
+        ensures { bit_and offset 0x1F ≡ 0x00 → result ≡ self.now.dram_addr }
+        ensures { bit_and offset 0x1F ≡ 0x04 → result ≡ self.now.pif_ad_rd64b }
+        ensures { bit_and offset 0x1F ≡ 0x10 → result ≡ self.now.pif_ad_wr64b }
+        ensures { bit_and offset 0x1F ≡ 0x18 → result ≡ self.now.status }
+        ensures {
+            ¬(bit_and offset 0x1F ≡ 0x00) → ¬(bit_and offset 0x1F ≡ 0x04) →
+            ¬(bit_and offset 0x1F ≡ 0x10) → ¬(bit_and offset 0x1F ≡ 0x18) →
+            result ≡ 0
+        }
+    {
         match offset & 0x1F {
             0x00 => self.dram_addr,
             0x04 => self.pif_ad_rd64b,
@@ -242,7 +397,12 @@ impl SiRegs {
         }
     }
 
-    pub fn write(&mut self, offset: u32, val: u32) {
+    pub fn write(&mut self, offset: u32, val: u32)
+        ensures { bit_and offset 0x1F ≡ 0x00 → self.new.dram_addr ≡ bit_and val 0x00FF_FFFF }
+        ensures { bit_and offset 0x1F ≡ 0x04 → self.new.pif_ad_rd64b ≡ val }
+        ensures { bit_and offset 0x1F ≡ 0x10 → self.new.pif_ad_wr64b ≡ val }
+        ensures { bit_and offset 31 ≡ 24 → self.new.status ≡ bit_and self.old.status 0xFFFF_EFFF }
+    {
         match offset & 0x1F {
             0x00 => self.dram_addr = val & 0x00FF_FFFF,
             0x04 => self.pif_ad_rd64b = val,
@@ -273,7 +433,22 @@ pub struct ViRegs {
 }
 
 impl ViRegs {
-    pub fn new() -> ViRegs {
+    pub fn new() -> ViRegs
+        ensures { result.ctrl ≡ 0 }
+        ensures { result.origin ≡ 0 }
+        ensures { result.width ≡ 0 }
+        ensures { result.v_intr ≡ 0x03FF }
+        ensures { result.v_current ≡ 0 }
+        ensures { result.burst ≡ 0 }
+        ensures { result.v_sync ≡ 0 }
+        ensures { result.h_sync ≡ 0 }
+        ensures { result.h_sync_leap ≡ 0 }
+        ensures { result.h_video ≡ 0 }
+        ensures { result.v_video ≡ 0 }
+        ensures { result.v_burst ≡ 0 }
+        ensures { result.x_scale ≡ 0 }
+        ensures { result.y_scale ≡ 0 }
+    {
         ViRegs {
             ctrl: 0,
             origin: 0,
@@ -292,7 +467,32 @@ impl ViRegs {
         }
     }
 
-    pub fn read(&self, offset: u32) -> u32 {
+    pub fn read(&self, offset: u32) -> u32
+        ensures { bit_and offset 0x3F ≡ 0x00 → result ≡ self.now.ctrl }
+        ensures { bit_and offset 0x3F ≡ 0x04 → result ≡ self.now.origin }
+        ensures { bit_and offset 0x3F ≡ 0x08 → result ≡ self.now.width }
+        ensures { bit_and offset 0x3F ≡ 0x0C → result ≡ self.now.v_intr }
+        ensures { bit_and offset 0x3F ≡ 0x10 → result ≡ self.now.v_current }
+        ensures { bit_and offset 0x3F ≡ 0x14 → result ≡ self.now.burst }
+        ensures { bit_and offset 0x3F ≡ 0x18 → result ≡ self.now.v_sync }
+        ensures { bit_and offset 0x3F ≡ 0x1C → result ≡ self.now.h_sync }
+        ensures { bit_and offset 0x3F ≡ 0x20 → result ≡ self.now.h_sync_leap }
+        ensures { bit_and offset 0x3F ≡ 0x24 → result ≡ self.now.h_video }
+        ensures { bit_and offset 0x3F ≡ 0x28 → result ≡ self.now.v_video }
+        ensures { bit_and offset 0x3F ≡ 0x2C → result ≡ self.now.v_burst }
+        ensures { bit_and offset 0x3F ≡ 0x30 → result ≡ self.now.x_scale }
+        ensures { bit_and offset 0x3F ≡ 0x34 → result ≡ self.now.y_scale }
+        ensures {
+            ¬(bit_and offset 0x3F ≡ 0x00) → ¬(bit_and offset 0x3F ≡ 0x04) →
+            ¬(bit_and offset 0x3F ≡ 0x08) → ¬(bit_and offset 0x3F ≡ 0x0C) →
+            ¬(bit_and offset 0x3F ≡ 0x10) → ¬(bit_and offset 0x3F ≡ 0x14) →
+            ¬(bit_and offset 0x3F ≡ 0x18) → ¬(bit_and offset 0x3F ≡ 0x1C) →
+            ¬(bit_and offset 0x3F ≡ 0x20) → ¬(bit_and offset 0x3F ≡ 0x24) →
+            ¬(bit_and offset 0x3F ≡ 0x28) → ¬(bit_and offset 0x3F ≡ 0x2C) →
+            ¬(bit_and offset 0x3F ≡ 0x30) → ¬(bit_and offset 0x3F ≡ 0x34) →
+            result ≡ 0
+        }
+    {
         match offset & 0x3F {
             0x00 => self.ctrl,
             0x04 => self.origin,
@@ -312,7 +512,22 @@ impl ViRegs {
         }
     }
 
-    pub fn write(&mut self, offset: u32, val: u32) {
+    pub fn write(&mut self, offset: u32, val: u32)
+        ensures { bit_and offset 0x3F ≡ 0x00 → self.new.ctrl ≡ val }
+        ensures { bit_and offset 0x3F ≡ 0x04 → self.new.origin ≡ bit_and val 0x00FF_FFFF }
+        ensures { bit_and offset 0x3F ≡ 0x08 → self.new.width ≡ bit_and val 0x0FFF }
+        ensures { bit_and offset 0x3F ≡ 0x0C → self.new.v_intr ≡ bit_and val 0x03FF }
+        ensures { bit_and offset 0x3F ≡ 0x10 → self.new.v_current ≡ 0 }
+        ensures { bit_and offset 0x3F ≡ 0x14 → self.new.burst ≡ val }
+        ensures { bit_and offset 0x3F ≡ 0x18 → self.new.v_sync ≡ bit_and val 0x03FF }
+        ensures { bit_and offset 0x3F ≡ 0x1C → self.new.h_sync ≡ val }
+        ensures { bit_and offset 0x3F ≡ 0x20 → self.new.h_sync_leap ≡ val }
+        ensures { bit_and offset 0x3F ≡ 0x24 → self.new.h_video ≡ val }
+        ensures { bit_and offset 0x3F ≡ 0x28 → self.new.v_video ≡ val }
+        ensures { bit_and offset 0x3F ≡ 0x2C → self.new.v_burst ≡ val }
+        ensures { bit_and offset 0x3F ≡ 0x30 → self.new.x_scale ≡ val }
+        ensures { bit_and offset 0x3F ≡ 0x34 → self.new.y_scale ≡ val }
+    {
         match offset & 0x3F {
             0x00 => self.ctrl = val,
             0x04 => self.origin = val & 0x00FF_FFFF,
@@ -345,7 +560,14 @@ pub struct AiRegs {
 }
 
 impl AiRegs {
-    pub fn new() -> AiRegs {
+    pub fn new() -> AiRegs
+        ensures { result.dram_addr ≡ 0 }
+        ensures { result.len ≡ 0 }
+        ensures { result.control ≡ 0 }
+        ensures { result.status ≡ 0 }
+        ensures { result.dacrate ≡ 0 }
+        ensures { result.bitrate ≡ 0 }
+    {
         AiRegs {
             dram_addr: 0,
             len: 0,
@@ -356,7 +578,11 @@ impl AiRegs {
         }
     }
 
-    pub fn read(&self, offset: u32) -> u32 {
+    pub fn read(&self, offset: u32) -> u32
+        ensures { bit_and offset 0x1F ≡ 0x04 → result ≡ self.now.len }
+        ensures { bit_and offset 0x1F ≡ 0x0C → result ≡ self.now.status }
+        ensures { ¬(bit_and offset 0x1F ≡ 0x04) → ¬(bit_and offset 0x1F ≡ 0x0C) → result ≡ 0 }
+    {
         match offset & 0x1F {
             0x04 => self.len,
             0x0C => self.status,
@@ -364,7 +590,14 @@ impl AiRegs {
         }
     }
 
-    pub fn write(&mut self, offset: u32, val: u32) {
+    pub fn write(&mut self, offset: u32, val: u32)
+        ensures { bit_and offset 0x1F ≡ 0x00 → self.new.dram_addr ≡ bit_and val 0x00FF_FFF8 }
+        ensures { bit_and offset 0x1F ≡ 0x04 → self.new.len ≡ bit_and val 0x0003_FFF8 }
+        ensures { bit_and offset 0x1F ≡ 0x08 → self.new.control ≡ bit_and val 0x01 }
+        ensures { bit_and offset 0x1F ≡ 0x10 → self.new.dacrate ≡ bit_and val 0x3FFF }
+        ensures { bit_and offset 0x1F ≡ 0x14 → self.new.bitrate ≡ bit_and val 0x0F }
+        ensures { bit_and offset 31 ≡ 12 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFE }
+    {
         match offset & 0x1F {
             0x00 => self.dram_addr = val & 0x00FF_FFF8,
             0x04 => self.len = val & 0x0003_FFF8,
@@ -397,7 +630,19 @@ pub struct SpRegs {
 }
 
 impl SpRegs {
-    pub fn new() -> SpRegs {
+    pub fn new() -> SpRegs
+        ensures { result.current_mem ≡ 0 }
+        ensures { result.current_dram ≡ 0 }
+        ensures { result.mem_addr ≡ 0 }
+        ensures { result.dram_addr ≡ 0 }
+        ensures { result.rd_len ≡ 0 }
+        ensures { result.wr_len ≡ 0 }
+        ensures { result.status ≡ 0x0000_0001 }
+        ensures { result.dma_full ≡ 0 }
+        ensures { result.dma_busy ≡ 0 }
+        ensures { result.semaphore ≡ 0 }
+        ensures { result.pc ≡ 0 }
+    {
         SpRegs {
             current_mem: 0,
             current_dram: 0,
@@ -433,7 +678,25 @@ impl SpRegs {
         self.dma_full = 0;
     }
 
-    pub fn read(&self, phys: u32) -> u32 {
+    pub fn read(&self, phys: u32) -> u32
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x00 → result ≡ self.now.current_mem }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x04 → result ≡ self.now.current_dram }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x08 → result ≡ self.now.rd_len }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x0C → result ≡ self.now.wr_len }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x10 → result ≡ self.now.status }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x14 → result ≡ self.now.dma_full }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x18 → result ≡ self.now.dma_busy }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x1C → result ≡ self.now.semaphore }
+        ensures { bit_and phys 0x000C_0000 ≡ 0x0008_0000 → bit_and phys 31 ≡ 0 → result ≡ bit_and self.now.pc 0x0FFC }
+        ensures { bit_and phys 0x000C_0000 ≡ 0x0008_0000 → ¬(bit_and phys 31 ≡ 0) → result ≡ 0 }
+        ensures {
+            ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → ¬(bit_and phys 0x1F ≡ 0x00) →
+            ¬(bit_and phys 0x1F ≡ 0x04) → ¬(bit_and phys 0x1F ≡ 0x08) →
+            ¬(bit_and phys 0x1F ≡ 0x0C) → ¬(bit_and phys 0x1F ≡ 0x10) →
+            ¬(bit_and phys 0x1F ≡ 0x14) → ¬(bit_and phys 0x1F ≡ 0x18) →
+            ¬(bit_and phys 0x1F ≡ 0x1C) → result ≡ 0
+        }
+    {
         if (phys & 0x000C_0000) == 0x0008_0000 {
             if (phys & 0x1F) == 0x00 {
                 return self.pc & 0x0FFC;
@@ -453,7 +716,14 @@ impl SpRegs {
         }
     }
 
-    pub fn write(&mut self, phys: u32, val: u32) {
+    pub fn write(&mut self, phys: u32, val: u32)
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x00 → self.new.mem_addr ≡ bit_and val 0x1FFF }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x04 → self.new.dram_addr ≡ bit_and val 0x00FF_FFFF }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x08 → self.new.rd_len ≡ val }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x0C → self.new.wr_len ≡ val }
+        ensures { ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x1C → self.new.semaphore ≡ 0 }
+        ensures { bit_and phys 0x000C_0000 ≡ 0x0008_0000 → bit_and phys 31 ≡ 0 → self.new.pc ≡ bit_and val 0x0FFC }
+    {
         if (phys & 0x000C_0000) == 0x0008_0000 {
             if (phys & 0x1F) == 0x00 {
                 self.pc = val & 0x0FFC;
@@ -507,7 +777,19 @@ pub struct DpRegs {
 }
 
 impl DpRegs {
-    pub fn new() -> DpRegs {
+    pub fn new() -> DpRegs
+        ensures { result.start ≡ 0 }
+        ensures { result.end ≡ 0 }
+        ensures { result.current ≡ 0 }
+        ensures { result.status ≡ 0x0080 }
+        ensures { result.clock ≡ 0 }
+        ensures { result.bufbusy ≡ 0 }
+        ensures { result.pipebusy ≡ 0 }
+        ensures { result.tmem ≡ 0 }
+        ensures { result.fb_addr ≡ 0 }
+        ensures { result.fb_width ≡ 0 }
+        ensures { result.fill_color ≡ 0 }
+    {
         DpRegs {
             start: 0,
             end: 0,
@@ -524,7 +806,23 @@ impl DpRegs {
         }
     }
 
-    pub fn read(&self, offset: u32) -> u32 {
+    pub fn read(&self, offset: u32) -> u32
+        ensures { bit_and offset 0x1F ≡ 0x00 → result ≡ self.now.start }
+        ensures { bit_and offset 0x1F ≡ 0x04 → result ≡ self.now.end }
+        ensures { bit_and offset 0x1F ≡ 0x08 → result ≡ self.now.current }
+        ensures { bit_and offset 0x1F ≡ 0x0C → result ≡ self.now.status }
+        ensures { bit_and offset 0x1F ≡ 0x10 → result ≡ self.now.clock }
+        ensures { bit_and offset 0x1F ≡ 0x14 → result ≡ self.now.bufbusy }
+        ensures { bit_and offset 0x1F ≡ 0x18 → result ≡ self.now.pipebusy }
+        ensures { bit_and offset 0x1F ≡ 0x1C → result ≡ self.now.tmem }
+        ensures {
+            ¬(bit_and offset 0x1F ≡ 0x00) → ¬(bit_and offset 0x1F ≡ 0x04) →
+            ¬(bit_and offset 0x1F ≡ 0x08) → ¬(bit_and offset 0x1F ≡ 0x0C) →
+            ¬(bit_and offset 0x1F ≡ 0x10) → ¬(bit_and offset 0x1F ≡ 0x14) →
+            ¬(bit_and offset 0x1F ≡ 0x18) → ¬(bit_and offset 0x1F ≡ 0x1C) →
+            result ≡ 0
+        }
+    {
         match offset & 0x1F {
             0x00 => self.start,
             0x04 => self.end,
@@ -538,7 +836,11 @@ impl DpRegs {
         }
     }
 
-    pub fn write(&mut self, offset: u32, val: u32) {
+    pub fn write(&mut self, offset: u32, val: u32)
+        ensures { bit_and offset 31 ≡ 0 → bit_and self.old.status 1024 ≡ 0 → self.new.start ≡ bit_and val 0x00FF_FFF8 }
+        ensures { bit_and offset 31 ≡ 4 → self.new.end ≡ bit_and val 0x00FF_FFF8 }
+        ensures { bit_and offset 31 ≡ 4 → ¬(bit_and self.old.status 1024 ≡ 0) → self.new.current ≡ self.old.start }
+    {
         match offset & 0x1F {
             0x00 => {
                 if (self.status & 0x0400) == 0 {

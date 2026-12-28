@@ -15,6 +15,8 @@
 //! - https://github.com/ares-emulator/ares/blob/master/ares/n64/cpu/interpreter-fpu.cpp
 #![dialect(Rust)]
 
+ghost { from native.List use get_or, set };
+ghost { from Prim.Native.Nat use bit_and, bit_or, bit_xor };
 use crate::{cop0, Cpu};
 use rattlen64_bits::{
     f32_abs, f32_add_ex, f32_cmp_cond, f32_cvt_l_s_ex, f32_cvt_s_l_ex, f32_cvt_s_w_ex,
@@ -23,7 +25,7 @@ use rattlen64_bits::{
     f64_cvt_d_w, f64_cvt_l_d_ex, f64_cvt_s_d_ex, f64_cvt_w_d_ex, f64_div_ex, f64_is_nan,
     f64_is_snan, f64_is_subnormal, f64_mul_ex, f64_neg, f64_sqrt_ex, f64_sub_ex, mips_funct,
     mips_imm16, mips_opcode, mips_rd, mips_rs, mips_rt, mips_sa, sign_ext16, sign_ext32, F32_QNAN,
-    F64_QNAN, FP_EXC_E, FP_EXC_I, FP_EXC_O, FP_EXC_U, FP_EXC_V, FP_EXC_Z,
+    F64_QNAN, FP_EXC_E, FP_EXC_U, FP_EXC_V,
 };
 use rattlen64_bus::{kseg_to_phys, Bus};
 
@@ -48,12 +50,19 @@ fn raise_fpu_unimp(cpu: &mut Cpu, cur_pc: u64, was_ds: bool) {
     cpu.raise_exception(15, cur_pc, was_ds);
 }
 
-fn fr_mode(cpu: &Cpu) -> bool {
+fn fr_mode(cpu: &Cpu) -> bool
+    ensures { bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0 → result ≡ false }
+    ensures { ¬(bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0) → result ≡ true }
+{
     (cpu.cop0[cop0::COP0_STATUS] & 0x0400_0000) != 0
 }
 
 /// Read a 32-bit word from FPR `reg` for `MFC1`/`SWC1`, honoring `Status.FR`.
-pub fn read_fpr_u32(cpu: &Cpu, reg: u32) -> u32 {
+pub fn read_fpr_u32(cpu: &Cpu, reg: u32) -> u32
+    ensures { ¬(bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0) → result ≡ bit_and (get_or cpu.now.fpr (bit_and reg 31) 0) 0xFFFFFFFF }
+    ensures { bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0 → bit_and reg 1 ≡ 0 → result ≡ bit_and (get_or cpu.now.fpr (bit_and reg 30) 0) 0xFFFFFFFF }
+    ensures { bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0 → ¬(bit_and reg 1 ≡ 0) → result ≡ bit_and ((get_or cpu.now.fpr (bit_and reg 30) 0) / 4294967296) 0xFFFFFFFF }
+{
     if fr_mode(cpu) {
         let idx = (reg & 0x1F) as usize;
         if idx < 32 { (cpu.fpr[idx] & 0xFFFF_FFFF) as u32 } else { 0 }
@@ -70,7 +79,11 @@ pub fn read_fpr_u32(cpu: &Cpu, reg: u32) -> u32 {
 }
 
 /// Write a 32-bit word to FPR `reg` for `MTC1`/`LWC1`, honoring `Status.FR`.
-pub fn write_fpr_u32(cpu: &mut Cpu, reg: u32, val: u32) {
+pub fn write_fpr_u32(cpu: &mut Cpu, reg: u32, val: u32)
+    ensures { ¬(bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0) → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 31) (bit_or (bit_and (get_or cpu.old.fpr (bit_and reg 31) 0) 0xFFFFFFFF00000000) val) }
+    ensures { bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0 → bit_and reg 1 ≡ 0 → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 30) (bit_or (bit_and (get_or cpu.old.fpr (bit_and reg 30) 0) 0xFFFFFFFF00000000) val) }
+    ensures { bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0 → ¬(bit_and reg 1 ≡ 0) → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 30) (bit_or (bit_and (get_or cpu.old.fpr (bit_and reg 30) 0) 0xFFFFFFFF) (val * 4294967296)) }
+{
     if fr_mode(cpu) {
         let idx = (reg & 0x1F) as usize;
         if idx < 32 {
@@ -89,13 +102,19 @@ pub fn write_fpr_u32(cpu: &mut Cpu, reg: u32, val: u32) {
 }
 
 /// Read a 64-bit doubleword from FPR `reg` for `DMFC1`/`SDC1`, honoring `Status.FR`.
-pub fn read_fpr_u64(cpu: &Cpu, reg: u32) -> u64 {
+pub fn read_fpr_u64(cpu: &Cpu, reg: u32) -> u64
+    ensures { ¬(bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0) → result ≡ (get_or cpu.now.fpr (bit_and reg 31) 0) }
+    ensures { bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0 → result ≡ (get_or cpu.now.fpr (bit_and reg 30) 0) }
+{
     let idx = if fr_mode(cpu) { (reg & 0x1F) as usize } else { (reg & 0x1E) as usize };
     if idx < 32 { cpu.fpr[idx] } else { 0 }
 }
 
 /// Write a 64-bit doubleword to FPR `reg` for `DMTC1`/`LDC1`, honoring `Status.FR`.
-pub fn write_fpr_u64(cpu: &mut Cpu, reg: u32, val: u64) {
+pub fn write_fpr_u64(cpu: &mut Cpu, reg: u32, val: u64)
+    ensures { ¬(bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0) → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 31) val }
+    ensures { bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0 → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 30) val }
+{
     let idx = if fr_mode(cpu) { (reg & 0x1F) as usize } else { (reg & 0x1E) as usize };
     if idx < 32 {
         cpu.fpr[idx] = val;
@@ -142,7 +161,27 @@ fn write_fd_u64(cpu: &mut Cpu, fd: u32, val: u64) {
 
 /// Commit FPU exception causes to `FCSR`, raise `FPE` if unimplemented or enabled,
 /// else OR into `FCSR.flags`. Returns `true` iff result should be written to `fd`.
-fn commit_fpu_exc(cpu: &mut Cpu, exc: u32, cur_pc: u64, was_ds: bool) -> bool {
+fn commit_fpu_exc(cpu: &mut Cpu, exc: u32, cur_pc: u64, was_ds: bool) -> bool
+    ensures { cpu.new.fpr ≡ cpu.old.fpr × cpu.new.gpr ≡ cpu.old.gpr }
+    ensures { result ≡ false → cpu.new.exc_raised ≡ 15 }
+    ensures { result ≡ true → cpu.new.exc_raised ≡ cpu.old.exc_raised }
+    ensures {
+        let csr = cpu.old.fcsr in
+        let causes = bit_and exc 0x1F000 in
+        let raised = bit_or csr causes in
+        let enabled = bit_and causes (((bit_and csr 0xF80) * 32) % 0x100000000) in
+        let unimpl = (result ≡ false × cpu.new.fcsr ≡ bit_or csr 0x20000) in
+        let normal = (enabled ≡ 0 → result ≡ true × cpu.new.fcsr ≡ bit_or raised (causes / 1024))
+            × (0 < enabled → result ≡ false × cpu.new.fcsr ≡ raised) in
+        (0 < bit_and exc 0x20000 → unimpl)
+        × (bit_and exc 0x20000 ≡ 0 →
+            (bit_and exc 0x2000 ≡ 0 → normal)
+            × (0 < bit_and exc 0x2000 →
+                (bit_and csr 0x1000000 ≡ 0 → unimpl)
+                × (0 < bit_and csr 0x180 → unimpl)
+                × (0 < bit_and csr 0x1000000 → bit_and csr 0x180 ≡ 0 → normal)))
+    }
+{
     if (exc & FP_EXC_E) != 0 {
         cpu.fcsr |= FP_EXC_E;
         cpu.raise_exception(15, cur_pc, was_ds);
@@ -158,28 +197,16 @@ fn commit_fpu_exc(cpu: &mut Cpu, exc: u32, cur_pc: u64, was_ds: bool) -> bool {
         }
     }
     let causes = exc & 0x0001_F000;
+    // NEC VR43xx §7.2.4 p.214 https://hack64.net/docs/VR43XX.pdf
+    // A trapping operation commits causes but adds no sticky flags.
+    // Mixed O+I measured on warm multrap. Other opcodes remain unpinned.
+    let enables = (cpu.fcsr & 0x0000_0F80) << 5;
     cpu.fcsr |= causes;
-    let en = cpu.fcsr & 0x0000_0F80;
-    let mut trap = false;
-    if (causes & FP_EXC_V) != 0 {
-        if (en & 0x0800) != 0 { trap = true; } else { cpu.fcsr |= 0x0040; }
-    }
-    if (causes & FP_EXC_Z) != 0 {
-        if (en & 0x0400) != 0 { trap = true; } else { cpu.fcsr |= 0x0020; }
-    }
-    if (causes & FP_EXC_O) != 0 {
-        if (en & 0x0200) != 0 { trap = true; } else { cpu.fcsr |= 0x0010; }
-    }
-    if (causes & FP_EXC_U) != 0 {
-        if (en & 0x0100) != 0 { trap = true; } else { cpu.fcsr |= 0x0008; }
-    }
-    if (causes & FP_EXC_I) != 0 {
-        if (en & 0x0080) != 0 { trap = true; } else { cpu.fcsr |= 0x0004; }
-    }
-    if trap {
+    if (causes & enables) != 0 {
         cpu.raise_exception(15, cur_pc, was_ds);
         return false;
     }
+    cpu.fcsr |= causes >> 10;
     true
 }
 
@@ -312,6 +339,40 @@ fn finish_cmp(
     }
 }
 
+// Empirical VR4300 exact cancellation, warm ADD/SUB probes only.
+// https://n64brew.dev/wiki/COP1 • timing UNPINNED. FS controls the
+// directed result. U/I enables suppress both new causes without trapping.
+fn cancel_s(a: u32, b: u32, funct: u32, csr: u32) -> (bool, u32, u32)
+    ensures {
+        let mag = bit_and a 2147483647 in
+        let rm = bit_and csr 3 in
+        let active = (0 < bit_and csr 0x1000000 × 8388608 ≤ mag × mag < 218103808
+            × funct < 2 × (funct ≡ 0 → bit_xor a b ≡ 2147483648) × (funct ≡ 1 → a ≡ b)) in
+        (active → result.0 ≡ true)
+        × (result.0 ≡ true → active
+            × (rm ≡ 2 → result.1 ≡ 8388608)
+            × (rm ≡ 3 → result.1 ≡ 2155872256)
+            × (rm < 2 → result.1 ≡ 0)
+            × (bit_and csr 384 ≡ 0 → result.2 ≡ 12288)
+            × (0 < bit_and csr 384 → result.2 ≡ 0))
+    }
+{
+    let mag = a & 2147483647;
+    if (csr & 0x0100_0000) == 0 || mag < 8388608 || mag >= 218103808 {
+        return (false, 0, 0);
+    }
+    if (funct == 0 && (a ^ b) == 2147483648) || (funct == 1 && a == b) {
+        let value = match csr & 3 {
+            2 => 8388608,
+            3 => 2155872256,
+            _ => 0,
+        };
+        let causes = if (csr & 384) == 0 { 0x3000 } else { 0 };
+        return (true, value, causes);
+    }
+    (false, 0, 0)
+}
+
 /// Execute single-precision (`FMT_S = 0x10`) arithmetic & unary ops (`funct 0x00..0x07`).
 fn exec_fmt_s_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, b: u32, cur_pc: u64, was_ds: bool) {
     let rm = cpu.fcsr & 3;
@@ -322,6 +383,15 @@ fn exec_fmt_s_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, b: u32, cur_pc: 
     if chk == 2 {
         write_fd_u32(cpu, fd, F32_QNAN);
         return;
+    }
+    if funct <= 1 {
+        let (cancel, value, causes) = cancel_s(a, b, funct, cpu.fcsr);
+        if cancel {
+            if commit_fpu_exc(cpu, causes, cur_pc, was_ds) {
+                write_fd_u32(cpu, fd, value);
+            }
+            return;
+        }
     }
     let (res, exc) = match funct {
         0x00 => f32_add_ex(a, b, rm, fs_bit),
@@ -406,6 +476,40 @@ fn exec_fmt_s(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool) {
     }
 }
 
+// Empirical VR4300 exact cancellation, warm ADD/SUB probes only.
+// https://n64brew.dev/wiki/COP1 • timing UNPINNED. FS controls the
+// directed result. U/I enables suppress both new causes without trapping.
+fn cancel_d(a: u64, b: u64, funct: u32, csr: u32) -> (bool, u64, u32)
+    ensures {
+        let mag = bit_and a 9223372036854775807 in
+        let rm = bit_and csr 3 in
+        let active = (0 < bit_and csr 0x1000000 × 4503599627370496 ≤ mag × mag < 261208778387488768
+            × funct < 2 × (funct ≡ 0 → bit_xor a b ≡ 9223372036854775808) × (funct ≡ 1 → a ≡ b)) in
+        (active → result.0 ≡ true)
+        × (result.0 ≡ true → active
+            × (rm ≡ 2 → result.1 ≡ 4503599627370496)
+            × (rm ≡ 3 → result.1 ≡ 9227875636482146304)
+            × (rm < 2 → result.1 ≡ 0)
+            × (bit_and csr 384 ≡ 0 → result.2 ≡ 12288)
+            × (0 < bit_and csr 384 → result.2 ≡ 0))
+    }
+{
+    let mag = a & 9223372036854775807;
+    if (csr & 0x0100_0000) == 0 || mag < 4503599627370496 || mag >= 261208778387488768 {
+        return (false, 0, 0);
+    }
+    if (funct == 0 && (a ^ b) == 9223372036854775808) || (funct == 1 && a == b) {
+        let value = match csr & 3 {
+            2 => 4503599627370496,
+            3 => 9227875636482146304,
+            _ => 0,
+        };
+        let causes = if (csr & 384) == 0 { 0x3000 } else { 0 };
+        return (true, value, causes);
+    }
+    (false, 0, 0)
+}
+
 /// Execute double-precision (`FMT_D = 0x11`) arithmetic & unary ops (`funct 0x00..0x07`).
 fn exec_fmt_d_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, b: u64, cur_pc: u64, was_ds: bool) {
     let rm = cpu.fcsr & 3;
@@ -416,6 +520,15 @@ fn exec_fmt_d_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, b: u64, cur_pc: 
     if chk == 2 {
         write_fd_u64(cpu, fd, F64_QNAN);
         return;
+    }
+    if funct <= 1 {
+        let (cancel, value, causes) = cancel_d(a, b, funct, cpu.fcsr);
+        if cancel {
+            if commit_fpu_exc(cpu, causes, cur_pc, was_ds) {
+                write_fd_u64(cpu, fd, value);
+            }
+            return;
+        }
     }
     let (res, exc) = match funct {
         0x00 => f64_add_ex(a, b, rm, fs_bit),

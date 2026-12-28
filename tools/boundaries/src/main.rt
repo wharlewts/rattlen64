@@ -1,0 +1,97 @@
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+use rattlen64_vr4300::{Cpu,cop1::{read_fpr_u32,read_fpr_u64,write_fpr_u32,write_fpr_u64}};
+use rattlen64_cop0_tlb::{Cop0,Tlb,translate_vaddr,TranslateError,TranslateResult};
+use rattlen64_bus::Bus;
+use rattlen64_rcp_dma::{DmaLog,pi::{pi_dma_cart_to_rdram,pi_dma_rdram_to_cart}};
+use rattlen64_cache::{Cache,peek_rdram_u32,icache::{icache_fetch_u32_vi,peek_icache_u32_vi},
+    dcache::dcache_ensure_line_vi_mi,ops::cache_op_vi_mi};
+
+fn registers(fr: u32, r: u32) {
+    let mut c = Cpu::new(0);
+    c.cop0[12] = (fr as u64) << 26;
+    for j in 0usize..32 {
+        c.fpr[j] = 0xcc337700aabb5500u64 | (j as u64) | ((j as u64) << 32);
+    }
+    let a = read_fpr_u32(&c,r);
+    let b = read_fpr_u64(&c,r);
+    println!("F {} {} {} {}",fr,r,a,b);
+    write_fpr_u32(&mut c,r,0x1234abcd);
+    for j in 0usize..32 { println!("S {} {}",j,c.fpr[j]); }
+    write_fpr_u64(&mut c,r,0x8123456789abcdef);
+    for j in 0usize..32 { println!("D {} {}",j,c.fpr[j]); }
+}
+
+fn fetch(status: u32, pc: u64) {
+    let mut cp = Cop0::new();
+    cp.status = status;
+    let tlb = Tlb::new();
+    let result = match translate_vaddr(&cp,&tlb,pc,false,true) {
+        TranslateResult::Fault(TranslateError::AddressError) => 1u32,
+        TranslateResult::Mapped(_) => 2u32,
+        _ => 3u32,
+    };
+    println!("T {} {} {}",status,pc,result);
+}
+
+fn dma() {
+    let mut rom = Vec::new();
+    for i in 0u8..8 { rom.push(i.wrapping_add(1)); }
+    let mut b = Bus::new_4mb(rom);
+    let mut log = DmaLog::new();
+    b.pi.cart_addr = 0x10000000;
+    b.pi.dram_addr = 0;
+    b.pi.status = 7;
+    b.mi.intr = 1;
+    let x = pi_dma_cart_to_rdram(&mut b,&mut log,7);
+    println!("P {} {} {} {} {} {}",x.start,x.end,b.pi.status,b.mi.intr,
+             peek_rdram_u32(&b.rdram,0),peek_rdram_u32(&b.rdram,4));
+    let lens = [0u32,1,2,7,8,126,127,128,0xfffffe,0xffffff,0xffffffff];
+    for j in 0usize..11 {
+        b.pi.cart_addr = 0xfffffffd;
+        b.pi.dram_addr = 0xfffffd;
+        b.pi.status = 3;
+        b.mi.intr = 0x82;
+        let n = pi_dma_rdram_to_cart(&mut b,lens[j]);
+        println!("R {} {} {} {} {} {} {} {}",lens[j],n,b.pi.cart_addr,b.pi.dram_addr,
+                 b.pi.status,b.mi.intr,b.pi.rd_len,peek_rdram_u32(&b.rdram,0));
+    }
+}
+
+fn caches() {
+    let mut c = Cache::new();
+    let mut data = [0u8;64];
+    for j in 0usize..64 { data[j] = (j as u8).wrapping_add(1); }
+    for k in 0u32..8 {
+        let addr = 0xfffffffcu32.wrapping_add(k);
+        println!("B {} {}",addr,peek_rdram_u32(&data,addr));
+    }
+    let mut mode = 0u32;
+    let v = 0xffffffff80000000u64;
+    let miss = peek_icache_u32_vi(&c,&data,v,0);
+    let fill = icache_fetch_u32_vi(&mut c,&data,v,0);
+    data[0] = 0x80;
+    let hit = peek_icache_u32_vi(&c,&data,v,0);
+    let tag = cache_op_vi_mi(&mut c,&mut data,0x10,v,0,0x11223344,&mut mode);
+    let after = peek_icache_u32_vi(&c,&data,v,0);
+    dcache_ensure_line_vi_mi(&mut c,&mut data,v,0,&mut mode);
+    let fills = c.fill_count;
+    dcache_ensure_line_vi_mi(&mut c,&mut data,v,0,&mut mode);
+    println!("I {} {} {} {} {} {} {}",miss,fill,hit,tag,after,fills,c.fill_count);
+}
+
+fn main() {
+    for fr in 0u32..2 {
+        for r in 0u32..64 { registers(fr,r); }
+        registers(fr,0xffffffff);
+    }
+    let status = [0u32,2,4,8,16,0xff];
+    let pc = [0u64,0x7ffffffc,0xffffffff80000000,0xffffffffa0000000,0xfffffffffffffffc];
+    for s in 0usize..6 {
+        for j in 0usize..5 {
+            for k in 0u64..4 { fetch(status[s],pc[j].wrapping_add(k)); }
+        }
+    }
+    dma();
+    caches();
+}

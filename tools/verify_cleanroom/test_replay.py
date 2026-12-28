@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from replay_core import tree_digest, verify_output
+from replay_core import CRATES, tree_digest, verify_output
 
 
 class ReplayTests(unittest.TestCase):
@@ -38,12 +38,29 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no modules checked"):
             verify_output(empty, self.paths, {str(self.paths[0]): 3, str(self.paths[1]): 2})
 
-    def test_digest_ignores_targets_only(self):
+    def test_console_inventory_and_digest(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "target").mkdir()
+            for name in CRATES:
+                (root / name).mkdir()
+                (root / name / "Rattle.json").write_text("{}")
             initial = tree_digest(root)
-            (root / "target/cache").write_text("ignored")
+            (root / "bits/target").mkdir()
+            (root / "bits/target/cache").write_text("ignored")
+            loader = root / "loader_protocol"
+            loader.mkdir()
+            manifest = loader / "Rattle.json"
+            manifest.write_text('{"name":"rattlen64_loader_protocol"}')
             self.assertEqual(initial, tree_digest(root))
-            (root / "lib.rt").write_text("changed")
+            (root / "bits/lib.rt").write_text("changed")
             self.assertNotEqual(initial, tree_digest(root))
+            manifest.write_text('{"name":"unknown"}')
+            with self.assertRaisesRegex(ValueError, "loader protocol"):
+                tree_digest(root)
+            loader.rename(root / "other")
+            with self.assertRaisesRegex(ValueError, "inventory mismatch"):
+                tree_digest(root)
+            (root / "other/Rattle.json").unlink()
+            (root / "bits/Rattle.json").unlink()
+            with self.assertRaisesRegex(ValueError, "inventory mismatch"):
+                tree_digest(root)

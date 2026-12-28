@@ -1,6 +1,6 @@
 // Finite nonzero operands. Keep the exact rational until the final rounding.
-// Tiny results follow this model's pre-rounding U|I convention even when
-// the subnormal significand would be exact. This is not a silicon oracle.
+// Test the model's FS-enabled multiplication hypothesis separately.
+// Other tiny results use the pre-rounding U|I convention.
 fn rational(p: u32, bias: i32, a: u64, b: u64, div: bool, rm: u32, fs: bool) -> (u64, u32) {
     let unit = 1u64 << p;
     let max = 2 * bias + 1;
@@ -26,6 +26,16 @@ fn rational(p: u32, bias: i32, a: u64, b: u64, div: bool, rm: u32, fs: bool) -> 
         let adjust = i32::from(x * y >= (2u128 << (2 * p)));
         (x * y, u128::from(unit) << adjust, ea + eb - bias + adjust)
     };
+    if !div && fs && exp <= 0 {
+        // At exponent zero, compare the exact normalized product with
+        // the last full-precision value below the minimum normal.
+        let last = (2 * u128::from(unit) - 1) * d;
+        let carry = (rm == 0 && 2 * n >= 2 * last + d) || (outward && n > last);
+        if exp == 0 && carry {
+            return (sign | unit, 0x1000);
+        }
+        return (sign | (unit * u64::from(outward)), 0x3000);
+    }
     // Once the magnitude is below 1/2 of the least subnormal, only
     // nonzeroness matters. Clamp the denominator shift before u128 overflow.
     let distance = (1 - exp).clamp(0, p as i32 + 2);

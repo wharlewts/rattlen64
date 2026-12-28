@@ -1,7 +1,7 @@
 -- Default proof tactic for rattlen64_cache.
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
-from native.List use elements, lengths
+from native.List use elements, lengths, get_elem?-eq-get_or, get_or-eq_default
 
 from RattleGenerated.Prelude use ThisTarget
 from Prim.Native.Nat use ◌/◌, ◌%◌, ◌*◌, ◌+◌
@@ -95,3 +95,19 @@ dcache-dcache_writeback_index_mi-returns-clause-unnamed-7 known =
 pub dcache-dcache_writeback_index_mi-returns-clause-unnamed-8 {𝓁} : needs.dcache-dcache_writeback_index_mi-returns-clause-unnamed-8-goal {𝓁}
 dcache-dcache_writeback_index_mi-returns-clause-unnamed-8 known =
     grind (at_set_same, at_set_other, elements, lengths)
+
+pub peek_rdram_u8-returns {𝓁} : needs.peek_rdram_u8-returns-goal {𝓁}
+peek_rdram_u8-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, get_or-eq_default)
+
+pub icache-icache_fetch_u32_vi-returns-clause-unnamed-5 {𝓁} : needs.icache-icache_fetch_u32_vi-returns-clause-unnamed-5-goal {𝓁}
+icache-icache_fetch_u32_vi-returns-clause-unnamed-5 known =
+    grind (default_tactic, get_elem?-eq-get_or)
+
+pub icache-peek_icache_u32_vi-returns-then-tag-tag {𝓁} : needs.icache-peek_icache_u32_vi-returns-then-tag-tag-goal {𝓁}
+icache-peek_icache_u32_vi-returns-then-tag-tag known =
+    grind (default_tactic, get_elem?-eq-get_or)
+
+pub ops-cache_op_vi_mi-returns-clause-unnamed-2 {𝓁} : needs.ops-cache_op_vi_mi-returns-clause-unnamed-2-goal {𝓁}
+ops-cache_op_vi_mi-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.op)

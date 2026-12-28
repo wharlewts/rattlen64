@@ -12,6 +12,9 @@ use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_PI};
 use crate::{DmaFootprint, DmaLog, DmaSource};
 use rattlen64_bus::{Bus, CART_ROM_END, CART_ROM_START};
 
+ghost { from native.List use length };
+ghost { from Prim.Native.Nat use bit_and, bit_or };
+
 pub const PI_STATUS_DMA_BUSY: u32 = 0x01;
 pub const PI_STATUS_IO_BUSY: u32 = 0x02;
 pub const PI_STATUS_ERROR: u32 = 0x04;
@@ -31,7 +34,10 @@ fn read_cart_byte(bus: &Bus, cart_addr: u32) -> u8 {
 }
 
 /// Write one byte directly to backing RDRAM (bypassing VR4300 D-cache).
-fn write_rdram_direct(bus: &mut Bus, paddr: u32, val: u8) {
+fn write_rdram_direct(bus: &mut Bus, paddr: u32, val: u8)
+    ensures { bus.new.pi ≡ bus.old.pi × bus.new.mi ≡ bus.old.mi }
+    ensures { bus.new.rom ≡ bus.old.rom × length bus.new.rdram ≡ length bus.old.rdram }
+{
     let idx = paddr as usize;
     if idx < bus.rdram.len() {
         bus.rdram[idx] = val;
@@ -74,7 +80,10 @@ fn pi_copy_cart_block(
     cart: u32,
     block_len: u32,
     first_block: bool,
-) -> u32 {
+) -> u32
+    ensures { bus.new.pi ≡ bus.old.pi × bus.new.mi ≡ bus.old.mi }
+    ensures { bus.new.rom ≡ bus.old.rom × length bus.new.rdram ≡ length bus.old.rdram }
+{
     let misalign = dram & 7;
     let raw_write = if block_len > misalign {
         block_len.wrapping_sub(misalign)
@@ -98,7 +107,14 @@ fn pi_copy_cart_block(
 ///
 /// Enforces 128 B block / 2 KiB RDRAM row-boundary / 8 B RDRAM alignment rounding (`PI.vhd`),
 /// raises `PI_STATUS_IRQ` + `MI_INTR_PI`, and records exact RDRAM write footprints in `log`.
-pub fn pi_dma_cart_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> DmaFootprint {
+pub fn pi_dma_cart_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> DmaFootprint
+    ensures { result.non_empty ≡ false → result.start ≡ 0 × result.end ≡ 0 }
+    ensures { result.non_empty ≡ true → result.start < result.end }
+    ensures { bus.new.rom ≡ bus.old.rom × length bus.new.rdram ≡ length bus.old.rdram }
+    ensures { bus.new.pi.rd_len ≡ bus.old.pi.rd_len × bus.new.mi.mask ≡ bus.old.mi.mask }
+    ensures { bus.new.pi.status ≡ bit_or (bit_and bus.old.pi.status 4294967294) 8 }
+    ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 16) % 64 }
+{
     let total_len = (wr_len_val & 0x00FF_FFFF).wrapping_add(1);
     let mut dram = bus.pi.dram_addr & 0x00FF_FFFE;
     let mut cart = bus.pi.cart_addr & 0xFFFF_FFFE;
@@ -164,7 +180,24 @@ pub fn pi_exec_cart_to_rdram(
 
 /// Execute non-coherent PI DMA from RDRAM to Cart (`PI_RD_LEN`, `0x0460_0008`).
 /// Read-only on RDRAM (zero write footprint); raises `PI_STATUS_IRQ` and `MI_INTR_PI`.
-pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32 {
+pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32
+    ensures { result ≡ bit_and (((bit_and rd_len_val 16777215 + 1) % 4294967296 + 1) % 4294967296) 4294967294 }
+    ensures { bus.new.pi.dram_addr ≡ bit_and ((bit_and bus.old.pi.dram_addr 16777214 + result) % 4294967296) 16777214 }
+    ensures { bus.new.pi.cart_addr ≡ bit_and ((bit_and bus.old.pi.cart_addr 4294967294 + result) % 4294967296) 4294967294 }
+    ensures { bus.new.pi.rd_len ≡ 127 }
+    ensures { bus.new.pi.status ≡ bit_or (bit_and bus.old.pi.status 4294967294) 8 }
+    ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 16) % 64 }
+    ensures { bus.new.pi.wr_len ≡ bus.old.pi.wr_len }
+    ensures { bus.new.pi.io_latch ≡ bus.old.pi.io_latch }
+    ensures { bus.new.pi.io_busy_ticks ≡ bus.old.pi.io_busy_ticks }
+    ensures { bus.new.rdram ≡ bus.old.rdram }
+    ensures { bus.new.rom ≡ bus.old.rom }
+    ensures { bus.new.pif_ram ≡ bus.old.pif_ram }
+    ensures { bus.new.sp_dmem ≡ bus.old.sp_dmem }
+    ensures { bus.new.sp_imem ≡ bus.old.sp_imem }
+    ensures { bus.new.isv_buf ≡ bus.old.isv_buf }
+    ensures { bus.new.isv_log ≡ bus.old.isv_log }
+{
     let raw_len = (rd_len_val & 0x00FF_FFFF).wrapping_add(1);
     let even_len = raw_len.wrapping_add(1) & !1u32;
     let dram = bus.pi.dram_addr & 0x00FF_FFFE;

@@ -2,6 +2,7 @@
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from RattleGenerated.Prelude use ThisTarget
+from native.List use get_elem?-eq-get_or, get_or-eq_default
 from Prim.Native.Nat use ◌/◌, ◌%◌
 from native.Bits use
     bit_and-two-pow-sub-one
@@ -82,3 +83,11 @@ opcodes-cmd_word_len-returns known =
     grind (bit_and-two-pow-sub-one 6 known.args.op,
            bit_and-two-pow-sub-one 2 ((known.args.op % 64) / 16),
            bit_and-two-pow-sub-one 4 (known.args.op % 64))
+
+pub cmd-fetch_rdram_u8-returns {𝓁} : needs.cmd-fetch_rdram_u8-returns-goal {𝓁}
+cmd-fetch_rdram_u8-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, get_or-eq_default)
+
+pub cmd-fetch_dmem_u8-returns {𝓁} : needs.cmd-fetch_dmem_u8-returns-goal {𝓁}
+cmd-fetch_dmem_u8-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, get_or-eq_default)

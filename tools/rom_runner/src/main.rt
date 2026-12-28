@@ -41,6 +41,17 @@ fn normalize_rom_endianness(rom: &mut Vec<u8>) {
     }
 }
 
+// Match Bus::read_u32 on words entirely inside installed RDRAM.
+// Preserve its boundary and MMIO handling everywhere else.
+fn probe_word(n64: &N64, phys: u32) -> u32 {
+    let i = phys as usize;
+    let ram = &n64.bus.rdram;
+    if phys < rattlen64_bus::RDRAM_REGION_END.wrapping_sub(3) && i.wrapping_add(3) < ram.len() {
+        return be_u32(ram[i], ram[i.wrapping_add(1)], ram[i.wrapping_add(2)], ram[i.wrapping_add(3)]);
+    }
+    n64.bus.read_u32(phys)
+}
+
 fn is_self_halt(n64: &N64) -> bool {
     // A spinning CPU can still be waiting on a framebuffer DMA or RSP
     // work. Keep executing until the transfer finishes or the budget ends.
@@ -50,10 +61,13 @@ fn is_self_halt(n64: &N64) -> bool {
         return false;
     }
     let pc = n64.cpu.pc;
-    let w = n64.bus.read_u32(kseg_to_phys(pc));
+    let w = probe_word(n64, kseg_to_phys(pc));
     let j_self = 0x0800_0000u32 | (((pc >> 2) as u32) & 0x03FF_FFFF);
-    let ds = n64.bus.read_u32(kseg_to_phys(pc.wrapping_add(4)));
-    (w == j_self || w == 0x1000_FFFF) && ds == 0
+    if w != j_self && w != 0x1000_FFFF {
+        return false;
+    }
+    let ds = probe_word(n64, kseg_to_phys(pc.wrapping_add(4)));
+    ds == 0
 }
 
 fn parse_usize_arg(args: &[String], idx: usize, default_val: usize) -> usize {

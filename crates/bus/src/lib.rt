@@ -77,7 +77,17 @@ pub struct Bus {
 
 impl Bus {
     /// Allocate a fresh N64 bus with `rdram_size` bytes of zeroed RDRAM and `rom`.
-    pub fn new(rdram_size: usize, rom: Vec<u8>) -> Bus {
+    pub fn new(rdram_size: usize, rom: Vec<u8>) -> Bus
+        ensures { length result.rdram ≡ rdram_size }
+        ensures { result.rom ≡ rom }
+        ensures { length result.sp_dmem ≡ 4096 }
+        ensures { length result.sp_imem ≡ 4096 }
+        ensures { length result.isv_buf ≡ 512 }
+        ensures { length result.isv_log ≡ 0 }
+        ensures { result.mi.version ≡ 0x0202_0102 }
+        ensures { result.sp.status ≡ 1 }
+        ensures { result.vi.v_intr ≡ 1023 }
+    {
         Bus {
             rdram: vec![0u8; rdram_size],
             rom,
@@ -98,12 +108,32 @@ impl Bus {
     }
 
     /// Allocate a 4 MiB base-console N64 bus.
-    pub fn new_4mb(rom: Vec<u8>) -> Bus {
+    pub fn new_4mb(rom: Vec<u8>) -> Bus
+        ensures { length result.rdram ≡ 4194304 }
+        ensures { result.rom ≡ rom }
+        ensures { length result.sp_dmem ≡ 4096 }
+        ensures { length result.sp_imem ≡ 4096 }
+        ensures { length result.isv_buf ≡ 512 }
+        ensures { length result.isv_log ≡ 0 }
+        ensures { result.mi.version ≡ 0x0202_0102 }
+        ensures { result.sp.status ≡ 1 }
+        ensures { result.vi.v_intr ≡ 1023 }
+    {
         Bus::new(RDRAM_4MB, rom)
     }
 
     /// Allocate an 8 MiB Expansion Pak N64 bus.
-    pub fn new_8mb(rom: Vec<u8>) -> Bus {
+    pub fn new_8mb(rom: Vec<u8>) -> Bus
+        ensures { length result.rdram ≡ 8388608 }
+        ensures { result.rom ≡ rom }
+        ensures { length result.sp_dmem ≡ 4096 }
+        ensures { length result.sp_imem ≡ 4096 }
+        ensures { length result.isv_buf ≡ 512 }
+        ensures { length result.isv_log ≡ 0 }
+        ensures { result.mi.version ≡ 0x0202_0102 }
+        ensures { result.sp.status ≡ 1 }
+        ensures { result.vi.v_intr ≡ 1023 }
+    {
         Bus::new(RDRAM_8MB, rom)
     }
 

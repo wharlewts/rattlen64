@@ -10,7 +10,7 @@
 #![dialect(Rust)]
 
 use crate::{
-    clz32, f32_exp, f32_frac, f32_is_inf, f32_is_nan, f32_is_zero, f32_pack_round_ex, f32_sign,
+    clz32, f32_exp, f32_frac, f32_is_inf, f32_is_nan, f32_is_zero, f32_mul_finish, f32_sign,
     f32_unpack_norm, round_inc, shr_sticky_u64, sqrt_step55, F32_QNAN, FP_EXC_E, FP_EXC_I,
     FP_EXC_O, FP_EXC_U, FP_EXC_V, FP_EXC_Z,
 };
@@ -542,6 +542,33 @@ pub fn f64_sub(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
     f64_sub_ex(a, b, rm, fs).0
 }
 
+// MUL.S/D warm probes tinymuls/tinymuld and multrap (FS clear and set).
+// Test carry before using the non-FS denormal path. NEC VR43xx §8.2.6.
+// https://n64brew.dev/wiki/VR4300 • Timing UNPINNED.
+// Below minimum normal, a full-precision carry needs a half-ulp
+// (4 GRS units) at nearest-even, or any residue when rounding outward.
+fn f64_mul_finish(sign: u64, exp: i32, g: u64, rm: u32, fs: bool) -> (u64, u32)
+    ensures {
+        (sign < 2 × 36028797018963968 ≤ g × g < 72057594037927936)
+            → specs.mul-finish 4503599627370496 1023 sign (positive_part exp) (negative_part exp)
+                g rm result.0 result.1 fs
+    }
+{
+    if exp > 0 {
+        return f64_pack_round_ex(sign, exp, g, rm, fs);
+    }
+    let mode = rm & 3;
+    let nearest = mode == 0 && g >= 72_057_594_037_927_932;
+    let outward = mode == 2u32.wrapping_add(sign as u32) && g >= 72_057_594_037_927_929;
+    if exp == 0 && (nearest || outward) {
+        return ((sign << 63) | 4_503_599_627_370_496, FP_EXC_I);
+    }
+    if !fs {
+        return f64_pack_round_ex(sign, exp, g, rm, fs);
+    }
+    (f64_flush_tiny(sign, rm), FP_EXC_U | FP_EXC_I)
+}
+
 /// IEEE-754 / VR4300i double-precision multiplication (`MUL.D`) returning `(bits, exc_flags)`.
 pub fn f64_mul_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32)
     ensures {
@@ -584,11 +611,11 @@ pub fn f64_mul_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32)
     if (hi >> 41) != 0 {
         let sticky = if (lo & 0x0003_FFFF_FFFF_FFFF) != 0 { 1u64 } else { 0u64 };
         let sig_grs = (hi << 14) | (lo >> 50) | sticky;
-        f64_pack_round_ex(sign, exp_base.wrapping_add(1), sig_grs, rm, fs)
+        f64_mul_finish(sign, exp_base.wrapping_add(1), sig_grs, rm, fs)
     } else {
         let sticky = if (lo & 0x0001_FFFF_FFFF_FFFF) != 0 { 1u64 } else { 0u64 };
         let sig_grs = (hi << 15) | (lo >> 49) | sticky;
-        f64_pack_round_ex(sign, exp_base, sig_grs, rm, fs)
+        f64_mul_finish(sign, exp_base, sig_grs, rm, fs)
     }
 }
 
@@ -711,7 +738,8 @@ pub fn f64_div_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32)
     let (rem_fin, q) = div_step55(rem0, mb);
     let sticky = if rem_fin != 0 { 1u64 } else { 0u64 };
     let sig_grs = (q << 1) | sticky;
-    f64_pack_round_ex(sign, exp_out, sig_grs, rm, fs)
+    // https://n64brew.dev/wiki/COP1 • warm DIV midpoint probes.
+    f64_mul_finish(sign, exp_out, sig_grs, rm, fs)
 }
 
 /// IEEE-754 / VR4300i double-precision division (`DIV.D`).
@@ -798,7 +826,7 @@ pub fn f64_cvt_s_d_ex(a: u64, rm: u32, fs: bool) -> (u32, u32)
             × (a % 9223372036854775808 ≡ 9218868437227405312
                 → result.0 ≡ (a / 9223372036854775808) * 2147483648 + 2139095040 × result.1 ≡ 0)
             × ((0 < a % 9223372036854775808 × a % 9223372036854775808 < 9218868437227405312)
-                → specs.finish 8388608 127 (a / 9223372036854775808) (specs.exp64 4503599627370496 2048 a - 960)
+                → specs.mul-finish 8388608 127 (a / 9223372036854775808) (specs.exp64 4503599627370496 2048 a - 960)
                     (960 - specs.exp64 4503599627370496 2048 a)
                     (specs.jam (specs.mantissa 4503599627370496 2048 a) 67108864) rm result.0 result.1 fs)
     }
@@ -816,7 +844,8 @@ pub fn f64_cvt_s_d_ex(a: u64, rm: u32, fs: bool) -> (u32, u32)
     let (ea, ma) = f64_unpack_norm(a);
     let exp32 = ea.wrapping_sub(1023).wrapping_add(127);
     let sig_grs = shr_sticky_u64(ma, 26);
-    f32_pack_round_ex(sign, exp32, sig_grs, rm, fs)
+    // https://n64brew.dev/wiki/COP1 • warm unary probe. Round before tininess.
+    f32_mul_finish(sign, exp32, sig_grs, rm, fs)
 }
 
 /// IEEE-754 / VR4300i `CVT.S.D`: narrow double-precision float to single-precision float.
@@ -992,9 +1021,8 @@ pub fn f64_cvt_w_d_ex(bits: u64, rm: u32) -> (i32, u32)
     if exp == 0 || exp > 1054 {
         return (0x7FFF_FFFFu32 as i32, FP_EXC_E);
     }
-    if exp == 1054 && (sign == 0 || frac != 0) {
-        return (0x7FFF_FFFFu32 as i32, FP_EXC_E);
-    }
+    // https://n64brew.dev/wiki/COP1 • warm unary probe. At exponent 31,
+    // test the rounded magnitude below. Negative fractions can round to INT_MIN.
     let sig = 0x0010_0000_0000_0000 | frac;
     let rshift = 1075u32.wrapping_sub(exp);
     let shifted = shr_sticky_u64(sig << 3, rshift);

@@ -4,3 +4,6 @@ version = "0.1.0"
 edition = "2021"
 kind = "lib"
 description = "Verified N64 physical memory bus, KSEG0/KSEG1 translation, RDRAM/Cart ROM, and RCP MMIO register stubs"
+
+[policy]
+level = "strict"

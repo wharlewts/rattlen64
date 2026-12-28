@@ -11,6 +11,7 @@
 //! - `gopher64/src/device/rdp.rs` & `parallel-rdp/interface.cpp`
 //! - `docs/extracted/rdp_command_spec.md`
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_and };
 #![targets("x86_64-linux")]
 #![total]
 
@@ -180,17 +181,81 @@ impl Rdp {
     }
 
     /// Returns `true` iff `current < end` (masked to 24-bit 8-byte boundaries).
-    pub fn has_pending_words(&self) -> bool {
+    pub fn has_pending_words(&self) -> bool
+        ensures { (self.now.current / 8) % 2097152 < (self.now.end / 8) % 2097152 → result ≡ true }
+        ensures { (self.now.end / 8) % 2097152 ≤ (self.now.current / 8) % 2097152 → result ≡ false }
+    {
         align_dp_addr(self.current) < align_dp_addr(self.end)
     }
 
     /// Read a 32-bit word from DP MMIO offset `0x00..=0x1C` (masked `& 0x1F`).
-    pub fn read_mmio(&self, offset: u32) -> u32 {
+    pub fn read_mmio(&self, offset: u32) -> u32
+        ensures { (bit_and offset 31) / 4 ≡ 0 → result ≡ bit_and self.now.start 0x00FF_FFF8 }
+        ensures { (bit_and offset 31) / 4 ≡ 1 → result ≡ bit_and self.now.end 0x00FF_FFF8 }
+        ensures { (bit_and offset 31) / 4 ≡ 2 → result ≡ bit_and self.now.current 0x00FF_FFF8 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → result < 2048 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.xbus_dmem_dma ≡ true → (result / 1) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.xbus_dmem_dma ≡ false → (result / 1) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.freeze ≡ true → (result / 2) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.freeze ≡ false → (result / 2) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.flush ≡ true → (result / 4) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.flush ≡ false → (result / 4) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.start_gclk ≡ true → (result / 8) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.start_gclk ≡ false → (result / 8) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.tmem_busy ≡ true → (result / 16) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.tmem > 0 → (result / 16) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.tmem_busy ≡ false → self.now.tmem ≡ 0 → (result / 16) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.pipe_busy ≡ true → (result / 32) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.pipebusy > 0 → (result / 32) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.pipe_busy ≡ false → self.now.pipebusy ≡ 0 → (result / 32) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.cmd_busy ≡ true → (result / 64) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.bufbusy > 0 → (result / 64) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.cmd_busy ≡ false → self.now.bufbusy ≡ 0 → (result / 64) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.cbuf_ready ≡ true → (result / 128) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.cbuf_ready ≡ false → (result / 128) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.dma_busy ≡ true → (result / 256) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.dma_busy ≡ false → (result / 256) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.end_valid ≡ true → (result / 512) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.end_valid ≡ false → (result / 512) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.start_valid ≡ true → (result / 1024) % 2 ≡ 1 }
+        ensures { (bit_and offset 31) / 4 ≡ 3 → self.now.start_valid ≡ false → (result / 1024) % 2 ≡ 0 }
+        ensures { (bit_and offset 31) / 4 ≡ 4 → result ≡ bit_and self.now.clock 0x00FF_FFFF }
+        ensures { (bit_and offset 31) / 4 ≡ 5 → result ≡ bit_and self.now.bufbusy 0x00FF_FFFF }
+        ensures { (bit_and offset 31) / 4 ≡ 6 → result ≡ bit_and self.now.pipebusy 0x00FF_FFFF }
+        ensures { (bit_and offset 31) / 4 ≡ 7 → result ≡ bit_and self.now.tmem 0x00FF_FFFF }
+    {
         read_mmio_word(self, offset)
     }
 
     /// Read the 11-bit `DPC_STATUS` register value.
-    pub fn read_status(&self) -> u32 {
+    pub fn read_status(&self) -> u32
+        ensures { result < 2048 }
+        ensures { self.now.xbus_dmem_dma ≡ true → (result / 1) % 2 ≡ 1 }
+        ensures { self.now.xbus_dmem_dma ≡ false → (result / 1) % 2 ≡ 0 }
+        ensures { self.now.freeze ≡ true → (result / 2) % 2 ≡ 1 }
+        ensures { self.now.freeze ≡ false → (result / 2) % 2 ≡ 0 }
+        ensures { self.now.flush ≡ true → (result / 4) % 2 ≡ 1 }
+        ensures { self.now.flush ≡ false → (result / 4) % 2 ≡ 0 }
+        ensures { self.now.start_gclk ≡ true → (result / 8) % 2 ≡ 1 }
+        ensures { self.now.start_gclk ≡ false → (result / 8) % 2 ≡ 0 }
+        ensures { self.now.tmem_busy ≡ true → (result / 16) % 2 ≡ 1 }
+        ensures { self.now.tmem > 0 → (result / 16) % 2 ≡ 1 }
+        ensures { self.now.tmem_busy ≡ false → self.now.tmem ≡ 0 → (result / 16) % 2 ≡ 0 }
+        ensures { self.now.pipe_busy ≡ true → (result / 32) % 2 ≡ 1 }
+        ensures { self.now.pipebusy > 0 → (result / 32) % 2 ≡ 1 }
+        ensures { self.now.pipe_busy ≡ false → self.now.pipebusy ≡ 0 → (result / 32) % 2 ≡ 0 }
+        ensures { self.now.cmd_busy ≡ true → (result / 64) % 2 ≡ 1 }
+        ensures { self.now.bufbusy > 0 → (result / 64) % 2 ≡ 1 }
+        ensures { self.now.cmd_busy ≡ false → self.now.bufbusy ≡ 0 → (result / 64) % 2 ≡ 0 }
+        ensures { self.now.cbuf_ready ≡ true → (result / 128) % 2 ≡ 1 }
+        ensures { self.now.cbuf_ready ≡ false → (result / 128) % 2 ≡ 0 }
+        ensures { self.now.dma_busy ≡ true → (result / 256) % 2 ≡ 1 }
+        ensures { self.now.dma_busy ≡ false → (result / 256) % 2 ≡ 0 }
+        ensures { self.now.end_valid ≡ true → (result / 512) % 2 ≡ 1 }
+        ensures { self.now.end_valid ≡ false → (result / 512) % 2 ≡ 0 }
+        ensures { self.now.start_valid ≡ true → (result / 1024) % 2 ≡ 1 }
+        ensures { self.now.start_valid ≡ false → (result / 1024) % 2 ≡ 0 }
+    {
         read_status_word(self)
     }
 

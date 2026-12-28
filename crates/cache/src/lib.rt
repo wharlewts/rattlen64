@@ -11,9 +11,10 @@
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
 #![dialect(Rust)]
 
-ghost { from native.List use get_elem?, length };
+ghost { from native.List use get_elem?, get_or, length };
 #![targets("x86_64-linux")]
 #![total]
+ghost { from Prim.Native.Nat use bit_or };
 
 pub mod dcache;
 pub mod icache;
@@ -228,6 +229,7 @@ pub fn taglo_addr(tag_lo: u32) -> u32
 
 /// Side-effect-free backing RDRAM byte read (out-of-range returns 0, no mirroring).
 pub fn peek_rdram_u8(rdram: &[u8], paddr: u32) -> u8
+    ensures { result ≡ get_or rdram.now paddr 0 }
     ensures { length rdram.now ≤ paddr → result ≡ 0 }
     ensures { paddr < length rdram.now → get_elem? rdram.now paddr ≡ Some result }
 {
@@ -240,7 +242,15 @@ pub fn peek_rdram_u8(rdram: &[u8], paddr: u32) -> u8
 }
 
 /// Side-effect-free big-endian 32-bit read directly from backing RDRAM (`Y_ram(S)`).
-pub fn peek_rdram_u32(rdram: &[u8], paddr: u32) -> u32 {
+pub fn peek_rdram_u32(rdram: &[u8], paddr: u32) -> u32
+    ensures {
+        result ≡ bit_or (bit_or (bit_or
+            (get_or rdram.now paddr 0 * 16777216)
+            (get_or rdram.now ((paddr + 1) % 4294967296) 0 * 65536))
+            (get_or rdram.now ((paddr + 2) % 4294967296) 0 * 256))
+            (get_or rdram.now ((paddr + 3) % 4294967296) 0)
+    }
+{
     let b0 = peek_rdram_u8(rdram, paddr) as u32;
     let b1 = peek_rdram_u8(rdram, paddr.wrapping_add(1)) as u32;
     let b2 = peek_rdram_u8(rdram, paddr.wrapping_add(2)) as u32;

@@ -7,6 +7,8 @@
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu.vhd
 //! - https://github.com/CTSRD-CHERI/sail-cheri-mips/blob/master/mips/mips_tlb.sail
 #![dialect(Rust)]
+ghost { from Rattle.rattlen64_cop0_tlb.types use Fault, AddressError };
+ghost { from Prim.Native.Nat use bit_and };
 
 use crate::cop0::{Cop0, MODE_KERNEL, MODE_SUPERVISOR, MODE_USER, STATUS_ERL};
 use crate::tlb::{tlb_lookup, Tlb, TlbLookup};
@@ -215,7 +217,9 @@ pub fn translate_vaddr(
     vaddr: u64,
     is_write: bool,
     is_fetch: bool,
-) -> TranslateResult {
+) -> TranslateResult
+    ensures { is_fetch ≡ true → bit_and vaddr 3 > 0 → result ≡ Fault AddressError }
+{
     // Instruction fetches must be 4-byte aligned (Address Error on misaligned PC).
     if is_fetch && (vaddr & 3) != 0 {
         return TranslateResult::Fault(TranslateError::AddressError);

@@ -3,6 +3,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.rattlen64_rcp_dma.crate.given use
+    pi-pi_copy_cart_block-given, pi-pi_dma_cart_to_rdram-given,
     sp-sp_dma_rdram_to_sp-given,
     sp-sp_dma_sp_to_rdram-given
 from native.List use length, get_elem?
@@ -30,4 +31,20 @@ sp-sp_dma_sp_to_rdram = record {
           get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j)
       × ((j : ℕ) → now.fp_end ≤ j → now.dram + now.i ≤ j →
           get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j);
+}
+
+abbrev pub pi-pi_copy_cart_block {𝓁} : pi-pi_copy_cart_block-given {𝓁, _}
+pi-pi_copy_cart_block = record {
+  loop-i = λ now. now.bus.old.pi ≡ now.args.bus.old.pi
+      × now.bus.old.mi ≡ now.args.bus.old.mi
+      × now.bus.old.rom ≡ now.args.bus.old.rom
+      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
+}
+
+abbrev pub pi-pi_dma_cart_to_rdram {𝓁} : pi-pi_dma_cart_to_rdram-given {𝓁, _}
+pi-pi_dma_cart_to_rdram = record {
+  loop-_step = λ now. now.bus.old.pi ≡ now.args.bus.old.pi
+      × now.bus.old.mi ≡ now.args.bus.old.mi
+      × now.bus.old.rom ≡ now.args.bus.old.rom
+      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
 }
