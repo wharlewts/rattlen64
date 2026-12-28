@@ -10,7 +10,7 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 <p align="center">
   <a href="#console-update">
-    <img src="assets/proof-progress.svg" width="800" alt="Contract coverage rose to 48.5% of functions, 65.6% of dependency names and 100% of called dependency names.">
+    <img src="assets/contract-coverage-b8506da4.svg" width="800" alt="Contract coverage rose to 48.5% of functions, 65.6% of dependency names and 100% of called dependency names.">
   </a>
 </p>
 
