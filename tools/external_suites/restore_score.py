@@ -73,7 +73,7 @@ def report(rows, groups):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('observations', type=Path)
-    parser.add_argument('--groups', nargs='+', choices=GROUPS, default=['calibration', 'held', 'translated', 'rate', 'visibility'])
+    parser.add_argument('--groups', nargs='+', choices=GROUPS, default=['calibration', 'held', 'translated', 'rate', 'visibility', 'nested'])
     args = parser.parse_args()
     with args.observations.open() as stream:
         print(json.dumps(report(csv.DictReader(stream), args.groups), indent=2))

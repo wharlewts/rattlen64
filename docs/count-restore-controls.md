@@ -1,0 +1,136 @@
+# Count restore controls
+
+These software experiments extend [the Count investigation](count-restore-replay.md).
+The ROM domain is I_boot, NTSC 8 MiB, no controllers, k ≤ 50,000,000
+steps per phase. The same-image primer retains RAM and RCP state and
+omits a timed NMI. Compare with warm resets only, keeping the two visits
+2011 and 2015 separate. The runner checks the 92 records and checkpoints.
+All timing hypotheses remain UNPINNED. There are no proof axioms or
+silicon conclusions in these experiments. A different observation
+freezes the corresponding timing claim.
+
+## Targeted instruction fills
+
+The [22 pairs](validation/restore-fill.csv) keep all instruction positions
+fixed. Before the measurement, [two Fill I operations](../tools/external_suites/restore_fill.S)
+select addresses in KSEG0. The grid varies each of the targets
+`80000e80` and `80000ea0` independently, substituting `80003000`
+and `80003020` as controls. Six further layouts reverse the order of
+the two real or two dummy targets. The two fills are present even
+when both targets are dummies. The experiment assumes the target
+lines stay resident, the dummies do not evict a tested line and the
+DP clock counter runs normally.
+
+The CSV pins both ROM SHA-256 values. The `predicted` columns are
+hypotheses for silicon, distinct from the original runner observations.
+Count is signed relative to Compare zero. The prediction for IP7 applies
+to both visits. For DPC, mask each outer and inner interval to 24 bits,
+reject inner greater than outer and subtract visit 2015 from 2011.
+Assume each interval is shorter than one wrap. An absolute delta up
+to 3 DP clocks counts as unchanged. A delta of at least 15 counts
+as delayed. The allowed patterns are both delayed, outer alone delayed,
+or neither delayed. Preserve all other outcomes as disagreements.
+Moving the four reads while holding their spacing fixed helps isolate
+which interval contains the line cost. The experiment leaves the
+absolute MMIO read latency unresolved.
+
+The three warm runner modes (default, pipeline and sample) produced
+36 Count pairs matching the pinned digests. In 30 DPC pairs the only
+permitted observer differences were the two measured intervals in
+records 2011:0 and 2015:0. There were zero other observer differences.
+
+## Consecutive writes and branch delay slots
+
+[These projections](validation/restore-transfer.csv) and
+[mirror hashes](validation/restore-transfer-silent.csv) use a
+[23-word replacement](../tools/external_suites/restore_transfer.S)
+at `80000e54..80000eac`. Slot 0 writes Count at `80000e74`.
+The subsequent MTC0 source is `1234567800002000`. Both the straight
+and taken-branch paths read Count two slots before this write.
+In the branch layouts a BEQ to PC+12 executes MTC0 in its delay slot
+and skips a marker that would replace the sample with `55`. The
+last slot reads Cause. The table gives predictions for 2015:0.
+
+| Layout | Aux observation | Original IP7 | Outgoing sample IP7 |
+|---|---|---|---|
+| mt8, mt9, mt10 | Count −2, −2, −1 | 0, 0, 1 | 0, 1, 1 |
+| bd8, bd9, bd10 | Count −2, −2, −1 | 0, 0, 1 | 0, 1, 1 |
+| adjacent | Cause after Count zero and immediate restore | 0 | 1 |
+| ackminus1 | Cause after starting at −1, Compare in slot 3, restore in slot 4 | 0 | 0 |
+| ackminus2 | Same sequence starting at −2 | 0 | 1 |
+| ackafter | Cause after restore in slot 9 and Compare in slot 10 | 0 | 0 |
+
+In the last four rows the predicted early and late IP7 agree.
+The [NEC manual, page 420](https://hack64.net/docs/VR43XX.pdf#page=420)
+permits DMTC0 in 32-bit kernel mode but leaves the result on a 32-bit
+CP0 register undefined. Count is 32 bits. Keep dmt8, dmt9, dmt10
+strictly software-only. The build command omits them. The replay
+command simulates them in temporary storage to detect unintended
+changes in DMTC0.
+
+The [gated experiment](../tools/external_suites/restore-gated.patch)
+restricts outgoing equality to MTC0 (`rs == 4`) in pipeline mode.
+For the ten MTC0 pairs its warm pipeline projections use the sample
+column. For the three DMTC0 pairs they use the original column. The
+four original hypotheses and the gated variant reproduced all 65
+warm pipeline pairs with zero unresolved observer or digest mismatches.
+These checks leave the hardware semantics of DMTC0 unresolved.
+
+## Dispatch tests
+
+[The native harness](../tools/external_suites/restore_transition.rs)
+uses I_synthetic with no ROM, controller or guest OS. One machine
+per opcode executes 432 single steps with the relevant inputs reset
+each time. Additional sequences take at most three steps each. The
+matrix crosses four Compare values, offsets −1 through +1, two phases,
+two independent wait counters in 0..2 and sticky IP7 clear or set.
+Two clocks remaining at dispatch exercise a synthetic guard. No
+reachability from an ordinary guest instruction is assumed.
+
+Each trace line contains the opcode, target, input index, cycle delta,
+PC, Cause, Count, phase, Compare, both waits, COP0 latch and source GPR.
+[The driver](../tools/external_suites/restore_transition.py) checks
+both SHA-256 digests for original and gated. With the gate, 28 MTC0
+rows changed only Cause from `0200` to `8200`. Newly set IP7 rose
+from 8 to 36. All 432 DMTC0 rows were identical, including 216 sticky
+and 8 newly set IP7 values. A nonzero mismatch count in the printed
+summary means a difference from the unrestricted sample hypothesis.
+The gated DMTC0 count of 28 and false DMTC0 delay-slot flag are expected.
+
+All ten software variants met their specified outcomes. Removing
+either wait guard caused 16 mismatches per transfer. Testing the
+incoming value or wrong register caused 28 each. A shorter wait
+or extra stall changed the checked state or cycles on all 432.
+The legacy-mode mutation failed the isolation control. Separate
+sequences exercise acknowledgement before and after, IRQ delivery,
+delay slots, CU0 faults, invalid Wired state and direct register
+writes. These are bounded tests with zero unexpected outcomes.
+
+## Reproduce
+
+Use the local K4 inputs, MIPS binutils and runner build procedure
+from the [replay guide](count-restore-replay.md). Use clean outputs.
+The original and isolated-patch experiments use console sources at
+`eddb5f65ad4388acdd1f2ada20dd9c8717bdd460` and these tool files.
+Build each experimental runner with the primer patch and only its
+named timing patch. For an already gated checkout run the current
+source test directly.
+
+```sh
+s=tools/external_suites
+python3 -m unittest discover -s "$s" -p 'test_restore*.py'
+python3 "$s/restore_fill.py" build "$K4" "$FILLS"
+python3 "$s/restore_fill.py" replay "$WARM" "$FILLS" pipeline
+python3 "$s/restore_transfer.py" build "$K4" "$TRANSFERS"
+python3 "$s/restore_transfer.py" replay "$K4" "$GATED_WARM" gated
+python3 "$s/restore_transition.py" --current gated
+```
+
+Run `restore_transition.py --jobs 4` on the original sources to
+compare all ten models. The build uses temporary copies. For reduced
+normal hardware captures, `restore_fill.py score captures.csv`
+requires three repetitions per layout with layout, repeat (1 through
+3), rom_sha256, before2011, cause2011, before and cause. The last four
+are raw lowercase eight-digit hex aux/detail pairs from the two visits.
+Use `--grid-only` for the 16 calibration layouts. Score only validated
+captures with complete run manifests, nonce and sequence checks.

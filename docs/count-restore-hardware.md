@@ -73,10 +73,21 @@ Three silent Count runs at 60,000 iterations read 200,015 DPC ticks and
 100 VI half-lines each. The software pipeline predicts about 200,001–2
 ticks. The fixed difference and absolute VI phase are unresolved.
 
+## Nested DPC readings
+
+Across 33 additional warm runs, the outer interval exceeded the inner
+interval by 30, 31 and 32 DPC ticks respectively for burst1 through burst3
+at case 2015:0. The inner readings were 15, 16 and 16 ticks. At each of
+the four code placements the excess was 30 ticks for both the single
+iteration and repeated loop. The repeated inner interval measured 160,015
+ticks except for one dp78 run at 160,018. This places a substantial cost
+outside the inner interval. Its attribution to instruction fetch remains
+unresolved. See the [prefill controls](count-restore-controls.md).
+
 ## Scope and reproduction
 
 [Every image digest](validation/restore-inputs.csv) and the
-[132 observations](validation/restore-observations.csv) are listed separately.
+[165 observations](validation/restore-observations.csv) are listed separately.
 These are I_boot, warm IPL3, NTSC, 8 MiB with Expansion Pak, no controller
 input. Hardware horizon k is completion of 92 ordered records within the
 three-second observation window. CPU step counts were not measured.

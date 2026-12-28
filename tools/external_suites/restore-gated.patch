@@ -1,0 +1,24 @@
+--- a/crates/n64/src/cop0_ops.rt
++++ b/crates/n64/src/cop0_ops.rt
+@@ -68,3 +68,3 @@
+ /// Write a COP0 register preserving the `wired <= random <= 31` invariant.
+-fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64) {
++fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64, mt: bool) {
+     if n64.cop0.wired <= 31
+@@ -73,2 +73,3 @@
+     {
++        // UNPINNED Count write experiment. https://hack64.net/docs/VR43XX.pdf
+         if n64.power_on.pipeline_timing {
+@@ -76,2 +77,7 @@
+         }
++        if n64.power_on.pipeline_timing && mt && rd == rattlen64_cop0_tlb::COP0_COUNT
++            && n64.cop0.count_write_clocks == 0 && n64.cop0.compare_write_clocks == 0
++            && n64.cop0.count == n64.cop0.compare {
++            n64.cop0.cause |= rattlen64_cop0_tlb::CAUSE_IP7;
++        }
+         n64.cop0.write_reg(rd, val);
+@@ -113,3 +119,3 @@
+         // VR4300i hardware MTC0 transfers the full 64-bit GPR value (identical to DMTC0).
+-        0x04 | 0x05 => write_cop0_checked(n64, rd, n64.cpu.read_gpr(rt)),
++        0x04 | 0x05 => write_cop0_checked(n64, rd, n64.cpu.read_gpr(rt), rs == 4),
+         _ => raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0),
