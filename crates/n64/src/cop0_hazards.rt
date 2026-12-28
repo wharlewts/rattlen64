@@ -140,6 +140,7 @@ pub fn sample_interrupt(n64: &mut N64) -> bool
             (bit_not 32 n64.old.cop0_hazards.defer_sw) → result ≡ true
     }
     ensures { n64.new.rsp ≡ n64.old.rsp × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache }
+    ensures { n64.new.cop0.config ≡ n64.old.cop0.config }
 {
     crate::sync_mi_irq(&mut n64.cop0, &n64.bus.mi);
     pending_interrupt(n64)

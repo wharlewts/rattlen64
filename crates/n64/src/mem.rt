@@ -7,9 +7,9 @@
 //! - https://n64brew.dev/wiki/Memory_map
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/PI.vhd
 #![dialect(Rust)]
-ghost { from native.List use get_elem?, length };
+ghost { from native.List use get_elem?, get_or, length };
 ghost { from Prim.Native.Nat use bit_and };
-ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word };
+ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word, line_index };
 
 use crate::cycle;
 use crate::rdp_ops::{rdp_read_mmio_n64, rdp_write_mmio_n64};
@@ -310,7 +310,12 @@ fn cart_consume_latch(n64: &mut N64) -> (bool, u32) {
 
 /// When MI Repeat is armed, route any dirty victim through MI before filling
 /// the requested line. Aligned loads and stores never span two cache lines.
-fn prepare_dcache_access(n64: &mut N64, vaddr: u64, phys: u32) {
+fn prepare_dcache_access(n64: &mut N64, vaddr: u64, phys: u32)
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        n64.new ≡ n64.old
+    }
+{
     if n64.power_on.pipeline_timing {
         crate::pipeline::cached(n64, vaddr, phys);
         cycle::before_replacement(n64, vaddr, phys);
@@ -384,6 +389,14 @@ fn vi_read_u32(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u32
         cached ≡ false → phys + 4 ≤ 0x03F0_0000 →
         n64.new ≡ n64.old × result ≡ word_at n64.old.bus.rdram phys
     }
+    ensures {
+        cached ≡ true → phys + 4 ≤ 0x03F0_0000 →
+        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ phys / 4096 →
+        n64.new ≡ n64.old × result ≡ word_at line.data (phys % 16)
+    }
 {
     if cached && phys < RDRAM_REGION_END {
         prepare_dcache_access(n64, vaddr, phys);
@@ -454,6 +467,21 @@ fn vi_write_u32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool)
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
     }
+    ensures {
+        cached ≡ true → phys + 4 ≤ 0x03F0_0000 →
+        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ phys / 4096 →
+        let after = get_or n64.new.cache.dcache (line_index vaddr) line in
+        get_elem? n64.new.cache.dcache (line_index vaddr) ≡ Some after
+            × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+            × after.data ≡ store_word line.data (phys % 16) val
+            × ((i : ℕ) → i ≢ line_index vaddr → get_elem? n64.new.cache.dcache i ≡ get_elem? n64.old.cache.dcache i)
+            × n64.new.cache.icache ≡ n64.old.cache.icache × n64.new.bus.rdram ≡ n64.old.bus.rdram
+            × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on
+    }
 {
     if cached && phys < RDRAM_REGION_END {
         prepare_dcache_access(n64, vaddr, phys);
@@ -504,6 +532,13 @@ fn translate_data(
         n64.new ≡ n64.old × result.0 ≡ true
             × result.1.phys ≡ vaddr - 0xFFFF_FFFF_A000_0000 × result.1.cached ≡ false
     }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        bit_and vaddr align_mask ≡ 0 → n64.old.cop0.config % 8 ≢ 2 →
+        0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF →
+        n64.new ≡ n64.old × result.0 ≡ true
+            × result.1.phys ≡ vaddr - 0xFFFF_FFFF_8000_0000 × result.1.cached ≡ true
+    }
 {
     if (vaddr & align_mask) != 0 {
         let exc = if is_write { ExcCode::AddressErrorStore } else { ExcCode::AddressErrorLoad };
@@ -537,6 +572,13 @@ fn translate_access(
         0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
         n64.new ≡ n64.old × result.0 ≡ true
             × result.1.phys ≡ vaddr - 0xFFFF_FFFF_A000_0000 × result.1.cached ≡ false
+    }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        bit_and vaddr align ≡ 0 → n64.old.cop0.config % 8 ≢ 2 →
+        0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF →
+        n64.new ≡ n64.old × result.0 ≡ true
+            × result.1.phys ≡ vaddr - 0xFFFF_FFFF_8000_0000 × result.1.cached ≡ true
     }
 {
     let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
@@ -622,6 +664,19 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
     }
+    ensures {
+        op ≡ 0x23 → cached ≡ true → phys + 4 ≤ 0x03F0_0000 → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ phys / 4096 →
+        (0 < rt % 32 → get_elem? n64.new.cpu.gpr (rt % 32) ≡ Some (sign_word (word_at line.data (phys % 16))))
+            × ((i : ℕ) → i ≢ rt % 32 → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
+            × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
+            × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
+    }
 {
     let re = n64.cop0.is_reverse_endian();
     match op {
@@ -690,6 +745,23 @@ pub fn exec_load_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
+    }
+    ensures {
+        (base : ℕ) → word / 67108864 ≡ 0x23 →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        n64.old.cop0.config % 8 ≢ 2 → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        line_index va < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index va) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ pa / 4096 →
+        (0 < rt_field word → get_elem? n64.new.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
+            × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
+            × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
+            × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
     }
 {
     let op = mips_opcode(word);
@@ -924,6 +996,25 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
         va % 4 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
         pa + 4 ≤ length n64.old.bus.rdram →
         n64.new.bus.rdram ≡ store_word n64.old.bus.rdram pa (value % 4294967296)
+            × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on
+    }
+    ensures {
+        (base value : ℕ) → word / 67108864 ≡ 0x2B →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        n64.old.cop0.config % 8 ≢ 2 → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base → gpr_is n64.old.cpu.gpr (rt_field word) value →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        line_index va < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index va) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ pa / 4096 →
+        let after = get_or n64.new.cache.dcache (line_index va) line in
+        get_elem? n64.new.cache.dcache (line_index va) ≡ Some after
+            × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+            × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+            × ((i : ℕ) → i ≢ line_index va → get_elem? n64.new.cache.dcache i ≡ get_elem? n64.old.cache.dcache i)
+            × n64.new.cache.icache ≡ n64.old.cache.icache × n64.new.bus.rdram ≡ n64.old.bus.rdram
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
     }

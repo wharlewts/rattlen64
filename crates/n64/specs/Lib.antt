@@ -41,3 +41,7 @@ sign_word value = value + (value / 2147483648) * 18446744069414584320
 -- Canonical KSEG1: direct mapped and uncached.
 abbrev pub kseg1 : ℕ → Type 0
 kseg1 va = (0xFFFFFFFFA0000000 ≤ va) × (va ≤ 0xFFFFFFFFBFFFFFFF)
+
+-- The direct-mapped D-cache has 512 lines of 16 bytes, indexed by virtual address.
+abbrev pub line_index : ℕ → ℕ
+line_index va = ((va % 4294967296) / 16) % 512

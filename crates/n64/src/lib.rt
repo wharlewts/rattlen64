@@ -45,9 +45,9 @@ use rattlen64_vi_ai::{Ai, Vi, VI_NTSC_CYCLES_PER_HALFLINE};
 use rattlen64_vr4300::cop0::COP0_STATUS;
 use rattlen64_vr4300::{exec_pure, Cpu};
 
-ghost { from native.List use get_elem?, set };
+ghost { from native.List use get_elem?, get_or, length, set };
 ghost { from Prim.Native.Nat use bit_and, bit_or };
-ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word };
+ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word, line_index };
 ghost { from Rattle.rattlen64_cop0_tlb.types use Interrupt };
 
 /// COP0 `Cause.IP2` bit (bit 10 = `0x0400`) driven by MI `(MI_INTR & MI_INTR_MASK) != 0`.
@@ -103,6 +103,7 @@ pub fn sync_mi_irq(cop0: &mut Cop0, mi: &MiRegs)
         cop0.new.cause ≡ bit_or cop0.old.cause 1024
     }
     ensures { cop0.new.status ≡ cop0.old.status × cop0.new.count ≡ cop0.old.count }
+    ensures { cop0.new.config ≡ cop0.old.config }
 {
     if mi_irq_pending(mi) {
         cop0.cause |= CAUSE_IP2;
@@ -232,6 +233,7 @@ fn tick_timers(n64: &mut N64)
         n64.old.power_on.pipeline_timing ≡ false →
         0 < n64.old.power_on.count_step → n64.new.cop0.count ≡ (n64.old.cop0.count + n64.old.power_on.count_step) % 4294967296
     }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cache ≡ n64.old.cache }
 {
     n64.cycles = n64.cycles.wrapping_add(1);
     if n64.power_on.pipeline_timing {
@@ -281,6 +283,7 @@ fn try_interrupt(n64: &mut N64) -> bool
         result ≡ false → n64.new.bus ≡ n64.old.bus × n64.new.tlb ≡ n64.old.tlb × n64.new.rsp ≡ n64.old.rsp
             × n64.new.cache ≡ n64.old.cache
             × n64.new.power_on ≡ n64.old.power_on × n64.new.cop0.status ≡ n64.old.cop0.status
+            × n64.new.cop0.config ≡ n64.old.cop0.config
     }
     ensures {
         result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
@@ -373,6 +376,42 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
     }
+    ensures {
+        (base : ℕ) → word / 67108864 ≡ 0x23 →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        n64.old.cop0.config % 8 ≢ 2 → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        line_index va < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index va) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ pa / 4096 →
+        (0 < rt_field word → get_elem? n64.new.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
+            × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
+            × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
+            × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
+    }
+    ensures {
+        (base value : ℕ) → word / 67108864 ≡ 0x2B →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        n64.old.cop0.config % 8 ≢ 2 → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base → gpr_is n64.old.cpu.gpr (rt_field word) value →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        line_index va < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index va) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ pa / 4096 →
+        let after = get_or n64.new.cache.dcache (line_index va) line in
+        get_elem? n64.new.cache.dcache (line_index va) ≡ Some after
+            × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+            × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+            × ((i : ℕ) → i ≢ line_index va → get_elem? n64.new.cache.dcache i ≡ get_elem? n64.old.cache.dcache i)
+            × n64.new.cache.icache ≡ n64.old.cache.icache × n64.new.bus.rdram ≡ n64.old.bus.rdram
+            × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on
+    }
 {
     if n64.cop0.effective_mode() != MODE_KERNEL
         && !n64.cop0.is_64bit_mode()
@@ -419,6 +458,42 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
         va % 4 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
         pa + 4 ≤ length n64.old.bus.rdram →
         n64.new.bus.rdram ≡ store_word n64.old.bus.rdram pa (value % 4294967296)
+            × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on
+    }
+    ensures {
+        (base : ℕ) → word / 67108864 ≡ 0x23 →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        n64.old.cop0.config % 8 ≢ 2 → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        line_index va < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index va) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ pa / 4096 →
+        (0 < rt_field word → get_elem? n64.new.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
+            × ((i : ℕ) → i ≢ rt_field word → get_elem? n64.new.cpu.gpr i ≡ get_elem? n64.old.cpu.gpr i)
+            × n64.new.cpu.pc ≡ n64.old.cpu.pc × n64.new.cpu.next_pc ≡ n64.old.cpu.next_pc
+            × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
+            × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
+    }
+    ensures {
+        (base value : ℕ) → word / 67108864 ≡ 0x2B →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        n64.old.cop0.config % 8 ≢ 2 → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is n64.old.cpu.gpr (base_field word) base → gpr_is n64.old.cpu.gpr (rt_field word) value →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        line_index va < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index va) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ pa / 4096 →
+        let after = get_or n64.new.cache.dcache (line_index va) line in
+        get_elem? n64.new.cache.dcache (line_index va) ≡ Some after
+            × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+            × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+            × ((i : ℕ) → i ≢ line_index va → get_elem? n64.new.cache.dcache i ≡ get_elem? n64.old.cache.dcache i)
+            × n64.new.cache.icache ≡ n64.old.cache.icache × n64.new.bus.rdram ≡ n64.old.bus.rdram
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on
     }
@@ -606,6 +681,52 @@ impl N64 {
         va % 4 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
         pa + 4 ≤ length self.old.bus.rdram →
         self.new.bus.rdram ≡ store_word self.old.bus.rdram pa (value % 4294967296)
+            × ((i : ℕ) → 0 < i → get_elem? self.new.cpu.gpr i ≡ get_elem? self.old.cpu.gpr i)
+            × self.new.cpu.pc ≡ self.old.cpu.next_pc
+            × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+            × self.new.cpu.in_delay_slot ≡ false
+        }
+        ensures {
+        (word base : ℕ) →
+        self.old.power_on.pipeline_timing ≡ false → self.old.rsp.halted ≡ true →
+        (self.old.cop0.status / 8) % 4 ≡ 0 → self.old.cop0.status % 8 ≢ 1 →
+        let pp = self.old.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+        0xFFFF_FFFF_A000_0000 ≤ self.old.cpu.pc → self.old.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+        word ≡ word_at self.old.bus.rdram pp → word / 67108864 ≡ 0x23 →
+        self.old.cop0.config % 8 ≢ 2 → bit_and self.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is self.old.cpu.gpr (base_field word) base →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        line_index va < length self.old.cache.dcache →
+        (line : _) → get_elem? self.old.cache.dcache (line_index va) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ pa / 4096 →
+        (0 < rt_field word → get_elem? self.new.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
+            × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? self.new.cpu.gpr i ≡ get_elem? self.old.cpu.gpr i)
+            × self.new.cache ≡ self.old.cache × self.new.bus.rdram ≡ self.old.bus.rdram
+            × self.new.cpu.pc ≡ self.old.cpu.next_pc
+            × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+            × self.new.cpu.in_delay_slot ≡ false
+        }
+        ensures {
+        (word base value : ℕ) →
+        self.old.power_on.pipeline_timing ≡ false → self.old.rsp.halted ≡ true →
+        (self.old.cop0.status / 8) % 4 ≡ 0 → self.old.cop0.status % 8 ≢ 1 →
+        let pp = self.old.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+        0xFFFF_FFFF_A000_0000 ≤ self.old.cpu.pc → self.old.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+        word ≡ word_at self.old.bus.rdram pp → word / 67108864 ≡ 0x2B →
+        self.old.cop0.config % 8 ≢ 2 → bit_and self.old.bus.mi.mode 128 ≡ 0 →
+        gpr_is self.old.cpu.gpr (base_field word) base → gpr_is self.old.cpu.gpr (rt_field word) value →
+        let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+        va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+        line_index va < length self.old.cache.dcache →
+        (line : _) → get_elem? self.old.cache.dcache (line_index va) ≡ Some line →
+        line.valid ≡ true → line.tag ≡ pa / 4096 →
+        let after = get_or self.new.cache.dcache (line_index va) line in
+        get_elem? self.new.cache.dcache (line_index va) ≡ Some after
+            × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+            × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+            × ((i : ℕ) → i ≢ line_index va → get_elem? self.new.cache.dcache i ≡ get_elem? self.old.cache.dcache i)
+            × self.new.cache.icache ≡ self.old.cache.icache × self.new.bus.rdram ≡ self.old.bus.rdram
             × ((i : ℕ) → 0 < i → get_elem? self.new.cpu.gpr i ≡ get_elem? self.old.cpu.gpr i)
             × self.new.cpu.pc ≡ self.old.cpu.next_pc
             × self.new.cpu.next_pc ≡ (self.old.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000

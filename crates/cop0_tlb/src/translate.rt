@@ -64,6 +64,7 @@ pub fn kseg1_phys(vaddr: u64) -> u32
 pub fn translate_kseg0(vaddr: u64, config: u32) -> Translation
     requires { 0xFFFF_FFFF_8000_0000 ≤ vaddr × vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF }
     ensures { result.phys ≡ vaddr - 0xFFFF_FFFF_8000_0000 × result.phys < 0x2000_0000 }
+    ensures { config % 8 ≢ 2 → result.cached ≡ true }
 {
     let phys = kseg0_phys(vaddr);
     let cached = (config & 7) != 2;
@@ -131,6 +132,10 @@ fn translate_32bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
         0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_A000_0000; cached = false })
     }
+    ensures {
+        mode ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF → cop0.now.config % 8 ≢ 2 →
+        result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
+    }
 {
     if (vaddr & 0x8000_0000) == 0 {
         // KUSEG / USEG: unmapped & uncached when Status.ERL == 1, else TLB-mapped.
@@ -178,6 +183,10 @@ fn translate_64bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
         mode ≡ 0 →
         0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_A000_0000; cached = false })
+    }
+    ensures {
+        mode ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF → cop0.now.config % 8 ≢ 2 →
+        result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
     }
 {
     if vaddr <= 0x0000_00FF_FFFF_FFFF {
@@ -235,6 +244,11 @@ pub fn translate_vaddr(
         (is_fetch ≡ true → vaddr % 4 ≡ 0) → (cop0.now.status / 8) % 4 ≡ 0 →
         0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_A000_0000; cached = false })
+    }
+    ensures {
+        (is_fetch ≡ true → vaddr % 4 ≡ 0) → (cop0.now.status / 8) % 4 ≡ 0 →
+        0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF → cop0.now.config % 8 ≢ 2 →
+        result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
     }
 {
     // Instruction fetches must be 4-byte aligned (Address Error on misaligned PC).
