@@ -4,36 +4,49 @@
 
 # RattleN64
 
+RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
+
+**The model passed its contract audit.** Both kernels checked all 12 console crates, and the prover rejected all 25 deliberate errors. [Hardware equivalence remains open](#how-close-are-we-to-a-11-proof). The five milestones require different kinds of evidence, so there is no overall percentage.
+
 <p align="center">
-  <a href="#how-close-are-we-to-a-11-proof">
-    <img src="assets/proof-progress.svg" width="800" alt="20% estimated progress toward a 1:1 hardware proof. One milestone complete, two partial, two open.">
+  <a href="#console-update">
+    <img src="assets/proof-progress.svg" width="800" alt="Contract coverage rose to 48.5% of functions, 65.6% of dependency names and 100% of called dependency names.">
   </a>
 </p>
 
-**20% estimated proof progress** · One of [five equally weighted milestones](#how-close-are-we-to-a-11-proof) is complete. The rates below measure separate checks and do not add up to a hardware accuracy score.
-
-| Check | Result | Rate |
-|---|---:|---:|
-| [Console crates checked by both kernels](docs/validation/console-audit.json) | 12 / 12 | 100% |
-| [Mutation checks](docs/validation/console-audit.json) | 25 / 25 | 100% |
-| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 384 / 791 | 48.5% |
-| [Called dependency names with contracts](#console-update) | 28 / 28 | 100% |
-| [Strict dependency names with contracts](#console-update) | 255 / 389 | 65.6% |
-
 ## Console update
 
-The December 28 update revises COP1 rounding near minimum normal, cancellation,
-integer conversion and exception flags. It adds contracts for cache operations,
-misaligned instruction fetches, FPR transfers and PI DMA. Both independent
-AnTT kernels checked **8,869 modules each**, including 2,662 console modules.
-The [audit and replay inventory](docs/validation/console-audit.json) identifies the
-12 console crates, axioms and source digest. The loader protocol and host
-runner are outside this proof.
+**December 28, 2026** · The model now has **72 more functions with explicit postconditions** than [Window 63](docs/validation/window63.json). The latest contract patches covered all 11 previously uncovered names that Maraca reports as called by the `n64` crate.
 
-With sibling dependencies declared explicitly for the Maraca 0.1.17 audit,
-the n64 member covered all 28 names reported by `used_functional`.
-**134 names remain uncovered under strict policy.** These counts describe
-the audited dependency graph. They do not establish full hardware behavior.
+| What the audit counts | Earlier | Current | Still uncovered |
+|---|---:|---:|---:|
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 384 / 791 (48.5%) | 407 |
+| Public dependency names under `strict` | 241 / 389 (62.0%) | 255 / 389 (65.6%) | 134 |
+| Called dependency names under `used_functional` | 17 / 28 (60.7%) | 28 / 28 (100%) | 0 |
+
+The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28 contract patches, using Maraca 0.1.17 with explicit sibling dependency paths. The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
+
+<details>
+<summary>Where the 134 remaining strict coverage gaps are</summary>
+
+| Dependency | Covered | Missing |
+|---|---:|---:|
+| `bits` | 68 / 103 | 35 |
+| `cache` | 24 / 54 | 30 |
+| `rsp` | 14 / 34 | 20 |
+| `rcp_dma` | 16 / 32 | 16 |
+| `pif` | 24 / 37 | 13 |
+| `cop0_tlb` | 26 / 38 | 12 |
+| `vr4300` | 16 / 24 | 8 |
+| `bus` | 19 / 19 | 0 |
+| `rdp` | 23 / 23 | 0 |
+| `vi_ai` | 25 / 25 | 0 |
+
+</details>
+
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,869 modules**, including 2,662 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+
+### Runner performance
 
 The optimized host runner reduced total elapsed time from 451.299 s to
 358.041 s (**1.26×**) across [242 paired non-game runs](docs/validation/runner-pairs.csv).
@@ -47,7 +60,8 @@ steps. Short runs can regress. This measures host iteration time only.
 Masked Count and Cause timing remains unresolved. The experimental timer
 change stays separate. Keep timing-dependent conclusions on hold.
 
-### Earlier validation results
+<details>
+<summary>Earlier validation results by revision</summary>
 
 The following checks describe the linked revisions. They are historical
 baselines for comparing future changes.
@@ -81,9 +95,11 @@ and [arithmetic probes](docs/window62.md) expose further hardware differences.
 
 The warm probes target known discrepancies. One differing field counts as a failed complete trace. [See the validation report](docs/window34.md).
 
+</details>
+
 ## Overview
 
-RattleN64 is a headless Nintendo 64 hardware model written in Rattle. Its 12 core crates use `#![total]`, integer soft-float and explicit contracts. The proofs cover program obligations and stated contracts. Hardware fidelity is a separate testing question.
+The 12 core crates use `#![total]`, integer soft-float and explicit contracts. The proofs cover program obligations and stated contracts. Hardware fidelity is a separate testing question.
 
 The goal is a clean, self-contained N64 machine you can both prove properties about and actually run test ROMs on. Everything in `crates/` is pure plain data with no host I/O: VR4300i CPU, integer soft-float COP1, COP0 and 32-entry TLB, 16 KiB I-cache and 8 KiB writeback D-cache, RCP DMA engines, RSP scalar + 128-bit vector unit, RDP command/bounds tracking, PIF/Joybus/EEPROM, VI/AI timing, and a page-diff snapshot/rewind tape.
 
@@ -108,30 +124,24 @@ The [console loader](docs/console-loader-design.md) completed 1,000 consecutive 
 
 ## How close are we to a 1:1 proof?
 
-**We estimate that the project is about 20% of the way to an end-to-end hardware
-equivalence proof.** This counts one complete milestone out of five,
-weighted equally. It measures completed proof milestones. The effort required for each milestone varies. There is no measured percentage for equivalence to all N64 hardware.
+The [model audit](docs/validation/console-audit.json) checks whether the code satisfies the contracts we wrote. A hardware proof also needs an independent description of the console, evidence that the description matches silicon, and a proof that the model follows it.
 
-| Proof milestone | Status | Evidence or work remaining |
+| Milestone | Status | What remains |
 |---|---|---|
-| Verify the current Rattle model against its stated contracts | Complete for the audited revision | 12 console crates, 791 functions and 8,869 modules replayed per kernel |
-| Specify observable hardware behavior independently | Partial | Define the reference state, allowed inputs, reset classes, undefined values and timing tolerances |
-| Establish the reference against silicon | Partial | Reconcile timer, COP2 and rendering discrepancies and repeat selected probes from physical cold boot |
-| Prove subsystem equivalence | Open | Relate the initial states and show each modeled transition preserves the reference relation |
-| Compose a whole-console proof | Open | Cover interleaved CPU, RSP, RDP, DMA, interrupts and peripherals over all admitted execution traces |
+| M1 · Verify the model against its contracts | Audit passed for this revision | Cover the remaining 134 dependency names and pass strict verification across the workspace. |
+| M2 · Specify hardware behavior independently | In progress | Specify inputs, reset states, undefined values and timing rules for each subsystem. |
+| M3 · Check the specification on physical consoles | In progress | Resolve timer, COP2 and rendering differences. Check held-out predictions separately on warm resets and cold boots. |
+| M4 · Prove each subsystem matches its specification | Open | Show that each transition preserves the relationship between model and reference states. |
+| M5 · Prove the whole console behaves correctly | Open | Compose the subsystem proofs across CPU, RSP, RDP, DMA, interrupts and peripherals. |
 
-The largest gap is the independent hardware specification. A contract can
-be proved even when the modeled operation disagrees with a console.
-For example, all current proof checks passed while the pipeline missed
-the IP7 observation after a Count restore in [Window 22](docs/window22.md).
+**Why these measures stay separate.** A proof can pass while a hardware comparison fails. For example, the pipeline missed the IP7 observation after a Count restore in [Window 22](docs/window22.md). Adding contracts improves M1, while resolving that discrepancy requires work on M2 and M3.
 
 ### Interpreting the results
 
 [Windows 35–46](docs/windows35-46.md) raised the number of functions
-with explicit postconditions from 134 to 218. The new checks cover
+with explicit postconditions from 134 to 218. Those checks cover
 24 CPU arithmetic and shift cases, memory round trips and selected
-device transitions. The hardware estimate stays at 20% because the
-independent specification and the whole-machine argument remain open.
+device transitions.
 
 The [RSP update](docs/window30.md) improved the expanded warm set
 from 50/104 to 104/104 tasks per repetition. All 3,192 records matched.
