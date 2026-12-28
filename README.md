@@ -49,6 +49,8 @@ The goal is a clean, self-contained N64 machine you can both prove properties ab
 
 No copyrighted ROMs, BIOS dumps, or game files are included in this repo. Bring your own legally obtained ROMs or open-source homebrew test ROMs.
 
+The [console loader](docs/console-loader-design.md) completed 1,000 consecutive empty jobs on one N64. See the [build and simulation guide](tests/console_loader/README.md) for the recovery fixtures and offline cleanup tests.
+
 ## Crates
 
 - `crates/bits` - bitfields, sign extension, big-endian helpers, and integer IEEE-754 f32/f64 soft-float (with VR4300i flush-to-zero and exception rules)

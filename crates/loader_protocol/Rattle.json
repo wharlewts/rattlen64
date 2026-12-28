@@ -1,0 +1,10 @@
+{
+  "name": "rattlen64_loader_protocol",
+  "version": "0.1.0",
+  "crates": {
+    "rattlen64_loader_protocol": {
+      "path": ".",
+      "deps": ["std"]
+    }
+  }
+}
