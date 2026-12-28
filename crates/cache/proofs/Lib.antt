@@ -111,3 +111,28 @@ icache-peek_icache_u32_vi-returns-then-tag-tag known =
 pub ops-cache_op_vi_mi-returns-clause-unnamed-2 {𝓁} : needs.ops-cache_op_vi_mi-returns-clause-unnamed-2-goal {𝓁}
 ops-cache_op_vi_mi-returns-clause-unnamed-2 known =
     grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.op)
+
+pub dcache-dcache_read_u8_vi-returns {𝓁} : needs.dcache-dcache_read_u8_vi-returns-goal {𝓁}
+dcache-dcache_read_u8_vi-returns known =
+    grind (default_tactic, get_elem?-eq-get_or)
+
+pub dcache-dcache_write_u8_vi-returns {𝓁} : needs.dcache-dcache_write_u8_vi-returns-goal {𝓁}
+dcache-dcache_write_u8_vi-returns known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths, get_elem?-eq-get_or)
+
+pub dcache-dcache_write_u16_vi-returns {𝓁} : needs.dcache-dcache_write_u16_vi-returns-goal {𝓁}
+dcache-dcache_write_u16_vi-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-two-pow-sub-one 8 known.args.val,
+           bit_and-two-pow-sub-one 8 (known.args.val / 256))
+
+pub dcache-dcache_write_u32_vi-returns {𝓁} : needs.dcache-dcache_write_u32_vi-returns-goal {𝓁}
+dcache-dcache_write_u32_vi-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-two-pow-sub-one 8 known.args.val,
+           bit_and-two-pow-sub-one 8 (known.args.val / 256),
+           bit_and-two-pow-sub-one 8 (known.args.val / 65536),
+           bit_and-two-pow-sub-one 8 (known.args.val / 16777216))
+
+pub dcache-dcache_write_u64_vi-returns {𝓁} : needs.dcache-dcache_write_u64_vi-returns-goal {𝓁}
+dcache-dcache_write_u64_vi-returns known =
+    grind (default_tactic, get_elem?-eq-get_or, bit_and-two-pow-sub-one 32 known.args.val,
+           bit_and-two-pow-sub-one 32 (known.args.val / 4294967296))

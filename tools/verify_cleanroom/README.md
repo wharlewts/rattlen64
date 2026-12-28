@@ -85,3 +85,45 @@ number of independent build or mutation slots available. Each positive
 job copies the clean snapshot and uses a fresh cache. Each mutant also
 has a separate workspace and cache. Reports preserve inventory order.
 The time totals sum job durations, which can overlap.
+
+## VIPT D-cache hit controls
+
+The four read and four write contracts in `crates/cache/src/dcache.rt` cover
+an in-bounds, valid line indexed by VA bits 12–4 with a matching PA tag
+(bits 31–12). Both address ranges must stay within their respective 16-byte
+lines. This includes unaligned accesses and distinct virtual and physical
+offsets. Some input pairs exercise the cache API beyond what translation
+normally produces. No claim here depends on those pairs being reachable
+through a particular TLB mapping.
+
+A read returns the big-endian bytes at the physical offset and preserves
+the cache and backing memory. A write sets the corresponding lanes and
+written-mask bits, marks the line dirty and preserves all other bytes,
+lines, counters, I-cache and backing memory. These clauses leave misses,
+dirty evictions and cross-line operations open.
+
+Run from the repository root with a fresh output directory. The first
+command needs rustc for executable witnesses. The second needs cargo-rattle.
+
+```sh
+python3 -B -m unittest discover -s tools/verify_cleanroom -p test_cache_mutations.py
+python3 -B tools/verify_cleanroom/cache_mutations.py /tmp/cache-controls --workers 2 --threads 4
+```
+
+The [control report](../../docs/validation/cache-hit-controls.json) records
+the input source digest, successful unmodified proof job and 13 targeted
+rejections. Each job uses a fresh cache. A rejection must identify the
+intended return goal or its explicit proof location and affected field.
+A timeout, unrelated failure or invalid mutation fails the test. These
+diagnostics depend on the proof kit. If their format changes, inspect
+the logs before updating the matcher. Use the full replay for kernel checks.
+
+The host witness runs the executable Rust subset with overflow checks
+against a separate byte-array oracle. Its synthetic domain uses no ROM
+(SHA-256 inapplicable), no controller and zero CPU steps. Each case calls
+one read and one write. At fixed line bases, the 1,462 cases cover every
+in-line offset pair for widths 1, 2, 4 and 8, each with a clean line
+(mask zero) and a dirty line (mask 0xa55a). The test requires exact baseline
+agreement and a concrete mismatch at the expected access and width for each
+mutation. It makes no timing or hardware assumption and adds no proof axiom.
+All 13 controls were resolved on the recorded tree.

@@ -1,0 +1,76 @@
+{
+  "tree": "8c91ad90fe26461229c7f013ac7259dd34355bd5ed3f7a96f0307ba5227f84e2",
+  "cases": [
+    {
+      "name": "read-index",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "read-offset",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "read-half",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "read-word",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "read-double",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-index",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-offset",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-dirty",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-mask",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-neighbor",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-half",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-word",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-double",
+      "exit": 101,
+      "rejected": true
+    }
+  ],
+  "baseline": {
+    "crate": "cache",
+    "status": "candidate",
+    "exit": 0,
+    "diagnostics": []
+  }
+}
