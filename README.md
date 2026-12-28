@@ -14,7 +14,8 @@
 
 | Check | Result | Rate |
 |---|---:|---:|
-| [Console crates checked by both kernels](docs/validation/console-replay.json) | 12 / 12 | 100% |
+| [Console crates checked by both kernels](docs/validation/console-audit.json) | 12 / 12 | 100% |
+| [Mutation checks](docs/validation/console-audit.json) | 25 / 25 | 100% |
 | [Functions with explicit postconditions](docs/validation/console-functions.csv) | 384 / 791 | 48.5% |
 | [Called dependency names with contracts](#console-update) | 28 / 28 | 100% |
 | [Strict dependency names with contracts](#console-update) | 255 / 389 | 65.6% |
@@ -25,7 +26,7 @@ The December 28 update revises COP1 rounding near minimum normal, cancellation,
 integer conversion and exception flags. It adds contracts for cache operations,
 misaligned instruction fetches, FPR transfers and PI DMA. Both independent
 AnTT kernels checked **8,869 modules each**, including 2,662 console modules.
-The [replay inventory](docs/validation/console-replay.json) identifies the
+The [audit and replay inventory](docs/validation/console-audit.json) identifies the
 12 console crates, axioms and source digest. The loader protocol and host
 runner are outside this proof.
 
@@ -35,10 +36,11 @@ the n64 member covered all 28 names reported by `used_functional`.
 the audited dependency graph. They do not establish full hardware behavior.
 
 The optimized host runner reduced total elapsed time from 451.299 s to
-358.041 s (**1.26×**) across 242 paired non-game runs from the
-[external inventory](docs/validation/external.csv). Both versions used the
-same console model, default step budgets, synthetic NTSC 8 MiB post-IPL3
-state and neutral input. Output and framebuffer bytes agreed in every pair.
+358.041 s (**1.26×**) across [242 paired non-game runs](docs/validation/runner-pairs.csv).
+Both versions used the same console model, synthetic NTSC 8 MiB post-IPL3
+state and neutral input. The step budgets matched the [external test inventory](docs/validation/external.csv)
+except for RDRAMTest, which ran for 20 million steps instead of 900 million.
+Output and framebuffer bytes agreed in every pair.
 The contract update reproduced those output hashes across 4,660,144,300
 steps. Short runs can regress. This measures host iteration time only.
 
@@ -186,6 +188,7 @@ Run the native boundary regression and replay the console proofs in a fresh dire
 ```sh
 (cd tools/boundaries && cargo-rattle build --release)
 python3 -B tools/boundaries/check.py
+python3 -B tools/verify_cleanroom/check_dashboard.py docs/validation/console-audit.json docs/validation/console-functions.csv
 python3 -B tools/verify_cleanroom/replay_core.py --out "$(mktemp -d)/proof"
 ```
 
