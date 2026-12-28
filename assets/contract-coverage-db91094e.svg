@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 246" width="800" height="246" role="img" aria-labelledby="title desc">
   <title id="title">Console contract coverage, December 28, 2026</title>
-  <desc id="desc">Functions with postconditions rose from 312 of 787 to 384 of 791. Coverage of all dependency names rose from 241 to 255 of 389. Coverage of called names rose from 17 to 28 of 28. The first baseline is Window 63. The other two precede the latest contract patches.</desc>
+  <desc id="desc">Functions with postconditions rose from 312 of 787 to 393 of 791. Coverage of all dependency names rose from 241 to 264 of 389. Coverage of called names rose from 17 to 28 of 28. The first baseline is Window 63. The other two precede the latest contract patches.</desc>
   <defs>
     <linearGradient id="bg" x2="1" y2=".65">
       <stop stop-color="#102d3e"/><stop offset="1" stop-color="#101529"/>
@@ -28,12 +28,12 @@
       <g transform="translate(304 80)">
         <use href="#track"/>
         <rect width="118.93" height="16" rx="3"/>
-        <rect x="118.93" width="26.71" height="16" rx="3" fill="#57efbf"/>
+        <rect x="118.93" width="30.12" height="16" rx="3" fill="#57efbf"/>
       </g>
       <g transform="translate(304 126)">
         <use href="#track"/>
         <rect width="185.86" height="16" rx="3"/>
-        <rect x="185.86" width="10.80" height="16" rx="3" fill="#57efbf"/>
+        <rect x="185.86" width="17.74" height="16" rx="3" fill="#57efbf"/>
       </g>
       <g transform="translate(304 172)">
         <use href="#track"/>
@@ -42,13 +42,13 @@
       </g>
     </g>
     <g font-size="16" text-anchor="end" fill="#c7d9ef">
-      <text x="700" y="94">384/791</text>
-      <text x="700" y="140">255/389</text>
+      <text x="700" y="94">393/791</text>
+      <text x="700" y="140">264/389</text>
       <text x="700" y="186">28/28</text>
     </g>
     <g text-anchor="end" font-weight="bold" font-size="17" fill="#57efbf">
-      <text x="774" y="94">48.5%</text>
-      <text x="774" y="140">65.6%</text>
+      <text x="774" y="94">49.7%</text>
+      <text x="774" y="140">67.9%</text>
       <text x="774" y="186">100%</text>
     </g>
     <text x="26" y="226" font-size="14" fill="#c7d9ef">Dec 28, 2026  ·  Functions since Window 63  ·  Dependencies since the pre-patch audit</text>

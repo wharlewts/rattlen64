@@ -21,7 +21,7 @@ def result(out, rc=0, bench=False, strict=False, pipeline=False, category="fixtu
                 sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
     task = dict(test=test, runner_bin="fixture", runner_mode="nemu64_runner",
                 cycles=500_000_000, timeout=1, strict_timing=strict, pipeline=pipeline)
-    with patch("subprocess.run", return_value=subprocess.CompletedProcess([], rc, out, "")):
+    with patch("subprocess.run", return_value=subprocess.CompletedProcess([], rc, out.encode(), b"")):
         return run_one_test(task)
 
 
@@ -116,6 +116,13 @@ class StepBudgets(unittest.TestCase):
 
 
 class Results(unittest.TestCase):
+    def test_digest_precedes_newline_normalization(self):
+        raw = (BASE + DONE).replace("\n", "\r\n")
+        report = result(raw)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["stdout_sha256"], hashlib.sha256(raw.encode()).hexdigest())
+        self.assertNotEqual(result(BASE + DONE)["stdout_sha256"], report["stdout_sha256"])
+
     def test_pipeline_acknowledgement(self):
         marked = "RATTLEN64_PIPELINE enabled\n" + BASE + DONE
         self.assertEqual(result(marked, pipeline=True)["status"], "PASS")
