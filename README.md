@@ -6,7 +6,7 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes.** All 12 console crates proved, both kernels checked 8,940 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked 8,939 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
@@ -15,6 +15,12 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 </p>
 
 ## Latest hardware results
+
+The [four-hour follow-up](docs/validation/hourly.md) found changing
+Cause.IP2 reads **within a single warm reset** in five of six runs.
+When gap and caller position predicted different results, 187 of 190
+observations followed the gap. All three exceptions remained after the
+original assignments were restored. Interrupt timing remains UNPINNED.
 
 The [December 29 study](docs/validation/architecture.md) found three
 behaviors that changed the model. Conflicting mask commands preserve the
@@ -32,7 +38,7 @@ ticks in either direction. These are warm 8 MiB measurements.
 The study recorded **294 valid warm captures**. Two hourly blocks
 completed before a boot failure stopped the console queue. Five blocks
 remain unmeasured. After a power cycle, a [separate warm retest](docs/validation/architecture.md#after-the-power-cycle)
-recorded 24 captures. The gap-19 miss did not recur, while gap 18 still
+recorded 24 captures. In those 24 runs gap 19 matched, while gap 18 still
 varied. The [release replay](docs/validation/architecture.md#release-replay)
 matched all 296 model jobs and reproduced the step counts when the
 same model inputs were used.
@@ -42,7 +48,7 @@ or read the [architecture references](docs/validation/architecture-sources.md).
 
 ## Run the platform regression
 
-Use `make regression` to run **3,819 checks across 44 paired probes** in
+Use `make regression` to run **4,182 checks across 47 paired probes** in
 both default and pipeline timing modes. The probes cover CPU and floating
 point operations, caches, DMA, interrupts, RSP, DP, video, audio and
 controllers. They build from source without external cartridge data.
@@ -238,7 +244,7 @@ A dash means the crate is outside this dependency report. The counts use the [fu
 
 </details>
 
-The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. The latest contracts cover AI promotion, conflicting MI commands, SI address readback, SI countdown and PI write gating. The audit records 1,598 postconditions. Each independent AnTT kernel checked **8,940 modules**, including 2,733 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. The latest contracts cover AI promotion, conflicting MI commands, SI address readback, SI countdown and PI write gating. The audit records 1,595 postconditions. Each independent AnTT kernel checked **8,939 modules**, including 2,732 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 

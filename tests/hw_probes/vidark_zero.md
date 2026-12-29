@@ -36,3 +36,14 @@ only paired Count observations conditioned on a zero blank end.
 Blank elapsed phase, in-frame placement, scanout cessation and causal
 attribution remain unknown. This analysis cannot convert any failed
 original control into a regression pass.
+
+Run the original offline audit first. Retain its JSON even when the
+strict verdict is invalid. Use only a complete six-capture report from
+that audit. The second command verifies its internal consistency. It
+cannot authenticate capture transport by itself.
+
+    python3 -B tests/hw_probes/vidark_zero.py "$STRICT_AUDIT" > "$CONDITIONAL"
+
+An ineligible batch returns nonzero with an inconclusive report.
+An eligible batch can still yield unresolved contrasts. Archive both
+outputs with the original failed entry batch in a separate field.

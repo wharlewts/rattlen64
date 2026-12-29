@@ -67,3 +67,141 @@ Run the offline scorer from the repository root.
 ```sh
 python3 -B tests/hw_probes/repeat_ip2.py docs/validation/hourly-repeat.json
 ```
+
+## Swapping the gap while retaining the caller position
+
+The [crossover](../../tests/hw_probes/swap_ip2.md) repeated the same
+32 positions in each warm reset, swapped the two gaps, then restored
+the original assignments. The [six runs](hourly-swap.json) followed
+the first video pilot. Each had 121 records. All 24 frozen controls per
+run matched. Each position has a slot prediction and a gap prediction
+trained solely on the first pass of its own run.
+
+| Run | Different predictions | Gap only | Slot only | Both | Neither | Restoration drift |
+|---|---:|---:|---:|---:|---:|---:|
+| Normal 1 | 32 | 32 | 0 | 0 | 0 | 0 |
+| Silent 1 | 32 | 32 | 0 | 0 | 0 | 1 |
+| Normal 2 | 32 | 32 | 0 | 0 | 0 | 0 |
+| Silent 2 | 32 | 30 | 2 | 0 | 0 | 2 |
+| Normal 3 | 30 | 30 | 0 | 1 | 1 | 2 |
+| Silent 3 | 32 | 31 | 1 | 0 | 0 | 0 |
+
+Of 190 positions where the rules disagreed, 187 followed the gap.
+All three slot-only results persisted as counterexamples even when
+restricted to positions with successful restoration. One of the two
+positions where both rules agreed contradicted both. The number of
+skipped instructions and the branch target address still change together.
+There is no exact timing rule here. No independent-trial inference is
+warranted.
+
+```sh
+python3 -B tests/hw_probes/swap_ip2.py docs/validation/hourly-swap.json
+```
+
+## VI blanking and cache conflicts
+
+The [paired VI experiment](../../tests/hw_probes/vidark.md) measured
+the additional Count cost of moving the display origin into the
+presumed bank used by a fixed pair of conflicting CPU load addresses.
+The [audit](hourly-vi.json) separates four records.
+
+1. The first six captures (`rejected`) had DPC_STATUS & 0x770 equal
+   to 0x20 at entry and exit. No timed visit ran. Each report lists 66
+   failed controls, including checks on untouched sentinel fields.
+2. A separate normal `next_multi` run completed all 123 checks including
+   SyncFull. The next VI pilot lost RTSP during blanking. Its missing
+   capture invalidates the entire run. Its diagnostic windows suggested
+   blank mode may end with VI_CURRENT zero. After the crossover study,
+   we allowed 16 seconds for the local capture pipeline to reconnect.
+   The original two ROM images stayed unchanged.
+3. Six new captures (`hardware`) passed transport at 720×480 and had
+   clear DP guards. Every run failed the original phase condition on all
+   eight blank visits. The warm runner (`model`) passed those controls
+   in three normal and three silent runs per mode. The discrepancy is
+   unresolved. No blank duration or position within a field is known.
+4. The [conditional diagnostic](../../tests/hw_probes/vidark_zero.md)
+   was fixed after the pilot and before the six new runs. It requires
+   exactly these eight zero readings, valid active phases, successful
+   mode restoration and independent controls. All six met those gates.
+   The separate `zero` record retains the original failures.
+
+Each interval gives the minimum and maximum using all combinations
+across the three passes of that observer. Numbers are differences in
+Count over 2,048 iterations. Interaction is active minus blank contrast.
+
+| Observer | CPU placement | Active same minus other | Blank same minus other | Interaction |
+|---|---:|---:|---:|---:|
+| Normal | 2 | 3,214 to 3,240 | −2 to 1 | 3,213 to 3,242 |
+| Normal | 3 | 3,207 to 3,221 | −1 to 3 | 3,204 to 3,222 |
+| Silent | 2 | 3,197 to 3,242 | −3 to 1 | 3,196 to 3,245 |
+| Silent | 3 | 3,192 to 3,231 | −4 to 1 | 3,191 to 3,235 |
+
+The conditional prediction holds across both placements and observers.
+The origin effect appears with active video and largely disappears
+during blanking. This does not identify a memory arbitration rule.
+Changing the mode may affect synchronization and phase as well as
+memory requests. Keep timing UNPINNED.
+
+## DP command progress under FLUSH
+
+[Four trials per image](../../tests/hw_probes/progress.md) used a
+2,048-command sync-only list, with CLEAR, SET, SET, CLEAR written at
+the same instruction site. Six [warm runs](hourly-progress.json)
+each had 40 differences in 121 words versus immediate execution.
+Activity bracketed SET in every run, both CLEAR controls progressed
+asynchronously, all recovery checks passed and the predicted SET-only
+stall did not occur.
+
+| Observation | CURRENT offset in 8-byte commands | MI.DP |
+|---|---:|---|
+| Immediate | 9 once, 10 in the other 23 trials | Clear |
+| 64 loop iterations | 30 | Clear |
+| 1,024 loop iterations | 70 | Clear |
+| 131,072 loop iterations, before release | 2,048 | Set |
+| Released and idle | 2,048 | Set |
+
+The exception occurred in the second normal run at 2563.3, accompanied
+by a status difference at 2563.2. In this workload FLUSH remained
+visible while CURRENT advanced. CURRENT is an address observation.
+The sequential reads do not establish retirement, FIFO depth, exact
+IRQ latency or behavior on drawing commands.
+
+## Model and proof checks
+
+The [model receipts](hourly-model.csv) at `ffaf635` cover 320 jobs,
+with both runner modes on 47 pairs of source builds and 33 pairs of warm
+images. The separate VI measurements stay outside those totals. The
+swarm returned 320 unique verified receipts with no missing or unexpected
+jobs. The regression, smoke tests and 13 runner tests also passed.
+Each run has a 50-million-step bound. Digests name the image and its
+ordered output words. The build pairs use cold model I_boot
+and the warm I_boot images use the separate warm-entry adapter. No controller
+input is supplied. A model match does not discharge a console mismatch.
+Public probe sources and private capture harness identities are separate.
+The reduced inventories retain the harness commit and dirty-diff hash.
+Raw images and telemetry remain private.
+
+The new MI contracts cover repeat count latching and isolated mode
+writes. AI contracts cover integer sample period, byte budget, address
+wrap, counters and promotion across two slots. Executable bodies did
+not change. At `609fd65` the [fresh replay](console-audit.json) verified
+8,939 modules per kernel, 2,732 from the console. The 12-crate audit
+rejected 25/25 standard mutations. Several AI conditions now share a
+single conjunction, so the count of ensures clauses fell from 1,598 to
+1,595. Annotated functions stayed at 428/791 (54.1%). The audit states
+the proof kit assumptions. No additional axiom ties timing to silicon.
+
+The [64 previously held mutations](../../tools/proof_mutation/hourly-held.json)
+moved from 51 to [63 rejections](../../tools/proof_mutation/hourly-held.jsonl).
+This is a targeted rerun on known edits. The sole survivor, held-041,
+alters an intermediate address update overwritten on both completion
+paths. It stays in the denominator. Neither score estimates the fraction
+of correct hardware behavior.
+
+```sh
+python3 -B -m unittest discover -s tests/hw_probes -p 'test_hourly.py'
+python3 -B -m unittest discover -s tests/hw_probes -p 'test_vidark*.py'
+python3 -B tools/proof_mutation/mutate.py score \
+  --mutants tools/proof_mutation/hourly-held.json \
+  --results tools/proof_mutation/hourly-held.jsonl
+```
