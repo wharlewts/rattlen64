@@ -6,7 +6,7 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes.** All 12 console crates proved, both kernels checked 8,940 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [active eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked 8,940 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
@@ -23,7 +23,8 @@ address can redirect the pending buffer while the queue is full.
 
 **Interrupt and memory timing remain open.** A prediction matched all
 24 new interrupt observations per run in the first six trials, yet the
-same program missed one or two shared controls at gap 18. With active
+same program missed one or two shared controls at gap 18. A later
+reversed-order run also missed a held-out case at gap 19. With active
 video, sharing a presumed memory bank added 3,191–3,268 Count ticks over
 2,048 iterations. Pipeline mode predicted differences of at most 60
 ticks in either direction. These are warm 8 MiB measurements.

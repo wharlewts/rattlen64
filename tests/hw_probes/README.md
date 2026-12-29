@@ -221,6 +221,18 @@ python3 -B tests/hw_probes/post_study.py "$TRAINING_REPORT" --freeze > "$PREDICT
 python3 -B tests/hw_probes/post_study.py "$REPORT" --frozen "$PREDICTIONS"
 ```
 
+To isolate nonce effects, [matched_inputs.py](matched_inputs.py) first
+audits the same inventory and then runs each image with its recorded
+nonce in both warm model modes. Use only current discovery images and
+their original captures. Exclude superseded predictions and the separate
+VI diagnostic format. The private nonce stays out of the report. A
+nonzero exit with complete CSV rows means there were measured differences.
+This is offline only. Never use an archived nonce on the console.
+
+```sh
+python3 -B tests/hw_probes/matched_inputs.py "$WARM_RUNNER" "$CSV" > "$PAIRED"
+```
+
 Freeze the straight-line predictions before acquiring any sled captures.
 The [IP2 hypotheses](../../docs/validation/ip2-predictions.md),
 [offsets](../../docs/validation/ip2-offset-predictions.md) and

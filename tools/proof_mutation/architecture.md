@@ -186,3 +186,15 @@ runner per edit and eight model nonces per image and mode. All 128
 observations reproduced their respective values, including the
 unchanged line control. This describes intentionally altered software.
 It gives no hardware explanation for the IP2 logging split.
+
+## Final contract revision
+
+The [final survivor replay](architecture-final.jsonl) used the
+6f62292 console tree, the current normal images and the 114 survivors
+from the revised proof sample. One original runner and 114 edited
+runners each executed 88 model jobs, for 10,120 attempts. All failure
+lists and observed mismatch values matched the corresponding runners
+in the earlier published-image experiment. Twenty-two surviving edits
+failed at least one model job, while 92 had no detected failures.
+The 82 wrong words and 528 incomplete sessions remain distinct. This
+checks consistency for the tested observations and inputs only.

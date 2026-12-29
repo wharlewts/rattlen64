@@ -262,3 +262,13 @@ the twelve IP2 panels from SP through order. Repeated observations of
 one field count repeatedly here. This comparison cannot reproduce
 unobserved RCP or controller state. It shows that matching the nonce
 alone does not close the timing discrepancies.
+
+The [offline replay tool](../../tests/hw_probes/matched_inputs.py)
+reproduced the paired CSV byte for byte on a second host using the
+same warm runner. The comparison exits nonzero when differences remain.
+An independent fresh-cache proof run at a1b91a7 reproduced the audit
+status, both kernels' module inventories, the dependency coverage and
+the ten earlier N64 witness results. Both kernels checked 8,940 modules
+including 2,733 console modules, with only Prim.Axiom.ac and
+Prim.Axiom.lem allowed. The final model matrix again verified 296 jobs
+with the same 148 image hashes and observation digests.

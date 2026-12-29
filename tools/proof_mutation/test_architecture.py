@@ -158,3 +158,18 @@ class Architecture(unittest.TestCase):
                 self.assertIn({k: r[k] for k in prior[0]} | {"group": name.removesuffix("-silent")}, prior)
             self.assertEqual(len(counts), 8)
             self.assertEqual(set(counts.values()), {8})
+
+    def test_final_contract_tree(self):
+        _, jobs = panel("architecture-after")
+        expected = {k for k, row in jobs.items()
+                    if row["verdict"] == "survived" and not k.startswith("base-")}
+        expected.add("baseline")
+        original = {r["id"]: r for r in map(json.loads,
+                    (ROOT / "architecture-published.jsonl").read_text().splitlines())}
+        rows = list(map(json.loads, (ROOT / "architecture-final.jsonl").read_text().splitlines()))
+        self.assertEqual(len(rows), len(expected))
+        self.assertEqual({r["id"] for r in rows}, expected)
+        for r in rows:
+            self.assertEqual(r["attempts"], 88)
+            self.assertEqual(r["failures"], original[r["id"]]["failures"])
+        self.assertEqual(sum(bool(r["failures"]) for r in rows), 22)

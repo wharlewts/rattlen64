@@ -102,3 +102,16 @@ active DP flush, competing DMA and same-bank VI timing in the
   holdout predictions, actual outcomes, commands and unresolved cases.
   Link it from the README. Verify GitHub CI and a clean synchronized
   public branch. Release the lab lock and only this run's compute resources.
+
+
+## December 29 execution
+
+The [warm campaign](docs/validation/architecture.md) and
+[mutation checks](tools/proof_mutation/architecture.md) record the
+results. The measurement series stopped after two of seven hourly
+visits. Five blocks are missing. Preserve the original warm series.
+A future session needs a power cycle and fresh lab qualification before
+collection. Give any post-power-cycle series a separate identity and
+never pool cold and warm results. The highest-priority retest is the
+gap-19 held-out miss at 1853.2 with the adjacent gap-18 controls.
+Keep timing UNPINNED.
