@@ -16,16 +16,16 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Run the platform regression
 
-Run `make regression` to build two original test images and check branch
-delay slots, big-endian memory operations and cache visibility in both
-timing modes. Each image has 22 expected results. The first run matched
-all 22 in each mode. No external cartridge or recording is needed.
+Run `make regression` for **707 checks across 12 paired probes** in
+both timing modes. These cover the CPU, floating point, cache visibility,
+DMA, interrupts, RSP, DP, video, audio and controller communication. Each
+test builds from source without external cartridge data.
 
-Use `make regression-images` for the build and host checks without the
-Rattle kit. Use `make source-check` to screen staged files for binary
-artifacts. The [regression guide](tests/hw_probes/README.md#platform-regression-pair)
-lists the prerequisites, checks and run hashes. **These images are for
-the emulator only.**
+`make regression-images` checks the binaries and runs the host tests
+without Rattle. `make source-check` screens staged files for binary artifacts.
+The [regression guide](tests/hw_probes/README.md#platform-regression-pair)
+explains the manual references, separate physical builds and evidence checks.
+**Never flash emulator builds.**
 
 Earlier reports retain their original commit IDs as run metadata. The
 published history was rewritten to remove application-specific inputs.

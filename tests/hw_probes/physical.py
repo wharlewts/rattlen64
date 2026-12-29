@@ -23,6 +23,7 @@ from run import EXPECTED, GROUPS, decode_block
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "console_loader"))
 import boot_image as boot
+sys.path.pop(0)
 
 CHECKS = {"next_ai": check_ai, "next_pi": check_pi,
           "next_regs": check_regs, "next_cpu": check_cpu,
