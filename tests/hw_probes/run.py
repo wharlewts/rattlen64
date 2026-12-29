@@ -15,6 +15,7 @@ import ai
 import ai_queue
 import blind
 import burst
+import conflict
 import cpu
 import cross
 import edge
@@ -81,9 +82,9 @@ EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in en
 
 
 PROFILES = (
-    ai, ai_queue, blind, burst, cpu, cross, edge, edges, exc, fifo, fill, fine, flush, fp, gap,
-    ip, irq, join, line, markdma, marker, multi, nested, offsets, phase, pi, post, predict,
-    regs, retained, si, sibits, sled, sp, tones, vi,
+    ai, ai_queue, blind, burst, conflict, cpu, cross, edge, edges, exc, fifo, fill, fine, flush,
+    fp, gap, ip, irq, join, line, markdma, marker, multi, nested, offsets, phase, pi, post,
+    predict, regs, retained, si, sibits, sled, sp, tones, vi,
 )
 PLATFORM = ("next_rg", *("next_" + p.__name__.removeprefix("ai_") for p in PROFILES))
 GROUPS.update({"next_" + p.__name__.removeprefix("ai_"): p.GROUP for p in PROFILES})
@@ -139,6 +140,7 @@ CHECKPOINTS = {
     "next_sled": (61,),
     "next_blind": (58,),
     "next_sibits": (49,),
+    "next_conflict": (65,),
     "next_phase": (31,),
     "next_queue": (67,),
     "next_irq": (51,),
