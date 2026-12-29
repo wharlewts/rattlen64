@@ -3,8 +3,8 @@
 Rows 0–4 show first status/IRQ, second/third status and cleared IRQ.
 Rows 5–9 show status after FULL clears, LEN >128, LEN >0, IRQ and
 acknowledgement. Rows 10–15 show drained status, immediate and late IRQ,
-late status, cleared IRQ and disabled status. Warm tests observed the last submitted length class on promotion
-and no new interrupt after the final drain.
+late status, cleared IRQ and disabled status. Warm tests observed the
+last submitted length class on promotion and no new interrupt after the final drain.
 """
 from ai import BUSY, FULL, IRQ
 

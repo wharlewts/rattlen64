@@ -84,13 +84,29 @@ def summarize(rows, discovery):
                 differences=differences)
 
 
-def audit(bundle, group, reset, captures, used):
+def compare_repeats(samples, discovery, diagnose):
+    """Keep a drifting pair separate. Never substitute a vote for agreement."""
+    baseline = samples[0]
+    if all(s == baseline for s in samples):
+        return summarize(baseline, discovery)
+    require(diagnose, "observer or repeat drift")
+    field = 6 if discovery else 5
+    varying = []
+    for column in zip(*samples, strict=True):
+        if len(set(r[field] for r in column)) > 1:
+            varying.append(dict(id=column[0][1], index=column[0][2],
+                                values=[r[field] for r in column]))
+    return dict(drift=True, varying=varying,
+                runs=[summarize(s, discovery) for s in samples])
+
+
+def audit(bundle, group, reset, captures, used, *, diagnose=False):
     require(len(captures) == 6, "supply three normal then three silent captures")
     info = read(bundle / "bundle_manifest.json")
     # Initial v1 bundles support assertions only.
     discovery = info.get("discovery", False)
     require(type(discovery) is bool, "missing capture mode")
-    baseline = None
+    samples = []
     source = None
     frames = []
     hashes = []
@@ -100,15 +116,14 @@ def audit(bundle, group, reset, captures, used):
         hashes.append(digest(rom))
         for path in captures[3*variant:3*variant+3]:
             rows, frame, identity = check_one(path, name, rom, reset, used, discovery)
-            if baseline is None:
-                baseline = rows
+            if source is None:
                 source = identity
             require(source == identity, f"mixed capture sources in {path.name}")
-            require(baseline == rows, f"observer or repeat drift in {path.name}")
+            samples.append(rows)
             frames.append(frame)
     require(len(set(hashes)) == 2, "duplicate profiles")
     return dict(group=group, reset=reset, captures=6, frames=frames, hashes=hashes,
-                discovery=discovery, **summarize(baseline, discovery))
+                discovery=discovery, **compare_repeats(samples, discovery, diagnose))
 
 
 if __name__ == "__main__":
@@ -117,7 +132,9 @@ if __name__ == "__main__":
     parser.add_argument("group", choices=CHECKS)
     parser.add_argument("reset", choices=["warm", "cold"])
     parser.add_argument("captures", type=Path, nargs=6)
+    parser.add_argument("--diagnose-drift", action="store_true",
+                        help="print per-run digests and varying words on drift, still exit nonzero")
     args = parser.parse_args()
-    result = audit(args.bundle, args.group, args.reset, args.captures, set())
+    result = audit(args.bundle, args.group, args.reset, args.captures, set(), diagnose=args.diagnose_drift)
     print(json.dumps(result, indent=2))
-    raise SystemExit(int(bool(result["differences"])))
+    raise SystemExit(int(bool(result.get("drift") or result["differences"])))

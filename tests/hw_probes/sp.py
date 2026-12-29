@@ -1,4 +1,4 @@
-"""Independent expected words for the cold, emulator-only SP/DP pair."""
+"""Independent expected words for the SP/DP probe pair."""
 ROWS = {
     1085: [0x53503031],
     1030: [0, 1, 0],  # SP semaphore test-and-set

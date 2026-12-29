@@ -16,7 +16,7 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Run the platform regression
 
-Run `make regression` for **707 checks across 12 paired probes** in
+Run `make regression` for **1,556 checks across 22 paired probes** in
 both timing modes. These cover the CPU, floating point, cache visibility,
 DMA, interrupts, RSP, DP, video, audio and controller communication. Each
 test builds from source without external cartridge data.
@@ -25,14 +25,13 @@ test builds from source without external cartridge data.
 without Rattle. `make source-check` screens staged files for binary artifacts.
 The [regression guide](tests/hw_probes/README.md#platform-regression-pair)
 explains the manual references, separate physical builds and evidence checks.
-The [warm console report](docs/validation/platform-regression.md) tracks five unresolved IP2 observations.
+The [hardware results](docs/validation/platform-followup.md) cover the audio correction, controller state and remaining interrupt differences.
 The [coverage review](docs/validation/platform-review.md) lists the next hardware tests.
 **Never flash emulator builds.**
 
 Earlier reports retain their original commit IDs as run metadata. The
 published history was rewritten to remove application-specific inputs.
-See the [archived proof check](tools/verify_cleanroom/README.md#fixture-change-and-archived-proof)
-for the two changed test files and the remaining host arithmetic discrepancy.
+See the [current proof tree](tools/verify_cleanroom/README.md#current-proof-tree-and-host-comparison) for the source check and open host arithmetic discrepancy.
 
 ## Console update
 
@@ -46,9 +45,9 @@ both overlaps, loads to register zero and 18 deliberate faults.
 
 These cases assume kernel mode, aligned accesses, a halted RSP and no
 interrupt. Cached data requires MI Repeat off. Timed execution, exceptions
-and sequences of steps remain open. All 791 console function bodies are
-unchanged. Only `N64::step` gained postconditions, from 16 to 18. The
-console total increased from 1,529 to 1,531.
+and sequences of steps remain open. The earlier contract update extended
+`N64::step` from 16 to 18 postconditions and raised the console total from
+1,529 to 1,531. The subsequent audio update changed two function bodies.
 
 The [fixed mutation sample](tools/proof_mutation/release.md) rose from
 52/107 (48.6%) to 53/107 (49.5%) rejections. The N64 crate rose from

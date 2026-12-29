@@ -5,7 +5,7 @@ warm-reset observations agreed with both model modes. Five unresolved
 observations involve the same interrupt path. Keep dependent timing claims
 on hold. The results do not establish a general delay or a proof.
 
-See the [coverage review and prioritized tests](platform-review.md).
+See the [follow-up campaign](platform-followup.md) and [coverage review](platform-review.md).
 
 ## Where the console diverged
 

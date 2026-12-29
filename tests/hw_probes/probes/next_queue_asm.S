@@ -2,7 +2,7 @@
  * Nintendo SDK 5.2 header/rcp.htm lines 448, 609-658.
  * https://ultra64.ca/files/documentation/online-manuals/man/header/rcp.htm
  * All transfers read initialized silence in PA 0x2a0000..0x2a0bff.
- * The write while full and the final drain interrupt are hypotheses.
+ * Compare queued lengths and post-drain interrupts with the warm observations.
  */
     .section .text.probe_asm, "ax"
     .set noreorder

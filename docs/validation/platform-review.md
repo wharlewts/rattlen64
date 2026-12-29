@@ -10,7 +10,22 @@ controls. Agy reviewed both sets and identified DMA boundaries, FIFO
 pressure and repeated interrupt delivery. These are proposed tests.
 The [probe inventory](../../tests/hw_probes/README.md) describes existing coverage.
 
-## Implementation order
+## Results of this pass
+
+See the [follow-up campaign](platform-followup.md) for the 78 physical
+captures, the audio correction and the unstable IP2 samples. The priorities
+below describe the original plan. The remaining work is narrower.
+
+| Area | Tested | Still open |
+|---|---|---|
+| IP2 | Slot type, cache placement, repeated calls and selected invalidations | Phase isolation and timing model |
+| Interrupt entry | SP, PI, DP, AI, VI, three independent gates and ERET | Reassertion during a handler and simultaneous sources |
+| Exceptions | Delay slots, AdEL, SYSCALL, TLB refill and invalid entries | Nested EXL and mapped delay-slot recovery |
+| RDP | Guarded fills, clipping, RDRAM and XBUS, freeze and release | Flush during active command execution |
+| DMA and audio | Odd PI lengths and boundaries, queue overflow, drain IRQ and VI latching | Competing DMA and audio source address |
+| Hardware | Physical controller channel 0 with reported accessory | Origin of SI bit 3, legacy probes, cold power, 4 MiB and a second revision |
+
+## Original implementation order
 
 1. **Isolate IP2 visibility.** Retain 1037 and 1100–1107 unchanged. At each
    existing gap, substitute independent integer instructions for NOPs,

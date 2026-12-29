@@ -1,4 +1,4 @@
-/* Cold emulator-only SI transfer and acknowledgement checks. */
+/* SI transfer and acknowledgement checks. Use discovery on hardware. */
 #include "../common/probe_common.h"
 
 extern void probe_si(uint32_t out[61]);

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import zlib
 
 import ai
-from audit_pair import audit, summarize, verify_frame, verify_identity
+from audit_pair import audit, compare_repeats, summarize, verify_frame, verify_identity
 from check_ai import KERNEL, check_image
 from physical import cases, check_capture, CHECKS
 from run import CHECKPOINTS, EXPECTED, GROUPS, PLATFORM, decode, decode_block
@@ -87,6 +87,17 @@ class PlatformTests(unittest.TestCase):
                     patch("audit_pair.check_one", side_effect=replay):
                 with self.assertRaisesRegex(ValueError, "mixed capture sources"):
                     audit(bundle, "next_ai", "warm", captures, set())
+
+    def test_repeat_drift_is_never_pooled(self):
+        samples = [[(1, 1345, 6, 0, 0, 0, v, 0x201)] for v in [0x201]*3 + [0x601]*3]
+        with self.assertRaisesRegex(ValueError, "drift"):
+            compare_repeats(samples, True, False)
+        result = compare_repeats(samples, True, True)
+        self.assertTrue(result["drift"])
+        self.assertNotIn("digest", result)
+        self.assertEqual(result["varying"][0]["values"], [0x201]*3 + [0x601]*3)
+        self.assertEqual([len(r["differences"]) for r in result["runs"]], [0]*3 + [1]*3)
+        self.assertEqual(compare_repeats([samples[0]]*6, True, True), summarize(samples[0], True))
 
     def test_frame_dimensions(self):
         header = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 720, 480) + bytes(9)
