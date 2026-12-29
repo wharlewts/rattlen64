@@ -1,0 +1,37 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -118,4 +118,15 @@
+ }
+
++// Offline model sensitivity only. Leave the primer and all earlier loops unchanged.
++#[unconfined]
++fn shift_phase(n: &mut N64, shift: usize) {
++    let g = &n.cpu.gpr;
++    if n.cpu.pc as u32 != 0x8000_0a84 || g[8] != 2048 || g[1] != 0
++        || (g[22] as u32).wrapping_sub(g[23] as u32) != 180
++        || g[31] as u32 != 0x8000_0904 { return; }
++    let elapsed = n.vi.tick_562_accum;
++    n.vi.tick_562_accum = elapsed.wrapping_add(shift as u32).wrapping_sub(8192);
++}
++
+ #[unconfined]
+ fn main() {
+@@ -138,5 +149,7 @@
+     let mut config = PowerOn::ipl3_8mb();
+     let trace = args.len() == 5 && args[4].as_str() == "--timer-trace";
+-    if (args.len() > 4 && !trace) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
++    let shift = parse_usize_arg(&args, 4, 16385);
++    let adjust = args.len() == 5 && shift <= 16384;
++    if (args.len() > 4 && !trace && !adjust) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
+         println!("NEMU64_ERROR unknown option");
+         return;
+@@ -187,4 +200,9 @@
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
++            if adjust { shift_phase(&mut n64, shift); }
++            if adjust && (n64.cpu.pc as u32 == 0x8000_0a88 || n64.cpu.pc as u32 == 0x8000_0ab4)
++                && n64.cpu.gpr[1] == 0 && n64.cpu.gpr[31] as u32 == 0x8000_0904 {
++                eprintln!("VIROW {} {} {}", n64.cpu.gpr[8] as u32, n64.cpu.pc as u32, n64.rdram_timing.open_row[3]);
++            }
+             vi_load_snapshot(&n64, steps);
+             seen = refresh_step(&mut n64, steps, true, seen);

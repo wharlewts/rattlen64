@@ -1,0 +1,19 @@
+# Standalone matched DP discovery experiment.
+DPREDIRECT_NAMES := $(addprefix next_dpredirect,0 1 2 3)
+DPREDIRECT_IMAGES := $(addprefix $(BUILD_DIR)/,$(DPREDIRECT_NAMES) $(addsuffix -silent,$(DPREDIRECT_NAMES)))
+
+$(BUILD_DIR)/next_dpredirect%_asm.o: check_dpredirect.py check_dpgrid.py check_terminal.py probes/next_terminal_asm.S | $(BUILD_DIR)
+	$(PYTHON) -B $< $* asm > $(BUILD_DIR)/dpredirect$*.S
+	$(CC) $(ASFLAGS) -c -o $@ $(BUILD_DIR)/dpredirect$*.S
+
+$(BUILD_DIR)/next_dpredirect%_main.o: check_dpredirect.py check_dpgrid.py check_terminal.py probes/next_terminal_main.c common/probe_common.h | $(BUILD_DIR)
+	$(PYTHON) -B $< $* main > $@.c
+	$(CC) $(CFLAGS) -Iprobes -c -o $@ $@.c
+
+$(BUILD_DIR)/next_dpredirect%_silent_main.o: check_dpredirect.py check_dpgrid.py check_terminal.py probes/next_terminal_main.c common/probe_common.h | $(BUILD_DIR)
+	$(PYTHON) -B $< $* main > $@.c
+	$(CC) $(CFLAGS) -Iprobes -DSILENT_BUILD=1 -c -o $@ $@.c
+
+.PHONY: dpredirect-images
+dpredirect-images: $(addsuffix .z64,$(DPREDIRECT_IMAGES)) $(addsuffix .dis,$(DPREDIRECT_IMAGES))
+	$(PYTHON) -B check_dpredirect.py "$(BUILD_DIR)"

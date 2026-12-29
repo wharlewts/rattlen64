@@ -131,3 +131,4 @@ include Makefile.dpedge
 include Makefile.dpprime
 include Makefile.dpgrid
 include Makefile.dpclear
+include Makefile.dpredirect
