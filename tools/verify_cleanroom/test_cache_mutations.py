@@ -37,11 +37,24 @@ class CacheMutationTests(unittest.TestCase):
                     f'{n} | {proof[n-1]}\nthe goal fails, where it asks for\n'
                     '`(get_or known.args.cache.new.dcache (known.args.vaddr % 4294967296 / 16 % 512) '
                     'line).dirty ≡ true`\n' + verdict)
+        miss_line = proof.index('dcache-dcache_write_u8_vi-returns-clause-unnamed-2 known =') + 2
+        miss = (f'error: list a lemma — `grind` found no proof.\n   --> proofs/Lib.antt:{miss_line}:5\n'
+                f'{miss_line} | {proof[miss_line-1]}\nthe goal fails, where it asks for\n'
+                '`(get_or known.args.cache.new.dcache (known.args.vaddr % 4294967296 / 16 % 512) '
+                'victim).dirty ≡ true`\n')
+        self.assertFalse(cm.rejected(cm.ROOT, 'write-dirty', 101, explicit))
+        explicit = explicit.replace(verdict, miss + verdict)
         src = SOURCE.splitlines()
         m, = (i for i, s in enumerate(src, 1) if s.startswith('pub fn dcache_read_u16_vi('))
         auto = ("error: `dcache-dcache_read_u16_vi` has goals that its tactic doesn't prove\n"
                 f'   --> src/dcache.rt:{m}:1\n{m} | {src[m-1]}\n'
-                'goal returns, line 200 : ...\npub dcache-dcache_read_u16_vi-returns ...\n' + verdict)
+                '    goal returns, line 200 : ...\n    goal returns-clause-unnamed-2, line 200 : ...\n'
+                'pub dcache-dcache_read_u16_vi-returns ...\n' + verdict)
+        self.assertFalse(cm.rejected(cm.ROOT, 'dirty-read-half', 101, auto))
+        dirty_only = auto.replace('    goal returns, line 200 : ...\n', '').replace(
+            'vi-returns ...', 'vi-returns-clause-unnamed-2 ...')
+        self.assertTrue(cm.rejected(cm.ROOT, 'dirty-read-half', 101, dirty_only))
+        self.assertFalse(cm.rejected(cm.ROOT, 'read-half', 101, dirty_only))
         for name, text in [('write-dirty', explicit), ('read-half', auto)]:
             self.assertTrue(cm.rejected(cm.ROOT, name, 101, text))
             for code in (None, 0, 1, 124):
@@ -51,6 +64,19 @@ class CacheMutationTests(unittest.TestCase):
                 self.assertFalse(cm.rejected(cm.ROOT, name, 101, bad))
         self.assertFalse(cm.rejected(cm.ROOT, 'write-mask', 101, explicit))
         self.assertFalse(cm.rejected(cm.ROOT, 'read-word', 101, auto))
+
+    def test_dirty_write_word_refusal(self):
+        proof = (cm.ROOT / 'cache/proofs/Lib.antt').read_text().splitlines()
+        n = proof.index('dcache-dcache_write_u32_vi-returns-clause-unnamed-2 known =') + 2
+        log = ('error: list the hypothesis that the call needs, or take `only` out\n'
+               f'   --> proofs/Lib.antt:{n}:5\n{n} | {proof[n-1]}\n'
+               'under `only` the hypotheses are just those that the goal binds: `grind` found no proof.\n'
+               'the goal fails, where it asks for `Path ℕ x16 (known.args.val % 2 ^ 8)`\n'
+               'error: the theorem of `rattlen64_cache` failed, so nothing is proved\n')
+        self.assertTrue(cm.rejected(cm.ROOT, 'dirty-write-word', 101, log))
+        for bad in (log.replace('found no proof', 'stopped at its own limit'),
+                    log.replace('val %', 'val /'), log.replace('Lib.antt', 'other.antt')):
+            self.assertFalse(cm.rejected(cm.ROOT, 'dirty-write-word', 101, bad))
 
     def test_miss_obligations(self):
         proof = (cm.ROOT / 'cache/proofs/Lib.antt').read_text().splitlines()
@@ -77,19 +103,25 @@ class CacheMutationTests(unittest.TestCase):
             for path in (cm.ROOT / 'cache/src').glob('*.rt'):
                 (out / path.with_suffix('.rs').name).write_text(executable(path.read_text()))
             src = (out / 'lib.rs').read_text()
-            for name in [None, *cm.HITS, 'miss', *cm.MISSES]:
-                with self.subTest(name=name):
-                    miss = name == 'miss' or name in cm.MISSES
-                    fixture = 'cache_miss_witness.rs' if miss else 'cache_witness.rs'
-                    (out / 'lib.rs').write_text(src + Path(__file__).with_name(fixture).read_text())
-                    body = cm.mutate(SOURCE, name) if name in cm.ALL else SOURCE
-                    (out / 'dcache.rs').write_text(executable(body))
-                    subprocess.run([RUSTC, '--edition=2021', '-C', 'overflow-checks=yes',
-                                    'lib.rs', '-o', 'witness'], cwd=out, check=True)
-                    result = subprocess.check_output([out / 'witness'], text=True).strip()
-                    if name in cm.MISSES:
-                        self.assertRegex(result, r'^miss mode=\d+ tag=\d+ size=\d+$')
-                    elif name == 'miss':
-                        self.assertEqual(result, 'ok 2048')
-                    else:
-                        self.assertEqual(result, cm.HITS[name][0] if name else 'ok 1462')
+            # A dirty-only fault must leave every hit witness unchanged.
+            hits = {None: 'ok 1462', **{k: v[0] for k, v in cm.HITS.items()},
+                    **{k: 'ok 1462' for k in cm.DIRTY}}
+            misses = {None: 'ok 13158',
+                      **{k: v[0] + ' dirty=false' for k, v in cm.HITS.items()},
+                      **{k: v[0] + ' dirty=true' for k, v in cm.DIRTY.items()}}
+            helpers = {None: 'ok 2048', **{k: None for k in cm.MISSES}}
+            for fixture, cases in [('cache_witness.rs', hits), ('cache_access_witness.rs', misses),
+                                   ('cache_miss_witness.rs', helpers)]:
+                (out / 'lib.rs').write_text(src + Path(__file__).with_name(fixture).read_text())
+                for name, expected in cases.items():
+                    with self.subTest(fixture=fixture, name=name):
+                        body = cm.mutate(SOURCE, name) if name else SOURCE
+                        (out / 'dcache.rs').write_text(executable(body))
+                        subprocess.run([RUSTC, '--edition=2021', '-C', 'opt-level=1',
+                                        '-C', 'overflow-checks=yes', 'lib.rs', '-o', 'witness'],
+                                       cwd=out, check=True)
+                        result = subprocess.check_output([out / 'witness'], text=True).strip()
+                        if expected is None:
+                            self.assertRegex(result, r'^miss mode=\d+ tag=\d+ size=\d+$')
+                        else:
+                            self.assertEqual(result, expected)

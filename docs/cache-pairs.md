@@ -2,10 +2,16 @@
 
 The [paired results](validation/cache-pairs.csv) compare the earlier
 console at `eddb5f65ad4388acdd1f2ada20dd9c8717bdd460` with the resident
-contracts at `c5199b6a104c061334765f5109967e7ec320b498` and with the
-writeback and miss contracts. The latter tree had SHA-256
-`6cc5d7ae051a32d64ed962a5aef91c74b6da651470ef3f7ae0496c2f7ad56c6f`
-for `crates/cache/src/dcache.rt`. All three runs used the native
+contracts at `c5199b6a104c061334765f5109967e7ec320b498` and two
+successive cache candidates. The complete `crates/` digests computed by
+`tools/verify_cleanroom/replay_core.py` were as follows.
+
+| Candidate | Console tree SHA-256 |
+|---|---|
+| Miss and writeback | `b7091d83e9e92bf9c1d8bf32ff72cd24047de520abc441b2824719cc461c0323` |
+| Extended access contracts | `9fcaac68ff6568dd82d55e98c3ef339b41810800b26960c0f75fbe2aa208d496` |
+
+All four runs used the native
 cargo-rattle 0.1.0-preview.3 toolchain at `5e4eded2ac55`. Each comparison
 is between corresponding runs in the same mode.
 
@@ -14,6 +20,7 @@ is between corresponding runs in the same mode.
 | Earlier | `bae8e1965e0960280d0e5318ed75276deeb6f13aa6c3a62b4e526578bf832cf3` | `72b8fdc3207dc5895182123c7ab65bac1f4810bf22d2c82a948c5937a9663f64` |
 | Resident | `9c5383c81064d6deaf9f7881cd4cd66cbe4eb2fe4816fe3a1057714841e425d3` | `1938aaeed1d5c6d2a9ce9c24205f54d29127209e165a13f26af9379f3b70f202` |
 | Miss and writeback | `5ce5a808ec3caccaefa9e42d0f83cc1821c0b74f6e7c45cb24b8f4eaa75c0e2c` | `da6f805a3e2efcb9320137e4a7ba290bb3e6d73da792deb7a2b4dbfb64419033` |
+| Extended access contracts | `aa4c46dd4107348bde1d031884142bd404fd36f7a6197abcc5f21ff48d1d7b5f` | `f5342ec948ff52eb659aceb85bac56663b526319bd5eb34039653949df9a367e` |
 
 * [External suite](validation/external.csv) uses each image's
   `default_limit` or `pipeline_limit` as the step horizon. Each mode
@@ -93,12 +100,14 @@ cmp paired.csv docs/validation/cache-pairs.csv
 ## Executable source check
 
 The existing executable-subset filter leaves the same 63 console source
-files after normalizing a line break before an opening brace. This is
+files after removing full-line comments and normalizing a line break
+before an opening brace. The extended candidate adds four comment lines
+to `cache/src/dcache.rt` alongside the contract edits. This is
 a source comparison, separate from the byte comparisons and proof
 replays.
 
 The observed shared SHA-256 was
-`2a7e679939b9ff76051b57a7bd1b742961d491ae67b9230a2e3ff6e53f7cea91`.
+`48254f1ac4b046b5b1583a9548d30a565e0d2da3761733a6397e48302aef15ed`.
 The four [differential harness](mask-streams.md) input crates also
 matched before filtering. The mask comparisons were retained from the
 resident run, including the unresolved COP1 oracle differences.

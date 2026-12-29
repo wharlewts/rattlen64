@@ -117,13 +117,27 @@ pub dcache-dcache_read_u8_vi-returns {𝓁} : needs.dcache-dcache_read_u8_vi-ret
 dcache-dcache_read_u8_vi-returns known =
     grind (default_tactic, get_elem?-eq-get_or)
 
+pub dcache-dcache_read_u8_vi-returns-clause-unnamed-2 {𝓁} : needs.dcache-dcache_read_u8_vi-returns-clause-unnamed-2-goal {𝓁}
+dcache-dcache_read_u8_vi-returns-clause-unnamed-2 known =
+    grind (default_tactic, get_elem?-eq-get_or)
+
 pub dcache-dcache_write_u8_vi-returns {𝓁} : needs.dcache-dcache_write_u8_vi-returns-goal {𝓁}
 dcache-dcache_write_u8_vi-returns known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths, get_elem?-eq-get_or)
+
+pub dcache-dcache_write_u8_vi-returns-clause-unnamed-2 {𝓁} : needs.dcache-dcache_write_u8_vi-returns-clause-unnamed-2-goal {𝓁}
+dcache-dcache_write_u8_vi-returns-clause-unnamed-2 known =
     grind (default_tactic, at_set_same, at_set_other, elements, lengths, get_elem?-eq-get_or)
 
 pub dcache-dcache_write_u16_vi-returns {𝓁} : needs.dcache-dcache_write_u16_vi-returns-goal {𝓁}
 dcache-dcache_write_u16_vi-returns known =
     grind (default_tactic, get_elem?-eq-get_or, bit_and-two-pow-sub-one 8 known.args.val,
+           bit_and-two-pow-sub-one 8 (known.args.val / 256))
+
+pub dcache-dcache_write_u16_vi-returns-clause-unnamed-2 {𝓁} : needs.dcache-dcache_write_u16_vi-returns-clause-unnamed-2-goal {𝓁}
+dcache-dcache_write_u16_vi-returns-clause-unnamed-2 known =
+    grind (default_tactic, get_elem?-eq-get_or, at_set_same, at_set_other, elements, lengths,
+           bit_and-two-pow-sub-one 8 known.args.val,
            bit_and-two-pow-sub-one 8 (known.args.val / 256))
 
 pub dcache-dcache_write_u32_vi-returns {𝓁} : needs.dcache-dcache_write_u32_vi-returns-goal {𝓁}
@@ -133,9 +147,31 @@ dcache-dcache_write_u32_vi-returns known =
            bit_and-two-pow-sub-one 8 (known.args.val / 65536),
            bit_and-two-pow-sub-one 8 (known.args.val / 16777216))
 
+-- The first byte misses (unnamed-2). Its replacement makes the other
+-- three stores hits (value), so omit their irrelevant miss hypotheses.
+pub dcache-dcache_write_u32_vi-returns-clause-unnamed-2 {𝓁} : needs.dcache-dcache_write_u32_vi-returns-clause-unnamed-2-goal {𝓁}
+dcache-dcache_write_u32_vi-returns-clause-unnamed-2 known =
+    grind only (default_tactic, known.ranges, known.end-rdram,
+           known.dcache_write_u8_vi.ensures.unnamed-2, known.dcache_write_u8_vi-2.ensures.value,
+           known.dcache_write_u8_vi-3.ensures.value, known.dcache_write_u8_vi-4.ensures.value,
+           known.wrapping_add, known.wrapping_add-2, known.wrapping_add-3,
+           known.wrapping_add-4, known.wrapping_add-5, known.wrapping_add-6,
+           known.ranges-returned-cache, known.ranges-returned-cache-2, known.ranges-returned-cache-3,
+           get_elem?-eq-get_or, at_set_same, at_set_other, elements, lengths,
+           bit_and-two-pow-sub-one 8 known.args.val,
+           bit_and-two-pow-sub-one 8 (known.args.val / 256),
+           bit_and-two-pow-sub-one 8 (known.args.val / 65536),
+           bit_and-two-pow-sub-one 8 (known.args.val / 16777216))
+
 pub dcache-dcache_write_u64_vi-returns {𝓁} : needs.dcache-dcache_write_u64_vi-returns-goal {𝓁}
 dcache-dcache_write_u64_vi-returns known =
     grind (default_tactic, get_elem?-eq-get_or, bit_and-two-pow-sub-one 32 known.args.val,
+           bit_and-two-pow-sub-one 32 (known.args.val / 4294967296))
+
+pub dcache-dcache_write_u64_vi-returns-clause-unnamed-2 {𝓁} : needs.dcache-dcache_write_u64_vi-returns-clause-unnamed-2-goal {𝓁}
+dcache-dcache_write_u64_vi-returns-clause-unnamed-2 known =
+    grind (default_tactic, get_elem?-eq-get_or, at_set_same, at_set_other, elements, lengths,
+           bit_and-two-pow-sub-one 32 known.args.val,
            bit_and-two-pow-sub-one 32 (known.args.val / 4294967296))
 
 -- A fill updates a single index and reads RDRAM after the victim writeback.

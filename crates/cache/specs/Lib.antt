@@ -2,8 +2,10 @@
 -- contains at most 128 bytes, so every write has a distinct destination.
 -- https://n64brew.dev/wiki/MIPS_Interface
 from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and
-from native.List use get_elem?, length
+from native.List use get_elem?, get_or, length
 from std.List use List
+from std.Bool use Bool, true
+from std.Option use some
 from std.Path use ◌≡◌
 
 -- Each copied byte is conditional on its destination fitting in RDRAM.
@@ -34,3 +36,22 @@ flush base mode next bytes old new =
     × (0x03F0_0000 ≤ base → next ≡ mode × linear base 16 bytes old new)
     × (¬ (bit_and mode 128 ≡ 0) → base < 0x03F0_0000 →
         next ≡ bit_and mode 0xFFFF_FF7F × repeated base (mode % 128 + 1) bytes old new)
+
+-- MI mode is zero in the read/write helpers. A dirty and valid victim
+-- writes back its full line. A clean or invalid victim preserves memory.
+abbrev pub eviction : (valid dirty : Bool) (tag idx : ℕ) (bytes old new : List ℕ)
+        (old_count new_count : ℕ) (was now : Bool) (prev addr : ℕ) → Type 0
+eviction valid dirty tag idx bytes old new old_count new_count was now prev addr =
+    (¬ (valid ≡ true × dirty ≡ true) →
+        new ≡ old × new_count ≡ old_count × now ≡ was × addr ≡ prev) ×
+    (valid ≡ true → dirty ≡ true →
+        now ≡ true × new_count ≡ (old_count + 1) % 18446744073709551616 ×
+        addr ≡ (tag % 1048576) * 4096 + (idx % 256) * 16 ×
+        linear addr 16 bytes old new)
+
+-- Bytes outside a written range come from the post-writeback refill.
+abbrev pub refill : (paddr off count : ℕ) (ram bytes : List ℕ) → Type 0
+refill paddr off count ram bytes =
+    let base = paddr / 16 * 16 in
+    ((j : ℕ) → j < off → get_elem? bytes j ≡ some (get_or ram (base + j) 0)) ×
+    ((j : ℕ) → off + count ≤ j → j < 16 → get_elem? bytes j ≡ some (get_or ram (base + j) 0))

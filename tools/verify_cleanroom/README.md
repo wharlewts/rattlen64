@@ -88,30 +88,33 @@ The time totals sum job durations, which can overlap.
 
 ## VIPT D-cache hit, fill and writeback controls
 
-The four read and four write contracts in `crates/cache/src/dcache.rt` cover
-an in-bounds, valid line indexed by VA bits 12–4 with a matching PA tag
-(bits 31–12). Both address ranges must stay within their respective 16-byte
-lines. This includes unaligned accesses and distinct virtual and physical
-offsets. Some input pairs exercise the cache API beyond what translation
-normally produces. No claim here depends on those pairs being reachable
-through a particular TLB mapping.
+For each of the four read and four write widths in `crates/cache/src/dcache.rt`,
+the first clause covers a hit and the second covers a miss. Both require an
+in-bounds index (VA bits 12–4). The virtual and physical ranges must each
+fit within a single 16-byte line. The API allows unaligned accesses and
+distinct virtual and physical offsets. Whether all such input pairs are
+reachable through the TLB is a separate question. Cross-line operations
+remain open.
 
-A read returns the big-endian bytes at the physical offset and preserves
-the cache and backing memory. A write sets the corresponding lanes and
-written-mask bits, marks the line dirty and preserves all other bytes,
-lines, counters, I-cache and backing memory. The single-line hit clauses leave
-cross-line operations and the end-to-end results of access misses open.
+A hit requires a valid line with matching PA tag (bits 31–12). A read
+returns the big-endian bytes and preserves all state. A write updates
+the selected lanes, sets their mask bits and marks the line dirty.
 
-The line-residency helpers have separate miss contracts. At an in-bounds
-index a miss installs a clean, valid line with 16 bytes from post-eviction
-RDRAM (zero beyond its extent), clears the written mask and increments
-the fill counter. A valid dirty victim writes back before refill. The ordinary path copies all
-in-range bytes of the victim. Below physical address 0x03f00000, an enabled
-MI Repeat command instead consumes its enable bit and copies 1 to 128
-bytes from the victim's last doubleword. The address wraps within
-the starting 2 KiB block. The predicates in `crates/cache/specs/Lib.antt` cover both
-the written addresses and the unchanged remainder. This describes the
-console model. Hardware equivalence and bus timing remain separate.
+On a miss, a valid dirty victim writes every in-bounds byte of its line to
+RDRAM. A clean or invalid victim leaves RDRAM unchanged. Exactly one fill
+uses the resulting backing bytes, with zero beyond the end of RDRAM.
+A read returns the selected big-endian value and leaves a clean line.
+A write overlays its big-endian lanes on the refill and sets just their
+mask bits. The contracts also describe the writeback diagnostics, counter
+wraparound and preservation of every other line.
+
+These eight access functions pass MI mode zero. The separate line-residency
+and writeback helpers also cover MI Repeat. Below physical address 0x03f00000,
+an enabled repeat consumes its enable bit and copies 1 to 128 bytes from
+the victim's last doubleword. The address wraps within the starting 2 KiB
+block. See `crates/cache/specs/Lib.antt` for the exact byte relations.
+These properties describe the console model. Hardware equivalence and
+bus timing remain separate.
 
 Run from the repository root with a fresh output directory. The first
 command needs rustc for executable witnesses. The second needs cargo-rattle.
@@ -121,12 +124,18 @@ python3 -B -m unittest discover -s tools/verify_cleanroom -p test_cache_mutation
 python3 -B tools/verify_cleanroom/cache_mutations.py /tmp/cache-controls --workers 2 --threads 4
 ```
 
-The [combined report](../../docs/validation/cache-controls.json) records
-the input digest, successful unmodified proof job and 25 targeted rejections
-(13 hit cases plus 12 fill and writeback cases). The
-[earlier hit report](../../docs/validation/cache-hit-controls.json) has a
-different source digest. Each job uses a fresh cache. A rejection must identify the
-intended return goal, loop invariant or explicit proof and affected term.
+The [access report](../../docs/validation/cache-access-controls.json) covers
+a successful unmodified proof job and 33 targeted rejections for its
+source digest. Each job uses a fresh cache. The 13 general access mutations
+must break both clauses. The mask control replaces OR with AND so it also
+changes a freshly cleared mask. Eight faults gated on a change in the
+writeback counter must break only the miss clause. The remaining 12 test
+fill and writeback helpers. A rejection must identify the intended return
+goal, loop invariant or explicit proof and affected term.
+The [hit report](../../docs/validation/cache-hit-controls.json) and
+[helper report](../../docs/validation/cache-controls.json) refer to
+earlier source digests.
+
 A timeout, unrelated failure or invalid mutation fails the test. These
 diagnostics depend on the proof kit. If their format changes, inspect
 the logs before updating the matcher. Use the full replay for kernel checks.
@@ -140,13 +149,20 @@ in-line offset pair for widths 1, 2, 4 and 8, each with a clean line
 a concrete mismatch at the expected access and width. The fixtures make
 no timing or hardware assumptions and add no proof axioms.
 
-The second fixture calls the line-residency helper once per case. It
-exercises 2,048 synthetic states with all 256 low MI mode bytes, fixed
+The access-miss fixture checks 13,158 cases. Each case begins with a new
+cache and calls one read or one write. It combines 731 in-line offset
+pairs across the four widths, three victim states (valid clean, invalid
+dirty, valid dirty), two operations and three memory lengths (full,
+truncated refill, truncated victim writeback). The fill and writeback
+counters start at their maximum. The eight dirty-only faults must agree
+on every hit and first differ at a dirty eviction of the intended width.
+
+The helper fixture calls the line-residency helper once per case.
+It exercises 2,048 synthetic states with all 256 low MI mode bytes, fixed
 upper bits and eight combinations of victim and backing size. These include
 a hit, invalid and clean victims, a threshold address, truncated memory
-and a dirty line at the end of a repeat block. The fill and writeback
-counters start at their maximum to exercise wraparound. All 25 controls were resolved on
-the combined tree.
+and a dirty line at the end of a repeat block. All 33 controls were resolved
+on the access report's tree.
 
 ## Dependency coverage
 

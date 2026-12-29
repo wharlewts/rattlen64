@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
@@ -19,7 +20,7 @@ HITS = {
     'write-index': ('write_u8', 'dcache_index(vaddr as u32)', 'dcache_index(paddr)'),
     'write-offset': ('write_u8', 'dcache_offset(paddr)', 'dcache_offset(vaddr as u32)'),
     'write-dirty': ('write_u8', 'line.dirty = true;', 'line.dirty = false;'),
-    'write-mask': ('write_u8', 'line.written_mask |', 'line.written_mask ^'),
+    'write-mask': ('write_u8', 'line.written_mask |', 'line.written_mask &'),
     'write-neighbor': ('write_u8', 'line.data[off] = val;',
                        'line.data[off] = val;\n        line.data[off ^ 1] = 0;'),
     'write-half': ('write_u16', '(val >> 8)', '(val >> 0)'),
@@ -45,7 +46,32 @@ MISSES = {
     'repeat-consume': (WB, '*mode &= !0x80u32;', '*mode &= !0x40u32;'),
 }
 
-ALL = {**HITS, **MISSES}
+# The fault is dormant unless this access changes the writeback counter.
+# Suppress a returned value or a stored lane only after a dirty eviction.
+DIRTY = {
+    'dirty-read-byte': ('read_u8', 'cache.dcache[idx].data[off]', None),
+    'dirty-read-half': ('read_u16', '(b0 << 8) | b1', None),
+    'dirty-read-word': ('read_u32', '(b0 << 24) | (b1 << 16) | (b2 << 8) | b3', None),
+    'dirty-read-double': ('read_u64', '(hi << 32) | lo', None),
+    'dirty-write-byte': ('write_u8', 'line.data[off] = val;', 'line.data[off] = corrupt;'),
+    'dirty-write-half': ('write_u16', '(val & 0xFF) as u8', '(corrupt & 0xFF) as u8'),
+    'dirty-write-word': ('write_u32', '(val & 0xFF) as u8', '(corrupt & 0xFF) as u8'),
+    'dirty-write-double': ('write_u64', '(val & 0xFFFF_FFFF) as u32', '(corrupt & 0xFFFF_FFFF) as u32'),
+}
+
+
+def inject(body, name, old, new):
+    if name not in DIRTY:
+        return body.replace(old, new)
+    body = body.replace('\n{\n', '\n{\n    let initial_wb = cache.wb_count;\n', 1)
+    if new is None:
+        return body.replace(old, 'if cache.wb_count == initial_wb { ' + old + ' } else { 0 }')
+    pos = body.rindex('\n', 0, body.index(old))
+    branch = '\n    let corrupt = if cache.wb_count == initial_wb { val } else { 0 };'
+    return (body[:pos] + branch + body[pos:]).replace(old, new)
+
+
+ALL = {**HITS, **MISSES, **DIRTY}
 
 
 def target(name):
@@ -63,10 +89,21 @@ def mutate(source, name):
     body = source[start:end]
     if body.count(old) != 1:
         raise ValueError(f'ambiguous mutation for {name}')
-    return source[:start] + body.replace(old, new) + source[end:]
+    return source[:start] + inject(body, name, old, new) + source[end:]
 
 
-def expected_goal(name):
+MISS = 'returns-clause-unnamed-2'
+
+
+def expected_goals(name):
+    if name in HITS:
+        return ['returns', MISS]
+    if name in DIRTY:
+        return [MISS]
+    return [helper_goal(name)]
+
+
+def helper_goal(name):
     if name in ('evict-address', 'evict-byte'):
         return 'loop-off-else-mode-ne0-preserved'
     if name in ('fill-byte', 'repeat-source', 'repeat-window'):
@@ -99,28 +136,75 @@ def expected_field(name):
     }[name]
 
 
-def rejected(snapshot, name, code, log):
-    errors = [line for line in log.splitlines() if line.startswith('error:')]
-    verdict = 'error: the theorem of `rattlen64_cache` failed, so nothing is proved'
-    if code != 101 or len(errors) != 2 or errors[-1] != verdict:
-        return False
-    function = target(name)
-    goal = expected_goal(name)
-    obligation = f'dcache-{function}-{goal}'
-    if name in ('read-half', 'read-word', 'read-double', 'evict-address', 'evict-byte'):
-        source = (snapshot / 'cache/src/dcache.rt').read_text().splitlines()
-        n, = (i for i, line in enumerate(source, 1) if line.startswith(f'pub fn {function}('))
-        return (errors[0] == f"error: `dcache-{function}` has goals that its tactic doesn't prove"
-                and f'--> src/dcache.rt:{n}:1\n' in log and f'{n} | {source[n-1]}\n' in log
-                and f'goal {goal}, line ' in log and f'pub {obligation} ' in log)
+def missed_field(name, term):
+    victim = '(get_or known.args.cache.new.dcache (known.args.vaddr % 4294967296 / 16 % 512) victim)'
+    if name in ('read-index', 'read-offset', 'dirty-read-byte'):
+        return term == f'known.if-idx-len.value ≡ get_or {victim}.data (known.args.paddr % 16) 0'
+    if name == 'dirty-write-byte':
+        return bool(re.fullmatch(r'Path ℕ x\d+\.element-line-data\.value known\.args\.val', term))
+    if name in ('dirty-write-half', 'dirty-write-word'):
+        return bool(re.fullmatch(r'Path ℕ x\d+ \(known\.args\.val % 2 \^ 8\)', term))
+    if name == 'dirty-write-double':
+        return bool(re.fullmatch(r'Path ℕ x\d+ \(known\.args\.val / 16777216 % 256\)', term))
+    if name == 'write-index':
+        return bool(re.fullmatch(r'Path Bool true x\d+\.element-value\.value\.dirty', term))
+    if name == 'write-dirty':
+        return term == victim + '.dirty ≡ true'
+    if name == 'write-mask':
+        return term == victim + '.written_mask ≡ bit_or 0 (2 ^ (known.args.paddr % 16) % 65536)'
+    if name == 'write-offset':
+        return term == 'Path ℕ known.args.val (get_or known.args.rdram.new (known.args.paddr / 16 * 16 + j) 0)'
+    if name == 'write-neighbor':
+        return bool(re.fullmatch(r'Path ℕ x\d+\.element-line-data\.value \(get_or known\.args\.rdram\.new '
+                                 r'\(known\.args\.paddr / 16 \* 16 \+ j\) 0\)', term))
+    if name == 'write-half':
+        return term == 'Path ℕ (bit_and (known.args.val / 2 ^ 0) 255 % 2 ^ 8) (known.args.val / 256 % 2 ^ 8)'
+    if name == 'write-word':
+        return bool(re.fullmatch(r'Path ℕ x\d+ \(known\.args\.val / 16777216 % 2 \^ 8\)', term))
+    if name == 'write-double':
+        return bool(re.fullmatch(r'Path ℕ x\d+ \(known\.args\.val / 72057594037927936 % 256\)', term))
+    return False
+
+
+def explicit(snapshot, name, goal, block):
+    obligation = f'dcache-{target(name)}-{goal}'
     proof = (snapshot / 'cache/proofs/Lib.antt').read_text().splitlines()
     start = proof.index(obligation + ' known =') + 1
     stop = next((i for i in range(start, len(proof)) if not proof[i]), len(proof))
     n, = (i + 1 for i in range(start, stop) if proof[i].startswith('    grind '))
-    if (not errors[0].endswith('`grind` found no proof.')
-            or f'--> proofs/Lib.antt:{n}:5\n' not in log or f'{n} | {proof[n-1]}\n' not in log):
+    header = block.splitlines()[0]
+    if 'grind only (' in proof[n-1]:
+        if (not header.endswith('list the hypothesis that the call needs, or take `only` out')
+                or 'under `only` the hypotheses are just those that the goal binds: `grind` found no proof.' not in block):
+            return False
+    elif not header.endswith('`grind` found no proof.'):
         return False
-    return 'the goal fails, where it asks for `' + expected_field(name) in ' '.join(log.split())
+    if f'--> proofs/Lib.antt:{n}:5\n' not in block or f'{n} | {proof[n-1]}\n' not in block:
+        return False
+    terms = re.findall(r'the goal fails, where it asks for `([^`]+)`', ' '.join(block.split()))
+    if len(terms) != 1:
+        return False
+    return missed_field(name, terms[0]) if goal == MISS else terms[0].startswith(expected_field(name))
+
+
+def rejected(snapshot, name, code, log):
+    errors = re.split(r'(?=^error:)', log, flags=re.M)[1:]
+    verdict = 'error: the theorem of `rattlen64_cache` failed, so nothing is proved'
+    if code != 101 or not errors or errors.pop().splitlines()[0] != verdict:
+        return False
+    function = target(name)
+    goals = expected_goals(name)
+    if function in ('dcache_read_u16_vi', 'dcache_read_u32_vi', 'dcache_read_u64_vi') or name in (
+            'evict-address', 'evict-byte'):
+        source = (snapshot / 'cache/src/dcache.rt').read_text().splitlines()
+        n, = (i for i, line in enumerate(source, 1) if line.startswith(f'pub fn {function}('))
+        header = f"error: `dcache-{function}` has goals that its tactic doesn't prove"
+        return (len(errors) == 1 and errors[0].splitlines()[0] == header
+                and f'--> src/dcache.rt:{n}:1\n' in log and f'{n} | {source[n-1]}\n' in log
+                and re.findall(r'^ +goal (\S+), line ', log, re.M) == goals
+                and f'pub dcache-{function}-{goals[0]} ' in log)
+    return len(errors) == len(goals) and all(
+        explicit(snapshot, name, goal, block) for goal, block in zip(goals, errors))
 
 
 def trial(snapshot, out, name, threads):

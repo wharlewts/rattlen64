@@ -16,7 +16,7 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Console update
 
-**December 28, 2026** · The model now has **82 more functions with explicit postconditions** than [Window 63](docs/validation/window63.json). The [D-cache contracts](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) now cover single-line hits, line fills, dirty eviction and MI Repeat writeback. The prover rejected 25 targeted cache mutations.
+**December 28, 2026** · The model now has **82 more functions with explicit postconditions** than [Window 63](docs/validation/window63.json). The [D-cache contracts](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) now cover single-line hits and misses, line fills, dirty eviction and MI Repeat writeback. The prover rejected 33 targeted cache mutations.
 
 | What the audit counts | Earlier | Current | Still uncovered |
 |---|---:|---:|---:|
@@ -44,7 +44,7 @@ The first row compares all 12 console crates with Window 63. The other two compa
 
 </details>
 
-The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,888 modules**, including 2,681 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,889 modules**, including 2,682 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 
