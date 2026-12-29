@@ -1,0 +1,32 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -98,5 +98,6 @@
+     let mut config = PowerOn::ipl3_8mb();
+     let trace = args.len() == 5 && args[4].as_str() == "--timer-trace";
+-    if (args.len() > 4 && !trace) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
++    let change = args.len() == 5 && args[4].as_str() == "--primer-detail";
++    if (args.len() > 4 && !trace && !change) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
+         println!("NEMU64_ERROR unknown option");
+         return;
+@@ -114,5 +115,15 @@
+     let mut primer = 0usize;
+     while primer < max_cycles && !n64.emux_exit {
++        let pc = n64.cpu.pc as u32;
++        if (pc == 0x8000_23f8 || pc == 0x8000_2ed8) && n64.cpu.gpr[5] == 3100
++            && n64.cpu.gpr[6] == 0 && n64.cpu.gpr[7] == 0x0101_0202 {
++            // Synthetic reporting-only intervention. No changes to observations.
++            if change { n64.cpu.gpr[7] ^= 0x400; }
++            eprintln!("SPDETAIL {} {} {} {}", pc, primer, n64.cycles, n64.cpu.gpr[7]);
++        }
+         n64.step();
++        if pc == 0x8000_188c {
++            eprintln!("SPPRIME {} {} {}", primer, n64.cycles, n64.cpu.gpr[24] & 0x400);
++        }
+         primer = primer.wrapping_add(1);
+     }
+@@ -121,4 +132,5 @@
+         return;
+     }
++    eprintln!("SPEND {} {} {} {}", primer, n64.cycles, n64.rdram_timing.tick_562, n64.cop0.count);
+     n64.emux_log.clear();
+     n64.bus.isv_log.clear();
