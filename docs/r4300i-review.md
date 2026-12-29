@@ -53,3 +53,23 @@ from the CPU's internal pipeline diagrams.
    revisions before choosing a schematic. This [early NUS-CPU board map](https://boardmaps.silvestron.com/nintendo-64/NUS-CPU-01)
    is a starting point for identification. The lab board revision remains
    unconfirmed.
+
+## A design reference for the memory interface
+
+[Nintendo coprocessor patent US6342892B1](https://patents.google.com/patent/US6342892B1/en)
+gives a useful starting point. Figure 36 separates receive and transmit
+buffers from the Rambus controller. Figures 37E and 37F describe DMA
+overlap and refresh controls in the example design. The bibliography
+also names *Rambus Architectural Overview*, DL0001-02. Look for that
+generation of the bus and the device-specific timing supplement.
+
+The [RI model](../crates/bus/src/regs.rt) stores refresh and latency
+fields. A register round trip alone cannot explain a stalled CPU.
+The patent describes the current-load register as write-only while
+the model allows readback. Check the retail revision before using
+either interpretation as an oracle. Leave controller configuration
+unchanged during timing trials. A useful contrast would vary the phase
+of a single CPU miss with respect to VI activity, first with no DMA
+and then with a controlled burst. Record the VI and DMA state and
+retain first-visit and steady-state distributions separately. This
+design reference gives no measured arbitration order for our board.
