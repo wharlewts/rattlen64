@@ -374,3 +374,55 @@ pair, then `next_sibits`, three warm pairs each after the retained
 test. Neither initiates DMA. Predict low-two-bit masking on every
 address and unchanged bit 3 at the status observations. Even a clean
 result leaves a transient between observations untested.
+
+## SI status differs between warm series
+
+All 30 [post-cycle SI captures](hourly-si.json) showed bit 3 clear
+at every sampled point, including the first entry. The [earlier
+campaign](architecture.md#other-controls-and-unresolved-cases) observed
+it set at entry. No cold boot was instrumented. These series bracket a
+power cycle and other intervening activity. They cannot establish a
+cause for either state or identify the first instruction changing it.
+
+We replayed all 30 image and nonce pairs offline under the four original
+warm fixtures in both runner modes (240 jobs). Both modes produced the
+expected words for each fixture. The table gives unresolved words **per
+hardware run** against each fixture. Each profile has three normal and
+three silent runs. The post-cycle channel 0 INFO response indicated an
+accessory and READ reported neutral input.
+
+| Profile | Default | Accessory | Bit 3 set | Accessory and bit 3 set |
+|---|---:|---:|---:|---:|
+| Idle marker | 2 | 2 | 14 | 14 |
+| DMA marker | 3 | 2 | 15 | 14 |
+| Retained INFO and READ | 2 | 0 | 24 | 22 |
+| Full-word SI address | 0 | 0 | 8 | 8 |
+| Low-bit SI address | 0 | 0 | 8 | 8 |
+
+The warm runner primes each image with itself. Alternating the marker
+images on the console leaves two entry addresses per run different
+from that prediction. The initial pair has no known predecessor.
+All 11 subsequent entries returned the preceding final address on
+both reads. Accounting for the preceding marker and the observed
+accessory leaves no residual in those 11 runs. The first entry remains
+unexplained. No observed address write, acknowledgement or serialized
+transfer changed the sampled bit. The default state is unchanged.
+
+To repeat the comparison, build the [warm and SI fixture adapters](../../tests/hw_probes/README.md)
+and pass the private inventory in acquisition order. The tool verifies
+all model words and keeps the original unresolved counts. It exits
+nonzero for hardware differences.
+
+```sh
+python3 -B tests/hw_probes/si_compare.py "$SI_RUNNER" "$INVENTORY"
+python3 -B -m unittest discover -s tests/hw_probes -p test_si_compare.py
+```
+
+A separate [offline overlap test](../../tests/hw_probes/overlap.md)
+used a synthetic model bus and no controller requests. Its [four
+runs](hourly-overlap.json) had zero unexpected results in 128 words.
+The cold pipeline model observed busy, reissued once and retained
+bit 3 after acknowledgement. The warm pipeline primer left bit 3 set
+and the measured payload refused a new transfer. In both default-mode
+runs the first request completed before the reissue check. The fixture
+has no physical registration. These are model transitions only.

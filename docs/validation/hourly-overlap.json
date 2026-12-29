@@ -1,0 +1,46 @@
+{
+ "cold-default": {
+  "outcome": "completed-before-reissue",
+  "cleanup": true,
+  "stage": 1331055665,
+  "differences": [],
+  "unresolved": 0,
+  "steps": 112409,
+  "runner_sha256": "81fb835c02d5278114baa6c0fff09df0d3580b7e98ab998490933ca72c676466",
+  "rom_sha256": "284ae741fd245f8028b7af9874dd8f701309113173e9744de1713752ca72c197",
+  "log_sha256": "a3deb37e398d256c2b944097b4497b2e97d7f15841ad27068b4e576b44de4b86"
+ },
+ "cold-pipeline": {
+  "outcome": "busy-reissue",
+  "cleanup": true,
+  "stage": 1331055665,
+  "differences": [],
+  "unresolved": 0,
+  "steps": 993972,
+  "runner_sha256": "81fb835c02d5278114baa6c0fff09df0d3580b7e98ab998490933ca72c676466",
+  "rom_sha256": "284ae741fd245f8028b7af9874dd8f701309113173e9744de1713752ca72c197",
+  "log_sha256": "f1de82ce300ade061af50ea21122085fbd0e1481c54ec40a491577fde0b9ce14"
+ },
+ "warm-default": {
+  "outcome": "completed-before-reissue",
+  "cleanup": true,
+  "stage": 1331055665,
+  "differences": [],
+  "unresolved": 0,
+  "steps": 112552,
+  "runner_sha256": "72679f59590d3a81ae7e5f4a7b1a0da4aa91ac9d35011a0dcf6af1e85a54db53",
+  "rom_sha256": "284ae741fd245f8028b7af9874dd8f701309113173e9744de1713752ca72c197",
+  "log_sha256": "d50da826f235f293ecbcfba0712dbc1c57081e67f76a8360d9cb59111b97b356"
+ },
+ "warm-pipeline": {
+  "outcome": "entry-refused",
+  "cleanup": true,
+  "stage": 1,
+  "differences": [],
+  "unresolved": 0,
+  "steps": 987306,
+  "runner_sha256": "72679f59590d3a81ae7e5f4a7b1a0da4aa91ac9d35011a0dcf6af1e85a54db53",
+  "rom_sha256": "284ae741fd245f8028b7af9874dd8f701309113173e9744de1713752ca72c197",
+  "log_sha256": "92b966cefb8d3f9472b9d6fef1442939283d6e502d25bd44f26d1f913548a594"
+ }
+}
