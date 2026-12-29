@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 import check_ai
+import check_blind
 import check_burst
 import check_cpu
 import check_cross
@@ -38,6 +39,7 @@ import check_regs
 import check_retained
 import check_rg
 import check_si
+import check_sibits
 import check_sled
 import check_sp
 import check_tones
@@ -50,11 +52,12 @@ import boot_image as boot
 sys.path.pop(0)
 
 CHECKERS = (
-    check_ai, check_burst, check_cpu, check_cross, check_edge, check_edges, check_exc,
-    check_fifo, check_fill, check_fine, check_flush, check_fp, check_gap, check_ip, check_irq,
-    check_join, check_line, check_markdma, check_marker, check_multi, check_nested,
+    check_ai, check_blind, check_burst, check_cpu, check_cross, check_edge, check_edges,
+    check_exc, check_fifo, check_fill, check_fine, check_flush, check_fp, check_gap, check_ip,
+    check_irq, check_join, check_line, check_markdma, check_marker, check_multi, check_nested,
     check_offsets, check_phase, check_pi, check_post, check_predict, check_queue, check_regs,
-    check_retained, check_rg, check_si, check_sled, check_sp, check_tones, check_vi,
+    check_retained, check_rg, check_si, check_sibits, check_sled, check_sp, check_tones,
+    check_vi,
 )
 CHECKS = {"next_" + c.__name__.removeprefix("check_"): c for c in CHECKERS}
 STAGE1 = "29ffcd7b324acc744137796a26014931d746baac48400e2102bb0a4f95fce429"

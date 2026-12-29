@@ -13,6 +13,7 @@ import zlib
 
 import ai
 import ai_queue
+import blind
 import burst
 import cpu
 import cross
@@ -41,6 +42,7 @@ import predict
 import regs
 import retained
 import si
+import sibits
 import sled
 import sp
 import tones
@@ -79,14 +81,14 @@ EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in en
 
 
 PROFILES = (
-    ai, ai_queue, burst, cpu, cross, edge, edges, exc, fifo, fill, fine, flush, fp, gap, ip,
-    irq, join, line, markdma, marker, multi, nested, offsets, phase, pi, post, predict, regs,
-    retained, si, sled, sp, tones, vi,
+    ai, ai_queue, blind, burst, cpu, cross, edge, edges, exc, fifo, fill, fine, flush, fp, gap,
+    ip, irq, join, line, markdma, marker, multi, nested, offsets, phase, pi, post, predict,
+    regs, retained, si, sibits, sled, sp, tones, vi,
 )
 PLATFORM = ("next_rg", *("next_" + p.__name__.removeprefix("ai_") for p in PROFILES))
 GROUPS.update({"next_" + p.__name__.removeprefix("ai_"): p.GROUP for p in PROFILES})
 SI_PROFILES = {"next_si": si, "next_retained": retained,
-               "next_marker": marker, "next_markdma": markdma}
+               "next_marker": marker, "next_markdma": markdma, "next_sibits": sibits}
 for profile in PROFILES:
     EXPECTED.update(profile.EXPECTED)
 
@@ -135,6 +137,8 @@ CHECKPOINTS = {
     "next_flush": (25,),
     "next_post": (61,),
     "next_sled": (61,),
+    "next_blind": (58,),
+    "next_sibits": (49,),
     "next_phase": (31,),
     "next_queue": (67,),
     "next_irq": (51,),
