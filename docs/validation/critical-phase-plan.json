@@ -1,0 +1,19 @@
+{
+  "inventory_sha256": "1aa50b14fae6eb2982b7e63c9200cc2a352a4c96e43ceace33c9be717fd98256",
+  "warmup": 32,
+  "iterations": 2048,
+  "repeats": 3,
+  "rotation_left": {"calibration": [0, 5, 10], "held": [0, 3, 6]},
+  "sum_bounds": [2048, 262144],
+  "hot_skew_max": 1024,
+  "miss_excess_bounds": [16384, 196608],
+  "neutral_max": 512,
+  "signed_effect_min": 1024,
+  "observer_max": 512,
+  "locked_minority_max": 128,
+  "balanced_ones_bounds": [896, 1152],
+  "hot_sum_bounds": [8960, 9472],
+  "hot_phase_residual_max": 64,
+  "pad_sum_bounds": [10112, 10368],
+  "pad_gain_bounds": [768, 1280]
+}
