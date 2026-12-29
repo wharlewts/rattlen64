@@ -1,0 +1,14 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -121,7 +121,10 @@
+     let trial = if zero { 2251u32.wrapping_add(depth.wrapping_mul(10)).wrapping_add(index) }
+         else { 2401u32.wrapping_add(depth.wrapping_mul(6)).wrapping_add(index) };
+     let submit = (zero && p == 0x7AC) || (!zero && (p == 0x7BC || p == 0x820));
+-    if !zero && trial == target && p == 0x828 && mode == 1 {
++    // The interleaved guest swaps the first STATUS and LEN loads.
++    // Their checked opcodes differ at the byte naming the destination.
++    let first_len = if n.bus.rdram[0x825] == 0x0D { 0x824u32 } else { 0x828u32 };
++    if !zero && trial == target && p == first_len && mode == 1 {
+         let mut shadow = previous;
+         let elapsed = n.cycles.wrapping_sub(before) as u32;
+         if elapsed >= 10 {

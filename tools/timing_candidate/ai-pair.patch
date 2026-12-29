@@ -1,0 +1,69 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -90,7 +90,19 @@
+ }
+
+ #[unconfined]
+-fn ai_observe(n: &mut N64, step: usize) {
++fn ai_pair(n: &mut N64, trial: u32, pc: u32, mode: u16) {
++    // Diagnostic guest only. The counter update applies after the anchor
++    // was traced. Mode one changes only the sampled first LEN.
++    if pc == 0x820 {
++        if mode > 1 {
++            n.ai.prefetch_timer = n.ai.prefetch_timer.wrapping_add(mode);
++        }
++        eprintln!("AX {} {} {} {}", trial, mode, pc, n.ai.prefetch_timer);
++    }
++}
++
++#[unconfined]
++fn ai_observe(n: &mut N64, step: usize, target: u32, mode: u16) {
+     let pc = n.cpu.pc as u32;
+     if pc < 0x8000_073C || pc > 0x8000_08F4 || n.cpu.gpr[8] as u32 != 0xA450_0000 {
+         n.step();
+@@ -109,6 +121,15 @@
+     let trial = if zero { 2251u32.wrapping_add(depth.wrapping_mul(10)).wrapping_add(index) }
+         else { 2401u32.wrapping_add(depth.wrapping_mul(6)).wrapping_add(index) };
+     let submit = (zero && p == 0x7AC) || (!zero && (p == 0x7BC || p == 0x820));
++    if !zero && trial == target && p == 0x828 && mode == 1 {
++        let mut shadow = previous;
++        let elapsed = n.cycles.wrapping_sub(before) as u32;
++        if elapsed >= 10 {
++            shadow.step_ai_timed(elapsed.wrapping_sub(10));
++            n.cpu.write_gpr(13, shadow.fifo_len[0] as u64);
++            eprintln!("AX {} {} {} {}", trial, mode, p, shadow.fifo_len[0]);
++        }
++    }
+     let status = n.cpu.gpr[11] as u32;
+     let sample = if zero {
+         p == 0x748 || p == 0x75C || p == 0x7B0 || p == 0x7B4 || p == 0x7B8
+@@ -133,6 +154,7 @@
+         ai_compare(n, step, 37);
+         ai_compare(n, step, 38);
+         ai_compare(n, step, 200000);
++        if !zero && trial == target { ai_pair(n, trial, p, mode); }
+     }
+ }
+
+@@ -156,7 +178,11 @@
+
+     let mut config = PowerOn::ipl3_8mb();
+     let trace = args.len() == 5 && args[4].as_str() == "--timer-trace";
+-    if (args.len() > 4 && !trace) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
++    let target = parse_usize_arg(&args, 4, 0);
++    let mode = parse_usize_arg(&args, 5, 0);
++    let pair = args.len() == 6 && mode > 0 && mode <= 105
++        && (target == 2404 || target == 2411 || target == 2413 || target == 2416);
++    if (args.len() > 4 && !trace && !pair) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
+         println!("NEMU64_ERROR unknown option");
+         return;
+     }
+@@ -203,7 +229,7 @@
+         if trace {
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
+-            ai_observe(&mut n64, steps);
++            ai_observe(&mut n64, steps, target as u32, mode as u16);
+         }
+         steps += 1;
+         if n64.emux_log.len() > 0 {
