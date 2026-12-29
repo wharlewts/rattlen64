@@ -3,11 +3,11 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from native.List use elements, lengths, get_elem?-eq-get_or, get_or-eq_default
 
-from RattleGenerated.Prelude use ThisTarget
-from Prim.Native.Nat use ◌/◌, ◌%◌, ◌*◌, ◌+◌
+from RattleGenerated.Prelude use ThisTarget, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌/◌, ◌%◌, ◌*◌, ◌+◌, ◌<◌, bit_or
 from native.Bits use
     bit_or-zero, bit_and-two-pow-sub-one, bit_and-bit_not-two-pow-sub-one,
-    mul-two-pow-bit_or, bit_and-two-pow, test_bit_def
+    mul-two-pow-bit_or, bit_and-two-pow, test_bit_def, bit_and-eq-zero, bit_or-eq-add
 use Rattle.rattlen64_cache.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -171,3 +171,66 @@ pub dcache-dcache_writeback_keep_dirty_mi-returns-clause-unnamed-7 {𝓁} :
     needs.dcache-dcache_writeback_keep_dirty_mi-returns-clause-unnamed-7-goal {𝓁}
 dcache-dcache_writeback_keep_dirty_mi-returns-clause-unnamed-7 known =
     grind (default_tactic, bit_and-two-pow-sub-one 7 known.args.mode.old)
+
+-- The I-cache fill has the shape of the D-cache fill, without a victim writeback.
+pub icache-icache_fill_line_vi-loop-off-preserved {𝓁} : needs.icache-icache_fill_line_vi-loop-off-preserved-goal {𝓁}
+icache-icache_fill_line_vi-loop-off-preserved known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths, get_elem?-eq-get_or)
+
+pub icache-icache_fill_line_vi-returns-clause-unnamed-5 {𝓁} : needs.icache-icache_fill_line_vi-returns-clause-unnamed-5-goal {𝓁}
+icache-icache_fill_line_vi-returns-clause-unnamed-5 known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths, get_elem?-eq-get_or)
+
+pub icache-icache_fill_line_vi-returns-clause-unnamed-6 {𝓁} : needs.icache-icache_fill_line_vi-returns-clause-unnamed-6-goal {𝓁}
+icache-icache_fill_line_vi-returns-clause-unnamed-6 known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths, get_elem?-eq-get_or,
+           bit_and-bit_not-two-pow-sub-one 32 5 known.args.paddr (omega))
+
+-- Four bytes joined by shifts and `|` are the same word as their weighted sum.
+word_or : (a b c d : ℕ) → a < 256 → b < 256 → c < 256 → d < 256 →
+    bit_or (bit_or (bit_or ((a * 16777216) % 4294967296) ((b * 65536) % 4294967296)) ((c * 256) % 4294967296)) d
+      ≡ a * 16777216 + b * 65536 + c * 256 + d
+word_or a b c d pa pb pc pd =
+    let x = (a * 16777216) % 4294967296 in
+    let y = (b * 65536) % 4294967296 in
+    let z = (c * 256) % 4294967296 in
+    let xy = bit_or x y in
+    let xyz = bit_or xy z in
+    let h = bit_or-eq-add x y (bit_and-eq-zero 24 x y (omega) (omega)) in
+    let j = bit_or-eq-add xy z (bit_and-eq-zero 16 xy z (omega) (omega)) in
+    let k = bit_or-eq-add xyz d (bit_and-eq-zero 8 xyz d (omega) (omega)) in
+    omega
+
+pub icache-icache_fetch_u32_vi-returns-clause-unnamed-6 {𝓁} : needs.icache-icache_fetch_u32_vi-returns-clause-unnamed-6-goal {𝓁}
+icache-icache_fetch_u32_vi-returns-clause-unnamed-6 known =
+    λ word_aligned inside line there valid tag.
+    let align : known.aligned_p.result ≡ known.args.paddr =
+        grind only (known.aligned_p.is, bit_and-bit_not-two-pow-sub-one 32 2 known.args.paddr (omega), word_aligned) in
+    let low : known.icache_offset.result ≡ known.args.paddr % 32 = grind only (known.icache_offset.ensures.value, align) in
+    let place : known.off.result ≡ known.args.paddr % 32 =
+        grind only (known.off.is, bit_and-bit_not-two-pow-sub-one 5 2 known.icache_offset.result (omega), low, word_aligned) in
+    let joined = word_or known.b0.result known.b1.result known.b2.result known.b3.result
+        (omega) (omega) (omega) (omega) in
+    grind (default_tactic, get_elem?-eq-get_or, align, place, joined)
+
+pub icache-icache_fetch_u32_vi-returns-clause-unnamed-8 {𝓁} : needs.icache-icache_fetch_u32_vi-returns-clause-unnamed-8-goal {𝓁}
+icache-icache_fetch_u32_vi-returns-clause-unnamed-8 known =
+    λ word_aligned inside before there miss.
+    let align : known.aligned_p.result ≡ known.args.paddr =
+        grind only (known.aligned_p.is, bit_and-bit_not-two-pow-sub-one 32 2 known.args.paddr (omega), word_aligned) in
+    let low : known.icache_offset.result ≡ known.args.paddr % 32 = grind only (known.icache_offset.ensures.value, align) in
+    let place : known.off.result ≡ known.args.paddr % 32 =
+        grind only (known.off.is, bit_and-bit_not-two-pow-sub-one 5 2 known.icache_offset.result (omega), low, word_aligned) in
+    let joined = word_or known.b0.result known.b1.result known.b2.result known.b3.result
+        (omega) (omega) (omega) (omega) in
+    grind (default_tactic, get_elem?-eq-get_or, align, place, joined)
+
+pub icache-icache_fetch_u32_vi-returns-clause-unnamed-9 {𝓁} : needs.icache-icache_fetch_u32_vi-returns-clause-unnamed-9-goal {𝓁}
+icache-icache_fetch_u32_vi-returns-clause-unnamed-9 known =
+    λ word_aligned inside before there miss.
+    let align : known.aligned_p.result ≡ known.args.paddr =
+        grind only (known.aligned_p.is, bit_and-bit_not-two-pow-sub-one 32 2 known.args.paddr (omega), word_aligned) in
+    let low : known.icache_offset.result ≡ known.args.paddr % 32 = grind only (known.icache_offset.ensures.value, align) in
+    let place : known.off.result ≡ known.args.paddr % 32 =
+        grind only (known.off.is, bit_and-bit_not-two-pow-sub-one 5 2 known.icache_offset.result (omega), low, word_aligned) in
+    grind (default_tactic, get_elem?-eq-get_or, align, place)
