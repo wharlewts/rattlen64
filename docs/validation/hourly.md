@@ -352,3 +352,19 @@ pair. Preserve each study separately and require every interaction
 lower bound above +256 under the original controls. A failed gate
 leaves the affected study unresolved. Stop further add-on runs on
 transport or recovery failure. No additional model fitting.
+
+## Warm SI repeat protocol
+
+After visit 1 and the standalone diagnostics, before visit 2, run the
+original idle SI marker and INFO DMA marker in alternating order.
+For each logging mode take three idle and three DMA measurements, in
+normal then silent pairs of alternating profiles. No unrelated payload
+may intervene. Use the original [marker scorer](../../tests/hw_probes/marker_study.py).
+The first entry address is unconstrained. Each later entry should
+match the preceding final marker. Test whether status bit 3 is already
+set at the first sample, and whether any write, transfer or warm reset
+changes it. Follow with three normal/silent retained-state pairs,
+including INFO and READ. Record all four prior fixture predictions
+without tuning to the replies. The controller is left untouched.
+Report observed accessory responses separately from assumptions about
+physical attachment. This warm sequence cannot identify power-on state.
