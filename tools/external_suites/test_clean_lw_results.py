@@ -96,3 +96,15 @@ class PublishedTrials(unittest.TestCase):
         for case, misses in ((2011, 23), (2015, 18)):
             for summary in result['visits'][case]['profiles'].values():
                 self.assertEqual(summary['held']['conflicts']['misses'], misses)
+
+    def test_interleaved_padding(self):
+        import critical_interleave_score as ci
+        with observations('critical-interleave') as stream:
+            result = ci.report(stream)
+        self.assertEqual(result['trials'], 18)
+        gains = []
+        for visit in result['visits'].values():
+            self.assertEqual(visit['classification'], 'within_bounds')
+            for order in ('01', '10'):
+                gains.extend(visit['deltas']['ci-x13-' + order])
+        self.assertEqual((len(gains), min(gains), max(gains)), (12, 1933, 2108))
