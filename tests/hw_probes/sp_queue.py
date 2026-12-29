@@ -55,7 +55,7 @@ def snapshots(raw, phase, steps):
         require(s.step < steps and s.tick == s.cycles*6 + phase and s.length <= 4, "clock or queue mismatch")
         frames.append(s)
     require(len(frames) == 480, "expected 120 store/read pairs")
-    previous = -1
+    previous = previous_tick = -1
     trials = []
     for i in range(0, len(frames), 4):
         a, b, c, d = frames[i:i+4]
@@ -63,7 +63,8 @@ def snapshots(raw, phase, steps):
                 [(STORE, 0), (STORE, 1), (READ, 0), (READ, 1)], "wrong instruction order")
         require(previous < a.step == b.step < c.step == d.step and a.tick < b.tick < c.tick < d.tick,
                 "invalid step pairing")
-        previous = c.step
+        require(previous_tick <= a.tick, "clock regressed between trials")
+        previous, previous_tick = c.step, d.tick
         trials.append(Trial(a, b, c, d))
     return trials
 
@@ -80,8 +81,15 @@ def verify(t, gap, action, word):
     require(b.accept == accept and b.due == accept + (63 if action < 2 else 108),
             "unexpected slot or deadline")
     require(b.issue == a.tick and b.tick-a.tick == d.tick-c.tick == 6, "stall in sampled step")
+    require(c.tick-b.issue == 6*(gap+1), "stall between store and sample")
     require(c.length == int(c.tick < b.due) and d.length == int(d.tick < b.due),
             "unexpected retirement")
+    for live in (c, d):
+        # Only these stall-free windows must keep an unchanged queued entry.
+        # Empty queue slots may contain stale data.
+        if live.length:
+            require((live.accept, live.head, live.issue, live.due, live.addr, live.value) ==
+                    (b.accept, b.head, b.issue, b.due, b.addr, b.value), "changed pending write")
     require(d.t8 & IP2 == word & IP2, "early Cause register differs from guest word")
     require(bool(d.t8 & IP2) == bool(c.intr & c.mask & 63), "sample differs from pre-read MI state")
     require((c.intr & 1, c.mask & 1) == ((int(action != 3), int(action != 1)) if c.length else
@@ -201,7 +209,32 @@ def point(key, state, gap, action, word):
 
 
 def validate_hash(value):
-    require(len(value) == 64 and all(c in "0123456789abcdef" for c in value), "invalid SHA-256")
+    require(type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value),
+            "invalid SHA-256")
+
+
+def validate_table(states, phases):
+    # Metrics group by state code. Reject JSON numeric aliases before interning,
+    # so one physical state cannot split across multiple codes.
+    require(type(states) is list and 0 < len(states) <= len(ALPHABET), "wrong state count")
+    for state in states:
+        require(isinstance(state, (list, tuple)) and len(state) == 9
+                and all(type(n) is int for n in (*state[:7], state[8])), "invalid state fields")
+        frames = state[7]
+        require(isinstance(frames, (list, tuple)) and len(frames) == 4
+                and all(isinstance(frame, (list, tuple)) and len(frame) == 4
+                        and all(type(n) is int for n in frame) for frame in frames), "invalid state frames")
+    require(len({compact(s) for s in states}) == len(states), "duplicate states")
+    require(phases.keys() == set(map(str, PHASES)), "unexpected phases")
+    used, runners = set(), set()
+    for phase in phases.values():
+        validate_hash(phase["runner_sha256"])
+        runners.add(phase["runner_sha256"])
+        for leg in phase["legs"]:
+            require(type(leg["codes"]) is str and type(leg["ordinal"]) is int, "invalid leg fields")
+            used.update(leg["codes"])
+    require(len(runners) == len(PHASES), "repeated phase runner")
+    require(used == set(ALPHABET[:len(states)]), "unused or unknown states")
 
 
 def restore(data, phase, history, archive):
@@ -209,7 +242,6 @@ def restore(data, phase, history, archive):
     selected = contested(history)
     table = data["states"]
     trace = data["phases"][str(phase)]
-    validate_hash(trace["runner_sha256"])
     rows = [row for row in archive["runs"] if row["block"] in {r.label for r in history}]
     samples = []
     for r, row, record in zip(history, rows, trace["legs"], strict=True):
@@ -301,9 +333,7 @@ def score(data):
     archive = read(TRAIN / "rp-first.json", HASHES["rp-first.json"])
     require(data["archive_sha256"] == HASHES["rp-first.json"] and
             data["patch_sha256"] == digest((TRAIN/"sp-queue.patch").read_bytes()), "different archive or patch")
-    states = data["states"]
-    require(len({compact(s) for s in states}) == len(states) <= len(ALPHABET), "duplicate or excess states")
-    require(data["phases"].keys() == set(map(str, PHASES)), "unexpected phases")
+    validate_table(data["states"], data["phases"])
     with margin_ip2.registered(), tail_ip2.registered():
         return {p: metrics(restore(data, p, history, archive), data["phases"][str(p)]["legs"])
                 for p in PHASES}

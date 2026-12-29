@@ -72,6 +72,66 @@ class Queue(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.score(damaged)
 
+    def test_no_state_aliases(self):
+        damaged = deepcopy(self.report)
+        states = damaged["states"]
+        leg = damaged["phases"]["0"]["legs"][0]
+        codes = leg["codes"]
+        # Under the old check this split one miss into a new queue class
+        # and lowered the phase-0 floor from 52 to 51.
+        alias = deepcopy(states[q.ALPHABET.index(codes[100])])
+        leg["codes"] = codes[:100] + q.ALPHABET[len(states)] + codes[101:]
+        states.append(alias)
+        with self.assertRaisesRegex(ValueError, "duplicate states"):
+            q.score(damaged)
+        alias[0] = float(alias[0])
+        with self.assertRaisesRegex(ValueError, "invalid state fields"):
+            q.score(damaged)
+        alias[0] = int(alias[0])
+        alias[7][0][0] = False
+        with self.assertRaisesRegex(ValueError, "invalid state frames"):
+            q.score(damaged)
+        alias[7][0][0] = 0
+        alias[0] += 1
+        leg["codes"] = codes
+        with self.assertRaisesRegex(ValueError, "unused"):
+            q.score(damaged)
+
+    def test_repeated_runner(self):
+        damaged = deepcopy(self.report)
+        phases = damaged["phases"]
+        phases["6"]["runner_sha256"] = phases["0"]["runner_sha256"]
+        with self.assertRaisesRegex(ValueError, "repeated phase runner"):
+            q.score(damaged)
+
+    def test_clock_regression_between_trials(self):
+        lines = synthetic().splitlines()
+        # Keep increasing step IDs but repeat the entire prior clock interval.
+        for j in range(4):
+            frame = lines[j].split()
+            frame[1] = lines[j+4].split()[1]
+            lines[j+4] = b" ".join(frame)
+        with self.assertRaisesRegex(ValueError, "clock regressed"):
+            q.snapshots(b"\n".join(lines), 0, 15000)
+
+    def test_pending_write_retained(self):
+        original = q.snapshots(synthetic(), 0, 15000)[0]
+        store = original.store._replace(target=0x80001740+340-4*16)
+        posted = original.posted
+        def live(after):
+            return posted._replace(pc=q.READ, after=after, step=store.step+17,
+                                   cycles=store.cycles+17+after, tick=store.tick+6*(17+after),
+                                   t8=q.IP2 if after else 0)
+        # Gap 16 leaves the queue live on both sides of MFC0.
+        frames = [store, posted, live(0), live(1)]
+        q.verify(q.Trial(*frames), 16, 2, q.IP2)
+        for i in (2, 3):
+            for field in ("head", "accept", "issue", "due", "addr", "value"):
+                changed = frames.copy()
+                changed[i] = frames[i]._replace(**{field: getattr(frames[i], field)+1})
+                with self.subTest(frame=i, field=field), self.assertRaisesRegex(ValueError, "pending write"):
+                    q.verify(q.Trial(*changed), 16, 2, q.IP2)
+
     def test_snapshot_pairing(self):
         raw = synthetic()
         trials = q.snapshots(raw, 0, 15000)
