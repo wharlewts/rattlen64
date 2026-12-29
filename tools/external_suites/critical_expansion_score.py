@@ -24,6 +24,22 @@ def rank(interval, limits):
     return 'unresolved'
 
 
+def residuals(values, case):
+    # Pre-registered separately at 3b56859. No effect on the primary contrast.
+    by_state = {}
+    for (name, repeat), row in sorted(values.items()):
+        state = LAYOUTS[name].state
+        if state == 'hot':
+            continue
+        measured = row[f'sum_{case}']
+        predicted = 102400 if state == 'same' else 87040
+        delta = measured - predicted
+        by_state.setdefault(state, []).append(dict(layout=name, repeat=repeat,
+                                                  delta=delta, pipeline=measured-103652,
+                                                  inside=abs(delta) <= 1024))
+    return by_state
+
+
 def visit(values, case, limits, calibration_only):
     sums, ones, errors = samples(values, case, limits, LAYOUTS)
     groups = {}
@@ -39,7 +55,8 @@ def visit(values, case, limits, calibration_only):
                             remote_same=contrasts[1], remote_split=contrasts[2], ranks=ranks)
     valid = not errors and all(g['controls'] for g in groups.values())
     decision = labels.pop() if valid and len(labels) == 1 else 'unresolved'
-    return dict(sums=sums, ones=ones, errors=errors, groups=groups, classification=decision)
+    return dict(sums=sums, ones=ones, errors=errors, groups=groups,
+                residuals=residuals(values, case), classification=decision)
 
 
 def report(stream, calibration_only=False):
@@ -48,6 +65,11 @@ def report(stream, calibration_only=False):
     valid = all(not v['errors'] and all(g['controls'] for g in v['groups'].values())
                 for v in result['visits'].values())
     result['remote_vs_split'] = ranks.pop() if valid and not calibration_only and len(ranks) == 1 else 'unresolved'
+    rows = [item for v in result['visits'].values() for bucket in v['residuals'].values() for item in bucket]
+    passed = sum(item['inside'] for item in rows)
+    result['transfer'] = dict(passed=passed, total=len(rows),
+                              classification='within_band' if not calibration_only and valid
+                              and passed == len(rows) else 'unresolved')
     return result
 
 

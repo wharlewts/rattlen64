@@ -9,14 +9,14 @@ from critical_phase_score import HEADER, WORDS, VISITS
 from critical_bank import expected, guard
 
 
-def sample(split=90000, remote=90000, calibration=False, bad=None):
+def sample(split=90000, remote=90000, calibration=False, bad=None, same=104000):
     stream = io.StringIO()
     writer = csv.DictWriter(stream, HEADER)
     writer.writeheader()
     for (name, repeat), rom in score.trials(calibration).items():
         row = dict.fromkeys(WORDS, '00000000')
         row.update(layout=name, repeat=repeat, rom_sha256=rom, digest='0'*64)
-        count = dict(hot=18432, same=104000, split=split, remote=remote)[ce.LAYOUTS[name].state]
+        count = dict(hot=18432, same=same, split=split, remote=remote)[ce.LAYOUTS[name].state]
         for case in VISITS:
             row[f'sum_{case}'] = f'{count:08x}'
         if name == 'ce-y0-remote' and repeat == '3' and bad:
@@ -48,6 +48,15 @@ class UpperMemory(unittest.TestCase):
         ]:
             r = sample(split, remote)
             self.assertEqual((r['classification'], r['remote_vs_split']), (primary, secondary))
+
+    def test_absolute_transfer(self):
+        good = sample(87040, 86016, same=103424)
+        self.assertEqual(good['transfer'], dict(total=36, passed=36, classification='within_band'))
+        bad = sample(87040, 86016, same=103424, bad={'sum_2015': f'{86015:08x}'})
+        self.assertEqual(bad['transfer'], dict(total=36, passed=35, classification='unresolved'))
+        self.assertEqual(bad['classification'], good['classification'])
+        incomplete = sample(87040, 87040, True, same=102400)
+        self.assertEqual(incomplete['transfer']['classification'], 'unresolved')
 
     def test_controls(self):
         for r in (sample(calibration=True), sample(bad={'marker_2011': '00000001'}), sample(remote=20000)):
