@@ -95,3 +95,27 @@ It hashes file contents separately before combining them. The linked
 JSON uses `mutate.digest`, which incorporates the full file contents
 directly. This comparison measures proof sensitivity to a fixed sample.
 The checks here do not independently replay the proof kernels.
+
+## Four decoded-entry controls
+
+The later [release replay](release.md) expands E1 while keeping its
+original invalid, matching-PC NOP and reported scalar observation.
+Each row below starts with an independent I_synthetic state, k = 1,
+in the same timed model scope as E1 above. The memory instruction
+writes 7. Except for the original NOP, the saved ADDIU writes 13.
+No hardware comparison or cycle assumption enters this test.
+
+| Valid | Saved PC matches | Original r8 | With E1 |
+|---|---|---:|---:|
+| No | No | 7 | 7 |
+| No | Yes | 7 | 0 |
+| Yes | No | 7 | 13 |
+| Yes | Yes | 13 | 13 |
+
+The [proof](../../crates/n64/proofs/Lib.antt) checks the mapped,
+non-interrupt return path before binding any untimed LW hypotheses.
+Either invalidity or a mismatched PC disables decoded selection. With
+an uncached in-range address, a skipped entry reads the word at the
+translated address. A matching valid entry with pipeline timing active
+selects the decoded word at the point of use. This is a fetch decision
+check. It does not establish all timed ADDIU postconditions.

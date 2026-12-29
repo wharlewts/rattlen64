@@ -18,13 +18,29 @@ fn state(word: u32, timed: bool) -> N64 {
     m
 }
 
-fn decode() -> u64 {
+fn decoded_step(valid: bool, matches: bool, word: u32) -> u64 {
     let mut m = state(0x2408_0007, true); // ADDIU r8, zero, 7
-    m.decoded_valid = false;
-    m.decoded_pc = m.cpu.pc;
-    m.decoded_word = 0;
+    let next = m.cpu.next_pc;
+    m.decoded_valid = valid;
+    m.decoded_pc = if matches { m.cpu.pc } else { m.cpu.pc.wrapping_add(4) };
+    m.decoded_word = word;
     m.step();
+    if m.cpu.pc != next || m.cpu.exc_raised != 0 || m.decoded_valid { return 255; }
     m.cpu.gpr[8]
+}
+
+fn decode() -> u64 {
+    // Preserve the original invalid-entry, matching-PC NOP observation.
+    // The other three entries use ADDIU r8, zero, 13 for a distinct result.
+    let ff = decoded_step(false, false, 0x2408_000D);
+    let ft = decoded_step(false, true, 0);
+    let tf = decoded_step(true, false, 0x2408_000D);
+    let tt = decoded_step(true, true, 0x2408_000D);
+    if ff == 7 && tt == 13 {
+        if ft == 7 && tf == 7 { return 7; }
+        if ft == 0 && tf == 13 { return 0; } // historical E1 (OR)
+    }
+    255
 }
 
 fn dma() -> u64 {

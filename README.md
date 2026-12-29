@@ -16,21 +16,49 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Console update
 
-**December 29, 2026 UTC** · [LW and SW through one untimed step](docs/spec/toplevel.md) now cover **18 cases**. Uncached data and D-cache hits each allow three instruction fetch paths. With KSEG1 fetch, both instructions also cover clean replacement, invalid lines and dirty writeback. These cases assume kernel mode, a halted RSP and no interrupt. Cached data requires MI Repeat off. Timed execution and D-cache misses with cached fetch remain open.
+**December 29, 2026 UTC** · The [one-step proofs](docs/spec/toplevel.md)
+cover all **30 planned untimed LW/SW cases**. Both instructions now handle
+clean, invalid and dirty D-cache replacements with cached instruction fetch.
+A dirty eviction can overwrite the fetched instruction in memory. The proof
+uses the instruction from before writeback and refills data from memory
+after writeback. [Synthetic checks](tools/lw_sw_witness/cached.md) exercise
+both overlaps, loads to register zero and 18 deliberate faults.
 
-The [D-cache checks](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) rejected 44 targeted changes. The [fixed sample](tools/proof_mutation/release.md) improved from 46/107 (43.0%) to 52/107 (48.6%) proof rejections. The N64 crate rose from 1/10 (10.0%) to 7/10 (70.0%). All ten changed a concrete model result. [Paired runs](docs/cache-pairs.md) matched the previous executables across 834 cases, including their existing failures.
+These cases assume kernel mode, aligned accesses, a halted RSP and no
+interrupt. Cached data requires MI Repeat off. Timed execution, exceptions
+and sequences of steps remain open. All 791 console function bodies are
+unchanged. Only `N64::step` gained postconditions, from 16 to 18. The
+console total increased from 1,529 to 1,531.
+
+The [fixed mutation sample](tools/proof_mutation/release.md) rose from
+52/107 (48.6%) to 53/107 (49.5%) rejections. The N64 crate rose from
+7/10 to 8/10. The new check catches a stale decoded instruction.
+Two cycle-related mutations still survive. All [834 paired regressions](docs/cache-pairs.md#thirty-case-replay)
+matched the earlier outputs, including their existing failures.
 
 ### Progress on the current goals
 
 | Measure | Recorded result | Rate |
 |---|---:|---:|
-| [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 18 / 30 | 60.0% |
+| [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 30 / 30 | 100% |
+| [Fixed mutation sample](tools/proof_mutation/release.md) | 53 / 107 | 49.5% |
+| [N64 mutations](tools/proof_mutation/n64-replay.md) | 8 / 10 | 80.0% |
+| [Held clean refill predictions](docs/critical-page.md) in band, diagnostic only | 98 / 108 | 90.7% |
 | [Targeted D-cache rejections](docs/validation/cache-release-controls.json) | 44 / 44 | 100% |
 | [Lower-memory bank comparisons](docs/critical-bank.md) that showed a shorter split-bank interval | 8 / 8 | 100% |
 | [Upper-memory absolute predictions](docs/critical-expansion.md) within the declared tolerance | 33 / 36 | 91.7% |
 | [Paired conflict measurements](docs/critical-pair.md) consistent with any modeled initial service phase | 1 / 36 | 2.8% |
 
 Each percentage answers a separate question. The absolute timing tests remain unresolved. These rates cannot be combined into a percentage of console accuracy.
+
+The [single-bit sweep](docs/critical-page.md) found no advantage to adding
+a page threshold. Both predictors missed the same ten same-bank conflict
+observations. The [interleaved test](docs/critical-interleave.md) passed
+36/36 padding and placebo contrasts. The original cross-reset control
+still fails, so the measured latency remains experimental.
+
+[![Prediction errors by address bit](assets/clean-lw-held.svg)](docs/critical-page.md)
+
 
 ### A measured gap in clean cache fills
 
@@ -49,7 +77,7 @@ The [CPU data sheet review](docs/r4300i-review.md) and [Nintendo and SGI patent 
 ### Check the published results
 
 Run the following from the repository root with Python 3.11 or newer.
-It checks the recorded 18-case audit against the console sources, rechecks
+It checks the recorded 30-case audit against the console sources, rechecks
 witness outputs and mutation job coverage, scores the published timing
 observations and regenerates the chart in memory. This offline check
 uses no console or private files. Full proof replay is separate.

@@ -72,7 +72,7 @@ The next section is the part that is proved.
 
 ## What is proved
 
-Eighteen logical cases in 15 LW/SW `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/n64/src/lib.rt) are cases of
+Thirty logical cases in 17 LW/SW `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/n64/src/lib.rt) are cases of
 `step_sound`, written with model fields in place of `r`. Their reference functions are in
 [`crates/n64/specs/Lib.antt`](../../crates/n64/specs/Lib.antt): `effective`, `word_at`, `store_word`, `sign_word`,
 `line_index`, `fetch_index` and `gpr_is`.
@@ -97,12 +97,20 @@ counters are not stated for a KSEG0 fetch.
 
 ### D-cache replacements
 
-Six more cases combine **KSEG1 instruction fetch only** with aligned KSEG0
-data. Three clauses pair the two no-writeback LW cases, the two no-writeback
-SW cases and the two dirty cases respectively. The virtual index must be in
-the D-cache array. All six install a valid 16-byte line with tag `pa / 4096`,
-increment the fill counter once modulo 2^64 and preserve the I-cache, other
-D-cache lines and invalidation count.
+Each fetch path combines with six more data cases. LW and SW can each
+replace a valid clean line, an invalid line or a valid dirty line. That
+gives 18 replacements in addition to the 12 cases above. The virtual
+index must be in the D-cache array. Each replacement installs a valid
+16-byte line with tag `pa / 4096`, preserves other D-cache lines and
+leaves the invalidation count unchanged.
+
+The two grouped step clauses for cached instruction fetch are
+`step_fetch_hit_data_replacements` and `step_fetch_miss_data_replacements`.
+Each handles both opcodes and shares the no-writeback argument across
+clean and invalid victims. The instruction hit preserves the I-cache.
+The instruction miss installs the full 32 bytes from entry memory
+before any dirty victim can overwrite them. The fill counter increases
+by two on a double miss and by one on the other replacements, modulo 2^64.
 
 | Old indexed line | Effect before refill in the model |
 |---|---|
@@ -126,7 +134,7 @@ These statements concern the final state. The order in which the system bus
 returns a critical doubleword remains a [timing question](../r4300i-review.md).
 The step contracts leave final MI mode unspecified.
 
-All eighteen also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
+All thirty also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
 by 4 modulo 2^64, and the next instruction is not in a delay slot. `hi`, `lo`, the FPU registers, `fcsr` and the LL bit are unchanged. An older clause states that register 0 is 0.
 The TLB, the RSP, `Status` and `Config` are unchanged.
 No clause states the final value of any other COP0 register or of the other devices. Those are open parts of `Rel`.
@@ -144,7 +152,7 @@ No clause states the final value of any other COP0 register or of the other devi
 | The data is in KSEG1 (uncached cases) or KSEG0 (cached cases) | TLB-mapped and XKPHYS addresses are not covered |
 | KSEG0 fetch: `Config.K0` is not 2 | The fetch goes through the I-cache |
 | Uncached SW: all four bytes are inside installed RDRAM, and MI Repeat is off | |
-| Cached data: `Config.K0` is not 2, MI Repeat is off, and the indexed line exists | Hits require a valid matching tag. Replacements require uncached instruction fetch. MI Repeat and simultaneous I-cache and D-cache misses remain open |
+| Cached data: `Config.K0` is not 2, MI Repeat is off, and the indexed line exists | Hits require a valid matching tag. Replacements require an invalid entry or a nonmatching tag. MI Repeat remains open |
 
 The conditions can be met. [`tools/lw_sw_witness`](../../tools/lw_sw_witness/src/main.rt) builds one
 or more concrete states for each original case, checks the conditions and compares the result with literal values. That is a test of
@@ -152,10 +160,16 @@ sixteen states. Additional synthetic checks cover a [clean LW miss](../../tools/
 [invalid lines](../../tools/lw_sw_witness/invalid.md), [dirty LW](../../tools/lw_sw_witness/dirty-load.md)
 and [dirty SW](../../tools/lw_sw_witness/dirty-store.md).
 
+[Cached fetch with a replacement](../../tools/lw_sw_witness/cached.md)
+adds 24 synthetic one-step states. Eight load into register zero.
+A dirty victim can overlap the fetched instruction. Four synthetic high-tag
+LW/SW cases plus two loads to register zero also overlap the refill.
+These exercise the read order without assuming those tags arise at boot.
+
 ### Checks
 
 The [current audit](../validation/console-audit.json) identifies the console source by digest.
-Both kernels checked 8,912 modules on this tree. See the [18-case replay and control results](../../tools/proof_mutation/release.md).
+Both kernels checked 8,912 modules on this tree. See the [30-case replay and control results](../../tools/proof_mutation/release.md).
 The earlier replay below covers the original twelve cases only.
 
 The crates of commit `e8f461c` were rebuilt with an empty proof cache. Both `antt-core` kernels accept all 8,896 modules
@@ -173,9 +187,9 @@ a wrong result on at least one state that meets the conditions ([list](../../too
 
 ## Next cases, in order
 
-1. Combine D-cache misses with cached instruction fetch, then cover MI Repeat during eviction.
+1. Cover MI Repeat during eviction and state final MI mode.
 2. The unstated fields in the table above, so that each case gives all of `Rel`.
-3. `Reference`, `Rel` and `Next` as AnTT definitions, with these eighteen cases as lemmas.
+3. `Reference`, `Rel` and `Next` as AnTT definitions, with these thirty cases as lemmas.
 4. The other loads and stores, then ALU and branch instructions, then exceptions.
 5. Two or more steps in a row, so that a short program is covered and not only one instruction.
 6. The timed mode, with intervals for bus completion measured on consoles.

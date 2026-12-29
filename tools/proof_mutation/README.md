@@ -1,6 +1,6 @@
 # Proof mutation score
 
-The [18-case release](release.md) replays the fixed sample and reports
+The [30-case release](release.md) replays the fixed sample and reports
 concrete N64 observations separately from compiler diagnostics.
 
 This tool changes one console function at a time and reruns the proof.

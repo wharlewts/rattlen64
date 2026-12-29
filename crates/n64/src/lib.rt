@@ -45,6 +45,8 @@ use rattlen64_vi_ai::{Ai, Vi, VI_NTSC_CYCLES_PER_HALFLINE};
 use rattlen64_vr4300::cop0::COP0_STATUS;
 use rattlen64_vr4300::{exec_pure, Cpu};
 
+ghost { from Rattle.rattlen64_n64.specs use step_fetch_hit_data_replacements };
+ghost { from Rattle.rattlen64_n64.specs use step_fetch_miss_data_replacements };
 ghost { from Rattle.rattlen64_n64.specs use execute_sw_dirty_miss };
 ghost { from Rattle.rattlen64_n64.specs use execute_lw_dirty_miss, step_fetch_uncached_data_dirty_miss };
 ghost { from Rattle.rattlen64_n64.specs use execute_sw_no_writeback, step_sw_fetch_uncached_data_no_writeback };
@@ -579,15 +581,15 @@ impl N64 {
         ensures { step_sw_fetch_uncached_data_hit self.old self.new }
         ensures { step_lw_fetch_hit_data_uncached self.old self.new }
         ensures { step_sw_fetch_hit_data_uncached self.old self.new }
-        ensures { step_lw_fetch_hit_data_hit self.old self.new }
-        ensures { step_sw_fetch_hit_data_hit self.old self.new }
+        ensures { step_lw_fetch_hit_data_hit self.old self.new } ensures { step_sw_fetch_hit_data_hit self.old self.new }
         ensures { step_lw_fetch_miss_data_uncached self.old self.new }
         ensures { step_sw_fetch_miss_data_uncached self.old self.new }
-        ensures { step_lw_fetch_miss_data_hit self.old self.new }
-        ensures { step_sw_fetch_miss_data_hit self.old self.new }
+        ensures { step_lw_fetch_miss_data_hit self.old self.new } ensures { step_sw_fetch_miss_data_hit self.old self.new }
         ensures { step_lw_fetch_uncached_data_no_writeback self.old self.new }
         ensures { step_sw_fetch_uncached_data_no_writeback self.old self.new }
         ensures { step_fetch_uncached_data_dirty_miss self.old self.new }
+        ensures { step_fetch_hit_data_replacements self.old self.new }
+        ensures { step_fetch_miss_data_replacements self.old self.new }
     {
         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
         self.decoded_valid = false;

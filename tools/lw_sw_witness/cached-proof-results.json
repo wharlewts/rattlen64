@@ -1,0 +1,193 @@
+{
+  "tree": "505dd83c4e05928aa02c1132e4817c12b3a91980f6a2c266b96876dd7b1e50de",
+  "baseline": {
+    "cache": "proved",
+    "n64": "proved"
+  },
+  "faults": {
+    "bypass-hit": {
+      "owner": "cache",
+      "failed": [
+        106,
+        250
+      ],
+      "limits": []
+    },
+    "decode-old-line": {
+      "owner": "cache",
+      "failed": [
+        262
+      ],
+      "limits": []
+    },
+    "evict-clean": {
+      "owner": "cache",
+      "failed": [
+        184
+      ],
+      "limits": []
+    },
+    "evict-invalid": {
+      "owner": "cache",
+      "failed": [
+        184
+      ],
+      "limits": []
+    },
+    "refill-before-wb": {
+      "owner": "cache",
+      "failed": [
+        184
+      ],
+      "limits": []
+    },
+    "skip-writeback": {
+      "owner": "cache",
+      "failed": [
+        184
+      ],
+      "limits": []
+    },
+    "snoop-writeback": {
+      "owner": "cache",
+      "failed": [
+        "dcache-dcache_writeback_keep_dirty_mi"
+      ],
+      "limits": []
+    },
+    "i-tail": {
+      "owner": "cache",
+      "failed": [
+        222
+      ],
+      "limits": []
+    },
+    "zero-extend": {
+      "owner": "n64",
+      "failed": [
+        "mem-exec_aligned_load"
+      ],
+      "limits": []
+    },
+    "high-half": {
+      "owner": "n64",
+      "failed": [
+        43,
+        219,
+        1020,
+        1192
+      ],
+      "limits": []
+    },
+    "wrong-tag": {
+      "owner": "cache",
+      "failed": [
+        184
+      ],
+      "limits": []
+    },
+    "stale-tail": {
+      "owner": "cache",
+      "failed": [
+        184
+      ],
+      "limits": []
+    },
+    "missing-sw": {
+      "owner": "cache",
+      "failed": [
+        126,
+        130
+      ],
+      "limits": []
+    },
+    "skip-zero": {
+      "owner": "n64",
+      "failed": [
+        "mem-exec_aligned_load"
+      ],
+      "limits": []
+    },
+    "neighbor": {
+      "owner": "cache",
+      "failed": [
+        180,
+        "dcache-dcache_ensure_line_vi_mi"
+      ],
+      "limits": []
+    },
+    "frame": {
+      "owner": "n64",
+      "failed": [
+        115,
+        285,
+        389,
+        515,
+        649,
+        795,
+        940,
+        981,
+        1083,
+        1125,
+        1254,
+        1296,
+        1383,
+        1542,
+        1591
+      ],
+      "limits": [
+        156,
+        329,
+        452,
+        579,
+        722,
+        869,
+        1408,
+        1432,
+        1457,
+        1567,
+        1616
+      ]
+    },
+    "skip-pc": {
+      "owner": "n64",
+      "failed": [
+        115,
+        285,
+        389,
+        515,
+        649,
+        795,
+        940,
+        981,
+        1083,
+        1125,
+        1254,
+        1296,
+        1383,
+        1542,
+        1591
+      ],
+      "limits": [
+        156,
+        329,
+        452,
+        579,
+        722,
+        869,
+        1408,
+        1432,
+        1457,
+        1567,
+        1616
+      ]
+    },
+    "double-fill": {
+      "owner": "cache",
+      "failed": [
+        184
+      ],
+      "limits": []
+    }
+  }
+}

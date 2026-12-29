@@ -1,9 +1,9 @@
 {
-  "crates_sha256": "8f1ddd27b64dfda5d2129c2e10ce00649e918b4902cb81c5d7a545d4a071ef67",
+  "crates_sha256": "9b25a6bfaabf8209f0fcefcb519f5f097c3a3488d2ef425aed4217cd74569ae2",
   "witnesses": {
     "n64-E1": {
       "function": "step",
-      "line": 592,
+      "line": 594,
       "mutated": 0,
       "original": 7
     },
@@ -15,19 +15,19 @@
     },
     "n64-E3": {
       "function": "power_on",
-      "line": 540,
+      "line": 542,
       "mutated": 1,
       "original": 0
     },
     "n64-E4": {
       "function": "check_pad_trace",
-      "line": 643,
+      "line": 645,
       "mutated": 0,
       "original": 1
     },
     "n64-E5": {
       "function": "tick_timers",
-      "line": 271,
+      "line": 273,
       "mutated": 31,
       "original": 30
     },
@@ -51,7 +51,7 @@
     },
     "n64-N4": {
       "function": "load_ipl3_image",
-      "line": 218,
+      "line": 220,
       "mutated": 99,
       "original": 0
     },

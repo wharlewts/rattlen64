@@ -136,3 +136,22 @@ on the first four trees normalized only unindented braces and gave
 The four [differential harness](mask-streams.md) input crates also
 matched before filtering on those four trees. The mask comparisons were
 retained from the resident run, including the unresolved COP1 oracle differences.
+
+## Thirty-case replay
+
+The same [834-case inventory](validation/cache-pairs.csv) was repeated on
+`62de27f` and console digest
+`505dd83c4e05928aa02c1132e4817c12b3a91980f6a2c266b96876dd7b1e50de`.
+All 249 external image hashes matched after rebuilding six systembench
+inputs. Both comparison orders reproduced the earlier CSV byte for byte,
+including 726 framebuffer hashes. The domains, per-case horizons and
+assumptions above apply unchanged.
+
+| Tree | rom_runner SHA-256 | nemu64_runner SHA-256 |
+|---|---|---|
+| 62de27f | `dbf36cb612672b04104cf2210f3174a3c4ed364a738d570ccc357639b1a22c54` | `2f0c316c94e5ddb6e0a94e411c59d754ed3cbeabb95ea849980daec12441f751` |
+| 505dd83c | `605f25437e8945205eac334c6a526ef77ca7330345912f510d8c1bb153bed573` | `6f0cb53e56f00da0a8da0bb7a2ec35c6ed2c7495eea14e686dd7dad20e274680` |
+
+Each mode still has nine external guest failures. The system tests retain
+29 failing assertions out of 27,292 across eight images. Thirteen
+historical budget stops and six timer-grid stops remain unresolved.

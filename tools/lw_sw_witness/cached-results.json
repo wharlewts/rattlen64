@@ -1,0 +1,459 @@
+{
+  "tree": "505dd83c4e05928aa02c1132e4817c12b3a91980f6a2c266b96876dd7b1e50de",
+  "witness_sha256": "6d9cd388a6d4c36d457508fa05dc2140572f0642d249aefa509b1b380107fd22",
+  "cases": [
+    {
+      "case": "baseline",
+      "output": {
+        "sha256": "b9a23bf2f73a73039080746cb5900f75b66f910340248b130cc9c03bc35490d5",
+        "differences": {}
+      }
+    },
+    {
+      "case": "bypass-hit",
+      "output": {
+        "sha256": "1b0db126097b7310beed57738a97a9ad8e49b2b391b6c992484622fb21c3e0b2",
+        "differences": {
+          "regs tag bytes": [
+            "lw-hit-clean",
+            "lw-hit-invalid",
+            "lw-hit-dirty",
+            "lw-hit-alias",
+            "sw-hit-clean",
+            "sw-hit-invalid",
+            "sw-hit-dirty",
+            "sw-hit-alias"
+          ],
+          "tag bytes": [
+            "zero-hit-clean",
+            "zero-hit-invalid",
+            "zero-hit-dirty",
+            "zero-hit-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "decode-old-line",
+      "output": {
+        "sha256": "2b746ab1c4a8b12af5ced29e100f8091ecd99e4f994ea0066a4ab338d984f8ba",
+        "differences": {
+          "regs tag bytes": [
+            "lw-fill-clean",
+            "lw-fill-invalid",
+            "lw-fill-dirty",
+            "lw-fill-alias",
+            "sw-fill-clean",
+            "sw-fill-invalid",
+            "sw-fill-dirty",
+            "sw-fill-alias"
+          ],
+          "tag bytes": [
+            "zero-fill-clean",
+            "zero-fill-invalid",
+            "zero-fill-dirty",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "evict-clean",
+      "output": {
+        "sha256": "3b7c04f00ff05560388ae080bceaf64a55d99884fa13a689fb9b8233fcde47b9",
+        "differences": {
+          "memory wb": [
+            "lw-hit-clean",
+            "lw-fill-clean",
+            "sw-hit-clean",
+            "sw-fill-clean",
+            "zero-hit-clean",
+            "zero-fill-clean"
+          ]
+        }
+      }
+    },
+    {
+      "case": "evict-invalid",
+      "output": {
+        "sha256": "1e9f4ebbc304429097412fab6bc9949da7045f47f7d4f3e31fc78f6f29692f9a",
+        "differences": {
+          "regs bytes memory wb": [
+            "lw-hit-invalid",
+            "lw-fill-invalid"
+          ],
+          "bytes memory wb": [
+            "sw-hit-invalid",
+            "sw-fill-invalid",
+            "zero-hit-invalid",
+            "zero-fill-invalid"
+          ]
+        }
+      }
+    },
+    {
+      "case": "refill-before-wb",
+      "output": {
+        "sha256": "35ff2879d0f64611a407e3b2687dd7944878c4538a1e79571711a102fbb2a1e5",
+        "differences": {
+          "regs bytes": [
+            "lw-hit-alias",
+            "lw-fill-alias"
+          ],
+          "bytes": [
+            "sw-hit-alias",
+            "sw-fill-alias",
+            "zero-hit-alias",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "skip-writeback",
+      "output": {
+        "sha256": "b3682bc4fd7e3430f6cf1fdf56e96932a5c07fda41eeb4c65db574b9d6afb47a",
+        "differences": {
+          "memory wb": [
+            "lw-hit-dirty",
+            "lw-fill-dirty",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "zero-hit-dirty",
+            "zero-fill-dirty"
+          ],
+          "regs bytes memory wb": [
+            "lw-hit-alias",
+            "lw-fill-alias"
+          ],
+          "bytes memory wb": [
+            "sw-hit-alias",
+            "sw-fill-alias",
+            "zero-hit-alias",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "snoop-writeback",
+      "output": {
+        "sha256": "d28386401ba386a249649b25f58bdb1ee963b777d7f8e1905efed6acff39b8ca",
+        "differences": {
+          "i": [
+            "lw-hit-dirty",
+            "lw-fill-dirty",
+            "lw-hit-alias",
+            "lw-fill-alias",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "sw-hit-alias",
+            "sw-fill-alias",
+            "zero-hit-dirty",
+            "zero-fill-dirty",
+            "zero-hit-alias",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "i-tail",
+      "output": {
+        "sha256": "3e914559b9dc7a88443d71e5e1d263abf161cc1412ef18c16f041401c155bf4b",
+        "differences": {
+          "i": [
+            "lw-fill-clean",
+            "lw-fill-invalid",
+            "lw-fill-dirty",
+            "lw-fill-alias",
+            "sw-fill-clean",
+            "sw-fill-invalid",
+            "sw-fill-dirty",
+            "sw-fill-alias",
+            "zero-fill-clean",
+            "zero-fill-invalid",
+            "zero-fill-dirty",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "zero-extend",
+      "output": {
+        "sha256": "b4bf8c70f14669a241d3b556e95c6f61e013d0f05e9eec48ee1926873616ce86",
+        "differences": {
+          "regs": [
+            "lw-hit-clean",
+            "lw-fill-clean",
+            "lw-hit-invalid",
+            "lw-fill-invalid",
+            "lw-hit-dirty",
+            "lw-fill-dirty",
+            "lw-hit-alias",
+            "lw-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "high-half",
+      "output": {
+        "sha256": "8edb691cd541128f75f254f7725d6c98f35c8076d067625b8b75756edfdf111e",
+        "differences": {
+          "bytes": [
+            "sw-hit-clean",
+            "sw-fill-clean",
+            "sw-hit-invalid",
+            "sw-fill-invalid",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "sw-hit-alias",
+            "sw-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "wrong-tag",
+      "output": {
+        "sha256": "8c3d6cd217b50be356b1d87ea78147322247d97837b4118abf3f465cdd30fad9",
+        "differences": {
+          "tag counters": [
+            "lw-hit-clean",
+            "lw-fill-clean",
+            "lw-hit-invalid",
+            "lw-fill-invalid",
+            "lw-hit-dirty",
+            "lw-fill-dirty",
+            "lw-hit-alias",
+            "lw-fill-alias",
+            "zero-hit-clean",
+            "zero-fill-clean",
+            "zero-hit-invalid",
+            "zero-fill-invalid",
+            "zero-hit-dirty",
+            "zero-fill-dirty",
+            "zero-hit-alias",
+            "zero-fill-alias"
+          ],
+          "tag bytes memory counters wb": [
+            "sw-hit-clean",
+            "sw-fill-clean",
+            "sw-hit-invalid",
+            "sw-fill-invalid",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "sw-hit-alias",
+            "sw-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "stale-tail",
+      "output": {
+        "sha256": "5443be0d075995b7b0b036cc00eae7285b6c860a636ae95c6c50a92fd672a87e",
+        "differences": {
+          "bytes": [
+            "lw-hit-clean",
+            "lw-fill-clean",
+            "lw-hit-invalid",
+            "lw-fill-invalid",
+            "lw-hit-dirty",
+            "lw-fill-dirty",
+            "sw-hit-clean",
+            "sw-fill-clean",
+            "sw-hit-invalid",
+            "sw-fill-invalid",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "zero-hit-clean",
+            "zero-fill-clean",
+            "zero-hit-invalid",
+            "zero-fill-invalid",
+            "zero-hit-dirty",
+            "zero-fill-dirty"
+          ]
+        }
+      }
+    },
+    {
+      "case": "missing-sw",
+      "output": {
+        "sha256": "8edb691cd541128f75f254f7725d6c98f35c8076d067625b8b75756edfdf111e",
+        "differences": {
+          "bytes": [
+            "sw-hit-clean",
+            "sw-fill-clean",
+            "sw-hit-invalid",
+            "sw-fill-invalid",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "sw-hit-alias",
+            "sw-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "skip-zero",
+      "output": {
+        "sha256": "7b78cd30a052a22bf20fe3b8f478fd8a765a549870f3a20e7ca984a66d54109c",
+        "differences": {
+          "tag bytes counters": [
+            "zero-hit-clean",
+            "zero-fill-clean",
+            "zero-hit-invalid",
+            "zero-fill-invalid"
+          ],
+          "tag bytes memory counters wb": [
+            "zero-hit-dirty",
+            "zero-fill-dirty"
+          ],
+          "tag memory counters wb": [
+            "zero-hit-alias",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "neighbor",
+      "output": {
+        "sha256": "77e217fe1e4e80c96fe9bd902be39cc9aba60632215aee7c8c55c0b1dbc40b4d",
+        "differences": {
+          "others": [
+            "lw-hit-clean",
+            "lw-fill-clean",
+            "lw-hit-invalid",
+            "lw-fill-invalid",
+            "lw-hit-dirty",
+            "lw-fill-dirty",
+            "lw-hit-alias",
+            "lw-fill-alias",
+            "sw-hit-clean",
+            "sw-fill-clean",
+            "sw-hit-invalid",
+            "sw-fill-invalid",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "sw-hit-alias",
+            "sw-fill-alias",
+            "zero-hit-clean",
+            "zero-fill-clean",
+            "zero-hit-invalid",
+            "zero-fill-invalid",
+            "zero-hit-dirty",
+            "zero-fill-dirty",
+            "zero-hit-alias",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "output": {
+        "sha256": "0a19325b7e736d2a9fe6246c3065c266a8ebfc56c79a1410d5ef04abd216677f",
+        "differences": {
+          "frame": [
+            "lw-hit-clean",
+            "lw-fill-clean",
+            "lw-hit-invalid",
+            "lw-fill-invalid",
+            "lw-hit-dirty",
+            "lw-fill-dirty",
+            "lw-hit-alias",
+            "lw-fill-alias",
+            "sw-hit-clean",
+            "sw-fill-clean",
+            "sw-hit-invalid",
+            "sw-fill-invalid",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "sw-hit-alias",
+            "sw-fill-alias",
+            "zero-hit-clean",
+            "zero-fill-clean",
+            "zero-hit-invalid",
+            "zero-fill-invalid",
+            "zero-hit-dirty",
+            "zero-fill-dirty",
+            "zero-hit-alias",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "skip-pc",
+      "output": {
+        "sha256": "ccc3d91f58495da11dd5ea6ffcd3725b69c8d6bdecb749335183434178c48dec",
+        "differences": {
+          "pc": [
+            "lw-hit-clean",
+            "lw-fill-clean",
+            "lw-hit-invalid",
+            "lw-fill-invalid",
+            "lw-hit-dirty",
+            "lw-fill-dirty",
+            "lw-hit-alias",
+            "lw-fill-alias",
+            "sw-hit-clean",
+            "sw-fill-clean",
+            "sw-hit-invalid",
+            "sw-fill-invalid",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "sw-hit-alias",
+            "sw-fill-alias",
+            "zero-hit-clean",
+            "zero-fill-clean",
+            "zero-hit-invalid",
+            "zero-fill-invalid",
+            "zero-hit-dirty",
+            "zero-fill-dirty",
+            "zero-hit-alias",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    },
+    {
+      "case": "double-fill",
+      "output": {
+        "sha256": "247b5cd189c54307dd14e0b08778a15245c66ca3829b28eb793f3431959af8ab",
+        "differences": {
+          "counters": [
+            "lw-hit-clean",
+            "lw-fill-clean",
+            "lw-hit-invalid",
+            "lw-fill-invalid",
+            "lw-hit-dirty",
+            "lw-fill-dirty",
+            "lw-hit-alias",
+            "lw-fill-alias",
+            "sw-hit-clean",
+            "sw-fill-clean",
+            "sw-hit-invalid",
+            "sw-fill-invalid",
+            "sw-hit-dirty",
+            "sw-fill-dirty",
+            "sw-hit-alias",
+            "sw-fill-alias",
+            "zero-hit-clean",
+            "zero-fill-clean",
+            "zero-hit-invalid",
+            "zero-fill-invalid",
+            "zero-hit-dirty",
+            "zero-fill-dirty",
+            "zero-hit-alias",
+            "zero-fill-alias"
+          ]
+        }
+      }
+    }
+  ]
+}

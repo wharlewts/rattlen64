@@ -1,0 +1,160 @@
+//! KSEG0 fetch × KSEG0 replacement. Run via run_cached.py.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{PowerOn, N64};
+
+const D: usize = 0x34;
+const DATA: [u8; 16] = [
+    1, 2, 3, 4, 0x89, 0xAB, 0xCD, 0xEF, 9, 10, 11, 12, 13, 14, 15, 16,
+];
+const OLD: [u8; 16] = [
+    17, 18, 19, 20, 0x81, 0x23, 0x45, 0x67, 25, 26, 27, 28, 29, 30, 31, 32,
+];
+// Clean mismatch, invalid with stale dirty and matching tag, dirty
+// instruction overlap, dirty instruction + refill overlap (synthetic tag).
+const TAG: [u32; 4] = [4, 2, 4, 0x10_0002];
+const BASE: [usize; 4] = [0x4340, 0x4340, 0x4340, 0x2340];
+// LW r8, SW r8 and LW zero respectively. Both possible sources
+// encode the same register field but opposite operations.
+const OPCODE: [u8; 3] = [0x8D, 0xAD, 0x8D];
+const RS_RT: [u8; 3] = [0x28, 0x28, 0x20];
+
+fn initial(op: usize, fill: bool, path: usize) -> N64 {
+    let mut m = N64::power_on(vec![0u8; 4096], PowerOn::ntsc_4mb(0x8000_1000));
+    let base = BASE[path];
+    let idx = (base / 32) % 512;
+    m.cpu.pc = 0xFFFF_FFFF_8000_0004 | (base as u64);
+    m.cpu.next_pc = m.cpu.pc.wrapping_add(4);
+    m.cpu.gpr[8] = 0x1122_3344_5566_7788;
+    m.cpu.gpr[9] = 0xFFFF_FFFF_8000_2348;
+    m.cpu.hi = 11;
+    m.cpu.lo = 12;
+    m.cpu.fpr[7] = 13;
+    m.cpu.fcsr = 1;
+    m.cpu.ll_bit = true;
+    m.cop0.status = 0x3400_0000;
+    m.cop0.config = 3;
+    m.rsp.gpr[7] = 0x1234;
+    for j in 0usize..16 { m.bus.rdram[0x2340 + j] = DATA[j]; }
+    // Force the wrong operation if the fetch chooses the wrong source.
+    m.bus.rdram[base + 4] = if fill { OPCODE[op] } else { OPCODE[op] ^ 0x20 };
+    m.bus.rdram[base + 5] = RS_RT[op];
+    m.bus.rdram[base + 6] = 0xFF;
+    m.bus.rdram[base + 7] = 0xFC;
+    m.bus.rdram[base + 31] = 0x91;
+    let mut i = m.cache.icache[idx];
+    i.valid = true;
+    i.tag = if fill { 7 } else { (base / 4096) as u32 };
+    i.data = [0x44; 32];
+    i.data[4] = if fill { OPCODE[op] ^ 0x20 } else { OPCODE[op] };
+    i.data[5] = RS_RT[op];
+    i.data[6] = 0xFF;
+    i.data[7] = 0xFC;
+    m.cache.icache[idx] = i;
+    m.cache.icache[idx ^ 1] = i;
+    m.cache.dcache[D].valid = path != 1;
+    m.cache.dcache[D].dirty = path != 0;
+    m.cache.dcache[D].tag = TAG[path];
+    m.cache.dcache[D].data = OLD;
+    m.cache.dcache[D].written_mask = 1;
+    m.cache.dcache[D ^ 1].dirty = true;
+    m.cache.dcache[D ^ 1].valid = true;
+    m.cache.fill_count = 7;
+    m.cache.wb_count = 0xFFFF_FFFF_FFFF_FFFF;
+    m.cache.inval_count = 2;
+    m.cache.last_wb_valid = false;
+    m.cache.last_wb_addr = 0x560;
+    m
+}
+
+fn ready(m: &N64, op: usize, fill: bool, path: usize) -> bool {
+    let base = BASE[path];
+    let i = m.cache.icache[(base / 32) % 512];
+    let d = m.cache.dcache[D];
+    let pc = 0xFFFF_FFFF_8000_0004 | (base as u64);
+    !m.power_on.pipeline_timing && m.rsp.halted && m.cop0.status == 0x3400_0000
+        && m.cop0.config == 3 && (m.bus.mi.mode & 128) == 0 && !m.cpu.in_delay_slot
+        && m.cpu.pc == pc && m.cpu.next_pc == pc.wrapping_add(4)
+        && m.cpu.gpr[9] == 0xFFFF_FFFF_8000_2348 && m.cpu.gpr[8] == 0x1122_3344_5566_7788
+        && m.cache.icache.len() == 512 && m.cache.dcache.len() == 512
+        && i.valid && (i.tag != (base / 4096) as u32) == fill
+        && (i.data[4] == OPCODE[op]) == !fill && i.data[5] == RS_RT[op] && i.data[6] == 255 && i.data[7] == 252
+        && m.bus.rdram.len() == 0x400000 && (m.bus.rdram[base + 4] == OPCODE[op]) == fill
+        && m.bus.rdram[base + 5] == RS_RT[op] && m.bus.rdram[base + 6] == 255 && m.bus.rdram[base + 7] == 252
+        && d.valid == (path != 1) && d.dirty == (path != 0) && d.tag == TAG[path]
+        && d.data == OLD && d.written_mask == 1
+}
+
+fn frame(m: &N64, before: &N64) -> bool {
+    let a = &m.rsp;
+    let b = &before.rsp;
+    m.cpu.hi == before.cpu.hi && m.cpu.lo == before.cpu.lo
+        && m.cpu.fpr == before.cpu.fpr && m.cpu.fcsr == before.cpu.fcsr
+        && m.cpu.ll_bit == before.cpu.ll_bit && m.tlb == before.tlb
+        && m.cop0.status == before.cop0.status && m.cop0.config == before.cop0.config
+        && a.pipeline_timing == b.pipeline_timing && a.gpr == b.gpr && a.vpr == b.vpr
+        && a.acc_hi == b.acc_hi && a.acc_mid == b.acc_mid && a.acc_lo == b.acc_lo
+        && a.vco == b.vco && a.vcc == b.vcc && a.vce == b.vce && a.pc == b.pc
+        && a.next_pc == b.next_pc && a.halted == b.halted && a.broke == b.broke
+        && a.dmem == b.dmem && a.imem == b.imem && a.div_in == b.div_in
+        && a.div_out == b.div_out && a.div_dp == b.div_dp && a.cop0 == b.cop0
+        && a.cop0_write_pending == b.cop0_write_pending && a.cop0_write_reg == b.cop0_write_reg
+        && a.cop0_write_val == b.cop0_write_val && a.cop0_read_sem == b.cop0_read_sem
+}
+
+#[unconfined]
+fn witness(op: usize, fill: bool, path: usize) {
+    let before = initial(op, fill, path);
+    let mut m = initial(op, fill, path);
+    let pre = ready(&m, op, fill, path);
+    let base = BASE[path];
+    let idx = (base / 32) % 512;
+    let mut i = before.cache.icache.clone();
+    if fill {
+        i[idx].tag = (base / 4096) as u32;
+        for j in 0usize..32 { i[idx].data[j] = before.bus.rdram[base + j]; }
+    }
+    let mut ram = before.bus.rdram.clone();
+    if path >= 2 {
+        for j in 0usize..16 { ram[base + j] = OLD[j]; }
+    }
+    let mut regs = before.cpu.gpr;
+    let mut bytes = if path == 3 { OLD } else { DATA };
+    if op == 0 {
+        regs[8] = if path == 3 { 0xFFFF_FFFF_8123_4567 } else { 0xFFFF_FFFF_89AB_CDEF };
+    } else if op == 1 {
+        bytes[4] = 0x55;
+        bytes[5] = 0x66;
+        bytes[6] = 0x77;
+        bytes[7] = 0x88;
+    }
+    m.step();
+    let mut d = before.cache.dcache.clone();
+    let line = m.cache.dcache[D];
+    d[D] = line;
+    let tag = line.valid && line.tag == 2 && line.dirty == (op == 1)
+        && line.written_mask == (if op == 1 { 0xF0 } else { 0 });
+    let pc = m.cpu.pc == before.cpu.next_pc && m.cpu.next_pc == before.cpu.next_pc.wrapping_add(4)
+        && !m.cpu.in_delay_slot && m.cpu.exc_raised == 0;
+    let counters = m.cache.fill_count == (if fill { 9 } else { 8 }) && m.cache.inval_count == 2;
+    let wb = if path >= 2 {
+        m.cache.wb_count == 0 && m.cache.last_wb_valid && m.cache.last_wb_addr == base as u32
+    } else {
+        m.cache.wb_count == 0xFFFF_FFFF_FFFF_FFFF && !m.cache.last_wb_valid && m.cache.last_wb_addr == 0x560
+    };
+    let memory = m.bus.rdram == ram && m.bus.mi.mode == before.bus.mi.mode;
+    println!("{} {} {} pre {} regs {} pc {} frame {} i {} tag {} bytes {} others {} memory {} counters {} wb {}",
+        op, fill, path, pre, m.cpu.gpr == regs, pc, frame(&m, &before), m.cache.icache == i, tag,
+        line.data == bytes, m.cache.dcache == d, memory, counters, wb);
+}
+
+#[unconfined]
+fn main() {
+    for op in 0usize..3 {
+        for path in 0usize..4 {
+            witness(op, false, path);
+            witness(op, true, path);
+        }
+    }
+}

@@ -89,7 +89,7 @@ The time totals sum job durations, which can overlap.
 ## VIPT D-cache hit, fill and writeback controls
 
 The [combined run](../../docs/validation/cache-release-controls.json) on
-`57bacfa8` passed the unmodified cache job and rejected 44 distinct changes.
+`505dd83c` passed the unmodified cache job and rejected 44 distinct changes.
 This counts 33 original sites, eight physical wrappers and three additional
 cross-line faults. The resident suite reuses other sites. The first run
 matched only 33 diagnostics because AnTT printed eleven equality goals

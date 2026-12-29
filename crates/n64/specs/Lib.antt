@@ -4,7 +4,7 @@ from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌�
 from native.List use get_elem?, get_or, set
 from std.List use List
 from std.Option use some
-from Rattle.rattlen64_cache.types use Cache, DCacheLine
+from Rattle.rattlen64_cache.types use Cache, DCacheLine, ICacheLine
 from Rattle.rattlen64_n64.types use N64
 from RattleGenerated.Prelude use ThisTarget, false, true, ◌≢◌, ◌-◌, Bool, bit_and, length, Some
 from std.Path use ◌≡◌
@@ -870,3 +870,128 @@ step_sw_fetch_uncached_data_invalid pre post =
 abbrev pub step_sw_fetch_uncached_data_no_writeback : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
 step_sw_fetch_uncached_data_no_writeback pre post =
     step_sw_fetch_uncached_data_clean_miss pre post × step_sw_fetch_uncached_data_invalid pre post
+
+-- The D-cache phase begins with the original data array and counters,
+-- except that a preceding instruction fill already incremented fill_count.
+-- Its I-cache must be the final I-cache, specified separately below.
+abbrev pub after_ifill : ⦃this_target : ThisTarget⦄ → Cache → Cache → Cache
+after_ifill old final =
+    record { dcache = old.dcache; icache = final.icache; wb_count = old.wb_count;
+             fill_count = (old.fill_count + 1) % 18446744073709551616;
+             inval_count = old.inval_count; last_wb_valid = old.last_wb_valid;
+             last_wb_addr = old.last_wb_addr }
+
+abbrev pub replacement_frame : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
+replacement_frame pre post =
+    post.cpu.pc ≡ pre.cpu.next_pc
+        × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+        × post.cpu.in_delay_slot ≡ false
+        × post.tlb ≡ pre.tlb × post.rsp ≡ pre.rsp
+        × post.cop0.status ≡ pre.cop0.status × post.cop0.config ≡ pre.cop0.config
+        × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
+
+-- The two negative tests in each no-writeback case admit either a valid
+-- clean victim with a different tag, or any invalid line (even stale dirty).
+-- Each opcode and victim combination has independent hypotheses.
+abbrev pub cached_lw_no_writeback : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+cached_lw_no_writeback pre post word fetched code_frame =
+    (base : ℕ) → word / 67108864 ≡ 0x23 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ pa / 4096) →
+    (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at pre.bus.rdram pa)))
+        × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × clean_fill fetched post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram
+        × code_frame × replacement_frame pre post
+
+abbrev pub cached_sw_no_writeback : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+cached_sw_no_writeback pre post word fetched code_frame =
+    (base value : ℕ) → word / 67108864 ≡ 0x2B → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ pa / 4096) →
+    clean_allocation fetched post.cache pre.bus.rdram va pa (value % 4294967296) line
+        × post.bus.rdram ≡ pre.bus.rdram
+        × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × code_frame × replacement_frame pre post
+
+abbrev pub cached_lw_dirty : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+cached_lw_dirty pre post word fetched code_frame =
+    (base : ℕ) → word / 67108864 ≡ 0x23 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at post.bus.rdram pa)))
+        × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × dirty_fill fetched post.cache pre.bus.rdram post.bus.rdram va pa line
+        × code_frame × replacement_frame pre post
+
+abbrev pub cached_sw_dirty : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+cached_sw_dirty pre post word fetched code_frame =
+    (base value : ℕ) → word / 67108864 ≡ 0x2B → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    dirty_allocation fetched post.cache pre.bus.rdram post.bus.rdram va pa (value % 4294967296) line
+        × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × code_frame × replacement_frame pre post
+
+abbrev pub cached_replacements : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+cached_replacements pre post word fetched code_frame =
+    cached_lw_no_writeback pre post word fetched code_frame ×
+    cached_sw_no_writeback pre post word fetched code_frame ×
+    cached_lw_dirty pre post word fetched code_frame ×
+    cached_sw_dirty pre post word fetched code_frame
+
+-- The instruction line is filled from entry memory even when the dirty
+-- victim overlaps it. Dirty data refills use the post-writeback image.
+abbrev pub filled_instruction : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (code : ICacheLine) → Type 0
+filled_instruction pre post code =
+    let pp = pre.cpu.pc - 0xFFFF_FFFF_8000_0000 in let slot = fetch_index pre.cpu.pc in
+    length post.cache.icache ≡ length pre.cache.icache
+        × ((i : ℕ) → i ≢ slot → get_elem? post.cache.icache i ≡ get_elem? pre.cache.icache i)
+        × (let filled = get_or post.cache.icache slot code in
+            get_elem? post.cache.icache slot ≡ Some filled × filled.valid ≡ true × filled.tag ≡ pp / 4096
+                × ((j : ℕ) → j < 32 → get_elem? filled.data j ≡ Some (get_or pre.bus.rdram ((pp / 32) * 32 + j) 0)))
+
+abbrev pub step_fetch_hit_data_replacements : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
+step_fetch_hit_data_replacements pre post =
+    (word : ℕ) →
+    pre.power_on.pipeline_timing ≡ false → pre.rsp.halted ≡ true →
+    (pre.cop0.status / 8) % 4 ≡ 0 → pre.cop0.status % 8 ≢ 1 → pre.cop0.config % 8 ≢ 2 →
+    let pp = pre.cpu.pc - 0xFFFF_FFFF_8000_0000 in let slot = fetch_index pre.cpu.pc in
+    0xFFFF_FFFF_8000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+    slot < length pre.cache.icache →
+    (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+    code.valid ≡ true → code.tag ≡ pp / 4096 → word ≡ word_at code.data (pp % 32) →
+    cached_replacements pre post word pre.cache (post.cache.icache ≡ pre.cache.icache)
+
+abbrev pub step_fetch_miss_data_replacements : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
+step_fetch_miss_data_replacements pre post =
+    (word : ℕ) →
+    pre.power_on.pipeline_timing ≡ false → pre.rsp.halted ≡ true →
+    (pre.cop0.status / 8) % 4 ≡ 0 → pre.cop0.status % 8 ≢ 1 → pre.cop0.config % 8 ≢ 2 →
+    let pp = pre.cpu.pc - 0xFFFF_FFFF_8000_0000 in let slot = fetch_index pre.cpu.pc in
+    0xFFFF_FFFF_8000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+    slot < length pre.cache.icache →
+    (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+    ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
+    cached_replacements pre post word (after_ifill pre.cache post.cache) (filled_instruction pre post code)

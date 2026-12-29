@@ -1,0 +1,82 @@
+//! Paired host calls to the integrated DP. No CPU or bus timing.
+//! https://n64brew.dev/wiki/Reality_Display_Processor
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_n64::rdp_ops::rdp_write_mmio_n64;
+use rattlen64_rcp_dma::MI_INTR_DP;
+use rattlen64_rdp::{DPC_CLR_XBUS_DMEM_DMA, DPC_END_OFF, DPC_SET_XBUS_DMEM_DMA,
+    DPC_START_OFF, DPC_STATUS_OFF};
+
+const START: u32 = 0x200;
+const FB: u32 = 0x100000;
+
+// SetColorImage (four RGBA32 pixels), fill mode, color, rectangle, SyncFull.
+// Corrupt one source using another legal list, so a wrong fetch can still drain.
+fn install(buf: &mut [u8], source: u32, selected: u32, variant: u32) {
+    let poison = variant == source.wrapping_add(2);
+    let active = source == selected;
+    let other_color = poison || (active && variant == 6);
+    let short_rect = poison || (active && variant == 5);
+    let no_sync = poison || (active && variant == 4);
+    let words = [
+        0x3F18_0003_0010_0000u64,
+        0x2F30_0000_0000_0000,
+        if other_color { 0x3700_0000_5566_7788 } else { 0x3700_0000_1122_3344 },
+        if short_rect { 0x3600_4000_0000_4000 } else { 0x3600_8000_0000_4000 },
+        if no_sync { 0x2700_0000_0000_0000 } else { 0x2900_0000_0000_0000 },
+    ];
+    for i in 0usize..5 {
+        for j in 0usize..8 {
+            let addr = (START as usize).wrapping_add(i << 3).wrapping_add(j);
+            buf[addr] = (words[i] >> ((7usize.wrapping_sub(j)) << 3)) as u8;
+        }
+    }
+}
+
+fn record_list(buf: &[u8]) {
+    let mut words = [0u64; 5];
+    for i in 0usize..5 {
+        for j in 0usize..8 {
+            let addr = (START as usize).wrapping_add(i << 3).wrapping_add(j);
+            words[i] = (words[i] << 8) | (buf[addr] as u64);
+        }
+    }
+    println!("{} {} {} {} {}", words[0], words[1], words[2], words[3], words[4]);
+}
+
+fn observe(source: u32, variant: u32) {
+    let mut m = N64::power_on(vec![0u8; 4096], PowerOn::ntsc_4mb(0x8000_1000));
+    install(&mut m.bus.rdram, 0, source, variant);
+    install(&mut m.bus.sp_dmem, 1, source, variant);
+    for i in 0usize..16 { m.bus.rdram[(FB as usize).wrapping_add(i)] = 0xA5; }
+    let select = if source == 1 { DPC_SET_XBUS_DMEM_DMA } else { DPC_CLR_XBUS_DMEM_DMA };
+    // Exercise both transitions. The requested source is never the previous setting.
+    let opposite = if source == 0 { DPC_SET_XBUS_DMEM_DMA } else { DPC_CLR_XBUS_DMEM_DMA };
+    rdp_write_mmio_n64(&mut m, DPC_STATUS_OFF, opposite);
+    let prior = m.rdp.read_status();
+    rdp_write_mmio_n64(&mut m, DPC_STATUS_OFF, select);
+    if variant != 0 {
+        rdp_write_mmio_n64(&mut m, DPC_START_OFF, START);
+        let end = if variant == 7 { START } else { START.wrapping_add(40) };
+        rdp_write_mmio_n64(&mut m, DPC_END_OFF, end);
+    }
+    record_list(&m.bus.rdram);
+    record_list(&m.bus.sp_dmem);
+    let status = m.rdp.read_status();
+    let mirror = m.bus.dp.current == m.rdp.current && m.rsp.cop0[10] == m.rdp.current
+        && m.bus.dp.status == status && m.rsp.cop0[11] == status;
+    println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+        source, variant, prior, m.rdp.start, m.rdp.end, m.rdp.current, status, m.rdp.commands_executed,
+        m.rdp.sync_full_count, m.dp_sync_count, m.bus.mi.intr & MI_INTR_DP, m.rdp.fill_color,
+        m.bus.read_u32(FB), m.bus.read_u32(FB.wrapping_add(4)), m.bus.read_u32(FB.wrapping_add(8)),
+        m.bus.read_u32(FB.wrapping_add(12)), mirror);
+}
+
+fn main() {
+    for variant in 0u32..8 {
+        observe(0, variant);
+        observe(1, variant);
+    }
+}

@@ -1,4 +1,4 @@
-"""Check the recorded 18-case release. Offline consistency only, without a prover or console."""
+"""Check the recorded 30-case release. Offline consistency only, without a prover or console."""
 from collections import Counter
 from hashlib import sha256
 import json
@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / 'docs/validation'
 MUT = ROOT / 'tools/proof_mutation'
 WIT = ROOT / 'tools/lw_sw_witness'
-sys.path[:0] = [str(MUT), str(WIT), str(ROOT / 'tools/external_suites')]
+sys.path[:0] = [str(MUT), str(WIT), str(ROOT / 'tools/external_suites'), str(ROOT / 'tools/dp_paths')]
 import mutate
 import n64_replay
 import proof_plan
@@ -24,6 +24,9 @@ import run_dirty_load
 import run_dirty_store
 import run_invalid
 import test_clean_lw_results
+import test_cached
+import test_prove_cached
+import test_dp_paths
 
 
 def read(path):
@@ -83,11 +86,11 @@ def check_sample():
         require(all(site[k] == obs[k] for k in ('line', 'function')), f'moved {key}')
         require(obs['original'] == n64_replay.EXPECTED[key] != obs['mutated'], f'bad {key}')
     survivors = sorted(k for k in native['witnesses'] if rows[k]['verdict'] == 'survived')
-    require(survivors == ['n64-E1', 'n64-N3', 'n64-N5'], 'changed N64 survivors')
+    require(survivors == ["n64-N3", "n64-N5"], 'changed N64 survivors')
     for key in read(MUT/'equivalent.json'):
         require(rows.pop(key)['verdict'] == 'survived', f'inconsistent exclusion {key}')
     totals = Counter(row['verdict'] for row in rows.values())
-    require(totals == dict(killed=52, survived=55, invalid=2), 'changed sample verdicts')
+    require(totals == dict(killed=53, survived=54, invalid=2), 'changed sample verdicts')
     return totals
 
 
@@ -104,6 +107,10 @@ def main():
     print(json.dumps(dict(tree=tree, cache=len(ALL), variations=check_fixtures(tree),
                           seeded=check_sample()), indent=2))
     suite = unittest.defaultTestLoader.loadTestsFromModule(test_clean_lw_results)
+    require(read(WIT/"cached-results.json")["tree"] == tree, "cached replacement source mismatch")
+    require(read(WIT/'cached-proof-results.json')['tree'] == tree, 'cached proof source mismatch')
+    for module in (test_cached, test_prove_cached, test_dp_paths):
+        suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(module))
     if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
         raise SystemExit(1)
 

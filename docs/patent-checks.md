@@ -37,6 +37,14 @@ lanes but decodes COP2, opcode 0x12. Keep the instruction encoding
 grounded in [RSP tests](window58.md). The name in this design document
 does not justify changing the decoder.
 
+[The DP source test](../tools/dp_paths/README.md) reproduced all 16
+synthetic observations. With identical five-command lists, the model
+drew the same two pixels from both sources. Changing only the unselected
+list left the result unchanged. Replacing SyncFull with SyncPipe
+preserved the pixels and suppressed the interrupt. A zero-length list
+left different status bits from the idle control. The test calls MMIO
+directly, so concurrent CPU reads and physical timing remain open.
+
 ## Graphics controls
 
 These checks use the executable model from the
