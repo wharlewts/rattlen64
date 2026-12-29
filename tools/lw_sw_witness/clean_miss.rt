@@ -1,0 +1,95 @@
+//! One untimed LW. KSEG1 fetch, KSEG0 data, valid clean victim with a different tag.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{PowerOn, N64};
+
+const PC: u64 = 0xFFFF_FFFF_A000_1000;
+const SLOT: usize = 0x34;
+const FILL: [u8; 16] = [
+    0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
+    0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC, 0xFE,
+];
+
+fn initial() -> N64 {
+    let mut m = N64::power_on(vec![0u8; 4096], PowerOn::ntsc_4mb(0x8000_1000));
+    m.cpu.pc = PC;
+    m.cpu.next_pc = PC.wrapping_add(4);
+    m.cpu.gpr[8] = 0x1122_3344_5566_7788;
+    m.cpu.gpr[9] = 0xFFFF_FFFF_8000_2348;
+    m.cop0.status = 0x3400_0000;
+    m.cop0.config = 3;
+    // lw $8, -4($9). A cached instruction fetch would instead see a NOP.
+    m.bus.rdram[0x1000] = 0x8D;
+    m.bus.rdram[0x1001] = 0x28;
+    m.bus.rdram[0x1002] = 0xFF;
+    m.bus.rdram[0x1003] = 0xFC;
+    m.cache.icache[0x80].valid = true;
+    m.cache.icache[0x80].tag = 1;
+    for j in 0usize..16 {
+        m.bus.rdram[0x2340 + j] = FILL[j];
+    }
+    m.cache.dcache[SLOT].valid = true;
+    m.cache.dcache[SLOT].dirty = false;
+    m.cache.dcache[SLOT].tag = 4;
+    m.cache.dcache[SLOT].data = [0x31; 16];
+    m.cache.dcache[0x35].valid = true;
+    m.cache.dcache[0x35].dirty = true;
+    m.cache.dcache[0x35].tag = 2;
+    m.cache.dcache[0x35].written_mask = 1;
+    m.cache.dcache[0x35].data[0] = 0xDE;
+    m.cache.fill_count = 7;
+    m.cache.wb_count = 3;
+    m.cache.inval_count = 2;
+    m.cache.last_wb_valid = true;
+    m.cache.last_wb_addr = 0x560;
+    m
+}
+
+fn ready(m: &N64) -> bool {
+    if m.bus.rdram.len() < 0x2350 || m.cache.dcache.len() != 512 || m.cache.icache.len() != 512 {
+        return false;
+    }
+    for j in 0usize..16 {
+        if m.bus.rdram[0x2340 + j] != FILL[j] { return false; }
+    }
+    let victim = m.cache.dcache[SLOT];
+    !m.power_on.pipeline_timing && m.rsp.halted && m.cop0.status == 0x3400_0000
+        && m.cop0.config == 3 && (m.bus.mi.mode & 128) == 0 && !m.cpu.in_delay_slot
+        && m.cpu.pc == PC && m.cpu.next_pc == PC.wrapping_add(4)
+        && m.cpu.gpr[9] == 0xFFFF_FFFF_8000_2348 && m.cpu.gpr[8] == 0x1122_3344_5566_7788
+        && m.bus.rdram[0x1000] == 0x8D && m.bus.rdram[0x1001] == 0x28
+        && m.bus.rdram[0x1002] == 0xFF && m.bus.rdram[0x1003] == 0xFC
+        && m.cache.icache[0x80].valid && m.cache.icache[0x80].tag == 1 && m.cache.icache[0x80].data == [0; 32]
+        && m.cache.fill_count == 7 && m.cache.wb_count == 3 && m.cache.inval_count == 2
+        && m.cache.last_wb_valid && m.cache.last_wb_addr == 0x560
+        && victim.valid && !victim.dirty && victim.tag == 4 && victim.data == [0x31; 16]
+}
+
+#[unconfined]
+fn main() {
+    let mut m = initial();
+    let pre = ready(&m);
+    let ram = m.bus.rdram.clone();
+    let icache = m.cache.icache.clone();
+    let mut dcache = m.cache.dcache.clone();
+    let mut gpr = m.cpu.gpr;
+    let mode = m.bus.mi.mode;
+    m.step();
+    let line = m.cache.dcache[SLOT];
+    let word = m.cpu.gpr[8] as u32 == 0x89AB_CDEF;
+    let sign = m.cpu.gpr[8] >> 32 == 0xFFFF_FFFF;
+    gpr[8] = 0xFFFF_FFFF_89AB_CDEF;
+    let regs = m.cpu.gpr == gpr;
+    let pc = m.cpu.pc == 0xFFFF_FFFF_A000_1004 && m.cpu.next_pc == 0xFFFF_FFFF_A000_1008
+        && !m.cpu.in_delay_slot && m.cpu.exc_raised == 0;
+    let tag = line.valid && !line.dirty && line.written_mask == 0 && line.tag == 2;
+    let bytes = line.data == FILL;
+    dcache[SLOT] = line;
+    let others = m.cache.dcache == dcache && m.cache.icache == icache;
+    let memory = m.bus.rdram == ram && m.bus.mi.mode == mode;
+    let counters = m.cache.fill_count == 8 && m.cache.wb_count == 3 && m.cache.inval_count == 2
+        && m.cache.last_wb_valid && m.cache.last_wb_addr == 0x560;
+    println!("clean_lw pre {} word {} sign {} regs {} pc {} tag {} bytes {} others {} memory {} counters {}",
+        pre, word, sign, regs, pc, tag, bytes, others, memory, counters);
+}

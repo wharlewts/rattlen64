@@ -1,0 +1,104 @@
+//! Synthetic one-step observations of the original ten n64 mutations.
+//! https://n64brew.dev/wiki/VR4300 and https://n64brew.dev/wiki/Memory_map
+//! Pipeline cycle counts and interlocks are model observations, UNPINNED.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+fn state(word: u32, timed: bool) -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.pipeline_timing = timed;
+    p.vi_line_period = 0;
+    p.status_init = 0x3400_0000;
+    let mut m = N64::power_on(vec![0u8; 0], p);
+    m.cop0.config = 3;
+    m.bus.write_u32(0x1000, word);
+    m.cpu.gpr[8] = 0;
+    m
+}
+
+fn decode() -> u64 {
+    let mut m = state(0x2408_0007, true); // ADDIU r8, zero, 7
+    m.decoded_valid = false;
+    m.decoded_pc = m.cpu.pc;
+    m.decoded_word = 0;
+    m.step();
+    m.cpu.gpr[8]
+}
+
+fn dma() -> u64 {
+    // SW r8, 8(r9) starts an eight-byte RDRAM -> SP DMA on a running RSP.
+    // https://n64brew.dev/wiki/Reality_Signal_Processor/Interface
+    let mut m = state(0xAD28_0008, false);
+    m.rsp.unhalt();
+    m.bus.sp.mem_addr = 0;
+    m.bus.sp.dram_addr = 0;
+    m.bus.rdram[0] = 42;
+    m.cpu.gpr[8] = 7;
+    m.cpu.gpr[9] = 0xFFFF_FFFF_A404_0000;
+    m.step();
+    m.rsp.dmem[0] as u64
+}
+
+fn random() -> u64 {
+    let mut m = state(0, false);
+    m.cop0.random = 31;
+    m.cop0.wired = 0;
+    m.step();
+    m.cop0.random as u64
+}
+
+fn cache_hit() -> u64 {
+    let mut m = state(0x8D28_0000, true); // LW r8, 0(r9)
+    m.cpu.gpr[9] = 0xFFFF_FFFF_8000_0000;
+    m.cache.dcache[0].valid = true;
+    m.cache.dcache[0].tag = 0;
+    m.step();
+    m.cycles
+}
+
+fn half() -> u64 {
+    let mut m = state(0x9528_0000, false); // LHU r8, 0(r9)
+    m.cpu.gpr[9] = 0xFFFF_FFFF_A000_0000;
+    m.rsp.unhalt();
+    m.bus.write_u32(0, 0x1234_0000);
+    m.step();
+    m.cpu.gpr[8]
+}
+
+fn convert() -> u64 {
+    let mut m = state(0x4620_00A4, true); // CVT.W.D f2, f0
+    m.cpu.fpr[0] = 0x3FF0_0000_0000_0000;
+    m.step();
+    m.cycles
+}
+
+fn copy_limit() -> u64 {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.ipl3_copy_bytes = 1;
+    let mut bytes = vec![0u8; 4098];
+    bytes[4097] = 99;
+    let m = N64::power_on(bytes, p);
+    m.bus.rdram[4097] as u64
+}
+
+fn cop0_issue() -> u64 {
+    let mut m = state(0x4080_5800, true); // MTC0 zero, Compare
+    m.step();
+    m.cycles
+}
+
+fn main() {
+    println!("n64-E1 {}", decode());
+    println!("n64-E2 {}", dma());
+    let mut m = state(0, false);
+    println!("n64-E3 {}", m.pif_joybus_armed as u64);
+    println!("n64-E4 {}", m.check_pad_trace(0, &[0u32]) as u64);
+    println!("n64-E5 {}", random());
+    println!("n64-N1 {}", cache_hit());
+    println!("n64-N2 {}", half());
+    println!("n64-N3 {}", convert());
+    println!("n64-N4 {}", copy_limit());
+    println!("n64-N5 {}", cop0_issue());
+}

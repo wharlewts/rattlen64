@@ -1,0 +1,54 @@
+{
+  "tree": "83c4bb7cf18004eb9fa8e6d5e3cda6e14d5299cccff59f73ede2276f096c0ad5",
+  "witness_sha256": "0de5295fe4dc45c6f3ff55288f58e5844be92e05d4507bd602238bc74dc63d54",
+  "cases": [
+    {
+      "case": "baseline",
+      "output": "clean_lw pre true word true sign true regs true pc true tag true bytes true others true memory true counters true"
+    },
+    {
+      "case": "low-bit",
+      "output": "clean_lw pre true word false sign true regs false pc true tag true bytes true others true memory true counters true"
+    },
+    {
+      "case": "zero-extend",
+      "output": "clean_lw pre true word true sign false regs false pc true tag true bytes true others true memory true counters true"
+    },
+    {
+      "case": "wrong-rt",
+      "output": "clean_lw pre true word false sign false regs false pc true tag true bytes true others true memory true counters true"
+    },
+    {
+      "case": "skip-pc",
+      "output": "clean_lw pre true word true sign true regs true pc false tag true bytes true others true memory true counters true"
+    },
+    {
+      "case": "wrong-tag",
+      "output": "clean_lw pre true word true sign true regs true pc true tag false bytes true others true memory true counters false"
+    },
+    {
+      "case": "dirty",
+      "output": "clean_lw pre true word true sign true regs true pc true tag false bytes true others true memory true counters true"
+    },
+    {
+      "case": "tail-byte",
+      "output": "clean_lw pre true word true sign true regs true pc true tag true bytes false others true memory true counters true"
+    },
+    {
+      "case": "neighbor",
+      "output": "clean_lw pre true word true sign true regs true pc true tag true bytes true others false memory true counters true"
+    },
+    {
+      "case": "instruction",
+      "output": "clean_lw pre true word true sign true regs true pc true tag true bytes true others false memory true counters true"
+    },
+    {
+      "case": "ram",
+      "output": "clean_lw pre true word true sign true regs true pc true tag true bytes true others true memory false counters true"
+    },
+    {
+      "case": "double-fill",
+      "output": "clean_lw pre true word true sign true regs true pc true tag true bytes true others true memory true counters false"
+    }
+  ]
+}
