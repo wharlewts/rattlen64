@@ -2,7 +2,7 @@
 
 Compare the pinned implementations in docs/validation/github-si-dp.md.
 For these full-word writes Mupen64Plus keeps the low bits in the register,
-as does the base Rattle model. ares and MiSTer clear bits 0 through 2.
+as did RattleN64 at 276d82a. ares and MiSTer clear bits 0 through 2.
 These predictions are specific to the register. The addresses used by
 a DMA engine are a separate question.
 """
@@ -30,7 +30,7 @@ def address_table(clear):
 
 MUPEN = address_table(0)
 ARES_MISTER = address_table(7)
-EXPECTED = MUPEN.copy()
+EXPECTED = address_table(3)
 
 
 def predicted(cid, i, word, fixture):

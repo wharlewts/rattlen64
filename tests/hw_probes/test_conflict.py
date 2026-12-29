@@ -43,15 +43,15 @@ class ConflictTests(unittest.TestCase):
     def test_discriminators(self):
         # Pending SP, mask initially clear. Sending both MI bits isolates
         # set from clear, with the source unchanged.
-        self.assertEqual(conflict.prediction((1901, 12)), 0x00C1C140)
-        self.assertEqual(conflict.prediction((1901, 12), "clear", "clear"), 0x00404040)
+        self.assertEqual(conflict.prediction((1901, 12)), 0x00404040)
+        self.assertEqual(conflict.prediction((1901, 12), "set", "keep"), 0x00C1C140)
         # Pending, enabled SP. Sending both SP bits isolates keep from clear.
         self.assertEqual(conflict.prediction((1903, 3)), 0x00C1C1C1)
         self.assertEqual(conflict.prediction((1903, 3), "clear", "clear"), 0x000101C1)
         self.assertEqual(conflict.prediction((1911, 3)), 0x07C1C1C1)
         result = conflict.score(conflict.EXPECTED)
-        self.assertEqual(result["errors_by_mask_source"]["clear_clear"], 54)
-        self.assertEqual(result["errors_by_mask_source"]["keep_keep"], 22)
+        self.assertEqual(result["errors_by_mask_source"]["clear_clear"], 38)
+        self.assertEqual(result["errors_by_mask_source"]["keep_keep"], 0)
         self.assertEqual(result["controls"], 52)
         for mi, sp in product(("clear", "set", "keep"), repeat=2):
             words = {k: conflict.prediction(k, mi, sp) for k in conflict.TRIALS}

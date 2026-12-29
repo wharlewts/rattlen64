@@ -96,10 +96,11 @@ def check_sample():
 
 
 # This historical release predates two standalone input changes and the
-# audio correction. Verify all other source bytes against that release.
+# audio and bus corrections. Verify all other source bytes against that release.
 # The current dashboard independently covers the complete tree on disk.
 RECORDED_TREE = "505dd83c4e05928aa02c1132e4817c12b3a91980f6a2c266b96876dd7b1e50de"
 RECORDED_FIXTURES = {
+    "bus/src/regs.rt": "44a595c50549842a7fff10af62096cb0ee26c241ad7549e3415ff4ae1574dedc",
     "vi_ai/src/ai.rt": "cfd6d8a70cbf69601eea4b5cec1e59d142810b1f721ea939e84b664cef300f06",
     "bits/tests/diff_softfloat.py": "b420d766cb6368dbfefb6185be2a3e6b8bf39107ef4105c36fc303d7c55705f0",
     "bits/tests/softfloat_selftest.rt": "d812c1dd6c6ee04fd4a62d70ebae2e4745395964926740ea9912a3277d07c970",

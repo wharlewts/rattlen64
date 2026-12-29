@@ -3,7 +3,7 @@
 
 extern void probe_sibits(uint32_t out[119]);
 
-#define PAIR(addr) (addr), (addr)
+#define PAIR(addr) ((addr) & 0x00fffffcu), ((addr) & 0x00fffffcu)
 #define GUARD PAIR(0x0027a9c0)
 #define RUN(base,step) GUARD, PAIR(base), PAIR(base + step), \
                        PAIR(base + 2 * step), PAIR(base + 3 * step), \

@@ -4,7 +4,7 @@
 //! - T01_VI_SCANLINE_AND_VINTR_IRQ: 14-register VI MMIO bank, scanline advancement, V_INTR match IRQ
 //! - T02_VI_CURRENT_WRITE_CLEARS_IRQ: Writing VI_V_CURRENT (0x10) clears vi_irq without corrupting scanline
 //! - T03_VI_FULL_FRAME_WRAP: NTSC 525 half-line frame wrap, frame_count, interlace field toggle, v_sync=0 safety
-//! - T04_AI_2ENTRY_FIFO_ENQUEUE_FULL: AI 2-entry FIFO enqueue, 0->1 IRQ, AI_STATUS bits, full FIFO drop
+//! - T04_AI_2ENTRY_FIFO_ENQUEUE_FULL: AI 2-entry FIFO enqueue, 0->1 IRQ, AI_STATUS bits, pending transfer replacement
 //! - T05_AI_DMA_DRAIN_AND_IRQ_CLEAR: dacrate-timed sample drain, slot 1->0 shift + IRQ, AI_STATUS write clear
 //! - T06_AI_EMPTY_AND_ZERO_LEN_NOOP: Empty FIFO no-op, zero/sub-8-byte AI_LEN no-op, dma_enabled=false hold
 #![dialect(Rust)]
@@ -133,7 +133,7 @@ fn test_vi_full_frame_wrap() -> bool {
     off_ok && prog_ok && field1_ok && field2_ok
 }
 
-/// T04: AI 2-entry hardware DMA FIFO enqueue, 0->1 IRQ, AI_STATUS bits, and full FIFO drop.
+/// T04: AI 2-entry hardware DMA FIFO enqueue, 0->1 IRQ, AI_STATUS bits, and pending transfer replacement.
 fn test_ai_2entry_fifo_enqueue_full() -> bool {
     let mut ai = Ai::new();
     ai.write_mmio(AI_CONTROL_OFF, AI_CONTROL_DMA_ENABLE);
@@ -174,13 +174,14 @@ fn test_ai_2entry_fifo_enqueue_full() -> bool {
 
     // At capacity the last length replaces the queued length without a third slot.
     ai.write_mmio(AI_DRAM_ADDR_OFF, 0x0020_0000);
+    let redirected = ai.fifo_addr[1] == 0x0020_0000 && ai.fifo_len[1] == 0x0400;
     ai.write_mmio(AI_LEN_OFF, 0x0000_0200);
     let replace_ok = !ai.ai_irq && ai.fifo_count == 2
         && ai.fifo_addr[0] == 0x0010_0000
         && ai.fifo_len[0] == 0x0000_0800
         && ai.fifo_len[1] == 0x0000_0200;
 
-    init_ok && slot1_ok && slot2_ok && replace_ok
+    init_ok && slot1_ok && slot2_ok && redirected && replace_ok
 }
 
 /// T05: AI dacrate-driven DMA drain, slot 1->0 shift + IRQ, and AI_STATUS write clear.

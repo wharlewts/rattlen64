@@ -128,7 +128,13 @@ fn ai_drain_active_slot(ai: &mut Ai, bytes_avail: u64) -> (u64, bool)
             ai.fifo_len[0] = ai.fifo_len[1];
             ai.fifo_addr[1] = 0;
             ai.fifo_len[1] = 0;
-            ai.fifo_count = 1;
+            // next_latch 2105–2106, https://n64brew.dev/wiki/Audio_Interface
+            // A zero pending length still produces the promotion interrupt.
+            ai.fifo_count = if ai.fifo_len[0] == 0 { 0 } else { 1 };
+            if ai.fifo_count == 0 {
+                ai.fifo_addr[0] = 0;
+                ai.cycle_accum = 0;
+            }
             ai.ai_irq = true;
             (left, true)
         } else {
@@ -286,8 +292,8 @@ impl Ai {
     ///
     /// Returns `true` if enqueued. When FIFO transitions `0 -> 1`, begins active
     /// transfer and latches `ai_irq = true` (`MI_INTR_AI`). Preserves `fifo_count <= 2`.
-    /// The result indicates an increase in queue depth. A nonzero length
-    /// written at capacity updates the pending length without adding a slot.
+    /// The result indicates an increase in queue depth. At capacity, the length
+    /// write replaces the pending length, including a masked zero.
     pub fn enqueue(&mut self, raw_len: u32) -> bool
         ensures { self.old.fifo_count < 2 → (raw_len / 8) % 0x8000 > 0 → result ≡ true }
         ensures { (raw_len / 8) % 0x8000 ≡ 0 → result ≡ false }
@@ -299,19 +305,18 @@ impl Ai {
         ensures { raw_len ≡ 0 → result ≡ false }
         ensures { self.old.fifo_count ≥ 2 → self.new.fifo_count ≡ 2 }
         ensures { self.old.fifo_count ≥ 2 → result ≡ false }
+        ensures { self.old.fifo_count ≡ 2 → get_or self.new.fifo_len 1 0 ≡ ((raw_len / 8) % 0x8000) * 8 }
     {
         if self.fifo_count > 2 {
             self.fifo_count = 2;
         }
         let len = ai_align_len(raw_len);
-        if len == 0 {
+        if self.fifo_count == 2 {
+            // next_queue 1324/1326 and next_latch 2105/2106.
+            self.fifo_len[1] = len;
             return false;
         }
-        if self.fifo_count == 2 {
-            // next_queue 1324 and 1326, https://n64brew.dev/wiki/Audio_Interface
-            // The pending length follows the latest write. Its source address
-            // is UNPINNED. Preserve the existing address until measured.
-            self.fifo_len[1] = len;
+        if len == 0 {
             return false;
         }
         let addr = ai_align_addr(self.next_addr);
@@ -338,13 +343,21 @@ impl Ai {
         ensures { ¬((offset % 32) / 4 ≡ 1) → ¬((offset % 32) / 4 ≡ 3) → self.new.ai_irq ≡ self.old.ai_irq }
         ensures { (offset % 32) / 4 ≡ 0 → self.new.next_addr ≡ ((val / 8) % 0x0020_0000) * 8 }
         ensures { offset ≡ 0x0C → self.new.ai_irq ≡ false }
+        ensures { offset ≡ 0 → self.old.fifo_count ≡ 2 → get_or self.new.fifo_addr 1 0 ≡ ((val / 8) % 0x0020_0000) * 8 }
         ensures { self.new.fifo_count ≤ 2 }
     {
         if self.fifo_count > 2 {
             self.fifo_count = 2;
         }
         match ai_reg_index(offset) {
-            0 => self.next_addr = ai_align_addr(val),
+            0 => {
+                self.next_addr = ai_align_addr(val);
+                // next_latch 2103/2104, https://n64brew.dev/wiki/Audio_Interface
+                // An address-only write can redirect the waiting transfer.
+                if self.fifo_count == 2 {
+                    self.fifo_addr[1] = self.next_addr;
+                }
+            }
             1 => {
                 let _ = self.enqueue(val);
             }

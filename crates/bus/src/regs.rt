@@ -103,6 +103,8 @@ impl MiRegs {
         if (val & (1 << 13)) != 0 { self.mode |= 1 << 9; }
     }
 
+    /// Paired mask commands leave that lane unchanged (next_conflict and
+    /// next_maskall). Register map https://n64brew.dev/wiki/MIPS_Interface
     fn write_mask(&mut self, val: u32)
         ensures { val ≡ 0 → self.new.mask ≡ self.old.mask }
         ensures { val ≡ 1 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFFE }
@@ -120,19 +122,25 @@ impl MiRegs {
         ensures { self.new.version ≡ self.old.version }
         ensures { self.new.intr ≡ self.old.intr }
         ensures { self.new.mode ≡ self.old.mode }
+        ensures { val ≡ 3 → self.new.mask ≡ self.old.mask }
+        ensures { val ≡ 12 → self.new.mask ≡ self.old.mask }
+        ensures { val ≡ 48 → self.new.mask ≡ self.old.mask }
+        ensures { val ≡ 192 → self.new.mask ≡ self.old.mask }
+        ensures { val ≡ 768 → self.new.mask ≡ self.old.mask }
+        ensures { val ≡ 3072 → self.new.mask ≡ self.old.mask }
     {
-        if (val & (1 << 0)) != 0 { self.mask &= !(1 << 0); }
-        if (val & (1 << 1)) != 0 { self.mask |= 1 << 0; }
-        if (val & (1 << 2)) != 0 { self.mask &= !(1 << 1); }
-        if (val & (1 << 3)) != 0 { self.mask |= 1 << 1; }
-        if (val & (1 << 4)) != 0 { self.mask &= !(1 << 2); }
-        if (val & (1 << 5)) != 0 { self.mask |= 1 << 2; }
-        if (val & (1 << 6)) != 0 { self.mask &= !(1 << 3); }
-        if (val & (1 << 7)) != 0 { self.mask |= 1 << 3; }
-        if (val & (1 << 8)) != 0 { self.mask &= !(1 << 4); }
-        if (val & (1 << 9)) != 0 { self.mask |= 1 << 4; }
-        if (val & (1 << 10)) != 0 { self.mask &= !(1 << 5); }
-        if (val & (1 << 11)) != 0 { self.mask |= 1 << 5; }
+        if (val & 0x003) == 0x001 { self.mask &= !(1 << 0); }
+        if (val & 0x003) == 0x002 { self.mask |= (1 << 0); }
+        if (val & 0x00C) == 0x004 { self.mask &= !(1 << 1); }
+        if (val & 0x00C) == 0x008 { self.mask |= (1 << 1); }
+        if (val & 0x030) == 0x010 { self.mask &= !(1 << 2); }
+        if (val & 0x030) == 0x020 { self.mask |= (1 << 2); }
+        if (val & 0x0C0) == 0x040 { self.mask &= !(1 << 3); }
+        if (val & 0x0C0) == 0x080 { self.mask |= (1 << 3); }
+        if (val & 0x300) == 0x100 { self.mask &= !(1 << 4); }
+        if (val & 0x300) == 0x200 { self.mask |= (1 << 4); }
+        if (val & 0xC00) == 0x400 { self.mask &= !(1 << 5); }
+        if (val & 0xC00) == 0x800 { self.mask |= (1 << 5); }
     }
 }
 
@@ -397,14 +405,17 @@ impl SiRegs {
         }
     }
 
+    /// SI_DRAM_ADDR readback is word aligned. See next_sibits 1951–1955
+    /// and https://n64brew.dev/wiki/Serial_Interface for the register map.
+    /// DMA alignment is handled independently in rcp_dma/src/si.rt.
     pub fn write(&mut self, offset: u32, val: u32)
-        ensures { bit_and offset 0x1F ≡ 0x00 → self.new.dram_addr ≡ bit_and val 0x00FF_FFFF }
+        ensures { bit_and offset 0x1F ≡ 0x00 → self.new.dram_addr ≡ bit_and val 0x00FF_FFFC }
         ensures { bit_and offset 0x1F ≡ 0x04 → self.new.pif_ad_rd64b ≡ val }
         ensures { bit_and offset 0x1F ≡ 0x10 → self.new.pif_ad_wr64b ≡ val }
         ensures { bit_and offset 31 ≡ 24 → self.new.status ≡ bit_and self.old.status 0xFFFF_EFFF }
     {
         match offset & 0x1F {
-            0x00 => self.dram_addr = val & 0x00FF_FFFF,
+            0x00 => self.dram_addr = val & 0x00FF_FFFC,
             0x04 => self.pif_ad_rd64b = val,
             0x10 => self.pif_ad_wr64b = val,
             0x18 => self.status &= !0x1000,

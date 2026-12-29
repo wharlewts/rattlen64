@@ -33,7 +33,7 @@ def snapshot(mask, pending):
     return mask | (pending << 6) | ((pending & mask) << 7)
 
 
-def prediction(key, mask_both="set", source_both="keep"):
+def prediction(key, mask_both="keep", source_both="keep"):
     initial, mi, sp, _, status = TRIALS[key]
     mask, pending = divmod(initial, 2)
     before = snapshot(mask, pending)

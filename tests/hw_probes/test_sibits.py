@@ -28,6 +28,7 @@ class SIReadbackTests(unittest.TestCase):
             for n in range(8):
                 addr = start + n * step
                 for i in (2 + 2*n, 3 + 2*n):
+                    self.assertEqual(EXPECTED[cid, i], addr & 0xfffffc)
                     self.assertEqual(MUPEN[cid, i], addr)
                     self.assertEqual(ARES_MISTER[cid, i], addr & 0xfffff8)
             for control in (0, 1, 18, 19):

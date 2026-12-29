@@ -11,7 +11,7 @@ static uint32_t expected(uint32_t id, uint32_t index) {
     uint32_t sp = id < 1904 ? index % 4 : id < 1908 ? 1 + index % 3 : 3;
     uint32_t mask = (initial >> 1);
     uint32_t pending = initial & 1;
-    if (mi != 0) mask = (mi >= 2);
+    if (mi == 1 || mi == 2) mask = (mi == 2);
     if (sp == 1 || sp == 2) pending = (sp == 2);
     uint32_t after = packed[mask * 2 + pending];
     uint32_t gates = id < 1908 ? 0 : 2 + (index & 1) + 2 * (index & 2);
