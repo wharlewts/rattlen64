@@ -1,0 +1,13 @@
+{
+  "inventory_sha256": "8b24fd133e22ece25871e031813d5b24f01b5c26326649114c9d89548f31ed69",
+  "warmup": 32,
+  "iterations": 2048,
+  "repeats": 3,
+  "rotation_left": {"calibration": [0, 3, 6], "held": [0, 1, 2]},
+  "sum_bounds": [2048, 262144],
+  "hot_skew_max": 1024,
+  "miss_excess_bounds": [16384, 196608],
+  "pad_gain_bounds": [1024, 3072],
+  "neutral_max": 512,
+  "signed_effect_min": 1024
+}
