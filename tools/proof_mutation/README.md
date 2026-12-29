@@ -49,9 +49,34 @@ Read these numbers with care:
 - The sample is small. Five mutants per group give a rough picture of a crate and no more.
 - The groups have equal size, so the total is not an estimate for a random line of the code.
 - "With contract" means only that the function has some `ensures`. It may say nothing about the changed line.
-- The baseline is older than the cache contracts in `c5199b6` and the LW and SW contracts on this branch. It has not been run again.
+- The baseline is older than the cache contracts in `c5199b6` and the LW and SW contracts. The rerun below includes both.
 
-## Survivors
+## Rerun with the cache, LW and SW contracts
+
+Source: the crates of commit `88ccf7a`. The same 110 mutants, moved to the same lines of the later tree
+(`rerun-mutants.json`). The "With contract" column keeps the baseline grouping. Both control runs prove.
+
+| Crate | Killed | Survived | Equivalent | Invalid | Timeout | Score | With contract | Without |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| bits | 5 | 5 | 0 | 0 | 0 | 5/10 | 5/5 | 0/5 |
+| bus | 4 | 5 | 0 | 0 | 0 | 4/9 | 2/5 | 2/4 |
+| cop0_tlb | 5 | 5 | 0 | 0 | 0 | 5/10 | 3/5 | 2/5 |
+| cache | 6 | 3 | 0 | 1 | 0 | 6/9 | 2/4 | 4/5 |
+| rdp | 3 | 2 | 0 | 0 | 0 | 3/5 | 3/5 | n/a |
+| pif | 5 | 5 | 0 | 0 | 0 | 5/10 | 1/5 | 4/5 |
+| vi_ai | 3 | 3 | 0 | 0 | 0 | 3/6 | 3/5 | 0/1 |
+| history | 5 | 5 | 0 | 0 | 0 | 5/10 | 5/5 | 0/5 |
+| vr4300 | 2 | 7 | 0 | 1 | 0 | 2/9 | 2/4 | 0/5 |
+| rcp_dma | 2 | 7 | 1 | 0 | 0 | 2/9 | 1/5 | 1/4 |
+| rsp | 4 | 6 | 0 | 0 | 0 | 4/10 | 4/5 | 0/5 |
+| n64 | 1 | 9 | 0 | 0 | 0 | 1/10 | 1/5 | 0/5 |
+| total | 45 | 62 | 1 | 2 | 0 | 45/107 | 32/58 | 13/49 |
+
+Five survivors are now killed and no verdict went the other way. `cop0_tlb-N2` and `cop0_tlb-N3` fall to the new address
+translation contracts. `cache-N1`, `cache-N4` and `cache-N5` fall to the cache contracts in `c5199b6`. The score of `n64` did not change:
+none of its ten random mutants is on the LW or SW path that the new contracts describe.
+
+## Survivors of the baseline
 
 | Survivor | Location | Function | Contract | Change |
 |---|---|---|---|---|
