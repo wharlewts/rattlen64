@@ -1,0 +1,15 @@
+# Matched nominal spans. Separate objects per span, common active VI setup.
+VIISO_PAIRS := next_viiso160 next_viiso240
+$(BUILD_DIR)/next_viiso160_asm.o $(BUILD_DIR)/next_viiso240_asm.o: $(BUILD_DIR)/next_viiso%_asm.o: probes/next_viiso_asm.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -DVI_SPAN=$* -c -o $@ $<
+$(BUILD_DIR)/next_viiso160_main.o $(BUILD_DIR)/next_viiso240_main.o: $(BUILD_DIR)/next_viiso%_main.o: probes/next_viiso_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DVI_SPAN=$* -c -o $@ $<
+$(BUILD_DIR)/next_viiso160_silent_main.o $(BUILD_DIR)/next_viiso240_silent_main.o: $(BUILD_DIR)/next_viiso%_silent_main.o: probes/next_viiso_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DVI_SPAN=$* -DSILENT_BUILD=1 -c -o $@ $<
+$(addprefix $(BUILD_DIR)/,$(addsuffix -silent.elf,$(VIISO_PAIRS))): $(BUILD_DIR)/next_%-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_%_asm.o $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen.o $(BUILD_DIR)/next_%_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+.PHONY: viiso-images viiso160-images viiso240-images
+viiso-images: viiso160-images viiso240-images
+viiso160-images viiso240-images: viiso%-images: $(BUILD_DIR)/next_viiso%.dis $(BUILD_DIR)/next_viiso%.z64 $(BUILD_DIR)/next_viiso%-silent.dis $(BUILD_DIR)/next_viiso%-silent.z64
+	$(PYTHON) -B check_viiso.py "$*" "$(BUILD_DIR)"
