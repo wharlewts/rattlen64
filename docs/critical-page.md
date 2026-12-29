@@ -1,0 +1,44 @@
+# Single-bit priming experiment
+
+Starting revision `62de27f`. This is a test of predictions for a clean
+data replacement. Timing is UNPINNED. No console changes or new axioms.
+The [inventory](validation/critical-page.csv) fixes both ROM hashes
+and the 120 emitted words per layout. An independent decoder checks
+the signs of the address offsets, the two tag invalidations, four
+initialization stores and all three loads. The linked load segment ends
+at physical 0x4380, the framebuffer below 0x125800, and the stack starts
+at 0x3fe000. All scratch accesses fall in [0x200000, 0x310000) or
+[0x600000, 0x710000), separate from cart telemetry. Repeat addresses
+are intentional controls. Only the upper target and index test transfer.
+
+Use the [paired protocol](critical-pair.md) for warm I_boot on one NTSC
+8 MiB console with Expansion Pak and no controller input. Use normal ROMs
+only. The hardware horizon is 92 ordered records in three seconds with
+matching dual captures and a fresh echoed host nonce. Each visit measures
+2,048 iterations after 32 warmups. Require pre-run manifests, reset
+verification and stale replay rejection. Run three passes per group in
+CSV order rotated left by [these counts](validation/critical-page-plan.json).
+Run 54 calibration trials then six padding controls. Freeze predictions
+before any of the 60 held trials. Retain failures and score both visits
+independently. Apply the paired marker, value, tally and hot checks and
+the original inclusive conflict and padding bounds. Any failed control
+freezes dependent interpretation, including inference of page geometry.
+
+## Predictions before capture
+
+* Predict hot 18,432, padded hot 20,480 and a padding gain of 1,024–3,072
+  over the full cross-repeat interval. Predict unpadded same-bank conflicts
+  at 102,650 and split at 86,850 with a ±1,024 summed-clock tolerance.
+* For transfer fit separate medians to calibration bits 13–19 and bit 20.
+  Compare a second model splitting the first group at the first bit of a
+  putative new page. Try thresholds 14 through 19, minimize total absolute
+  error, prefer the lowest tied threshold and round medians down. Treat
+  bits 20 and 22 as split banks in both models. Score all 54 held conflicts
+  per visit, keeping hot checks separate. Report signed observed minus
+  predicted sums. Similar errors cannot identify a page size.
+* The warm software primer and probe each have k ≤ 50,000,000 steps.
+  The legacy negative control must flag marker 3. In pipeline mode the
+  normal and silent runs disagree outside the measured visits at record
+  2020 on all 18 held conflict layouts. Preserve this discrepancy. Model
+  comparisons are diagnostic only. No inference relies on observer
+  equivalence, or on a cold boot.

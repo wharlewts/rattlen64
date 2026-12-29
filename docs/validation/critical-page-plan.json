@@ -1,0 +1,16 @@
+{
+  "inventory_sha256": "32f4d9f8ff8c9b4e3b6ac6ade68d5ab24c8819849966f3110cc058fbdc7ee1ec",
+  "warmup": 32,
+  "iterations": 2048,
+  "repeats": 3,
+  "rotation_left": {"calibration": [0, 5, 10], "control": [0, 1, 0], "held": [0, 7, 14]},
+  "sum_bounds": [4096, 524288],
+  "hot_sum": 18432,
+  "padded_hot_sum": 20480,
+  "miss_excess_bounds": [32768, 393216],
+  "pad_gain_bounds": [1024, 3072],
+  "same_bank": 102650,
+  "split_bank": 86850,
+  "tolerance": 1024,
+  "page_thresholds": [14, 15, 16, 17, 18, 19]
+}
