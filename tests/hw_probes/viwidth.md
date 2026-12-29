@@ -62,3 +62,49 @@ distinct fixed-step signature of 32,768, tally 2,048, marker 3.
 It carries no physical timing interpretation. A failed control withholds
 the study outcome. Retain every raw visit and all drift. Count assumptions
 and unresolved padding effects from the earlier studies still apply.
+
+## Record layout
+
+Every record carries a raw auxiliary word with reserved detail zero.
+Each build emits 128 discovery words. The normal observer publishes a
+66-word checkpoint after measurements. The silent observer skips the
+checkpoint and retains identical video initialization.
+
+- Base case 2580 or 2600 contains completion 0x56495731 or 0x56495331,
+  masked control, saved origin, width, framebuffer verification errors,
+  DP busy bits, V_SYNC, H_SYNC, H_VIDEO and X_SCALE. Exit codes 1 and 2
+  denote entry and buffer errors. Codes 3, 4 and 5 denote a timeout at
+  the origin, measurement or final restoration gate. Codes 6 and 7
+  indicate failed pre-loop or post-loop checks.
+- Cases base+1 through base+16 contain origin, packed phases and mode,
+  selected register, paired sum, tally, Count marker, and load or
+  readback errors. The packed fields are start in bits 0–9, end in
+  10–19 and final VI_CTRL masked by 0x30f in 20–29. H_VIDEO uses mask
+  0x03ff03ff and X_SCALE 0x0fff0fff. Before measurement, check both
+  geometry registers, control and origin. After measurement, verify
+  geometry, origin and stride and retain the control bits.
+- Case base+17 stores final control, origin and width differences, DP
+  busy mask, and differences for H_VIDEO and X_SCALE. Require six zeroes.
+
+| CPU bank | Prime | Same full | Other full | Same reduced | Other reduced |
+|---|---|---|---|---|---|
+| 2 | Hot | +1 | +8 | +2 | +7 |
+| 2 | Conflict | +3 | +6 | +4 | +5 |
+| 3 | Hot | +16 | +9 | +15 | +10 |
+| 3 | Conflict | +14 | +11 | +13 | +12 |
+
+## Offline reproduction
+
+Use a distinct directory and matching six capture paths per study.
+Set study to width then scale. Never upload the emulator images.
+Both physical builds use the separate approved loader reference and
+license. The audit exits nonzero on raw drift even with valid controls.
+Preserve that report and every paired sum.
+
+    h=tests/hw_probes
+    make -C "$h" viwidth-images viscale-images
+    study=width
+    python3 -B "$h/viwidth_study.py" "$study" model "$RUNNER" "$h/build"
+    python3 -B "$h/viwidth_study.py" "$study" build "$LIBDRAGON_ROM" "$LIBDRAGON_LICENSE" "$BUNDLE"
+    python3 -B "$h/viwidth_study.py" "$study" model "$WARM_RUNNER" "$BUNDLE" --warm --repeat 3
+    python3 -B "$h/viwidth_study.py" "$study" audit "$BUNDLE" warm "$N1" "$N2" "$N3" "$S1" "$S2" "$S3"

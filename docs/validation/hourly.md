@@ -205,3 +205,76 @@ python3 -B tools/proof_mutation/mutate.py score \
   --mutants tools/proof_mutation/hourly-held.json \
   --results tools/proof_mutation/hourly-held.jsonl
 ```
+
+## Jump destination and gap
+
+The [alignment crossover](../../tests/hw_probes/align_ip2.md) placed
+zero, one or two NOPs before JR. With the store and sample PCs held
+fixed, the same JR destination now occurs at two different gaps. The
+[18 captures](hourly-align.json) include six per configuration, with
+three resets of each observer. For the 48 gap-19 words in each run,
+one predictor copied the prior image's answer for the same gap and
+the other copied its answer for the same jump destination. Rules
+were frozen before capture. Comparisons retain the observer and
+ordinal across different resets.
+
+| Configuration | Comparisons | Gap errors | Destination errors | Neither matched | Both matched |
+|---|---:|---:|---:|---:|---:|
+| One NOP against zero | 288 | 12 | 281 | 8 | 3 |
+| Two NOPs against one, reserved | 288 | 10 | 275 | 4 | 7 |
+
+There were no context failures. Both exact rules fail on the reserved
+image. A shared target alone explains few outcomes. JR position,
+its spacing after the store and clock phase still need separation.
+
+## Terminal synchronization
+
+The [short lists](../../tests/hw_probes/terminal.md) ended after
+70 or 78 commands. For the [six runs](hourly-terminal.json) the two
+CLEAR and two SET trials per run all met activity and recovery gates.
+Each run had 42 immediate-model differences in 125 words, with no
+word varying between runs. At 70 commands the first sampled equality
+between CURRENT and END came after 1,024 loop iterations. At the
+reserved 78 commands it came after 1,280. The first positive MI.DP
+observation came after 2,048 in both cases, including with FLUSH set.
+
+A model that raises the terminal interrupt as soon as CURRENT reaches
+END cannot reproduce the observed intermediate register states. These
+samples bound the observation sequence in this test. They do not count
+DP cycles or establish the event ordering inside a sampling interval.
+
+## Active video without blanking
+
+The [active-window tests](../../tests/hw_probes/viwidth.md) left
+VI_CTRL untouched. Each reduced the nominal source span from 320 to
+160 pixels while keeping stride fixed. Each [six-run study](hourly-span.json)
+passed all controls. Each still had 16 varying fields. Below are bounds
+on the presumed same-bank penalty and the change in that penalty over
+2,048 iterations. Each row retains its three individual passes in the
+linked evidence. The X scale configuration was reserved.
+
+| Register | Observer | CPU placement | Full | Reduced | Full minus reduced |
+|---|---|---:|---:|---:|---:|
+| Horizontal window | Normal | 2 | 3,233–3,307 | 554–636 | 2,597–2,753 |
+| Horizontal window | Normal | 3 | 3,146–3,270 | 536–550 | 2,596–2,734 |
+| Horizontal window | Silent | 2 | 3,238–3,282 | 535–556 | 2,682–2,747 |
+| Horizontal window | Silent | 3 | 3,117–3,253 | 524–552 | 2,565–2,729 |
+| X scale | Normal | 2 | 3,130–3,276 | 1,056–1,106 | 2,024–2,220 |
+| X scale | Normal | 3 | 3,148–3,157 | 1,055–1,081 | 2,067–2,102 |
+| X scale | Silent | 2 | 3,135–3,259 | 1,064–1,092 | 2,043–2,195 |
+| X scale | Silent | 3 | 3,116–3,254 | 1,062–1,086 | 2,030–2,192 |
+
+All interaction lower bounds exceeded the preregistered 1,024 cutoff.
+The pipeline model stayed within the band. The two reduced settings
+have disjoint observed ranges despite equal nominal source span.
+That cross-study contrast is exploratory. Fetch cadence, filtering,
+prefetch and phase may all matter. No conversion to a per-miss cost
+is justified.
+
+The [expanded model receipts](hourly-release.csv) at `6efac93` add
+the terminal pair, bringing the matrix to 328 verified jobs. The 160
+images shared with the earlier matrix retained identical hashes and
+output digests. With fresh host nonces, 319 of 320 shared step counts
+changed. A separate 320-job replay on the new runners with the earlier
+nonces reproduced the earlier CSV byte for byte. Those nonces were used
+only for offline replay. The alignment and VI studies stay separate.

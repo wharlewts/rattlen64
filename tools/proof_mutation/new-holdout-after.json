@@ -1,0 +1,715 @@
+{
+ "crates_sha256": "bbf5e9833d487b22ceefd51fd35a2c8a70ab9dbc19201df5ea3c9628db42ef23",
+ "mutants": [
+  {
+   "id": "new-001",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 219,
+   "function": "exec_command",
+   "annotated": true,
+   "before": "        OP_TRI_UNSHADED | OP_TRI_UNSHADED_Z | OP_TRI_TEXTURE | OP_TRI_TEXTURE_Z\n",
+   "after": "        OP_TRI_UNSHADED & OP_TRI_UNSHADED_Z | OP_TRI_TEXTURE | OP_TRI_TEXTURE_Z\n"
+  },
+  {
+   "id": "new-002",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 220,
+   "function": "exec_command",
+   "annotated": true,
+   "before": "        | OP_TRI_SHADED | OP_TRI_SHADED_Z | OP_TRI_SHADED_TEXTURE | OP_TRI_SHADED_TEXTURE_Z => {\n",
+   "after": "        & OP_TRI_SHADED | OP_TRI_SHADED_Z | OP_TRI_SHADED_TEXTURE | OP_TRI_SHADED_TEXTURE_Z => {\n"
+  },
+  {
+   "id": "new-003",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 221,
+   "function": "exec_command",
+   "annotated": true,
+   "before": "            rdp.triangles_count = rdp.triangles_count.wrapping_add(1);\n",
+   "after": "            rdp.triangles_count = rdp.triangles_count.wrapping_sub(1);\n"
+  },
+  {
+   "id": "new-004",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 223,
+   "function": "exec_command",
+   "annotated": true,
+   "before": "        OP_TEX_RECT | OP_TEX_RECT_FLIP | OP_FILL_RECT => {\n",
+   "after": "        OP_TEX_RECT & OP_TEX_RECT_FLIP | OP_FILL_RECT => {\n"
+  },
+  {
+   "id": "new-005",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 224,
+   "function": "exec_command",
+   "annotated": true,
+   "before": "            rdp.rects_count = rdp.rects_count.wrapping_add(1);\n",
+   "after": "            rdp.rects_count = rdp.rects_count.wrapping_sub(1);\n"
+  },
+  {
+   "id": "new-006",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 227,
+   "function": "exec_command",
+   "annotated": true,
+   "before": "        OP_SYNC_PIPE => rdp.sync_pipe_count = rdp.sync_pipe_count.wrapping_add(1),\n",
+   "after": "        OP_SYNC_PIPE => rdp.sync_pipe_count = rdp.sync_pipe_count.wrapping_sub(1),\n"
+  },
+  {
+   "id": "new-007",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 228,
+   "function": "exec_command",
+   "annotated": true,
+   "before": "        OP_SYNC_TILE => rdp.sync_tile_count = rdp.sync_tile_count.wrapping_add(1),\n",
+   "after": "        OP_SYNC_TILE => rdp.sync_tile_count = rdp.sync_tile_count.wrapping_sub(1),\n"
+  },
+  {
+   "id": "new-008",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 293,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "    let avail_words = end.wrapping_sub(cur) >> 3;\n",
+   "after": "    let avail_words = end.wrapping_add(cur) >> 3;\n"
+  },
+  {
+   "id": "new-009",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 297,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "    if avail_words < need_words {\n",
+   "after": "    if avail_words >= need_words {\n"
+  },
+  {
+   "id": "new-010",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 298,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "        rdp.cmd_busy = true;\n",
+   "after": "        rdp.cmd_busy = false;\n"
+  },
+  {
+   "id": "new-011",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 299,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "        if rdp.bufbusy == 0 { rdp.bufbusy = 1; }\n",
+   "after": "        if rdp.bufbusy != 0 { rdp.bufbusy = 1; }\n"
+  },
+  {
+   "id": "new-012",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 300,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "        rdp.pipe_busy = true;\n",
+   "after": "        rdp.pipe_busy = false;\n"
+  },
+  {
+   "id": "new-013",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 301,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "        if rdp.pipebusy == 0 { rdp.pipebusy = 1; }\n",
+   "after": "        if rdp.pipebusy != 0 { rdp.pipebusy = 1; }\n"
+  },
+  {
+   "id": "new-014",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 302,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "        rdp.start_gclk = true;\n",
+   "after": "        rdp.start_gclk = false;\n"
+  },
+  {
+   "id": "new-015",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 303,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "        rdp.dma_busy = false;\n",
+   "after": "        rdp.dma_busy = true;\n"
+  },
+  {
+   "id": "new-016",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 304,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "        rdp.end_valid = false;\n",
+   "after": "        rdp.end_valid = true;\n"
+  },
+  {
+   "id": "new-017",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 309,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "    rdp.current = align_dp_addr(cur.wrapping_add(need_bytes));\n",
+   "after": "    rdp.current = align_dp_addr(cur.wrapping_sub(need_bytes));\n"
+  },
+  {
+   "id": "new-018",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 310,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "    rdp.clock = rdp.clock.wrapping_add(need_words) & DPC_CTR_MASK;\n",
+   "after": "    rdp.clock = rdp.clock.wrapping_sub(need_words) & DPC_CTR_MASK;\n"
+  },
+  {
+   "id": "new-019",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 311,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "    rdp.commands_executed = rdp.commands_executed.wrapping_add(1);\n",
+   "after": "    rdp.commands_executed = rdp.commands_executed.wrapping_sub(1);\n"
+  },
+  {
+   "id": "new-020",
+   "crate": "rdp",
+   "file": "rdp/src/lib.rt",
+   "line": 169,
+   "function": "new",
+   "annotated": true,
+   "before": "            tmem_busy: false, pipe_busy: false, cmd_busy: false, cbuf_ready: true,\n",
+   "after": "            tmem_busy: false, pipe_busy: false, cmd_busy: false, cbuf_ready: false,\n"
+  },
+  {
+   "id": "new-021",
+   "crate": "rdp",
+   "file": "rdp/src/lib.rt",
+   "line": 169,
+   "function": "new",
+   "annotated": true,
+   "before": "            tmem_busy: false, pipe_busy: false, cmd_busy: false, cbuf_ready: true,\n",
+   "after": "            tmem_busy: true, pipe_busy: false, cmd_busy: false, cbuf_ready: true,\n"
+  },
+  {
+   "id": "new-022",
+   "crate": "rdp",
+   "file": "rdp/src/lib.rt",
+   "line": 170,
+   "function": "new",
+   "annotated": true,
+   "before": "            dma_busy: false, end_valid: false, start_valid: false,\n",
+   "after": "            dma_busy: true, end_valid: false, start_valid: false,\n"
+  },
+  {
+   "id": "new-023",
+   "crate": "rdp",
+   "file": "rdp/src/lib.rt",
+   "line": 171,
+   "function": "new",
+   "annotated": true,
+   "before": "            sync_full_irq: false, sync_full_count: 0,\n",
+   "after": "            sync_full_irq: true, sync_full_count: 0,\n"
+  },
+  {
+   "id": "new-024",
+   "crate": "rdp",
+   "file": "rdp/src/lib.rt",
+   "line": 177,
+   "function": "new",
+   "annotated": true,
+   "before": "            scissor_set: false,\n",
+   "after": "            scissor_set: true,\n"
+  },
+  {
+   "id": "new-025",
+   "crate": "rdp",
+   "file": "rdp/src/lib.rt",
+   "line": 179,
+   "function": "new",
+   "annotated": true,
+   "before": "            scissor_field: false, scissor_odd: false,\n",
+   "after": "            scissor_field: true, scissor_odd: false,\n"
+  },
+  {
+   "id": "new-026",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 204,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_XBUS_DMEM_DMA) != 0 && (val & DPC_SET_XBUS_DMEM_DMA) == 0 {\n",
+   "after": "    if (val & DPC_CLR_XBUS_DMEM_DMA) != 0 && (val & DPC_SET_XBUS_DMEM_DMA) != 0 {\n"
+  },
+  {
+   "id": "new-027",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 204,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_XBUS_DMEM_DMA) != 0 && (val & DPC_SET_XBUS_DMEM_DMA) == 0 {\n",
+   "after": "    if (val & DPC_CLR_XBUS_DMEM_DMA) == 0 && (val & DPC_SET_XBUS_DMEM_DMA) == 0 {\n"
+  },
+  {
+   "id": "new-028",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 204,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_XBUS_DMEM_DMA) != 0 && (val & DPC_SET_XBUS_DMEM_DMA) == 0 {\n",
+   "after": "    if (val & DPC_CLR_XBUS_DMEM_DMA) != 0 || (val & DPC_SET_XBUS_DMEM_DMA) == 0 {\n"
+  },
+  {
+   "id": "new-029",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 205,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "        rdp.xbus_dmem_dma = false;\n",
+   "after": "        rdp.xbus_dmem_dma = true;\n"
+  },
+  {
+   "id": "new-030",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 207,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_XBUS_DMEM_DMA) != 0 && (val & DPC_CLR_XBUS_DMEM_DMA) == 0 {\n",
+   "after": "    if (val & DPC_SET_XBUS_DMEM_DMA) != 0 && (val & DPC_CLR_XBUS_DMEM_DMA) != 0 {\n"
+  },
+  {
+   "id": "new-031",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 207,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_XBUS_DMEM_DMA) != 0 && (val & DPC_CLR_XBUS_DMEM_DMA) == 0 {\n",
+   "after": "    if (val & DPC_SET_XBUS_DMEM_DMA) == 0 && (val & DPC_CLR_XBUS_DMEM_DMA) == 0 {\n"
+  },
+  {
+   "id": "new-032",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 207,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_XBUS_DMEM_DMA) != 0 && (val & DPC_CLR_XBUS_DMEM_DMA) == 0 {\n",
+   "after": "    if (val & DPC_SET_XBUS_DMEM_DMA) != 0 || (val & DPC_CLR_XBUS_DMEM_DMA) == 0 {\n"
+  },
+  {
+   "id": "new-033",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 208,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "        rdp.xbus_dmem_dma = true;\n",
+   "after": "        rdp.xbus_dmem_dma = false;\n"
+  },
+  {
+   "id": "new-034",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 210,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_FREEZE) != 0 && (val & DPC_SET_FREEZE) == 0 {\n",
+   "after": "    if (val & DPC_CLR_FREEZE) != 0 && (val & DPC_SET_FREEZE) != 0 {\n"
+  },
+  {
+   "id": "new-035",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 210,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_FREEZE) != 0 && (val & DPC_SET_FREEZE) == 0 {\n",
+   "after": "    if (val & DPC_CLR_FREEZE) == 0 && (val & DPC_SET_FREEZE) == 0 {\n"
+  },
+  {
+   "id": "new-036",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 210,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_FREEZE) != 0 && (val & DPC_SET_FREEZE) == 0 {\n",
+   "after": "    if (val & DPC_CLR_FREEZE) != 0 || (val & DPC_SET_FREEZE) == 0 {\n"
+  },
+  {
+   "id": "new-037",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 212,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "        if rdp.end_valid || rdp.has_pending_words() {\n",
+   "after": "        if rdp.end_valid && rdp.has_pending_words() {\n"
+  },
+  {
+   "id": "new-038",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 216,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_FREEZE) != 0 && (val & DPC_CLR_FREEZE) == 0 { rdp.freeze = true; }\n",
+   "after": "    if (val & DPC_SET_FREEZE) != 0 && (val & DPC_CLR_FREEZE) != 0 { rdp.freeze = true; }\n"
+  },
+  {
+   "id": "new-039",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 216,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_FREEZE) != 0 && (val & DPC_CLR_FREEZE) == 0 { rdp.freeze = true; }\n",
+   "after": "    if (val & DPC_SET_FREEZE) == 0 && (val & DPC_CLR_FREEZE) == 0 { rdp.freeze = true; }\n"
+  },
+  {
+   "id": "new-040",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 216,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_FREEZE) != 0 && (val & DPC_CLR_FREEZE) == 0 { rdp.freeze = true; }\n",
+   "after": "    if (val & DPC_SET_FREEZE) != 0 || (val & DPC_CLR_FREEZE) == 0 { rdp.freeze = true; }\n"
+  },
+  {
+   "id": "new-041",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 216,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_FREEZE) != 0 && (val & DPC_CLR_FREEZE) == 0 { rdp.freeze = true; }\n",
+   "after": "    if (val & DPC_SET_FREEZE) != 0 && (val & DPC_CLR_FREEZE) == 0 { rdp.freeze = false; }\n"
+  },
+  {
+   "id": "new-042",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 217,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_FLUSH) != 0 && (val & DPC_SET_FLUSH) == 0 { rdp.flush = false; }\n",
+   "after": "    if (val & DPC_CLR_FLUSH) != 0 && (val & DPC_SET_FLUSH) != 0 { rdp.flush = false; }\n"
+  },
+  {
+   "id": "new-043",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 217,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_FLUSH) != 0 && (val & DPC_SET_FLUSH) == 0 { rdp.flush = false; }\n",
+   "after": "    if (val & DPC_CLR_FLUSH) == 0 && (val & DPC_SET_FLUSH) == 0 { rdp.flush = false; }\n"
+  },
+  {
+   "id": "new-044",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 217,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_FLUSH) != 0 && (val & DPC_SET_FLUSH) == 0 { rdp.flush = false; }\n",
+   "after": "    if (val & DPC_CLR_FLUSH) != 0 || (val & DPC_SET_FLUSH) == 0 { rdp.flush = false; }\n"
+  },
+  {
+   "id": "new-045",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 217,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_FLUSH) != 0 && (val & DPC_SET_FLUSH) == 0 { rdp.flush = false; }\n",
+   "after": "    if (val & DPC_CLR_FLUSH) != 0 && (val & DPC_SET_FLUSH) == 0 { rdp.flush = true; }\n"
+  },
+  {
+   "id": "new-046",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 218,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_FLUSH) != 0 && (val & DPC_CLR_FLUSH) == 0 { rdp.flush = true; }\n",
+   "after": "    if (val & DPC_SET_FLUSH) != 0 && (val & DPC_CLR_FLUSH) != 0 { rdp.flush = true; }\n"
+  },
+  {
+   "id": "new-047",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 218,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_FLUSH) != 0 && (val & DPC_CLR_FLUSH) == 0 { rdp.flush = true; }\n",
+   "after": "    if (val & DPC_SET_FLUSH) == 0 && (val & DPC_CLR_FLUSH) == 0 { rdp.flush = true; }\n"
+  },
+  {
+   "id": "new-048",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 218,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_FLUSH) != 0 && (val & DPC_CLR_FLUSH) == 0 { rdp.flush = true; }\n",
+   "after": "    if (val & DPC_SET_FLUSH) != 0 || (val & DPC_CLR_FLUSH) == 0 { rdp.flush = true; }\n"
+  },
+  {
+   "id": "new-049",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 218,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_SET_FLUSH) != 0 && (val & DPC_CLR_FLUSH) == 0 { rdp.flush = true; }\n",
+   "after": "    if (val & DPC_SET_FLUSH) != 0 && (val & DPC_CLR_FLUSH) == 0 { rdp.flush = false; }\n"
+  },
+  {
+   "id": "new-050",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 219,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_TMEM_CTR) != 0 {\n",
+   "after": "    if (val & DPC_CLR_TMEM_CTR) == 0 {\n"
+  },
+  {
+   "id": "new-051",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 221,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "        rdp.tmem_busy = false;\n",
+   "after": "        rdp.tmem_busy = true;\n"
+  },
+  {
+   "id": "new-052",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 223,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_PIPE_CTR) != 0 {\n",
+   "after": "    if (val & DPC_CLR_PIPE_CTR) == 0 {\n"
+  },
+  {
+   "id": "new-053",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 225,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "        rdp.pipe_busy = false;\n",
+   "after": "        rdp.pipe_busy = true;\n"
+  },
+  {
+   "id": "new-054",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 227,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_CMD_CTR) != 0 {\n",
+   "after": "    if (val & DPC_CLR_CMD_CTR) == 0 {\n"
+  },
+  {
+   "id": "new-055",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 231,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "    if (val & DPC_CLR_CLOCK_CTR) != 0 {\n",
+   "after": "    if (val & DPC_CLR_CLOCK_CTR) == 0 {\n"
+  },
+  {
+   "id": "new-056",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/coverage.rt",
+   "line": 55,
+   "function": "coverage_byte",
+   "annotated": true,
+   "before": "    let a = i.wrapping_add(3);\n",
+   "after": "    let a = i.wrapping_sub(3);\n"
+  },
+  {
+   "id": "new-057",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/coverage.rt",
+   "line": 57,
+   "function": "coverage_byte",
+   "annotated": true,
+   "before": "    let weight = 7i32.wrapping_sub((data[a] >> 5) as i32);\n",
+   "after": "    let weight = 7i32.wrapping_add((data[a] >> 5) as i32);\n"
+  },
+  {
+   "id": "new-058",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 104,
+   "function": "vi_cycles_per_halfline",
+   "annotated": true,
+   "before": "    if c == 0 { 1 } else { c }\n",
+   "after": "    if c != 0 { 1 } else { c }\n"
+  },
+  {
+   "id": "new-059",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 172,
+   "function": "vi_next_field",
+   "annotated": true,
+   "before": "    if wraps == 0 {\n",
+   "after": "    if wraps != 0 {\n"
+  },
+  {
+   "id": "new-060",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 176,
+   "function": "vi_next_field",
+   "annotated": true,
+   "before": "    let even_vsync = (v_sync % 2) == 0;\n",
+   "after": "    let even_vsync = (v_sync % 2) != 0;\n"
+  },
+  {
+   "id": "new-061",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 177,
+   "function": "vi_next_field",
+   "annotated": true,
+   "before": "    if serrate && even_vsync {\n",
+   "after": "    if serrate || even_vsync {\n"
+  },
+  {
+   "id": "new-062",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 178,
+   "function": "vi_next_field",
+   "annotated": true,
+   "before": "        if (wraps % 2) == 1 {\n",
+   "after": "        if (wraps % 2) != 1 {\n"
+  },
+  {
+   "id": "new-063",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 179,
+   "function": "vi_next_field",
+   "annotated": true,
+   "before": "            1u32.wrapping_sub(cur)\n",
+   "after": "            1u32.wrapping_add(cur)\n"
+  },
+  {
+   "id": "new-064",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 362,
+   "function": "step_vi",
+   "annotated": true,
+   "before": "        if steps == 0 {\n",
+   "after": "        if steps != 0 {\n"
+  },
+  {
+   "id": "new-065",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 366,
+   "function": "step_vi",
+   "annotated": true,
+   "before": "            return false;\n",
+   "after": "            return true;\n"
+  },
+  {
+   "id": "new-066",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 371,
+   "function": "step_vi",
+   "annotated": true,
+   "before": "        let sum = (cur_hl as u64).wrapping_add(steps);\n",
+   "after": "        let sum = (cur_hl as u64).wrapping_sub(steps);\n"
+  },
+  {
+   "id": "new-067",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 379,
+   "function": "step_vi",
+   "annotated": true,
+   "before": "        self.frame_count = self.frame_count.wrapping_add(wraps);\n",
+   "after": "        self.frame_count = self.frame_count.wrapping_sub(wraps);\n"
+  },
+  {
+   "id": "new-068",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 382,
+   "function": "step_vi",
+   "annotated": true,
+   "before": "        if self.v_sync > 0 && vi_crossed_vintr(cur_hl, new_hl, wraps, limit, target) {\n",
+   "after": "        if self.v_sync > 0 || vi_crossed_vintr(cur_hl, new_hl, wraps, limit, target) {\n"
+  },
+  {
+   "id": "new-069",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 383,
+   "function": "step_vi",
+   "annotated": true,
+   "before": "            self.vi_irq = true;\n",
+   "after": "            self.vi_irq = false;\n"
+  },
+  {
+   "id": "new-070",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 384,
+   "function": "step_vi",
+   "annotated": true,
+   "before": "            true\n",
+   "after": "            false\n"
+  },
+  {
+   "id": "new-071",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 386,
+   "function": "step_vi",
+   "annotated": true,
+   "before": "            false\n",
+   "after": "            true\n"
+  }
+ ]
+}

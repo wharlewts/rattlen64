@@ -48,7 +48,7 @@ or read the [architecture references](docs/validation/architecture-sources.md).
 
 ## Run the platform regression
 
-Use `make regression` to run **4,182 checks across 47 paired probes** in
+Use `make regression` to run **4,307 checks across 48 paired probes** in
 both default and pipeline timing modes. The probes cover CPU and floating
 point operations, caches, DMA, interrupts, RSP, DP, video, audio and
 controllers. They build from source without external cartridge data.

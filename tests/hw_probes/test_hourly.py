@@ -74,3 +74,59 @@ class Hourly(unittest.TestCase):
                 expected = [(start, 0), (30, 0), (70, 0), (2048, 32), (2048, 32), (2048, 32)]
                 self.assertEqual([((c - progress.START)//8, irq) for _, c, irq in row["samples"].values()],
                                  expected)
+
+    def test_release(self):
+        with (hourly.DATA / "hourly-release.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len({r["sha256"] for r in rows}), 164)
+        # The two independent campaigns used fresh host nonces.
+        common = [r for r in rows if "terminal" not in r["profile"]]
+        keys = ("build", "profile", "sha256", "records", "words_sha256")
+        for earlier, later in zip(self.images, common, strict=True):
+            self.assertEqual([earlier[k] for k in keys], [later[k] for k in keys])
+        self.assertEqual(sum(int(r["records"]) for r in rows if r["build"] == "build"), 4307 * 2)
+        for r in rows:
+            self.assertEqual(digest(campaign.model(r["profile"].removesuffix("-silent"))),
+                             r["words_sha256"])
+            for mode in ("default", "pipeline"):
+                self.assertTrue(0 < int(r[mode + "_steps"]) <= 50_000_000)
+
+    def test_terminal(self):
+        import terminal
+
+        with (hourly.DATA / "hourly-release.csv").open() as stream:
+            self.images = list(csv.DictReader(stream))
+        data = self.evidence("terminal")
+        block = data["blocks"]["term:terminal"]
+        self.assertEqual([r["unresolved"] for r in block["runs"]], [42]*6)
+        self.assertEqual(block["varying"], [])
+        for words in hourly.post.read_block(data, block):
+            result = terminal.diagnose(words)
+            self.assertTrue(result["recovered"] and result["bracketed"])
+            for label in ("short", "reserved"):
+                self.assertTrue(result[label]["delayed"] and result[label]["same_windows"])
+            for case, row in result["windows"].items():
+                self.assertEqual(row["first_end"], "after1024" if case < 2623 else "after1280")
+                self.assertEqual(row["first_irq"], "after2048")
+
+    def test_alignment(self):
+        import align_ip2
+
+        data = json.loads((hourly.DATA / "hourly-align.json").read_text())
+        models = data["model"]
+        self.assertEqual(len(models), 12)
+        self.assertEqual(len({(m["rom_sha256"], m["pipeline"]) for m in models}), 12)
+        for m in models:
+            self.assertEqual((m["domain"], m["reset"], m["memory_bytes"], m["controllers"], m["records"]),
+                             ("I_boot", "warm", 8 << 20, "none", 121))
+            self.assertTrue(0 < m["steps"] <= m["max_steps"] == 50_000_000)
+        images = {r["rom_sha256"]: r["profile"] for r in models}
+        with align_ip2.registered():
+            for block in data["blocks"].values():
+                self.check_block(block, data["outputs"], images)
+            scores = align_ip2.score(data, range(3))
+        self.assertEqual(data["scores"], json.loads(json.dumps(scores)))
+        for pad, errors in [(1, [12, 281]), (2, [10, 275])]:
+            counts = [r["comparison"]["counts"] for r in scores if r["pad"] == pad]
+            self.assertEqual(len(counts), 6)
+            self.assertEqual([sum(r[k] for r in counts) for k in ("by_gap", "by_target")], errors)
