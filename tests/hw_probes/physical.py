@@ -49,6 +49,7 @@ import check_siword
 import check_repeat
 import check_swap
 import check_progress
+import check_terminal
 import check_sled
 import check_sp
 import check_tones
@@ -67,7 +68,7 @@ CHECKERS = (
     check_gap, check_ip, check_irq, check_join, check_latch, check_line, check_markdma,
     check_marker, check_maskall, check_multi, check_nested, check_offsets, check_order,
     check_paused, check_phase, check_pi, check_post, check_predict, check_queue, check_regs,
-    check_retained, check_rg, check_si, check_sibits, check_siword, check_repeat, check_swap, check_progress, check_sled, check_sp,
+    check_retained, check_rg, check_si, check_sibits, check_siword, check_repeat, check_swap, check_progress, check_terminal, check_sled, check_sp,
     check_tones, check_vi, check_zero,
 )
 CHECKS = {"next_" + c.__name__.removeprefix("check_"): c for c in CHECKERS}

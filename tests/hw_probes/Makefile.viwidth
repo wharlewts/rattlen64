@@ -1,0 +1,16 @@
+# Measurement-only pairs. Both observers require initialized NTSC scanout.
+$(BUILD_DIR)/next_viscale_asm.o: probes/next_viwidth_asm.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -DVI_SCALE_HOLDOUT -c -o $@ $<
+$(BUILD_DIR)/next_viscale_main.o: probes/next_viwidth_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DVI_SCALE_HOLDOUT -c -o $@ $<
+$(BUILD_DIR)/next_viscale_silent_main.o: probes/next_viwidth_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DVI_SCALE_HOLDOUT -DSILENT_BUILD=1 -c -o $@ $<
+
+$(BUILD_DIR)/next_viwidth-silent.elf $(BUILD_DIR)/next_viscale-silent.elf: $(BUILD_DIR)/next_%-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_%_asm.o $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen.o $(BUILD_DIR)/next_%_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+.PHONY: viwidth-images viscale-images
+viwidth-images: $(addprefix $(BUILD_DIR)/,next_viwidth.z64 next_viwidth.dis next_viwidth-silent.z64 next_viwidth-silent.dis)
+	$(PYTHON) -B check_viwidth.py width "$(BUILD_DIR)"
+viscale-images: $(addprefix $(BUILD_DIR)/,next_viscale.z64 next_viscale.dis next_viscale-silent.z64 next_viscale-silent.dis)
+	$(PYTHON) -B check_viwidth.py scale "$(BUILD_DIR)"
