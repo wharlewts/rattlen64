@@ -28,9 +28,13 @@ def trials(calibration_only):
 
 
 def reduce_runs(root, calibration_only=False):
+    yield from reduce_trials(root, trials(calibration_only))
+
+
+def reduce_trials(root, expected):
     seen = set()
     yield HEADER
-    for (name, repeat), image in trials(calibration_only).items():
+    for (name, repeat), image in expected.items():
         evidence, files = sealed(root/f'{name}-{repeat}')
         nonce = verify(evidence, files, image, 'next_order')
         require(nonce not in seen, 'repeated nonce')
@@ -42,7 +46,11 @@ def reduce_runs(root, calibration_only=False):
 
 
 def collect(stream, calibration_only):
-    remaining = trials(calibration_only)
+    return collect_trials(stream, trials(calibration_only))
+
+
+def collect_trials(stream, expected):
+    remaining = dict(expected)
     reader = csv.DictReader(stream, strict=True)
     require(reader.fieldnames == list(HEADER), 'unexpected critical phase header')
     values = {}
@@ -77,10 +85,10 @@ def individual(layout, total, ones, marker, data, limits):
     return [k for k, status in checks.items() if not status]
 
 
-def family(name, sums, limits):
-    hot = [sums[f'cp-{name}{o}-hot'] for o in (0, 8)]
+def family(name, sums, limits, prefix="cp"):
+    hot = [sums[f'{prefix}-{name}{o}-hot'] for o in (0, 8)]
     skew = subtract(hot[1], hot[0])
-    excess = [subtract(sums[f'cp-{name}{o}-miss'], h) for o, h in zip((0, 8), hot)]
+    excess = [subtract(sums[f'{prefix}-{name}{o}-miss'], h) for o, h in zip((0, 8), hot)]
     contrast = subtract(excess[1], excess[0])
     bound = limits['hot_skew_max']
     controls = inside(skew, (-bound, bound)) and all(
@@ -130,8 +138,8 @@ def report(stream, calibration_only=False):
                 visits=visits, classification=result)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def command(description, reduce_runs, report):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('command', choices=('reduce', 'score'))
     parser.add_argument('path', type=Path)
     parser.add_argument('--calibration-only', action='store_true')
@@ -148,4 +156,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    command(__doc__, reduce_runs, report)
