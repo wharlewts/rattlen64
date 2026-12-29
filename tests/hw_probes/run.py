@@ -11,14 +11,22 @@ import subprocess
 import tempfile
 import zlib
 
-import ip
-import regs
-import cpu
 import ai
-import pi
+import burst
+import cpu
 import edge
+import exc
+import fifo
+import fill
+import fine
 import fp
+import gap
+import ip
+import irq
 import join
+import line
+import pi
+import regs
 import si
 import sp
 import vi
@@ -27,21 +35,10 @@ BUILD = Path(__file__).resolve().parent / "build"
 LIMIT = 50_000_000
 # Preflight ID, first discovery ID, records per ID including the preflight.
 GROUPS = {
-    "next_pi": pi.GROUP,
-    "next_ai": ai.GROUP,
-    "next_cpu": cpu.GROUP,
-    "next_regs": regs.GROUP,
-    "next_ip": ip.GROUP,
     "next_tc": (1000, 1001, [2, 15, 6, 6, 4, 7, 10, 6]),
     "next_ch": (1080, 1008, [1, 3, 16, 4, 9]),
     "next_tm": (1081, 1012, [1, 5, 12, 5, 4, 14, 3]),
     "next_cf": (1082, 1018, [2, 8, 24, 26]),
-    "next_si": si.GROUP,
-    "next_edge": edge.GROUP,
-    "next_join": join.GROUP,
-    "next_fp": fp.GROUP,
-    "next_sp": sp.GROUP,
-    "next_vi": vi.GROUP,
     "next_rg": (1083, 1021, [1, 4, 8, 9]),
 }
 # Expected words are already masked by the guest. All other rows are discovery.
@@ -66,8 +63,11 @@ REGRESSION = {
 EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in enumerate(words)})
 
 
-PLATFORM = ("next_pi", "next_ai", "next_cpu", "next_regs", "next_ip", "next_rg", "next_fp", "next_sp", "next_vi", "next_edge", "next_join", "next_si")
-for profile in (pi, ai, cpu, regs, ip, fp, sp, vi, edge, join, si):
+PROFILES = (ai, burst, cpu, edge, exc, fifo, fill, fine, fp, gap, ip, irq, join,
+            line, pi, regs, si, sp, vi)
+PLATFORM = ("next_rg", *("next_" + p.__name__ for p in PROFILES))
+GROUPS.update({"next_" + p.__name__: p.GROUP for p in PROFILES})
+for profile in PROFILES:
     EXPECTED.update(profile.EXPECTED)
 
 
@@ -102,6 +102,14 @@ def check_repeat(index, crc, detail):
 
 
 CHECKPOINTS = {
+    "next_irq": (51,),
+    "next_line": (11,),
+    "next_fine": (37,),
+    "next_fifo": (8,),
+    "next_exc": (51,),
+    "next_burst": (61,),
+    "next_fill": (61,),
+    "next_gap": (33,),
     "next_pi": (19,),
     "next_ai": (7,),
     "next_cpu": (1,5,9,16,20,23,27,31,35,41,),
@@ -133,7 +141,7 @@ def check_prefixes(group, lines, first, blob, silent):
         raise ValueError(f"{group} checkpoint stream differs from required final prefixes")
 
 
-def decode(group, nonce, log, warm=False, silent=None, discovery=False):
+def decode(group, nonce, log, warm=False, silent=None, discovery=False, fixture=None):
     """Require one complete final block and a clean emulator exit."""
     lines = log.splitlines()
     primers = [line for line in lines if line.startswith(b"RATTLEN64_WARM_PRIMER")]
@@ -158,7 +166,8 @@ def decode(group, nonce, log, warm=False, silent=None, discovery=False):
         check_prefixes(group, lines, parts[0], blob, silent)
     if discovery:
         for row in rows:
-            if row[6] != row[7]:
+            prediction = si.predicted(row[1], row[2], row[7], fixture) if group == "next_si" else row[7]
+            if row[6] != prediction:
                 raise ValueError(f"model disagrees with prediction at {row[1:3]}: {row[6:8]}")
     return int(end[1]), rows
 
@@ -197,7 +206,9 @@ def decode_block(group, nonce, blob, reset, discovery=False):
     return rows
 
 
-def run(runner, group, suffix, out, nonce, pipeline=False, images=BUILD, warm=False, discovery=False):
+def run(runner, group, suffix, out, nonce, pipeline=False, images=BUILD, warm=False, discovery=False, fixture=None):
+    if fixture and (group != "next_si" or not warm or not discovery or fixture not in ("pak", "sticky", "both")):
+        raise ValueError("SI fixture requires warm next_si discovery")
     name = group + suffix
     rom = (images / (name + ".z64")).read_bytes()
     if rom[:4] != bytes.fromhex("80371240") or len(rom) != 0x101000:
@@ -213,16 +224,21 @@ def run(runner, group, suffix, out, nonce, pipeline=False, images=BUILD, warm=Fa
                     discovery=discovery, max_steps=LIMIT,
                     runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
                     rom_sha256=hashlib.sha256(rom).hexdigest())
+        if fixture:
+            meta["si_fixture"] = fixture
+            meta["controllers"] = "neutral channel 0, " + ("Pak" if fixture != "sticky" else "no Pak")
         (out / (name + ".json")).write_text(json.dumps(meta, indent=2) + "\n")
         cmd = [runner, boot, str(LIMIT)]
         if pipeline:
             cmd.append("--pipeline")
+        if fixture:
+            cmd.append("--" + fixture)
         proc = subprocess.run(cmd, stdout=subprocess.PIPE, timeout=120)
         (out / (name + ".log")).write_bytes(proc.stdout)
         proc.check_returncode()
         if proc.stdout.startswith(b"RATTLEN64_PIPELINE enabled\n") != pipeline:
             raise ValueError(f"{name} runner timing mode mismatch")
-        steps, rows = decode(group, nonce, proc.stdout, warm, bool(suffix), discovery)
+        steps, rows = decode(group, nonce, proc.stdout, warm, bool(suffix), discovery, fixture)
     meta.update(steps=steps, records=rows)
     (out / (name + ".json")).write_text(json.dumps(meta, indent=2) + "\n")
     return rows

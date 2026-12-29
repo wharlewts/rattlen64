@@ -8,14 +8,23 @@ import sys
 import tempfile
 
 import check_ai
-import check_pi
-import check_edge
+import check_burst
 import check_cpu
-import check_regs
-import check_ip
-import check_join
+import check_edge
+import check_exc
+import check_fifo
+import check_fill
+import check_fine
 import check_fp
+import check_gap
+import check_ip
+import check_irq
+import check_join
+import check_line
+import check_pi
+import check_regs
 import check_rg
+import check_si
 import check_sp
 import check_vi
 from run import EXPECTED, GROUPS, decode_block
@@ -25,10 +34,11 @@ sys.path.insert(0, str(HERE.parent / "console_loader"))
 import boot_image as boot
 sys.path.pop(0)
 
-CHECKS = {"next_ai": check_ai, "next_pi": check_pi,
-          "next_regs": check_regs, "next_cpu": check_cpu,
-          "next_ip": check_ip, "next_edge": check_edge, "next_join": check_join,
-          "next_rg": check_rg, "next_fp": check_fp, "next_sp": check_sp, "next_vi": check_vi}
+CHECKERS = (check_ai, check_burst, check_cpu, check_edge, check_exc, check_fifo,
+            check_fill, check_fine, check_fp, check_gap, check_ip, check_irq,
+            check_join, check_line, check_pi, check_regs, check_rg, check_si,
+            check_sp, check_vi)
+CHECKS = {"next_" + c.__name__.removeprefix("check_"): c for c in CHECKERS}
 STAGE1 = "29ffcd7b324acc744137796a26014931d746baac48400e2102bb0a4f95fce429"
 STAGE2 = "b5802637d2b955a634e15ba1eb77a798f74953553032b245f4bb1c5f640a2d7b"
 
@@ -59,7 +69,7 @@ def package(group, name, build, out, source, discovery):
     data = rom.read_bytes()
     if sha256(data[64:4096]).hexdigest() != STAGE1 or sha256(data[4096:0x1900]).hexdigest() != STAGE2:
         raise ValueError("unrecognized physical boot stages")
-    if group == "next_pi":
+    if group in ("next_pi", "next_burst", "next_irq"):
         check_pi.check_sentinel(data)
     offset = int(report["payload_rom_offset"], 16) + start - boot.ENTRY_POINT
     kernel = CHECKS[group].KERNEL
@@ -71,6 +81,8 @@ def package(group, name, build, out, source, discovery):
 
 
 def build_pair(group, reference, license_file, out, discovery=False):
+    if group == "next_si" and not discovery:
+        raise ValueError("physical controller state requires discovery")
     source = boot.verify_libdragon_source(reference, license_file)
     if source["ipl3_stage1_sha256"] != STAGE1 or source["stage2_prefix_sha256"] != STAGE2:
         raise ValueError("unexpected libdragon version")

@@ -1,4 +1,4 @@
-/* Emulator-only, neutral synthetic pad on channel 0 without a Pak.
+/* Channel 0 INFO and READ. Physical discovery records the actual response.
  * https://n64brew.dev/wiki/Serial_Interface
  * https://n64brew.dev/wiki/Joybus_Protocol
  * Source PA 0x250000 and destination 0x250080, uncached throughout.

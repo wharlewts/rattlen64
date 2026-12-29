@@ -1,0 +1,33 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -85,10 +85,13 @@
+     let mut config = PowerOn::ipl3_8mb();
+     let trace = args.len() == 5 && args[4].as_str() == "--timer-trace";
+-    if (args.len() > 4 && !trace) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
++    let pipeline = args.len() > 3 && args[3].as_str() == "--pipeline";
++    let first = if pipeline { 4usize } else { 3usize };
++    let fixture = if args.len() > first { args[first].as_str() } else { "" };
++    if args.len() > first.wrapping_add(1) || (!trace && fixture != "" && fixture != "--pak" && fixture != "--sticky" && fixture != "--both") {
+         println!("NEMU64_ERROR unknown option");
+         return;
+     }
+-    if args.len() >= 4 {
++    if pipeline {
+         println!("RATTLEN64_PIPELINE enabled");
+         config.pipeline_timing = true;
+         config.count_step = 0;
+@@ -110,6 +113,14 @@
+     n64.emux_log.clear();
+     n64.bus.isv_log.clear();
+     n64.emux_exit = false;
++    // Diagnostic warm SI fixture only. Preserve the primer and vary
++    // retained SI status and channel 0 accessory presence independently.
++    if fixture == "--pak" || fixture == "--both" {
++        n64.pif.set_pak_present(0, true);
++    }
++    if fixture == "--sticky" || fixture == "--both" {
++        n64.bus.si.status |= 8;
++    }
+     n64.cpu = entry;
+     n64.cpu.gpr[21] = 1;
+     n64.cop0.status = config.status_init;

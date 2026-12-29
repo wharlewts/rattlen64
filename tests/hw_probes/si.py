@@ -17,3 +17,12 @@ WORDS = {
 }
 GROUP = (1089, 1090, [len(words) for words in WORDS.values()])
 EXPECTED = {(cid, i): word for cid, words in WORDS.items() for i, word in enumerate(words)}
+
+
+def predicted(cid, i, word, fixture):
+    if fixture in ("pak", "both") and (cid, i) == (1092, 1):
+        return 0x050001fe
+    if fixture in ("sticky", "both"):
+        if (cid, i) == (1089, 1) or (cid in (1090, 1091, 1095, 1096) and i in (0, 2)):
+            return word | 8
+    return word

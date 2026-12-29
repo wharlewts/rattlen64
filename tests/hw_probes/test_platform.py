@@ -41,8 +41,8 @@ class PlatformTests(unittest.TestCase):
                              [(cid, i) for cid, n in zip(order, counts) for i in range(n)])
             self.assertEqual(CHECKPOINTS[group], tuple(sorted(set(CHECKPOINTS[group]))))
             self.assertLess(max(CHECKPOINTS[group]), sum(counts))
-        self.assertEqual(set(CHECKS), set(PLATFORM) - {"next_si"})
-        self.assertEqual(sum(sum(GROUPS[g][2]) for g in PLATFORM), 707)
+        self.assertEqual(set(CHECKS), set(PLATFORM))
+        self.assertEqual(sum(sum(GROUPS[g][2]) for g in PLATFORM), 1380)
 
     def test_audio_documented_bits_and_wrong_guest(self):
         rows = decode_block("next_ai", 42, block(), 1)

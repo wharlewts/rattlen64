@@ -2,8 +2,9 @@
 import unittest
 
 from check_si import KERNEL, POLL, check_image
+from physical import build_pair
 from run import decode
-from si import EXPECTED, GROUP, WORDS
+from si import EXPECTED, GROUP, WORDS, predicted
 from test_run import session
 
 
@@ -17,6 +18,19 @@ def fixture(change=None):
 
 
 class SIProbeTests(unittest.TestCase):
+    def test_fixtures_change_only_selected_fields(self):
+        status = {(1089, 1)} | {(cid, i) for cid in (1090, 1091, 1095, 1096) for i in (0, 2)}
+        pak = {(1092, 1)}
+        for mode, changes in [(None, set()), ("pak", pak), ("sticky", status), ("both", status | pak)]:
+            result = {key: predicted(*key, w, mode) for key, w in EXPECTED.items()}
+            self.assertEqual({k for k in result if result[k] != EXPECTED[k]}, changes)
+            for key in changes:
+                self.assertEqual(result[key], 0x050001fe if key in pak else EXPECTED[key] | 8)
+
+    def test_discovery_only_controller(self):
+        with self.assertRaisesRegex(ValueError, "controller state"):
+            build_pair("next_si", None, None, None)
+
     def test_packets(self):
         self.assertEqual(GROUP, (1089, 1090, [3, 4, 4, 16, 2, 3, 4, 4, 16, 2, 3]))
         steps, rows = decode('next_si', 42, fixture())

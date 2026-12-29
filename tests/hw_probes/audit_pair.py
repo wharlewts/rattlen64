@@ -29,6 +29,8 @@ def validate_rom(rom, info, group):
     require(rom[0x1900:0x1904] == b"\x7fELF", "missing ELF")
     addr = info["address"]
     words = CHECKS[group].KERNEL
+    if group in ("next_pi", "next_burst", "next_irq"):
+        CHECKS[group].check_sentinel(rom)
     require(0x80000400 <= addr < 0x8000f400 and addr % 16 == 0, "invalid kernel address")
     pos = 0x1960 + addr - 0x80000400
     require(rom[pos:pos+len(words)] == words and digest(words) == info["kernel_sha256"],
