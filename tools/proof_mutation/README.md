@@ -98,7 +98,8 @@ Source: the crates of commit `8a05297` (`fetch-rerun-mutants.json`). Both contro
 | total | 46 | 61 | 1 | 2 | 0 | 46/107 | 33/58 | 13/49 |
 
 One more survivor is killed, `cache-E3`, by the D-cache writeback contracts in `8a3e1e1` on main. No verdict went the other way.
-The instruction fetch contracts kill none of the random mutants, because the sample has no mutant in the I-cache fill or fetch.
+The instruction fetch contracts kill none of the random mutants, because the only mutant in `icache.rt`,
+`cache-E4` in `icache_fill_line_vi`, was already killed in the baseline.
 
 ## Survivors of the baseline
 
