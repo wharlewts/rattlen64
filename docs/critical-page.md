@@ -80,3 +80,60 @@ D-cache index with the lower target. A telemetry store changes the
 model's memory service phase before the last instruction fetch. The
 trace accounts for the observed difference without resolving the
 hardware question.
+
+## What transferred to the upper target?
+
+The bank-only fit landed inside the declared band on **98 of 108
+conflict observations (90.7%)**. All ten misses were shorter than
+predicted and involved same-bank primes. Both offsets had misses. The
+simple page split also landed inside on 98 of 108. It increased the sum
+of absolute errors from 23,281 to 23,313. **No page boundary is identified.**
+Keep timing UNPINNED. The two visits share a boot, so these are 108
+observations from 54 conflict trials, not 108 independent boots.
+
+![Signed bank-only prediction errors for both visits](../assets/clean-lw-held.svg)
+
+The [calibration data](validation/critical-page-calibration.csv) and
+[predictions](validation/critical-page-lock.json) were published in
+`00063f5` before validation. The initial fixed guesses missed 3/48 and
+4/48 lower conflicts respectively. Fitting gave same/split predictions
+102,756/86,812 at visit 2011 and 102,754/86,784 at 2015. The best page
+threshold changed between visits, from bit 14 to bit 15. It reduced
+calibration absolute error by just 14 and 2 summed clocks respectively.
+
+| Predictor | Visit | Outside ±1,024 | Median absolute error | Largest absolute error |
+|---|---:|---:|---:|---:|
+| Bank | 2011 | 6/54 | 37.5 | 1,408 |
+| Bank plus page | 2011 | 6/54 | 37.5 | 1,408 |
+| Normal pipeline | 2011 | 23/54 | 906 | 17,304 |
+| Silent pipeline | 2011 | 23/54 | 846 | 17,244 |
+| Bank | 2015 | 4/54 | 13 | 1,486 |
+| Bank plus page | 2015 | 4/54 | 12.5 | 1,487 |
+| Normal pipeline | 2015 | 18/54 | 909 | 16,885 |
+| Silent pipeline | 2015 | 18/54 | 909 | 16,885 |
+
+The [120 sealed warm trials](validation/critical-page-observations.csv)
+include 54 calibration, six padding controls and 60 validation boots.
+All marker and data masks were zero. Hot sums and tallies passed.
+Padded minus plain hot was exactly 2,048. Across repeats the conflicting
+padding gain spanned 2,004–3,180 and 1,682–3,463. Both upper ends
+exceed 3,072. **Both visits fail this control.** All estimates remain
+diagnostic. The [matched padding test](critical-interleave.md) changes the
+measurement to isolate this failure.
+
+The [score](validation/critical-page-score.json) contains signed residuals
+for both empirical fits. The [pipeline table](validation/critical-page-residuals.csv)
+gives every sum and repeat-matched hot difference for both software
+profiles. For the held comparisons the hardware profile is always normal.
+No silent software result is a second physical observation.
+
+```sh
+s=tools/external_suites
+v=docs/validation
+python3 -B "$s/critical_page_score.py" score "$v/critical-page-observations.csv" | cmp - "$v/critical-page-score.json"
+d=$(mktemp -d)
+python3 -B "$s/critical_page_compare.py" "$v/critical-page-observations.csv" \
+  "$v/critical-page-pipeline.jsonl" --rows "$d/rows.csv"
+cmp "$d/rows.csv" "$v/critical-page-residuals.csv"
+python3 -B "$s/page_chart.py" | cmp - assets/clean-lw-held.svg
+```

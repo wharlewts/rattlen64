@@ -1,4 +1,4 @@
-"""Reproduce the reported warm decisions using only the six published CSVs."""
+"""Reproduce the reported warm decisions using only published observations."""
 import unittest
 
 import bank_chart
@@ -57,3 +57,42 @@ class PublishedTrials(unittest.TestCase):
     def test_chart(self):
         asset = bank_chart.ROOT / 'assets/clean-lw-bank-ranges.svg'
         self.assertEqual(asset.read_text(), bank_chart.chart())
+
+    def test_held_bank_and_page(self):
+        import json
+        from critical_page_score import locked_report
+        from critical_page import restore
+        import page_chart
+        tables = restore.TABLES
+        with (tables/'critical-page-calibration.csv').open() as f:
+            lock = locked_report(f, True)
+        self.assertEqual(json.loads(json.dumps(lock)),
+                         json.loads((tables/'critical-page-lock.json').read_text()))
+        with observations('critical-page') as f:
+            result = locked_report(f)
+        self.assertEqual(result['trials'], 120)
+        self.assertEqual(json.loads(json.dumps(result)),
+                         json.loads((tables/'critical-page-score.json').read_text()))
+        for case, misses in ((2011, 6), (2015, 4)):
+            visit = result['visits'][case]
+            self.assertTrue(visit['diagnostic_only'])
+            self.assertEqual([err[-1] for err in visit['controls']['errors']], ['padding'])
+            for model in ('bank', 'page'):
+                self.assertEqual(visit['scores'][model]['misses'], misses)
+                self.assertEqual(visit['scores'][model]['conflicts'], 54)
+        self.assertEqual((page_chart.ROOT/'assets/clean-lw-held.svg').read_text(), page_chart.chart())
+
+    def test_held_pipeline(self):
+        import csv
+        from critical_page import restore
+        import critical_page_compare as compare
+        with observations('critical-page') as f, (restore.TABLES/'critical-page-pipeline.jsonl').open() as g:
+            result = compare.report(f, g, runner='6478c662263ca20b70180808b806ee7ff33676d22c3f025872d2e25a65c46353')
+        self.assertEqual(len(result['rows']), 480)
+        self.assertEqual(len(result['unresolved']), 18)
+        with (restore.TABLES/'critical-page-residuals.csv').open() as f:
+            self.assertEqual(list(csv.DictReader(f)),
+                             [{k: str(v) for k, v in row.items()} for row in result['rows']])
+        for case, misses in ((2011, 23), (2015, 18)):
+            for summary in result['visits'][case]['profiles'].values():
+                self.assertEqual(summary['held']['conflicts']['misses'], misses)
