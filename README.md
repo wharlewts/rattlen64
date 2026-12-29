@@ -122,7 +122,14 @@ and sequences of steps remain open. The earlier contract update extended
 `N64::step` from 16 to 18 postconditions and raised the console total from
 1,529 to 1,531. The subsequent audio update changed two function bodies.
 
-The [fixed mutation sample](tools/proof_mutation/release.md) rose from
+The [December 29 mutation study](tools/proof_mutation/architecture.md)
+replayed 206 edits on both console revisions. Stronger contracts caught
+four additional changes affecting MI mode, audio IRQ, SI completion and
+PI write gating. Each changed a concrete model observation. The 114
+remaining survivors need separate investigation. Two edits did not
+compile.
+
+The earlier [fixed mutation sample](tools/proof_mutation/release.md) rose from
 52/107 (48.6%) to 53/107 (49.5%) rejections. The N64 crate rose from
 7/10 to 8/10. The new check catches a stale decoded instruction.
 Two cycle-related mutations still survive. All [834 paired regressions](docs/cache-pairs.md#thirty-case-replay)
@@ -142,8 +149,9 @@ remains unresolved.
 | [Usable blind audio recordings](docs/validation/architecture.md#three-register-and-queue-corrections) | 9 / 12 | 75.0% |
 | [Active video contrasts](docs/validation/architecture.md#active-video-and-clean-cache-conflicts) reproduced by pipeline mode | 0 / 16 | 0% |
 | [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 30 / 30 | 100% |
-| [Fixed mutation sample](tools/proof_mutation/release.md) | 53 / 107 | 49.5% |
-| [N64 mutations](tools/proof_mutation/n64-replay.md) | 8 / 10 | 80.0% |
+| [December 29 mutation sample](tools/proof_mutation/architecture.md) | 90 / 204 | 44.1% |
+| [Earlier fixed mutation sample](tools/proof_mutation/release.md) | 53 / 107 | 49.5% |
+| [Earlier N64 mutations](tools/proof_mutation/n64-replay.md) | 8 / 10 | 80.0% |
 | [Held clean refill predictions](docs/critical-page.md) in band, diagnostic only | 98 / 108 | 90.7% |
 | [Targeted D-cache rejections](docs/validation/cache-release-controls.json) | 44 / 44 | 100% |
 | [Lower-memory bank comparisons](docs/critical-bank.md) that showed a shorter split-bank interval | 8 / 8 | 100% |

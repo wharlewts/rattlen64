@@ -166,3 +166,51 @@ capture changed to 720×576 and displayed `ELF HEADER NOT FOUND` in
 all three attempts. These are invalid attempts, excluded from the
 warm totals. The cause is undetermined. Collection stopped pending
 a power cycle and fresh qualification.
+
+## Other controls and unresolved cases
+
+The initial [IP2 comparison](../../tests/hw_probes/ip2_predictions.py)
+uses H0 for immediate visibility. H1 retains the previous level for
+short gaps unless an invalidated instruction line lies in the selected
+fetch window. Each cell below reports mismatched early reads in a
+single run or the minimum and maximum across that block's six runs.
+The JSON retains every observation and its logging variant.
+
+| Panel | H0 misses | H1 misses | Varying fields |
+|---|---:|---:|---:|
+| SP | 1 | 0 | 0 |
+| IP | 4 | 0 | 0 |
+| Gap | 42 | 0 | 0 |
+| Fine | 33 | 2 | 0 |
+| Phase, normal first | 39 | 9 | 0 |
+| Phase, silent first | 39–40 | 8–9 | 1 |
+| Cross | 69–71 | 17–19 | 7 |
+| Edges | 28 | 4 | 0 |
+| Predict | 36–38 | 2–4 | 4 |
+| Offsets | 57–60 | 7–10 | 5 |
+
+The offset panel uses its [own scorer](../../tests/hw_probes/offsets.py).
+The four stable edge misses are SP transitions at gaps 12 and 16.
+Hardware and the control fields agree outside IP2 for these scored
+comparisons. Neither a universal gap nor an address-specific adjustment
+is justified by the results. Cases 1345.6 and 1345.7 remain excluded
+from stable claims because of the [previous drift](platform-followup.md).
+
+For SI, the initial retained-state profile had 24 differences per run.
+The model with an accessory present accounted for two. Assuming status
+bit 3 was already set accounted for 22. Assuming both accounted for all
+24. The entry sample follows boot code and precedes the first payload
+DMA. Acknowledging with zero and eight both left the bit set. This
+narrows the earliest observation, without establishing its cause.
+The [address-marker experiment](../../tests/hw_probes/marker_study.py)
+ran six DMA profiles, six idle profiles and then six alternating DMA
+and idle pairs. The first had no predecessor. All 23 subsequent entry
+reads matched the preceding marker. Status bit 3 remained set. This
+is warm retention evidence only.
+
+The simultaneous-source and nested EXL panels matched all 123 and 124
+records respectively on every run. In contrast, the active DP flush
+panel had 12 repeatable differences per run. Activity bracketed the
+flush write, the latch was visible and recovery checks passed. The
+model executes the list immediately. Its intermediate status cannot
+yet support a claim about hardware progress or flush latency.

@@ -146,3 +146,36 @@ class ArchitectureEvidence(unittest.TestCase):
                         self.assertEqual(vibank.contrast(samples, study), contrasts)
                         verdict = "same slower" if mode == "hardware" else "inside band"
                         self.assertEqual([r["verdict"] for r in contrasts], [verdict]*4)
+
+    def test_retained_si(self):
+        import marker_study
+        import post_study
+        import retained
+
+        report = json.loads((DATA / "architecture-initial.json").read_text())
+        blocks = report["blocks"]
+        names = ["markdma"]*6 + ["marker"]*6 + ["alternate:markdma", "alternate:marker"]*6
+        order = [dict(block=n, group=blocks[n]["group"]) for n in names]
+        rows = marker_study.score(order, report)
+        self.assertEqual([r["outcome"] for r in rows], ["unprimed"] + ["matched"]*23)
+        self.assertTrue(all(r["entry_status"] == 8 and not r["changes"] for r in rows))
+        for words in post_study.read_block(report, blocks["retained"]):
+            errors = []
+            for fixture in (None, "pak", "sticky", "both"):
+                errors.append(sum(words[k] != retained.predicted(*k, w, fixture)
+                                  for k, w in retained.EXPECTED.items()))
+            self.assertEqual(errors, [24, 22, 2, 0])
+
+    def test_device_controls(self):
+        import flush
+        import offsets
+        import post_study
+
+        report = json.loads((DATA / "architecture-initial.json").read_text())
+        for label in ("nested", "multi", "queue", "fifo"):
+            self.assertTrue(all(r["unresolved"] == 0 for r in report["blocks"][label]["runs"]))
+        for words in post_study.read_block(report, report["blocks"]["flush"]):
+            evidence = flush.diagnose(words)
+            self.assertTrue(all(evidence[k] for k in ("controls", "recovered", "bracketed")))
+        observations = post_study.read_block(report, report["blocks"]["offsets"])
+        self.assertEqual([offsets.score(r)["h1_errors"] for r in observations], [9, 7, 9, 10, 10, 8])

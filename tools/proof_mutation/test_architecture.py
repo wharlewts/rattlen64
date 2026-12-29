@@ -1,0 +1,64 @@
+"""Offline consistency of the two mutation panels and their model observations."""
+from collections import Counter
+import json
+import unittest
+
+import mutate
+import probe_survivors as probes
+
+ROOT = mutate.HERE
+
+
+def panel(name):
+    plan = json.loads((ROOT / f"{name}.json").read_text())
+    lines = (ROOT / f"{name}.jsonl").read_text().splitlines()
+    return plan, mutate.checked_results(plan, lines)
+
+
+class Architecture(unittest.TestCase):
+    def compare(self, name):
+        before, first = panel(name + "-before")
+        after, last = panel(name + "-after")
+        for a, b in zip(before["mutants"], after["mutants"], strict=True):
+            self.assertEqual(a | {"line": b["line"]}, b)
+        for key in ("base-history", "base-n64"):
+            self.assertEqual((first.pop(key)["verdict"], last.pop(key)["verdict"]),
+                             ("survived", "survived"))
+        return {k: (first[k]["verdict"], last[k]["verdict"]) for k in first}
+
+    def test_same_sample(self):
+        cases = self.compare("architecture")
+        self.assertEqual(len(cases), 206)
+        changes = {k: v for k, v in cases.items() if v[0] != v[1]}
+        self.assertEqual(changes, {k: ("survived", "killed") for k in
+                                  ("vi_ai-E3", "bus-E2", "n64-N1", "n64-N3")})
+        self.assertEqual(Counter(v[1] for v in cases.values()),
+                         {"survived": 114, "killed": 90, "invalid": 2})
+
+    def test_probe_results(self):
+        _, proofs = panel("architecture-before")
+        wanted = {key for key, row in proofs.items()
+                  if row["verdict"] == "survived" and not key.startswith("base-")}
+        wanted.add("baseline")
+        rows = [json.loads(line) for line in
+                (ROOT / "architecture-probes.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), len(wanted))
+        self.assertEqual({r["id"] for r in rows}, wanted)
+        self.assertEqual((rows[0]["id"], rows[0]["failures"]), ("baseline", []))
+        totals = Counter()
+        for row in rows:
+            self.assertRegex(row["runner_sha256"], "^[0-9a-f]{64}$")
+            self.assertEqual(row["attempts"], 88)
+            seen = set()
+            for f in row["failures"]:
+                key = (f["group"], f["pipeline"])
+                self.assertNotIn(key, seen)
+                seen.add(key)
+                self.assertIn(key[0], probes.run.PLATFORM)
+                self.assertIs(type(key[1]), bool)
+                totals[f["status"]] += 1
+                if f["status"] == "wrong_word":
+                    self.assertEqual(f["expected"], probes.run.EXPECTED[f["case"], f["index"]])
+                    self.assertNotEqual(f["expected"], f["actual"])
+        self.assertEqual(totals, {"wrong_word": 85, "incomplete": 616})
+        self.assertEqual(sum(bool(r["failures"]) for r in rows), 24)
