@@ -19,23 +19,26 @@ from timer_prefix import replay
 @dataclass(frozen=True)
 class Phase(cq.Phase):
     split: bool = False
+    remote: bool = False
 
     @property
     def state(self):
+        if self.remote:
+            return 'remote'
         if self.split:
             return 'split'
         return 'same' if self.conflict else 'hot'
 
     @property
     def request_bank(self):
-        return 2 if self.kind == 'a' else 3
+        return {'a': 2, 'b': 3, 'x': 6, 'y': 7}[self.kind]
 
     @property
     def prime_bank(self):
-        return self.request_bank ^ int(self.split)
+        return self.request_bank ^ (4 if self.remote else int(self.split))
 
     def base(self):
-        if self not in LAYOUTS.values():
+        if self not in LAYOUTS.values() and self not in EXPANSION.values():
             raise ValueError('unknown bank layout')
         # Both request banks target the lower scratch line at offset 0xc40.
         return cw.Layout(cw.A, self.offset, self.conflict, 0)
@@ -52,8 +55,12 @@ LAYOUTS = {f'cb-{kind}{offset}-{state}': Phase(kind, offset, state != 'hot', sta
            for kind in 'ab' for state in ('hot', 'same', 'split') for offset in (0, 8)}
 
 
+EXPANSION = {f'ce-{kind}0-{state}': Phase(kind, 0, state != 'hot', state == 'split', state == 'remote')
+             for kind in 'xy' for state in ('hot', 'same', 'split', 'remote')}
+
+
 def reference(layout):
-    if layout not in LAYOUTS.values():
+    if layout not in LAYOUTS.values() and layout not in EXPANSION.values():
         raise ValueError('unknown bank layout')
     return cq.Phase('a', layout.offset, layout.conflict)
 
@@ -61,8 +68,12 @@ def reference(layout):
 def expected(layout):
     """Independently encode the two base selections and retain the entire timed tail."""
     words = list(cw.BLOCK.unpack(cq.expected(reference(layout))))
-    request = 0x20 if layout.kind == 'a' else 0x30
-    prime = 0x50 - request if layout.split else request
+    request = {'a': 0x20, 'b': 0x30, 'x': 0x60, 'y': 0x70}[layout.kind]
+    prime = request
+    if layout.split:
+        prime = {'a': 0x30, 'b': 0x20, 'x': 0x70, 'y': 0x60}[layout.kind]
+    if layout.remote:
+        prime = {'x': 0x20, 'y': 0x30}[layout.kind]
     words[:20] = [
         0x3c058000 | request, 0x3c08a000 | request, 0x3c0f8000 | prime,
         0xbcb10c40, 0xbdf12c40, 0x3c0fa000 | prime,
@@ -132,11 +143,15 @@ def plan():
 
 def inventory():
     data = pinned(restore.TABLES/'critical-bank.csv', plan()['inventory_sha256'])
+    return validate(data, LAYOUTS)
+
+
+def validate(data, layouts):
     result = {row['layout']: row for row in data}
     hashes = {row[k] for row in data for k in ('rom_sha256', 'silent_sha256')}
-    if list(result) != list(LAYOUTS) or len(result) != len(data) or len(hashes) != 2*len(data):
+    if list(result) != list(layouts) or len(result) != len(data) or len(hashes) != 2*len(data):
         raise ValueError('invalid critical bank inventory')
-    for name, layout in LAYOUTS.items():
+    for name, layout in layouts.items():
         p = layout.parameters()
         row = result[name]
         for key in ('prime', 'request', 'other'):
@@ -148,11 +163,11 @@ def inventory():
     return result
 
 
-def images(k4, output):
+def images(k4, output, layouts=LAYOUTS, table=inventory):
     bases = restore.controls(k4)
     output.mkdir()
-    for name, row in inventory().items():
-        layout = LAYOUTS[name]
+    for name, row in table().items():
+        layout = layouts[name]
         words = assemble(layout)
         (output/name).mkdir()
         for profile, key in zip(restore.PROFILES, ('rom_sha256', 'silent_sha256')):
@@ -162,8 +177,8 @@ def images(k4, output):
             (output/name/(profile+'.z64')).write_bytes(rom)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(layouts=LAYOUTS, table=inventory, description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
     sub = parser.add_subparsers(dest='command', required=True)
     builder = sub.add_parser('build')
     builder.add_argument('k4', type=Path)
@@ -174,15 +189,15 @@ def main():
     checker.add_argument('--pipeline', action='store_true')
     args = parser.parse_args()
     if args.command == 'build':
-        images(args.k4, args.output)
+        images(args.k4, args.output, layouts, table)
         return
     runner = args.runner.resolve()
     digest = sha256(runner.read_bytes()).hexdigest()
-    for name, row in inventory().items():
+    for name, row in table().items():
         records = [replay(runner, args.images/name/(profile+'.z64'), row[key],
                           args.pipeline, i == 1, warm=True)
                    for i, (profile, key) in enumerate(zip(restore.PROFILES, ('rom_sha256', 'silent_sha256')))]
-        result = inspect(LAYOUTS[name], records, args.pipeline)
+        result = inspect(layouts[name], records, args.pipeline)
         print(json.dumps(dict(result, layout=name, pipeline=args.pipeline, runner_sha256=digest)),
               flush=True)
 
