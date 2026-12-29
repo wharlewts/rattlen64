@@ -1,0 +1,340 @@
+{
+ "next_advance": {
+  "profile": "next_advance",
+  "domain": "I_boot",
+  "memory_bytes": 8388608,
+  "controller_inputs": "none",
+  "reset": "warm",
+  "pipeline": true,
+  "max_steps": 50000000,
+  "rom_sha256": "7344449991cbb5a14383573e4aae88b7772633de68e86f1a9255ccf49de160b2",
+  "runner_sha256": "0c6cf5446ea83139a7c71c04b7873d34874e274f2a83a0743cdc74733e0ad4ea",
+  "steps": 2473129,
+  "primer_steps": 2473193,
+  "valid": true,
+  "failed_cases": [],
+  "words": [
+   1094997553,
+   0,
+   0,
+   0,
+   0,
+   2818304,
+   1,
+   2818304,
+   1,
+   4096,
+   2,
+   2818304,
+   4951,
+   9320,
+   0,
+   2818304,
+   0,
+   0,
+   2818304,
+   2818304,
+   0,
+   0,
+   3014592,
+   1,
+   3014592,
+   1,
+   4096,
+   2,
+   3014592,
+   4951,
+   9320,
+   0,
+   3014592,
+   0,
+   0,
+   3014592,
+   3014592,
+   0,
+   0,
+   3213248,
+   1,
+   3213248,
+   1,
+   4096,
+   2,
+   3213248,
+   4951,
+   9320,
+   0,
+   3213248,
+   0,
+   0,
+   3213248,
+   3213248,
+   0,
+   0,
+   2637888,
+   1,
+   2637888,
+   1,
+   4096,
+   2,
+   2637888,
+   4951,
+   9320,
+   0,
+   2637888,
+   0,
+   0,
+   2637888,
+   2637888,
+   2577536,
+   0,
+   0
+  ],
+  "trials": [
+   {
+    "case": 2831,
+    "base": 2818304,
+    "controls": true,
+    "bracket": "busy",
+    "early": 2818304,
+    "offsets": {
+     "complete": 0,
+     "late": 0,
+     "ack": 0,
+     "delayed": 0
+    }
+   },
+   {
+    "case": 2832,
+    "base": 3014592,
+    "controls": true,
+    "bracket": "busy",
+    "early": 3014592,
+    "offsets": {
+     "complete": 0,
+     "late": 0,
+     "ack": 0,
+     "delayed": 0
+    }
+   },
+   {
+    "case": 2833,
+    "base": 3213248,
+    "controls": true,
+    "bracket": "busy",
+    "early": 3213248,
+    "offsets": {
+     "complete": 0,
+     "late": 0,
+     "ack": 0,
+     "delayed": 0
+    }
+   },
+   {
+    "case": 2834,
+    "base": 2637888,
+    "controls": true,
+    "bracket": "busy",
+    "early": 2637888,
+    "offsets": {
+     "complete": 0,
+     "late": 0,
+     "ack": 0,
+     "delayed": 0
+    }
+   }
+  ],
+  "differences": {
+   "base": {
+    "complete": 0,
+    "late": 0,
+    "ack": 0,
+    "delayed": 0
+   },
+   "last_beat": {
+    "complete": 4,
+    "late": 4,
+    "ack": 4,
+    "delayed": 4
+   },
+   "end": {
+    "complete": 4,
+    "late": 4,
+    "ack": 4,
+    "delayed": 4
+   }
+  },
+  "matches": [
+   "base"
+  ],
+  "unresolved_transfers": 4
+ },
+ "next_advance-silent": {
+  "profile": "next_advance-silent",
+  "domain": "I_boot",
+  "memory_bytes": 8388608,
+  "controller_inputs": "none",
+  "reset": "warm",
+  "pipeline": true,
+  "max_steps": 50000000,
+  "rom_sha256": "cc80a711bf27133e6a380dbd93bf801a32df3a7d7b7431d307bc1e1d60fec563",
+  "runner_sha256": "0c6cf5446ea83139a7c71c04b7873d34874e274f2a83a0743cdc74733e0ad4ea",
+  "steps": 406325,
+  "primer_steps": 406430,
+  "valid": true,
+  "failed_cases": [],
+  "words": [
+   1094997553,
+   0,
+   0,
+   0,
+   0,
+   2818304,
+   1,
+   2818304,
+   1,
+   4096,
+   2,
+   2818304,
+   4951,
+   9320,
+   0,
+   2818304,
+   0,
+   0,
+   2818304,
+   2818304,
+   0,
+   0,
+   3014592,
+   1,
+   3014592,
+   1,
+   4096,
+   2,
+   3014592,
+   4951,
+   9320,
+   0,
+   3014592,
+   0,
+   0,
+   3014592,
+   3014592,
+   0,
+   0,
+   3213248,
+   1,
+   3213248,
+   1,
+   4096,
+   2,
+   3213248,
+   4951,
+   9320,
+   0,
+   3213248,
+   0,
+   0,
+   3213248,
+   3213248,
+   0,
+   0,
+   2637888,
+   1,
+   2637888,
+   1,
+   4096,
+   2,
+   2637888,
+   4951,
+   9320,
+   0,
+   2637888,
+   0,
+   0,
+   2637888,
+   2637888,
+   2577536,
+   0,
+   0
+  ],
+  "trials": [
+   {
+    "case": 2831,
+    "base": 2818304,
+    "controls": true,
+    "bracket": "busy",
+    "early": 2818304,
+    "offsets": {
+     "complete": 0,
+     "late": 0,
+     "ack": 0,
+     "delayed": 0
+    }
+   },
+   {
+    "case": 2832,
+    "base": 3014592,
+    "controls": true,
+    "bracket": "busy",
+    "early": 3014592,
+    "offsets": {
+     "complete": 0,
+     "late": 0,
+     "ack": 0,
+     "delayed": 0
+    }
+   },
+   {
+    "case": 2833,
+    "base": 3213248,
+    "controls": true,
+    "bracket": "busy",
+    "early": 3213248,
+    "offsets": {
+     "complete": 0,
+     "late": 0,
+     "ack": 0,
+     "delayed": 0
+    }
+   },
+   {
+    "case": 2834,
+    "base": 2637888,
+    "controls": true,
+    "bracket": "busy",
+    "early": 2637888,
+    "offsets": {
+     "complete": 0,
+     "late": 0,
+     "ack": 0,
+     "delayed": 0
+    }
+   }
+  ],
+  "differences": {
+   "base": {
+    "complete": 0,
+    "late": 0,
+    "ack": 0,
+    "delayed": 0
+   },
+   "last_beat": {
+    "complete": 4,
+    "late": 4,
+    "ack": 4,
+    "delayed": 4
+   },
+   "end": {
+    "complete": 4,
+    "late": 4,
+    "ack": 4,
+    "delayed": 4
+   }
+  },
+  "matches": [
+   "base"
+  ],
+  "unresolved_transfers": 4
+ }
+}

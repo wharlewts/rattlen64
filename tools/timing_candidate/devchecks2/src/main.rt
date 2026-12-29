@@ -1,0 +1,186 @@
+//! I_synthetic, empty ROM, NTSC 4 MiB, no controller or CPU instructions.
+//! Each path uses <= 384 direct DP service edges or 4097 AI PClocks.
+//! Both timing hypotheses UNPINNED, no silicon claim or proof axioms.
+//! https://n64brew.dev/wiki/Reality_Display_Processor/Interface
+//! https://n64brew.dev/wiki/Audio_Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::rdp_ops::{rdp_read_mmio_n64, rdp_write_mmio_n64, tick_rdp};
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_vi_ai::Ai;
+
+fn start_dp(base: u32, bytes: u32) -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0x8000_0000);
+    p.pipeline_timing = true;
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    // One complete SyncPipe prefix, four-word triangle, one SyncFull suffix.
+    // A replay from START after an END extension repeats the prefix.
+    n.bus.write_u64(base, 0x2700_0000_0000_0000);
+    n.bus.write_u64(base.wrapping_add(8), 0x0800_0000_0000_0000);
+    for i in 2u32..5 { n.bus.write_u64(base.wrapping_add(i << 3), 0); }
+    n.bus.write_u64(base.wrapping_add(40), 0x2900_0000_0000_0000);
+    rdp_write_mmio_n64(&mut n, 0, base);
+    rdp_write_mmio_n64(&mut n, 4, base.wrapping_add(bytes));
+    n
+}
+
+fn advance_dp(n: &mut N64) {
+    for _i in 0u32..64 { tick_rdp(n); }
+}
+
+fn mirrors(n: &N64) -> bool {
+    for i in 0u32..8 {
+        let mmio = rdp_read_mmio_n64(n, i << 2);
+        if n.rsp.cop0[i.wrapping_add(8) as usize] != mmio { return false; }
+    }
+    n.bus.dp.start == n.rdp.start && n.bus.dp.end == n.rdp.end
+        && n.bus.dp.current == n.rdp.current && n.bus.dp.status == n.rdp.read_status()
+        && n.bus.dp.clock == n.rdp.clock && n.bus.dp.bufbusy == n.rdp.bufbusy
+        && n.bus.dp.pipebusy == n.rdp.pipebusy && n.bus.dp.tmem == n.rdp.tmem
+}
+
+fn same_dp(a: &N64, b: &N64) -> bool {
+    for i in 0u32..8 {
+        if rdp_read_mmio_n64(a, i << 2) != rdp_read_mmio_n64(b, i << 2) { return false; }
+    }
+    mirrors(a) && mirrors(b) && a.rdp.commands_executed == b.rdp.commands_executed
+        && a.rdp.triangles_count == b.rdp.triangles_count && a.dp_sync_count == b.dp_sync_count
+        && a.rdp.sync_pipe_count == b.rdp.sync_pipe_count && a.rdp.sync_full_count == b.rdp.sync_full_count
+        && a.rdp.sync_full_irq == b.rdp.sync_full_irq && a.bus.mi.intr == b.bus.mi.intr
+}
+
+fn partial(n: &N64, base: u32) -> bool {
+    n.rdp.current == base.wrapping_add(8) && n.rdp.commands_executed == 1
+        && n.rdp.sync_pipe_count == 1 && n.rdp.triangles_count == 0
+        && n.dp_sync_count == 0 && n.bus.mi.intr & 32 == 0 && !n.rdp.sync_full_irq
+        && !n.rdp.dma_busy && n.rdp.cbuf_ready && n.rdp.cmd_busy && mirrors(n)
+}
+
+fn dp_case(base: u32, bytes: u32, extend_frozen: bool) -> bool {
+    let mut reference = start_dp(base, 48);
+    let mut n = start_dp(base, bytes);
+    let mut peer = start_dp(base, bytes);
+    advance_dp(&mut reference);
+    advance_dp(&mut n);
+    advance_dp(&mut peer);
+    let ready = partial(&n, base) && same_dp(&peer, &n);
+    let div = n.rdp_tick_div;
+    advance_dp(&mut n);
+    let idle = same_dp(&peer, &n) && n.rdp_tick_div == div;
+    rdp_write_mmio_n64(&mut n, 12, 8); // SET_FREEZE
+    rdp_write_mmio_n64(&mut peer, 12, 8);
+    if extend_frozen {
+        rdp_write_mmio_n64(&mut n, 4, base.wrapping_add(48));
+        rdp_write_mmio_n64(&mut peer, 4, base.wrapping_add(48));
+    }
+    advance_dp(&mut n);
+    let frozen = n.rdp.freeze && same_dp(&n, &peer) && n.rdp_tick_div == peer.rdp_tick_div
+        && n.rdp.current == base.wrapping_add(8) && n.dp_sync_count == 0;
+    rdp_write_mmio_n64(&mut n, 12, 4); // CLR_FREEZE
+    let mut waiting = true;
+    if !extend_frozen {
+        advance_dp(&mut n);
+        waiting = !n.rdp.freeze && partial(&n, base);
+        rdp_write_mmio_n64(&mut n, 4, base.wrapping_add(48));
+    }
+    advance_dp(&mut n);
+    let resumed = same_dp(&reference, &n) && n.rdp.current == base.wrapping_add(48)
+        && n.rdp.commands_executed == 3 && n.rdp.triangles_count == 1
+        && n.rdp.sync_pipe_count == 1 && n.dp_sync_count == 1 && n.bus.mi.intr & 32 != 0;
+    advance_dp(&mut n);
+    let once = same_dp(&reference, &n);
+    println!("DP base={} bytes={} extend_frozen={} ready={} idle={} freeze={} waiting={} resumed={} once={}",
+             base, bytes, extend_frozen, ready, idle, frozen, waiting, resumed, once);
+    ready && idle && frozen && waiting && resumed && once
+}
+
+fn setup_ai(base: u32, rate: u32, tail: u32) -> Ai {
+    let mut a = Ai::new();
+    a.write_mmio(16, rate);
+    a.write_mmio(20, 13);
+    a.write_mmio(0, base);
+    a.write_mmio(4, 16);
+    a.write_mmio(0, base.wrapping_add(0x218));
+    a.write_mmio(4, tail);
+    a.write_mmio(8, 1);
+    a.write_mmio(12, 0); // Clear initial enqueue so only promotion raises IRQ.
+    a
+}
+
+fn same_ai(a: &Ai, b: &Ai) -> bool {
+    a.next_addr == b.next_addr && a.fifo_count == b.fifo_count
+        && a.fifo_addr[0] == b.fifo_addr[0] && a.fifo_addr[1] == b.fifo_addr[1]
+        && a.fifo_len[0] == b.fifo_len[0] && a.fifo_len[1] == b.fifo_len[1]
+        && a.dma_enabled == b.dma_enabled && a.dacrate == b.dacrate && a.bitrate == b.bitrate
+        && a.ai_irq == b.ai_irq && a.cycle_accum == b.cycle_accum
+        && a.bytes_consumed == b.bytes_consumed && a.buffers_completed == b.buffers_completed
+        && a.prefetch_bytes == b.prefetch_bytes && a.prefetch_timer == b.prefetch_timer
+        && a.read_status() == b.read_status()
+}
+
+fn ai_case(base: u32, rate: u32, tail: u32, clocks: u32) -> bool {
+    let mut batch = setup_ai(base, rate, tail);
+    let mut single = setup_ai(base, rate, tail);
+    let mut split = setup_ai(base, rate, tail);
+    let batch_irq = batch.step_ai_timed(clocks);
+    let mut single_irq = false;
+    for _i in 0u32..clocks {
+        if single.step_ai_timed(1) { single_irq = true; }
+    }
+    let first = clocks / 3;
+    let a = split.step_ai_timed(first);
+    let b = split.step_ai_timed(0);
+    let c = split.step_ai_timed(clocks.wrapping_sub(first));
+    let same = same_ai(&single, &batch) && same_ai(&single, &split);
+    let irq = !b && batch_irq == single_irq && single_irq == (a || c)
+        && single_irq == single.ai_irq;
+    let accounted = single.bytes_consumed.wrapping_add(single.prefetch_bytes as u64)
+        .wrapping_add(single.fifo_len[0] as u64).wrapping_add(single.fifo_len[1] as u64);
+    let mut control = accounted == 16u64.wrapping_add(tail as u64);
+    if clocks == 4096 {
+        let completed = if tail == 0 { 1u64 } else { 2u64 };
+        control = control && single_irq && single.fifo_count == 0 && single.prefetch_bytes == 0
+            && single.bytes_consumed == accounted && single.buffers_completed == completed;
+    }
+    let ca = batch.take_irq();
+    let cb = single.take_irq();
+    let cc = split.take_irq();
+    let clear = ca == single_irq && cb == ca && cc == ca && !batch.ai_irq && !single.ai_irq && !split.ai_irq;
+    let da = batch.step_ai_timed(1);
+    let db = single.step_ai_timed(1);
+    let dc = split.step_ai_timed(1);
+    let next = da == db && db == dc && same_ai(&single, &batch) && same_ai(&single, &split);
+    let pass = same && irq && control && clear && next;
+    if !pass {
+        println!("AI base={} rate={} tail={} clocks={} same={} irq={} control={} clear={} next={}",
+                 base, rate, tail, clocks, same, irq, control, clear, next);
+    }
+    pass
+}
+
+fn ai_sweep(base: u32, rate: u32, tail: u32) -> bool {
+    let horizons = [0u32, 1, 37, 38, 39, 75, 76, 77, 114, 153, 231, 512, 4096];
+    let mut ok = true;
+    for i in 0usize..13 {
+        if !ai_case(base, rate, tail, horizons[i]) { ok = false; }
+    }
+    println!("AI base={} rate={} tail={} pass={}", base, rate, tail, ok);
+    ok
+}
+
+fn main() {
+    let a = dp_case(0x3000, 16, false);
+    let b = dp_case(0x000F_FFF8, 24, true);
+    let c = dp_case(0x003F_FFD0, 32, false);
+    let d = dp_case(0x1FF8, 16, true);
+    let e = ai_sweep(0x4000, 18, 24);
+    let f = ai_sweep(0x00FF_FFF8, 0, 16);
+    let g = ai_sweep(0x0020_00B8, 62, 40);
+    let h = ai_sweep(0x0000_0000, 18, 0);
+    if a && b && c && d && e && f && g && h {
+        println!("DEVCHECKS2 ALL 8/8 PASSED");
+    } else {
+        println!("DEVCHECKS2 FAILED");
+    }
+}
