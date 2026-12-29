@@ -1,0 +1,232 @@
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -510,6 +510,7 @@
+         ensures { result.controller_poll_count ≡ 0 × result.dp_sync_count ≡ 0 × result.pif_joybus_armed ≡ false }
+         ensures { result.bus.pif_ram ≡ result.pif.ram × result.power_on ≡ power_on }
+         ensures { result.rsp.pipeline_timing ≡ true }
++        ensures { result.dp_depth ≡ 0 × result.dp_age ≡ 0 × result.dp_bits ≡ 0 × result.rdp_tick_div ≡ 0 }
+     {
+         let mut bus = init_bus(rom, power_on);
+         let pif = Pif::with_cic_6102_boot();
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -7,6 +7,7 @@
+ //! - `N64_MiSTer/rtl/{RDP.vhd, RDP_command.vhd}`
+ #![dialect(Rust)]
+
++ghost { from Prim.Native.Nat use bit_and, bit_or };
+ use crate::N64;
+ use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
+ use rattlen64_rdp::{
+@@ -16,6 +17,7 @@
+ /// Mirror `n64.rdp` DP MMIO state into `n64.bus.dp` and `n64.rsp.cop0[8..16]`.
+ pub fn sync_rdp_mirrors(n64: &mut N64)
+     ensures { n64.new.rdp ≡ n64.old.rdp }
++    ensures { n64.new.bus.mi ≡ n64.old.bus.mi × n64.new.dp_sync_count ≡ n64.old.dp_sync_count }
+     ensures {
+         n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
+         n64.new.dp_bits ≡ n64.old.dp_bits × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div
+@@ -69,7 +71,12 @@
+
+ // Opaque, full coverage selects the nearer fragment or the clear value.
+ // Quantization rounds stored Z down. Compare before updating either image.
+-fn primitive_visible(n64: &mut N64, idx: u32) -> bool {
++fn primitive_visible(n64: &mut N64, idx: u32) -> bool
++    ensures {
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
++        n64.new.dp_bits ≡ n64.old.dp_bits
++    }
++{
+     let modes = n64.rdp.other_modes;
+     if modes & 0x30 == 0 { return true; }
+     let addr = n64.rdp.depth_image_addr.wrapping_add(idx << 1);
+@@ -99,7 +106,12 @@
+ }
+
+ /// Write a single pixel inside `FillRectangle` to `bus.rdram` (16-bit RGBA5551 or 32-bit RGBA8888).
+-fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool) {
++fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
++    ensures {
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
++        n64.new.dp_bits ≡ n64.old.dp_bits
++    }
++{
+     let fb_addr = n64.rdp.color_image_addr;
+     let fb_w = (n64.rdp.color_image_width as u32).wrapping_add(1);
+     let fb_size = n64.rdp.color_image_size;
+@@ -125,7 +137,12 @@
+ }
+
+ /// Execute RDP `FillRectangle` (`0x36`) pixel fills into `bus.rdram`.
+-fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64) {
++fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
++    ensures {
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
++        n64.new.dp_bits ≡ n64.old.dp_bits
++    }
++{
+     let xh = (((cmd >> 44) & 0x0FFF) as u32) >> 2;
+     let yh = (((cmd >> 32) & 0x0FFF) as u32) >> 2;
+     let xl = (((cmd >> 12) & 0x0FFF) as u32) >> 2;
+@@ -171,7 +188,12 @@
+ // eight staggered positions. CVG_DST_ZAP makes a repeated write of
+ // the same forced blend color idempotent. See docs/window31.md and
+ // https://n64brew.dev/wiki/Reality_Display_Processor
+-fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32) {
++fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32)
++    ensures {
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
++        n64.new.dp_bits ≡ n64.old.dp_bits
++    }
++{
+     let aa = n64.rdp.other_modes & 8 != 0;
+     if !aa && y & 3 != 0 { return; }
+     let clip = (n64.rdp.scissor_xh as i32).wrapping_add(3) & !3;
+@@ -196,7 +218,12 @@
+     }
+ }
+
+-fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64) {
++fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
++    ensures {
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
++        n64.new.dp_bits ≡ n64.old.dp_bits
++    }
++{
+     let m = n64.rdp.other_modes;
+     if !opaque_blend_rect(m & !8) || m & 0x330 != 0x200 || n64.rdp.color_image_format != 0 { return; }
+     let color = rect_color(n64.rdp.blend_color, n64.rdp.color_image_size);
+@@ -272,7 +299,34 @@
+ const CAPACITY: u8 = 26;
+ const SERVICE: u8 = 42;
+
+-fn retire_sync(n64: &mut N64) {
++fn retire_sync(n64: &mut N64)
++    ensures { n64.old.dp_depth ≡ 0 → n64.new ≡ n64.old }
++    ensures { n64.new.dp_depth ≤ n64.old.dp_depth }
++    ensures { n64.old.dp_age < 42 → n64.new.dp_age < 42 }
++    ensures {
++        n64.old.dp_depth ≢ 0 → n64.old.dp_age < 41 →
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_bits ≡ n64.old.dp_bits ×
++        n64.new.dp_age ≡ n64.old.dp_age + 1 × n64.new.bus.mi ≡ n64.old.bus.mi ×
++        n64.new.dp_sync_count ≡ n64.old.dp_sync_count
++    }
++    ensures {
++        n64.old.dp_depth ≢ 0 → n64.old.dp_age ≡ 41 →
++        n64.new.dp_depth + 1 ≡ n64.old.dp_depth × n64.new.dp_age ≡ 0 ×
++        n64.new.dp_bits ≡ n64.old.dp_bits / 2
++    }
++    ensures {
++        n64.old.dp_depth ≢ 0 → n64.old.dp_age ≡ 41 → bit_and n64.old.dp_bits 1 ≡ 0 →
++        n64.new.bus.mi ≡ n64.old.bus.mi × n64.new.dp_sync_count ≡ n64.old.dp_sync_count ×
++        n64.new.rdp.sync_pipe_count ≡ (n64.old.rdp.sync_pipe_count + 1) % 18446744073709551616
++    }
++    ensures {
++        n64.old.dp_depth ≢ 0 → n64.old.dp_age ≡ 41 → bit_and n64.old.dp_bits 1 ≢ 0 →
++        n64.new.bus.mi.intr ≡ (bit_or n64.old.bus.mi.intr 32) % 64 ×
++        n64.new.bus.mi.mask ≡ n64.old.bus.mi.mask × n64.new.rdp.sync_full_irq ≡ false ×
++        n64.new.dp_sync_count ≡ (n64.old.dp_sync_count + 1) % 18446744073709551616 ×
++        n64.new.rdp.sync_full_count ≡ (n64.old.rdp.sync_full_count + 1) % 18446744073709551616
++    }
++{
+     if n64.dp_depth == 0 { return; }
+     n64.dp_age = n64.dp_age.wrapping_add(1);
+     if n64.dp_age < SERVICE { return; }
+@@ -311,7 +365,14 @@
+     kind == 0x27 || kind == 0x29
+ }
+
+-fn fetch_sync(n64: &mut N64, cur: u32, end: u32, prior: u8, first: u8) {
++fn fetch_sync(n64: &mut N64, cur: u32, end: u32, prior: u8, first: u8)
++    ensures { n64.new.dp_age ≡ n64.old.dp_age }
++    ensures { n64.new.bus.mi ≡ n64.old.bus.mi × n64.new.dp_sync_count ≡ n64.old.dp_sync_count }
++    ensures { n64.old.dp_depth ≤ prior → prior ≤ 26 → n64.new.dp_depth ≤ 26 }
++    ensures { n64.old.dp_depth ≤ prior → prior ≤ 26 → n64.old.dp_depth ≤ n64.new.dp_depth }
++    ensures { n64.new.dp_depth ≤ n64.old.dp_depth + 2 }
++    ensures { prior ≡ 26 → n64.new ≡ n64.old }
++{
+     let next = cur.wrapping_add(8);
+     let second = if next < end { sync_kind(n64, next) } else { 0 };
+     let batch: u8 = if is_sync(second) { 2 } else { 1 };
+@@ -330,6 +391,27 @@
+ /// Advance one RCP clock. A slot freed this tick is available next tick.
+ pub fn tick_rdp(n64: &mut N64)
+     ensures { n64.old.rdp.freeze ≡ true → n64.new ≡ n64.old }
++    ensures { n64.old.dp_depth ≤ 26 → n64.new.dp_depth ≤ 26 }
++    ensures { n64.old.dp_age < 42 → n64.new.dp_age < 42 }
++    ensures {
++        n64.old.dp_depth ≢ 0 → n64.old.dp_age < 41 →
++        n64.new.bus.mi ≡ n64.old.bus.mi × n64.new.dp_sync_count ≡ n64.old.dp_sync_count
++    }
++    ensures {
++        n64.old.dp_depth ≢ 0 → n64.old.dp_age ≡ 41 → bit_and n64.old.dp_bits 1 ≡ 0 →
++        n64.new.bus.mi ≡ n64.old.bus.mi × n64.new.dp_sync_count ≡ n64.old.dp_sync_count
++    }
++    ensures {
++        n64.old.rdp.freeze ≡ false → n64.old.dp_depth ≢ 0 → n64.old.dp_age ≡ 41 →
++        bit_and n64.old.dp_bits 1 ≢ 0 →
++        n64.new.bus.mi.intr ≡ (bit_or n64.old.bus.mi.intr 32) % 64 ×
++        n64.new.bus.mi.mask ≡ n64.old.bus.mi.mask ×
++        n64.new.dp_sync_count ≡ (n64.old.dp_sync_count + 1) % 18446744073709551616
++    }
++    ensures {
++        n64.old.rdp.freeze ≡ false → n64.old.dp_depth ≡ 26 → n64.old.dp_age ≡ 41 →
++        n64.new.dp_depth ≡ 25 × n64.new.dp_age ≡ 0 × n64.new.dp_bits ≡ n64.old.dp_bits / 2
++    }
+ {
+     if n64.rdp.freeze { return; }
+     let prior = n64.dp_depth;
+@@ -362,7 +444,12 @@
+     }
+ }
+
+-fn tick_other(n64: &mut N64) {
++fn tick_other(n64: &mut N64)
++    ensures {
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
++        n64.new.dp_bits ≡ n64.old.dp_bits
++    }
++{
+     n64.rdp_tick_div = n64.rdp_tick_div.wrapping_add(1);
+     if (n64.rdp_tick_div & 1) != 0 {
+         return;
+--- a/crates/n64/proofs/Invariants.antt
++++ b/crates/n64/proofs/Invariants.antt
+@@ -1,7 +1,8 @@
+ from RattleGenerated.Prelude use ThisTarget
+ mod invariants ⦃this_target : ThisTarget⦄ where
+
+-from Rattle.rattlen64_n64.crate.given use load_ipl3_image-given
++from Rattle.rattlen64_n64.crate.given use load_ipl3_image-given,
++    rdp_ops-rdp_exec_fill_rect-given, rdp_ops-zap_span-given, rdp_ops-unshaded_triangle-given
+ from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+ from native.List use get_elem?, length
+ from std.Path use ◌≡◌
+@@ -16,3 +17,27 @@
+       × ((i : ℕ) → now.phys_base + now.args.max_copy ≤ 18446744073709551616 → i < now.phys_base →
+           get_elem? now.bus.old.rdram i ≡ get_elem? now.args.bus.old.rdram i);
+ }
++
++abbrev pub rdp_ops-rdp_exec_fill_rect {𝓁} : rdp_ops-rdp_exec_fill_rect-given {𝓁, _}
++rdp_ops-rdp_exec_fill_rect = record {
++  loop-y = λ now. now.n64.old.dp_depth ≡ now.args.n64.old.dp_depth
++      × now.n64.old.dp_age ≡ now.args.n64.old.dp_age
++      × now.n64.old.dp_bits ≡ now.args.n64.old.dp_bits;
++  loop-x = λ now. now.n64.old.dp_depth ≡ now.args.n64.old.dp_depth
++      × now.n64.old.dp_age ≡ now.args.n64.old.dp_age
++      × now.n64.old.dp_bits ≡ now.args.n64.old.dp_bits;
++}
++
++abbrev pub rdp_ops-zap_span {𝓁} : rdp_ops-zap_span-given {𝓁, _}
++rdp_ops-zap_span = record {
++  loop-x = λ now. now.n64.old.dp_depth ≡ now.args.n64.old.dp_depth
++      × now.n64.old.dp_age ≡ now.args.n64.old.dp_age
++      × now.n64.old.dp_bits ≡ now.args.n64.old.dp_bits;
++}
++
++abbrev pub rdp_ops-unshaded_triangle {𝓁} : rdp_ops-unshaded_triangle-given {𝓁, _}
++rdp_ops-unshaded_triangle = record {
++  loop-row = λ now. now.n64.old.dp_depth ≡ now.args.n64.old.dp_depth
++      × now.n64.old.dp_age ≡ now.args.n64.old.dp_age
++      × now.n64.old.dp_bits ≡ now.args.n64.old.dp_bits;
++}

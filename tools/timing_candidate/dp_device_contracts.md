@@ -30,7 +30,7 @@ The [recorded run](dp_device_contracts.json) passed the baseline and
 rejected all six directed faults in their expected functions, with zero
 unresolved cases in the development prover. Each edit was checked
 separately on tree
-`2b2ca02bfede8d99678e8c7ed63d594d877b57efe528cbe9d3575b64da2b92e5`.
+`a406540753ded8384623aff834b936d32563dd6e38b3be34f4e0420a865505e1`.
 
 ## Replay
 

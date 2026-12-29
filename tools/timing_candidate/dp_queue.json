@@ -1,0 +1,41 @@
+{
+  "tree": "dbe2048d62f5cc0b28562a5e23dce3d3c50d5ffe299026e5e4d432f0ec29e517",
+  "cases": [
+    {
+      "case": "baseline",
+      "source_sha256": "31057c7ab5dfe5330033a5ff15acb2ca82b033aa928022bd4fe4262c64e17925",
+      "verdict": "proved",
+      "target": "rattlen64_n64"
+    },
+    {
+      "case": "wrong-head",
+      "source_sha256": "56ed1bfb51f9485810ddb8b7f763e17c26479ef4555313b0c267a9660ebc1a39",
+      "verdict": "killed",
+      "target": "rdp_ops-retire_sync"
+    },
+    {
+      "case": "skip-command",
+      "source_sha256": "2f495ecc67f12ed0195e810b070f640c7abb133a56bb3812972df827ebe1f96a",
+      "verdict": "killed",
+      "target": "rdp_ops-retire_sync"
+    },
+    {
+      "case": "double-age",
+      "source_sha256": "a0874646017b8ebf2e85619f667d82d2c7b4531f865d268c8c36f153ba4cb709",
+      "verdict": "killed",
+      "target": "rdp_ops-retire_sync"
+    },
+    {
+      "case": "exceed-capacity",
+      "source_sha256": "5ed2d6363611ddcbab78581ddf2a50ec21c8f67f0d2d8067cd18d0c4394a3e30",
+      "verdict": "killed",
+      "target": "rdp_ops-fetch_sync"
+    },
+    {
+      "case": "reuse-slot",
+      "source_sha256": "616e59ef33c3ecd95a9dbdacf1f649c60de7f32584fcdfb896c82435b3a62aa1",
+      "verdict": "killed",
+      "target": "rdp_ops-tick_rdp"
+    }
+  ]
+}

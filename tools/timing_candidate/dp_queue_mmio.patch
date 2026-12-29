@@ -1,0 +1,63 @@
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -254,7 +254,12 @@
+
+ /// Drain all complete queued RDP commands from `[rdp.current, rdp.end)` (bounded for totality),
+ /// executing `FillRectangle` pixel fills and raising `MI_INTR_DP` on `SyncFull` (`0x29`).
+-pub fn rdp_run_commands(n64: &mut N64) {
++pub fn rdp_run_commands(n64: &mut N64)
++    ensures {
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
++        n64.new.dp_bits ≡ n64.old.dp_bits
++    }
++{
+     if n64.rdp.freeze {
+         sync_rdp_mirrors(n64);
+         return;
+@@ -302,6 +307,7 @@
+ fn retire_sync(n64: &mut N64)
+     ensures { n64.old.dp_depth ≡ 0 → n64.new ≡ n64.old }
+     ensures { n64.new.dp_depth ≤ n64.old.dp_depth }
++    ensures { n64.old.dp_depth ≢ 0 → n64.new.dp_depth ≡ 0 → n64.new.dp_age ≡ 0 }
+     ensures { n64.old.dp_age < 42 → n64.new.dp_age < 42 }
+     ensures {
+         n64.old.dp_depth ≢ 0 → n64.old.dp_age < 41 →
+@@ -392,6 +398,8 @@
+ pub fn tick_rdp(n64: &mut N64)
+     ensures { n64.old.rdp.freeze ≡ true → n64.new ≡ n64.old }
+     ensures { n64.old.dp_depth ≤ 26 → n64.new.dp_depth ≤ 26 }
++    ensures { n64.old.dp_depth ≡ 0 → n64.old.dp_age ≡ 0 → n64.new.dp_age ≡ 0 }
++    ensures { n64.old.dp_depth ≢ 0 → n64.old.dp_depth ≤ 26 → n64.new.dp_depth ≡ 0 → n64.new.dp_age ≡ 0 }
+     ensures { n64.old.dp_age < 42 → n64.new.dp_age < 42 }
+     ensures {
+         n64.old.dp_depth ≢ 0 → n64.old.dp_age < 41 →
+@@ -504,6 +512,7 @@
+
+ /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
+ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
++    ensures { n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age × n64.new.dp_bits ≡ n64.old.dp_bits }
+     ensures { offset ≡ 4 → n64.old.dp_depth ≢ 0 → n64.old.rdp.start_valid ≡ true → n64.new.rdp_tick_div ≡ 0 × n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age × n64.new.dp_bits ≡ n64.old.dp_bits }
+     ensures { offset ≡ 4 → n64.old.dp_depth ≢ 0 → n64.old.power_on.pipeline_timing ≡ true → n64.old.rdp.start_valid ≡ false → n64.old.rdp.freeze ≡ false → ((val / 8) % 2097152) * 8 ≡ n64.old.rdp.end → n64.new.rdp ≡ n64.old.rdp × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div × n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age × n64.new.dp_bits ≡ n64.old.dp_bits }
+ {
+--- a/crates/n64/proofs/Invariants.antt
++++ b/crates/n64/proofs/Invariants.antt
+@@ -1,7 +1,7 @@
+ from RattleGenerated.Prelude use ThisTarget
+ mod invariants ⦃this_target : ThisTarget⦄ where
+
+-from Rattle.rattlen64_n64.crate.given use load_ipl3_image-given,
++from Rattle.rattlen64_n64.crate.given use load_ipl3_image-given, rdp_ops-rdp_run_commands-given,
+     rdp_ops-rdp_exec_fill_rect-given, rdp_ops-zap_span-given, rdp_ops-unshaded_triangle-given
+ from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+ from native.List use get_elem?, length
+@@ -41,3 +41,10 @@
+       × now.n64.old.dp_age ≡ now.args.n64.old.dp_age
+       × now.n64.old.dp_bits ≡ now.args.n64.old.dp_bits;
+ }
++
++abbrev pub rdp_ops-rdp_run_commands {𝓁} : rdp_ops-rdp_run_commands-given {𝓁, _}
++rdp_ops-rdp_run_commands = record {
++  loop-_step = λ now. now.n64.old.dp_depth ≡ now.args.n64.old.dp_depth
++      × now.n64.old.dp_age ≡ now.args.n64.old.dp_age
++      × now.n64.old.dp_bits ≡ now.args.n64.old.dp_bits;
++}

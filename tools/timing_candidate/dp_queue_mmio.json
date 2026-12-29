@@ -1,0 +1,29 @@
+{
+  "tree": "ca45f86256d486cc41e1a586864bb4315d35124f2e5cbed0a3b4e1b468a04555",
+  "cases": [
+    {
+      "case": "baseline",
+      "source_sha256": "5f78443e950c2544e2a21e16132146034bd67c9c43914670792226600d0d1f7f",
+      "verdict": "proved",
+      "target": "rattlen64_n64"
+    },
+    {
+      "case": "drain-bits",
+      "source_sha256": "43c6b2c670cd4476247c680219b2d02d9141ba9a0e1a30f064e84edf48aed37f",
+      "verdict": "killed",
+      "target": "rdp_ops-rdp_run_commands"
+    },
+    {
+      "case": "start-age",
+      "source_sha256": "53be48e4d551454de0861dda06019957bdedcc6f1f597e15ac39cd147cb24258",
+      "verdict": "killed",
+      "target": "rdp_ops-rdp_write_mmio_n64"
+    },
+    {
+      "case": "empty-age",
+      "source_sha256": "ccd6d65b9bb2e3e166cabfe68b94e8737c59fbafe0d645959b30ae2a4669d2d3",
+      "verdict": "killed",
+      "target": "rdp_ops-tick_rdp"
+    }
+  ]
+}

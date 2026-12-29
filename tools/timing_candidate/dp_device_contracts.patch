@@ -30,24 +30,14 @@
      let cmd = n64.rdp.cmd_busy;
      let buf = n64.rdp.bufbusy;
      let pipe = n64.rdp.pipe_busy;
-@@ -404,7 +416,20 @@
+@@ -404,7 +416,10 @@
  }
 
  /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
 -pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
 +pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
-+    ensures {
-+        offset ≡ 4 → n64.old.dp_depth ≢ 0 → n64.old.rdp.start_valid ≡ true →
-+        n64.new.rdp_tick_div ≡ 0 × n64.new.dp_depth ≡ n64.old.dp_depth ×
-+        n64.new.dp_age ≡ n64.old.dp_age × n64.new.dp_bits ≡ n64.old.dp_bits
-+    }
-+    ensures {
-+        offset ≡ 4 → n64.old.dp_depth ≢ 0 → n64.old.power_on.pipeline_timing ≡ true →
-+        n64.old.rdp.start_valid ≡ false → n64.old.rdp.freeze ≡ false →
-+        ((val / 8) % 2097152) * 8 ≡ n64.old.rdp.end →
-+        n64.new.rdp ≡ n64.old.rdp × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div ×
-+        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age × n64.new.dp_bits ≡ n64.old.dp_bits
-+    }
++    ensures { offset ≡ 4 → n64.old.dp_depth ≢ 0 → n64.old.rdp.start_valid ≡ true → n64.new.rdp_tick_div ≡ 0 × n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age × n64.new.dp_bits ≡ n64.old.dp_bits }
++    ensures { offset ≡ 4 → n64.old.dp_depth ≢ 0 → n64.old.power_on.pipeline_timing ≡ true → n64.old.rdp.start_valid ≡ false → n64.old.rdp.freeze ≡ false → ((val / 8) % 2097152) * 8 ≡ n64.old.rdp.end → n64.new.rdp ≡ n64.old.rdp × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div × n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age × n64.new.dp_bits ≡ n64.old.dp_bits }
 +{
      let pending = n64.dp_depth != 0;
      let reg = (offset & 0x1F) >> 2;
