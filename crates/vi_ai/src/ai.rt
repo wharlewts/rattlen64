@@ -15,6 +15,7 @@
 //! - https://n64brew.dev/wiki/Audio_Interface
 #![dialect(Rust)]
 ghost { from native.List use get_or };
+ghost { from Prim.Native.Nat use bit_and };
 
 use crate::vi::VI_NTSC_CPU_HZ;
 
@@ -82,6 +83,7 @@ pub fn ai_align_len(len: u32) -> u32
 /// clamped to `>= 1` so zero division is formally impossible.
 pub fn ai_sample_period_cycles(dacrate: u32) -> u32
     ensures { result ≥ 1 }
+    ensures { result ≡ ((dacrate % 16384 + 1) * 93750000) / 48681812 }
 {
     let div = ((dacrate % 0x4000) as u64).wrapping_add(1);
     let num = div.wrapping_mul(VI_NTSC_CPU_HZ as u64);
@@ -108,24 +110,33 @@ pub struct Ai {
 /// Drain up to `bytes_avail` bytes from the active FIFO head (slot 0).
 /// Returns `(remaining_bytes_avail, promoted)`. A promotion latches MI.AI
 /// even if the pending length is zero or the interrupt was already pending.
-/// This is a byte-budget contract, independent of DAC timing and readback.
+/// Final drain preserves the latch. See next_latch 2105–2106 and
+/// next_queue 1321–1327, https://n64brew.dev/wiki/Audio_Interface.
+/// Budget zero and an empty queue are no-ops. A partial transfer advances
+/// the 24-bit address. A completed head returns the unused byte budget.
+/// Counters wrap at 64 bits. DAC timing and readback are independent.
 fn ai_drain_active_slot(ai: &mut Ai, bytes_avail: u64) -> (u64, bool)
     requires { ai.old.fifo_count ≤ 2 }
     ensures { ai.new.fifo_count ≤ 2 }
-    ensures { ai.old.fifo_count ≡ 0 → ai.new.fifo_count ≡ 0 × result.1 ≡ false }
-    ensures { result.1 ≡ true → ai.new.ai_irq ≡ true × ai.old.fifo_count ≡ 2 }
-    ensures { result.1 ≡ false → ai.new.ai_irq ≡ ai.old.ai_irq }
-    ensures { bytes_avail ≡ 0 → result.1 ≡ false × ai.new.fifo_count ≡ ai.old.fifo_count }
-    ensures { bytes_avail < get_or ai.old.fifo_len 0 0 → result.1 ≡ false × ai.new.fifo_count ≡ ai.old.fifo_count }
-    ensures { ai.old.fifo_count ≡ 1 → bytes_avail > 0 → bytes_avail ≥ get_or ai.old.fifo_len 0 0 → ai.new.fifo_count ≡ 0 }
-    ensures { ai.old.fifo_count ≡ 2 → bytes_avail > 0 → bytes_avail ≥ get_or ai.old.fifo_len 0 0 → result.1 ≡ true }
-    ensures { result.1 ≡ true → get_or ai.new.fifo_len 0 0 ≡ get_or ai.old.fifo_len 1 0 }
-    ensures { result.1 ≡ true → get_or ai.new.fifo_addr 1 0 ≡ 0 × get_or ai.new.fifo_len 1 0 ≡ 0 }
-    ensures { result.1 ≡ true → get_or ai.old.fifo_len 1 0 ≡ 0 → ai.new.fifo_count ≡ 0 }
-    ensures { result.1 ≡ true → get_or ai.old.fifo_len 1 0 ≡ 0 → get_or ai.new.fifo_addr 0 0 ≡ 0 }
-    ensures { result.1 ≡ true → get_or ai.old.fifo_len 1 0 ≡ 0 → ai.new.cycle_accum ≡ 0 }
-    ensures { result.1 ≡ true → get_or ai.old.fifo_len 1 0 > 0 → ai.new.fifo_count ≡ 1 }
-    ensures { result.1 ≡ true → get_or ai.old.fifo_len 1 0 > 0 → get_or ai.new.fifo_addr 0 0 ≡ get_or ai.old.fifo_addr 1 0 }
+    ensures {
+        let pre = ai.old in let post = ai.new in let budget = bytes_avail in
+        let head = get_or pre.fifo_len 0 0 in let pending = get_or pre.fifo_len 1 0 in
+        let consumed = λ (n : ℕ). post.bytes_consumed ≡ (pre.bytes_consumed + n) % 18446744073709551616 in
+        let idle = post.fifo_count ≡ 0 × get_or post.fifo_addr 0 0 ≡ 0 × post.cycle_accum ≡ 0 in
+        let unchanged = post ≡ pre × result.0 ≡ budget × result.1 ≡ false in
+        (pre.fifo_count ≡ 0 → unchanged) × (budget ≡ 0 → unchanged) × (result.1 ≡ false → post.ai_irq ≡ pre.ai_irq) ×
+        (result.1 ≡ true → post.ai_irq ≡ true × pre.fifo_count ≡ 2 × get_or post.fifo_len 0 0 ≡ pending ×
+            get_or post.fifo_addr 1 0 ≡ 0 × get_or post.fifo_len 1 0 ≡ 0 × (pending ≡ 0 → idle) ×
+            (pending > 0 → post.fifo_count ≡ 1 × get_or post.fifo_addr 0 0 ≡ get_or pre.fifo_addr 1 0 ×
+                post.cycle_accum ≡ pre.cycle_accum)) ×
+        (pre.fifo_count > 0 → budget > 0 → budget < head → result.1 ≡ false × post.fifo_count ≡ pre.fifo_count ×
+            result.0 ≡ 0 × get_or post.fifo_len 0 0 + budget ≡ head × post.cycle_accum ≡ pre.cycle_accum ×
+            consumed budget × post.buffers_completed ≡ pre.buffers_completed ×
+            get_or post.fifo_addr 0 0 ≡ bit_and ((get_or pre.fifo_addr 0 0 + budget) % 4294967296) 16777215) ×
+        (pre.fifo_count > 0 → budget > 0 → head ≤ budget → result.0 + head ≡ budget × consumed head ×
+            post.buffers_completed ≡ (pre.buffers_completed + 1) % 18446744073709551616 ×
+            (pre.fifo_count ≡ 1 → idle × get_or post.fifo_len 0 0 ≡ 0) × (pre.fifo_count ≡ 2 → result.1 ≡ true))
+    }
 {
     if ai.fifo_count == 0 || bytes_avail == 0 {
         return (bytes_avail, false);
@@ -142,8 +153,6 @@ fn ai_drain_active_slot(ai: &mut Ai, bytes_avail: u64) -> (u64, bool)
             ai.fifo_len[0] = ai.fifo_len[1];
             ai.fifo_addr[1] = 0;
             ai.fifo_len[1] = 0;
-            // next_latch 2105–2106, https://n64brew.dev/wiki/Audio_Interface
-            // A zero pending length still produces the promotion interrupt.
             ai.fifo_count = if ai.fifo_len[0] == 0 { 0 } else { 1 };
             if ai.fifo_count == 0 {
                 ai.fifo_addr[0] = 0;
@@ -156,9 +165,6 @@ fn ai_drain_active_slot(ai: &mut Ai, bytes_avail: u64) -> (u64, bool)
             ai.fifo_len[0] = 0;
             ai.fifo_count = 0;
             ai.cycle_accum = 0;
-            // next_queue 1321–1327, https://n64brew.dev/wiki/Audio_Interface
-            // Starting a buffer raises MI.AI. Emptying the last one leaves
-            // an unacknowledged interrupt alone and generates no new edge.
             (left, false)
         }
     } else {
@@ -395,12 +401,48 @@ impl Ai {
     /// `dacrate`. On active buffer completion, shifts slot 1 -> slot 0, decrements
     /// `fifo_count` and raises MI.AI on promotion, including a zero-length
     /// pending slot. Final drain alone preserves the interrupt latch.
-    /// Returns `true` iff `ai_irq` was raised during this step.
+    /// Returns `true` iff the pending slot was promoted. A masked-zero slot
+    /// raises MI.AI but adds no bytes and no second completion. A large
+    /// advance can consume both nonzero buffers in one call. The period
+    /// below models the integer NTSC clock ratio, with timing UNPINNED.
     pub fn step_ai(&mut self, cycles: u32) -> bool
         ensures { self.new.fifo_count ≤ 2 }
-        ensures { self.old.fifo_count ≡ 0 → self.new.fifo_count ≡ 0 }
-        ensures { self.old.fifo_count ≡ 0 → result ≡ false }
+        ensures { self.old.fifo_count ≡ 0 → result ≡ false × self.new ≡ self.old }
         ensures { self.old.dma_enabled ≡ false → result ≡ false }
+        ensures { self.old.dma_enabled ≡ false → self.old.fifo_count ≤ 2 → self.new ≡ self.old }
+        ensures {
+            self.old.fifo_count > 0 → self.old.dma_enabled ≡ true →
+            let period = ((self.old.dacrate % 16384 + 1) * 93750000) / 48681812 in
+            let total = self.old.cycle_accum + cycles in
+            let budget = (total / period) * 4 in
+            let head = get_or self.old.fifo_len 0 0 in
+            let pending = get_or self.old.fifo_len 1 0 in
+            let remaining = get_or self.new.fifo_len 0 0 in
+            let address = get_or self.new.fifo_addr 0 0 in
+            let advanced = λ (addr n : ℕ). address ≡ bit_and ((addr + n) % 4294967296) 16777215 in
+            let consumed = λ (n : ℕ). self.new.bytes_consumed ≡ (self.old.bytes_consumed + n) % 18446744073709551616 in
+            let done = λ (n : ℕ). self.new.buffers_completed ≡ (self.old.buffers_completed + n) % 18446744073709551616 in
+            (total < period → self.new.cycle_accum ≡ total × consumed 0) ×
+            (budget ≡ 0 → self.new.fifo_addr ≡ self.old.fifo_addr × self.new.fifo_len ≡ self.old.fifo_len ×
+                consumed 0 × done 0 × result ≡ false) ×
+            (budget < head → self.old.fifo_count ≤ 2 → self.new.fifo_count ≡ self.old.fifo_count) ×
+            (self.new.fifo_count ≡ 0 → address ≡ 0) ×
+            (self.new.fifo_count ≡ 0 → self.new.cycle_accum ≡ 0) ×
+            (self.new.fifo_count > 0 → self.new.cycle_accum ≡ total % period) ×
+            (budget < head →
+                (budget > 0 → advanced (get_or self.old.fifo_addr 0 0) budget) ×
+                remaining + budget ≡ head × consumed budget × done 0 × result ≡ false) ×
+            (result ≡ true → self.old.fifo_count ≥ 2 × budget > 0 × budget ≥ head) ×
+            (budget > 0 → budget ≥ head →
+                (self.old.fifo_count ≡ 1 → self.new.fifo_count ≡ 0 × remaining ≡ 0 × consumed head × done 1) ×
+                (self.old.fifo_count ≥ 2 → result ≡ true ×
+                    (budget < head + pending → self.new.fifo_count ≡ 1 ×
+                        (budget ≡ head → address ≡ get_or self.old.fifo_addr 1 0) ×
+                        (budget > head → advanced (get_or self.old.fifo_addr 1 0) (budget - head)) ×
+                        remaining + budget ≡ head + pending × consumed budget × done 1) ×
+                    (budget ≥ head + pending → self.new.fifo_count ≡ 0 × remaining ≡ 0 ×
+                        consumed (head + pending) × (pending ≡ 0 → done 1) × (pending > 0 → done 2))))
+        }
         ensures { result ≡ true → self.new.ai_irq ≡ true }
         ensures { result ≡ false → self.new.ai_irq ≡ self.old.ai_irq }
     {

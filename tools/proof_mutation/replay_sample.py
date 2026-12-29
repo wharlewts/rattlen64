@@ -11,15 +11,20 @@ from mutate import HERE, candidates, digest, scan_functions, strip_rust_comments
 def bodies(raw):
     source = strip_rust_comments_and_strings(raw)
     lines = source.splitlines(True)
+    original = raw.splitlines()
     for_fn = {}
     for fn in scan_functions(source):
         start = fn['end_line'] - fn['body_lines']
         end = fn['end_line']
-        body = ''.join(lines[start:end])
+        # Documentation can move outside a function to keep its proof readable.
+        # Discard only standalone line comments and retain executable offsets.
+        kept = [i for i in range(start, end)
+                if lines[i].strip() or not original[i].lstrip().startswith('//')]
+        body = ''.join(lines[i] for i in kept)
         # The opening brace may move to its own line after a new contract.
         body = body[body.index('{'):]
-        for line in range(start + 1, end + 1):
-            for_fn[line] = (fn['name'], body, line - start)
+        for offset, i in enumerate(kept, start=1):
+            for_fn[i + 1] = (fn['name'], body, offset)
     return for_fn
 
 
