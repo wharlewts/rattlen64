@@ -373,8 +373,8 @@ fn litmus_c07() -> bool {
         && is_coherent_u32(&cache, &bus.rdram, TARGET_PHYS)
 }
 
-// Exhaust the six mask pairs. Set wins on simultaneous commands in
-// this model. That conflict rule remains UNPINNED on hardware.
+// next_maskall 2205–2212 checks the same 64 masks and 4096 commands.
+// A simultaneous set and clear preserves the selected mask bit.
 // https://n64brew.dev/wiki/MIPS_Interface
 fn mi_mask_commands() -> bool {
     let mut mi = rattlen64_bus::regs::MiRegs::new();
@@ -387,7 +387,7 @@ fn mi_mask_commands() -> bool {
                 let pair = (command >> bit.wrapping_mul(2)) & 3;
                 let flag = 1u32 << bit;
                 if pair == 1 { expected &= !flag; }
-                if pair >= 2 { expected |= flag; }
+                if pair == 2 { expected |= flag; }
             }
             mi_write_mask(&mut mi, command);
             if mi.read(0x0C) != expected || mi.intr != initial

@@ -48,6 +48,7 @@ import check_siword
 import check_sled
 import check_sp
 import check_tones
+import check_zero
 import check_vi
 from run import EXPECTED, GROUPS, SI_PROFILES, decode_block
 
@@ -63,6 +64,7 @@ CHECKERS = (
     check_marker, check_maskall, check_multi, check_nested, check_offsets, check_order,
     check_phase, check_pi, check_post, check_predict, check_queue, check_regs, check_retained,
     check_rg, check_si, check_sibits, check_siword, check_sled, check_sp, check_tones, check_vi,
+    check_zero,
 )
 CHECKS = {"next_" + c.__name__.removeprefix("check_"): c for c in CHECKERS}
 STAGE1 = "29ffcd7b324acc744137796a26014931d746baac48400e2102bb0a4f95fce429"
