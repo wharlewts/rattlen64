@@ -42,6 +42,7 @@ cannot calibrate a console clock.
 | When is a new command source observed? | [DMEM wrap](../../tools/timing_candidate/dp_source.md) and [mixed commands](../../tools/timing_candidate/dp_mixed.md) | These call the device directly. Compare source selection with divider progress separately. |
 | Could an adjacent audio sample explain a +8 length? | [Offsets](aioff.md), [carryover](aicarry.md) and [poll shifts](aipoll.md) | Keep STATUS and MI fixed and check unrelated controls. |
 | Does the CPU instruction position affect SP interrupts? | [Row reads](spram.md) and [dispatch](sp_dispatch.md) | Keep instruction count fixed while moving a delay across observer stores. |
+| Can a guest distinguish the SP read orders at phase six? | [Matched primers](sp_flip.md), [branch skips](sp_skip.md) and [video interference](sp_reference.md) | Keep the branch delay slot and the observer addresses fixed. Report unknown clock signatures separately. |
 | Which loads inherit a refresh stall? | [Service](vi_service.md), [guest delay](vi_delay.md), [other windows](vi_transfer.md) and [row transitions](vi_boundary.md) | Separate continuous schedules from synthetic changes of phase. |
 
 From this directory, build and check the emitted words in a private

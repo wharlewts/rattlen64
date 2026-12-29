@@ -76,6 +76,12 @@ at gaps 19 through 22 across three clock phases. In two warm resets,
 The model queue was empty at all 38 shared misses. A physical phase
 reference is still missing.
 
+At a known model phase of six, [skipping one or two instructions](tests/hw_probes/sp_skip.md)
+separated the read orders in all 36 paired response vectors for each
+skip length. With phase hidden, the reference rule identified 283 of
+288 cases correctly and left five unclassified. A [video transfer](tests/hw_probes/sp_reference.md)
+coincided with a 17-clock delay in each of those five model runs.
+
 The [packaged Count probe](tests/hw_probes/drain_qualification.md)
 missed 4 of 264 held-out primary contrasts in the model. The
 [serialized SI test](tests/hw_probes/advance_qualification.md)

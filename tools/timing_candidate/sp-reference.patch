@@ -1,0 +1,18 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -146,4 +146,15 @@
+         } else {
+             let pc = n64.cpu.pc as u32;
++            if pc >= 0x8000_0d00 && pc <= 0x8000_0d58 {
++                let t = &n64.rdram_timing;
++                let v = &n64.vi;
++                eprintln!("SPREF {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++                    steps, pc, n64.cycles, n64.cop0.count, t.tick_562, t.bus_free,
++                    t.line_tick, t.ev_idx, t.bank_free[7], t.open_row[7], n64.write_buf.len,
++                    t.bank_free[1], t.open_row[1], v.half_line, v.tick_562_accum, v.ctrl,
++                    v.origin, v.width, v.v_start, v.h_start, v.h_sync, n64.bus.ri.refresh,
++                    n64.cpu.gpr[9] as u32, n64.cpu.gpr[10] as u32, n64.cpu.gpr[11] as u32,
++                    n64.cpu.gpr[13] as u32);
++            }
+             let watched = pc == 0x8000_1788 || pc == 0x8000_188C;
+             if watched { sp_snapshot(&n64, steps, pc, 0); }
