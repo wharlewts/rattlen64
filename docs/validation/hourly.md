@@ -333,6 +333,13 @@ stayed between −60 and +120. Equal nominal source span alone cannot
 predict these measurements. The relative roles of window duration,
 X increment and request timing are unresolved.
 
+At 160 pixels, the wide-minus-narrow change for same-bank accesses
+was only +87 to +110. Other-bank accesses changed by −449 to −279
+and drove the interaction. At 240 pixels, both contributed, with
++3,004 to +3,210 for same-bank and −732 to −444 for other-bank.
+These ranges enclose the separate per-observer and per-placement
+bounds. Adjusting only the same-bank case would miss the first effect.
+
 ## Prespecified time-separated checks
 
 After the four original panels in visits 2, 3 and 4, repeat the

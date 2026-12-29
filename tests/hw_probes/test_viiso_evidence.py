@@ -18,6 +18,10 @@ IMAGES = {
     "240": ["69a6abed90f46d2befbcd03e5cb8d520b3ebcc13736c506b4cdd2e9d0a03109a",
             "276f64788c9b27274311a184cb7799ba329b824186000bd209d24c1239fde703"],
 }
+HARDWARE_DIGESTS = {
+    "160": "9fd07f26e66867d80aa3c7edfb96e937b3d820a410ad7bb4051a67975906d358",
+    "240": "2ab5b23a653b45840400363b10f9f73488647a7d6bafe151f3620d2e6838d940",
+}
 MODEL_DIGESTS = {
     "160": "7e3b6df3339ee20670891cbd41c8b6f481b3c4b3a212e8b45464b89204a0d604",
     "240": "1d945ee5d545759ba62152e3f6fa7d853ad9e9b7091a51fab68ad6be21f1936b",
@@ -104,8 +108,7 @@ class EqualSpanEvidence(unittest.TestCase):
             self.assertEqual(lab[key], value, key)
         self.assertRegex(lab["capture_commit"], r"^[0-9a-f]{40}\Z")
         self.assertRegex(lab["capture_diff"], r"^[0-9a-f]{64}\Z")
-        self.assertEqual(len(lab["frames"]), 6)
-        self.assertTrue(all(f in ("720x240", "720x480") for f in lab["frames"]))
+        self.assertEqual(lab["frames"], ["720x480"] * 6)
         samples = lab["samples"]
         self.check_three(study, samples[:3], lab["normal"], "hardware")
         self.check_three(study, samples[3:], lab["silent"], "hardware")
@@ -118,10 +121,15 @@ class EqualSpanEvidence(unittest.TestCase):
             if min(values) != max(values):
                 varying.append(dict(id=cid, index=index, values=values))
         self.assertEqual(lab["varying"], varying)
+        self.assertEqual(len(varying), 16)
+        self.assertEqual([s["unresolved_controls"] for s in samples], [0]*6)
+        self.assertEqual(lab["outcome"], "prediction supported")
+        for score in lab["normal"] + lab["silent"]:
+            self.assertGreater(score["interaction"]["bounds"][0], 256)
+        combined = sha256(b"".join(bytes.fromhex(row["digest"]) for row in samples))
+        self.assertEqual(combined.hexdigest(), HARDWARE_DIGESTS[study.name])
 
     def test_archived_experiments(self):
-        if not ARCHIVE.exists():
-            self.skipTest("Captures pending")
         data = json.loads(ARCHIVE.read_text())
         self.assertEqual(set(data), {"160", "240"})
         for key, study in STUDIES.items():
