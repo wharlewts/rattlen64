@@ -69,6 +69,7 @@ def main():
                 subprocess.run(["git", "apply", "--include=crates/*", HERE / file],
                                cwd=root, check=True)
             apply("tandem.patch")
+            apply("repeat-format.patch")
             if name == "wait":
                 apply("drain.patch")
             for lane in (False, True):

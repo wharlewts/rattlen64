@@ -1,0 +1,26 @@
+{
+  "tree": "25fd80471c5fb3737207138e5ea00e7d436622f2b95467716226fe4ca8668840",
+  "plan": "1051a58b9923121d0bca3dcd9dedd876d18b2d021c1859b4ba8983f920097e72",
+  "cases": [
+    {
+      "case": "baseline",
+      "tree": "276667a7e4d24dfb36a6b669808efa15f0b924a75c5388a4fc9c3e987d2ef5be",
+      "verdict": "proved",
+      "failed": [],
+      "witness": "358636f3d522f949c7adb285d29b301606cc26d12fbf964df55990ca8295f064",
+      "rows": 144,
+      "changed": 0,
+      "output": "d1fd2b254fe238e1553502b560474deb9543a61d9be0e12cc4181d5484b8cb50"
+    },
+    {
+      "case": "cleared",
+      "tree": "428989ccbb275f7ca2de7e750e801090b9a5ed7534a5e5894f648ab7fd7117ea",
+      "verdict": "proved",
+      "failed": [],
+      "witness": "358636f3d522f949c7adb285d29b301606cc26d12fbf964df55990ca8295f064",
+      "rows": 144,
+      "changed": 24,
+      "output": "9461f66fd298b3a674a607ba2f94ef51f422d1da0120e7635a48c65c48160705"
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+//! Synthetic single-step immediate instructions, NEC VR4300 User's Manual, chapter 16.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const PC: u64 = 0xFFFF_FFFF_A000_1000;
+const VALUES: [u64; 6] = [
+    0x0000_0000_7FFF_FFFF,0xFFFF_FFFF_8000_0000,0xFFFF_FFFF_FFFF_FFFF,
+    0x1234_5678_0000_00FF,0x1234_5678_AAAA_5555,0x0000_0000_0000_0000,
+];
+const IMMS: [u32; 6] = [1,0xFFFF,1,0x8000,0xFFFF,0x8000];
+const OPS: [u32; 6] = [13,12,14,15,9,25];
+
+fn one(op: u32, k: usize, rs: u32, rt: u32, armed: bool) {
+    let mut n = N64::power_on(vec![0u8;4096],PowerOn::ntsc_4mb(0x8000_1000));
+    n.cpu.pc = PC;
+    n.cpu.next_pc = PC.wrapping_add(4);
+    n.cop0.status = 0;
+    n.cop0.config = 3;
+    n.cpu.hi = 0x8888;
+    n.cpu.lo = 0x1111;
+    n.cpu.fpr[31] = 0x0123_4567;
+    n.cpu.fcsr = 0x100_0000;
+    n.cpu.ll_bit = true;
+    n.cpu.exc_raised = if armed { 12 } else { 0 };
+    n.cpu.in_delay_slot = armed;
+    let mode = if armed { 0x19Fu32 } else { 0x11F };
+    n.bus.mi.mode = mode;
+    for i in 1usize..32 { n.cpu.gpr[i] = 0xA500_0000_0000_0000u64 | (i as u64); }
+    n.cpu.gpr[9] = VALUES[k];
+    let original = n.cpu.gpr;
+    let word = (op << 26) | (rs << 21) | (rt << 16) | IMMS[k];
+    n.bus.rdram[0x1000] = (word >> 24) as u8;
+    n.bus.rdram[0x1001] = (word >> 16) as u8;
+    n.bus.rdram[0x1002] = (word >> 8) as u8;
+    n.bus.rdram[0x1003] = word as u8;
+    let ram = n.bus.rdram.clone();
+    let i = n.cache.icache.clone();
+    let d = n.cache.dcache.clone();
+    let tlb = n.tlb;
+    let fpr = n.cpu.fpr;
+    let ready = n.rsp.halted && !n.power_on.pipeline_timing && original[0] == 0;
+    n.step();
+    let mut expected = original;
+    let result = n.cpu.gpr[rt as usize];
+    if rt != 0 { expected[rt as usize] = result; }
+    let regs = expected == n.cpu.gpr && n.cpu.gpr[0] == 0 && n.cpu.hi == 0x8888 && n.cpu.lo == 0x1111
+        && n.cpu.fpr == fpr && n.cpu.fcsr == 0x100_0000 && n.cpu.ll_bit;
+    let pc = n.cpu.pc == PC.wrapping_add(4) && n.cpu.next_pc == PC.wrapping_add(8)
+        && !n.cpu.in_delay_slot && n.cpu.exc_raised == 0;
+    let devices = n.cop0.status == 0 && n.cop0.config == 3 && n.tlb == tlb
+        && n.rsp.halted && n.bus.mi.mode == mode && n.bus.rdram == ram;
+    let cache = n.cache.icache == i && n.cache.dcache == d && n.cache.fill_count == 0
+        && n.cache.wb_count == 0 && n.cache.inval_count == 0 && !n.cache.last_wb_valid
+        && n.cache.last_wb_addr == 0;
+    println!("{} {} {} {} {} {} {} {} {}",word,k,armed,result,ready,regs,pc,devices,cache);
+}
+
+#[unconfined]
+fn main() {
+    for i in 0usize..6 {
+        let op = OPS[i];
+        for k in 0usize..6 {
+            if op != 9 || (k != 3 && k != 4) {
+                for j in 0u32..2 {
+                    let armed = j == 1;
+                    one(op,k,0,8,armed);
+                    if op == 15 { one(op,k,0,0,armed); }
+                    else {
+                        one(op,k,9,8,armed);
+                        one(op,k,9,9,armed);
+                        one(op,k,9,0,armed);
+                    }
+                }
+            }
+        }
+    }
+}

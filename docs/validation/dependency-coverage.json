@@ -1,5 +1,5 @@
 {
-  "binary": "0874604b784b8b4785282990d924c8dd4df768a66a556437e0ec3b86a02fcab8",
+  "binary": "1ad107fbb524751457ce440d7f73e41aca221e18ad590e68d7ac52f2648a07da",
   "dependencies": {
     "rattlen64_bits": {
       "called": 9,
@@ -203,6 +203,6 @@
     "covered": 275,
     "public": 389
   },
-  "tree": "bf20ceca6ba64ddfcae62a6e7902a94bec0dbf6de4fd700cf2c3dd3cf9da74c9",
-  "version": "maraca 0.1.17"
+  "tree": "249596f47f7bf1b6f98a6e81340e8c0e185a8d3ce1d9b3dda6be9bc6eaddc40f",
+  "version": "maraca 0.1.12"
 }

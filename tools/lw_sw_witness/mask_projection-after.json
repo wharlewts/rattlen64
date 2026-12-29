@@ -1,0 +1,68 @@
+{
+  "tree": "249596f47f7bf1b6f98a6e81340e8c0e185a8d3ce1d9b3dda6be9bc6eaddc40f",
+  "plan": "30ed0b3e6f084b7b0ef0c98c3e9ec029704d2432787ffe07f0fe7c818dc9cfc4",
+  "cases": [
+    {
+      "case": "baseline",
+      "tree": "7d5c03cd61067e417f8a48126b6e6752075ae3a6ba98ae2d2d05dcd11a5a61bf",
+      "verdict": "partial",
+      "failed": [
+        "mask_sw_hit",
+        "mask_sw_miss",
+        "mask_sw_uncached"
+      ],
+      "witness": "9b22c0a623379faf4254ad053b9cbf8bb1e30f6f5d7df391c3afaadd65e4c5ed",
+      "hits": 192,
+      "changed_hits": 0,
+      "output": "eb1c2e71b1371cf811c400f2b7c1f2edd56372f1d8f8fc008d47a3d920d8c58f"
+    },
+    {
+      "case": "counters",
+      "tree": "dc1d78e26419aac60382c662a38f0657e408206550954071bc6635b4d24eed2c",
+      "verdict": "partial",
+      "failed": [
+        "count_lw_hit",
+        "count_lw_miss",
+        "count_sw_hit",
+        "count_sw_miss",
+        "count_sw_uncached",
+        "mask_sw_hit",
+        "mask_sw_miss",
+        "mask_sw_uncached"
+      ],
+      "witness": "9b22c0a623379faf4254ad053b9cbf8bb1e30f6f5d7df391c3afaadd65e4c5ed",
+      "hits": 192,
+      "changed_hits": 160,
+      "output": "9601fb08730ac93850e0032cc62b6a85f7d7a128a70fb09e47b9a4784926ff97"
+    },
+    {
+      "case": "prior",
+      "tree": "9f700d2932acd9de5380d597d7d048d103d135d9e265ac59fa9a8191035d50ab",
+      "verdict": "partial",
+      "failed": [
+        "count_lw_uncached",
+        "mask_sw_hit",
+        "mask_sw_miss",
+        "mask_sw_uncached"
+      ],
+      "witness": "9b22c0a623379faf4254ad053b9cbf8bb1e30f6f5d7df391c3afaadd65e4c5ed",
+      "hits": 192,
+      "changed_hits": 32,
+      "output": "c67b7c1094f8a04257ccbfefcb0ffe0ca3096552694b50f6cbe798a7971b1a77"
+    },
+    {
+      "case": "masks",
+      "tree": "6375179371cd162869e8baea8bd873db87e3d105dee76bd71a74291955f1cdcb",
+      "verdict": "all-refused",
+      "failed": [
+        "mask_sw_hit",
+        "mask_sw_miss",
+        "mask_sw_uncached"
+      ],
+      "witness": "a83bf38cb461b0e500690553ec3b9c5fcb1efc1f6229b01602d1e73f8eee7d29",
+      "hits": 192,
+      "changed_hits": 96,
+      "output": "14e85f09a7158773bc2c41027e96d3e6479fff031ea6ae1bf714a86eaab9ec7c"
+    }
+  ]
+}

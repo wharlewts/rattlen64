@@ -18,9 +18,9 @@ EXPECTED = {
 }
 
 
-def relocate():
+def relocate(root=ROOT):
     old = json.loads((HERE / 'fetch-rerun-mutants.json').read_text())
-    current = [row for _, row in mutate.candidates(ROOT, 'n64')]
+    current = [row for _, row in mutate.candidates(root, 'n64')]
     for row in old['mutants']:
         if row['crate'] != 'n64':
             continue

@@ -1,0 +1,44 @@
+{
+  "tree": "249596f47f7bf1b6f98a6e81340e8c0e185a8d3ce1d9b3dda6be9bc6eaddc40f",
+  "plan": "8c73794d23b76d15accde78bfec15b302f9d2c14277d1d6f605c35e85e36fab3",
+  "cases": [
+    {
+      "case": "baseline",
+      "tree": "0fa98c445cda670971be47911a6b9e49db284198807d3268501cd9c49bf8b246",
+      "verdict": "proved",
+      "failed": [],
+      "witness": "9b22c0a623379faf4254ad053b9cbf8bb1e30f6f5d7df391c3afaadd65e4c5ed",
+      "hits": 192,
+      "changed_hits": 0,
+      "output": "eb1c2e71b1371cf811c400f2b7c1f2edd56372f1d8f8fc008d47a3d920d8c58f"
+    },
+    {
+      "case": "counters",
+      "tree": "37dc96d2c1e81c7859de0f3ed341ff3dcc1f92ac1df7e42bad0f8eeee475302e",
+      "verdict": "all-refused",
+      "failed": [
+        "count_lw_hit",
+        "count_lw_miss",
+        "count_sw_hit",
+        "count_sw_miss",
+        "count_sw_uncached"
+      ],
+      "witness": "9b22c0a623379faf4254ad053b9cbf8bb1e30f6f5d7df391c3afaadd65e4c5ed",
+      "hits": 192,
+      "changed_hits": 160,
+      "output": "9601fb08730ac93850e0032cc62b6a85f7d7a128a70fb09e47b9a4784926ff97"
+    },
+    {
+      "case": "prior",
+      "tree": "cbc12311516098e46823b21a4f3d082062cc498f625e1d9d188061c445286d82",
+      "verdict": "all-refused",
+      "failed": [
+        "count_lw_uncached"
+      ],
+      "witness": "9b22c0a623379faf4254ad053b9cbf8bb1e30f6f5d7df391c3afaadd65e4c5ed",
+      "hits": 192,
+      "changed_hits": 32,
+      "output": "c67b7c1094f8a04257ccbfefcb0ffe0ca3096552694b50f6cbe798a7971b1a77"
+    }
+  ]
+}

@@ -81,11 +81,25 @@ execute_sw_uncached pre post word =
         × post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
         × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb × post.cache ≡ pre.cache
 
+
+-- On a data hit only the earlier instruction fetch can have filled a line.
+abbrev pub hit_account : ⦃this_target : ThisTarget⦄ → (old new : Cache) (fills : ℕ) → Type 0
+hit_account old new fills =
+    new.fill_count ≡ (old.fill_count + fills) % 18446744073709551616 ×
+    new.inval_count ≡ old.inval_count × new.wb_count ≡ old.wb_count ×
+    new.last_wb_valid ≡ old.last_wb_valid × new.last_wb_addr ≡ old.last_wb_addr
+
+abbrev pub hit_mask : (before pa : ℕ) → ℕ
+hit_mask before pa =
+    let off = pa % 16 in
+    let half = bit_or (bit_or before ((2 ^ off) % 65536)) ((2 ^ (off + 1)) % 65536) in
+    bit_or (bit_or half ((2 ^ (off + 2)) % 65536)) ((2 ^ (off + 3)) % 65536)
+
 abbrev pub execute_lw_hit : ⦃this_target : ThisTarget⦄ → (pre post : N64) (word : ℕ) → Type 0
 execute_lw_hit pre post word =
     (base : ℕ) → word / 67108864 ≡ 0x23 →
     pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -104,7 +118,7 @@ abbrev pub execute_sw_hit : ⦃this_target : ThisTarget⦄ → (pre post : N64) 
 execute_sw_hit pre post word =
     (base value : ℕ) → word / 67108864 ≡ 0x2B →
     pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -115,8 +129,10 @@ execute_sw_hit pre post word =
     get_elem? post.cache.dcache (line_index va) ≡ Some after
         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+        × after.written_mask ≡ hit_mask line.written_mask pa
         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
-        × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram
+        × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+        × hit_account pre.cache post.cache 0
         × post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
         × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb
 
@@ -174,7 +190,7 @@ step_lw_fetch_uncached_data_hit pre post =
     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x23 →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -183,7 +199,7 @@ step_lw_fetch_uncached_data_hit pre post =
     line.valid ≡ true → line.tag ≡ pa / 4096 →
     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
-        × post.cache ≡ pre.cache × post.bus.rdram ≡ pre.bus.rdram
+        × post.cache ≡ pre.cache × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
         × post.cpu.pc ≡ pre.cpu.next_pc
         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
         × post.cpu.in_delay_slot ≡ false
@@ -199,7 +215,7 @@ step_sw_fetch_uncached_data_hit pre post =
     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x2B →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -210,8 +226,10 @@ step_sw_fetch_uncached_data_hit pre post =
     get_elem? post.cache.dcache (line_index va) ≡ Some after
         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+        × after.written_mask ≡ hit_mask line.written_mask pa
         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
-        × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram
+        × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+        × hit_account pre.cache post.cache 0
         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
         × post.cpu.pc ≡ pre.cpu.next_pc
         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
@@ -283,7 +301,7 @@ step_lw_fetch_hit_data_hit pre post =
     slot < length pre.cache.icache →
     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
     code.valid ≡ true → code.tag ≡ pp / 4096 → word ≡ word_at code.data (pp % 32) →
-    word / 67108864 ≡ 0x23 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    word / 67108864 ≡ 0x23 →
     gpr_is pre.cpu.gpr (base_field word) base →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -292,7 +310,8 @@ step_lw_fetch_hit_data_hit pre post =
     line.valid ≡ true → line.tag ≡ pa / 4096 →
     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
-        × post.bus.rdram ≡ pre.bus.rdram × post.cache.dcache ≡ pre.cache.dcache
+        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode × post.cache.dcache ≡ pre.cache.dcache
+        × hit_account pre.cache post.cache 0
         × post.cache.icache ≡ pre.cache.icache
         × post.cpu.pc ≡ pre.cpu.next_pc
         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
@@ -312,7 +331,7 @@ step_sw_fetch_hit_data_hit pre post =
     slot < length pre.cache.icache →
     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
     code.valid ≡ true → code.tag ≡ pp / 4096 → word ≡ word_at code.data (pp % 32) →
-    word / 67108864 ≡ 0x2B → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    word / 67108864 ≡ 0x2B →
     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -323,8 +342,10 @@ step_sw_fetch_hit_data_hit pre post =
     get_elem? post.cache.dcache (line_index va) ≡ Some after
         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+        × after.written_mask ≡ hit_mask line.written_mask pa
         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
-        × post.bus.rdram ≡ pre.bus.rdram
+        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+        × hit_account pre.cache post.cache 0
         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
         × post.cache.icache ≡ pre.cache.icache
         × post.cpu.pc ≡ pre.cpu.next_pc
@@ -404,7 +425,7 @@ step_lw_fetch_miss_data_hit pre post =
     slot < length pre.cache.icache →
     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
     ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
-    word / 67108864 ≡ 0x23 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    word / 67108864 ≡ 0x23 →
     gpr_is pre.cpu.gpr (base_field word) base →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -413,7 +434,8 @@ step_lw_fetch_miss_data_hit pre post =
     line.valid ≡ true → line.tag ≡ pa / 4096 →
     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
-        × post.bus.rdram ≡ pre.bus.rdram × post.cache.dcache ≡ pre.cache.dcache
+        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode × post.cache.dcache ≡ pre.cache.dcache
+        × hit_account pre.cache post.cache 1
         × ((i : ℕ) → i ≢ slot → get_elem? post.cache.icache i ≡ get_elem? pre.cache.icache i)
         × (let filled = get_or post.cache.icache slot code in
             get_elem? post.cache.icache slot ≡ Some filled × filled.valid ≡ true × filled.tag ≡ pp / 4096
@@ -436,7 +458,7 @@ step_sw_fetch_miss_data_hit pre post =
     slot < length pre.cache.icache →
     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
     ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
-    word / 67108864 ≡ 0x2B → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    word / 67108864 ≡ 0x2B →
     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -447,8 +469,10 @@ step_sw_fetch_miss_data_hit pre post =
     get_elem? post.cache.dcache (line_index va) ≡ Some after
         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+        × after.written_mask ≡ hit_mask line.written_mask pa
         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
-        × post.bus.rdram ≡ pre.bus.rdram
+        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+        × hit_account pre.cache post.cache 1
         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
         × ((i : ℕ) → i ≢ slot → get_elem? post.cache.icache i ≡ get_elem? pre.cache.icache i)
         × (let filled = get_or post.cache.icache slot code in
@@ -476,7 +500,7 @@ aligned_lw_uncached pre post op rt vaddr phys cached =
 abbrev pub aligned_lw_hit : ⦃this_target : ThisTarget⦄ → (pre post : N64) (op rt vaddr phys : ℕ) (cached : Bool) → Type 0
 aligned_lw_hit pre post op rt vaddr phys cached =
     op ≡ 0x23 → cached ≡ true → phys + 4 ≤ 0x03F0_0000 → (pre.cop0.status / 8) % 4 ≡ 0 →
-    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.power_on.pipeline_timing ≡ false →
     vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length pre.cache.dcache →
     (line : _) → get_elem? pre.cache.dcache (line_index vaddr) ≡ Some line →
     line.valid ≡ true → line.tag ≡ phys / 4096 →
@@ -513,7 +537,7 @@ clean_fill old new ram va pa victim =
 abbrev pub aligned_lw_no_writeback : ⦃this_target : ThisTarget⦄ → (pre post : N64) (op rt vaddr phys : ℕ) (cached : Bool) → Type 0
 aligned_lw_no_writeback pre post op rt vaddr phys cached =
     op ≡ 0x23 → cached ≡ true → phys + 4 ≤ 0x03F0_0000 → (pre.cop0.status / 8) % 4 ≡ 0 →
-    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.power_on.pipeline_timing ≡ false →
     vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length pre.cache.dcache →
     (line : _) → get_elem? pre.cache.dcache (line_index vaddr) ≡ Some line →
     ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ phys / 4096) →
@@ -529,7 +553,7 @@ abbrev pub execute_lw_no_writeback : ⦃this_target : ThisTarget⦄ → (pre pos
 execute_lw_no_writeback pre post word =
     (base : ℕ) → word / 67108864 ≡ 0x23 →
     pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -552,7 +576,7 @@ step_lw_fetch_uncached_data_clean_miss pre post =
     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x23 →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -561,7 +585,7 @@ step_lw_fetch_uncached_data_clean_miss pre post =
     line.valid ≡ true → line.dirty ≡ false → line.tag ≢ pa / 4096 →
     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at pre.bus.rdram pa)))
         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
-        × clean_fill pre.cache post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram
+        × clean_fill pre.cache post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
         × post.cpu.pc ≡ pre.cpu.next_pc
         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
         × post.cpu.in_delay_slot ≡ false
@@ -594,7 +618,7 @@ abbrev pub execute_sw_no_writeback : ⦃this_target : ThisTarget⦄ → (pre pos
 execute_sw_no_writeback pre post word =
     (base value : ℕ) → word / 67108864 ≡ 0x2B →
     pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -602,7 +626,7 @@ execute_sw_no_writeback pre post word =
     (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
     ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ pa / 4096) →
     clean_allocation pre.cache post.cache pre.bus.rdram va pa (value % 4294967296) line
-        × post.bus.rdram ≡ pre.bus.rdram
+        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
         × post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
         × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb
 
@@ -614,7 +638,7 @@ step_sw_fetch_uncached_data_clean_miss pre post =
     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x2B →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -622,7 +646,7 @@ step_sw_fetch_uncached_data_clean_miss pre post =
     (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
     line.valid ≡ true → line.dirty ≡ false → line.tag ≢ pa / 4096 →
     clean_allocation pre.cache post.cache pre.bus.rdram va pa (value % 4294967296) line
-        × post.bus.rdram ≡ pre.bus.rdram
+        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
         × post.cpu.pc ≡ pre.cpu.next_pc
         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
@@ -821,7 +845,7 @@ step_lw_fetch_uncached_data_invalid pre post =
     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x23 →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -830,7 +854,7 @@ step_lw_fetch_uncached_data_invalid pre post =
     line.valid ≡ false →
     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at pre.bus.rdram pa)))
         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
-        × clean_fill pre.cache post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram
+        × clean_fill pre.cache post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
         × post.cpu.pc ≡ pre.cpu.next_pc
         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
         × post.cpu.in_delay_slot ≡ false
@@ -850,7 +874,7 @@ step_sw_fetch_uncached_data_invalid pre post =
     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x2B →
-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 →
     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -858,7 +882,7 @@ step_sw_fetch_uncached_data_invalid pre post =
     (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
     line.valid ≡ false →
     clean_allocation pre.cache post.cache pre.bus.rdram va pa (value % 4294967296) line
-        × post.bus.rdram ≡ pre.bus.rdram
+        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
         × post.cpu.pc ≡ pre.cpu.next_pc
         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
@@ -896,7 +920,7 @@ replacement_frame pre post =
 abbrev pub cached_lw_no_writeback : ⦃this_target : ThisTarget⦄ →
     (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
 cached_lw_no_writeback pre post word fetched code_frame =
-    (base : ℕ) → word / 67108864 ≡ 0x23 → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    (base : ℕ) → word / 67108864 ≡ 0x23 →
     gpr_is pre.cpu.gpr (base_field word) base →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -905,13 +929,13 @@ cached_lw_no_writeback pre post word fetched code_frame =
     ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ pa / 4096) →
     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at pre.bus.rdram pa)))
         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
-        × clean_fill fetched post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram
+        × clean_fill fetched post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
         × code_frame × replacement_frame pre post
 
 abbrev pub cached_sw_no_writeback : ⦃this_target : ThisTarget⦄ →
     (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
 cached_sw_no_writeback pre post word fetched code_frame =
-    (base value : ℕ) → word / 67108864 ≡ 0x2B → bit_and pre.bus.mi.mode 128 ≡ 0 →
+    (base value : ℕ) → word / 67108864 ≡ 0x2B →
     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
@@ -919,7 +943,7 @@ cached_sw_no_writeback pre post word fetched code_frame =
     (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
     ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ pa / 4096) →
     clean_allocation fetched post.cache pre.bus.rdram va pa (value % 4294967296) line
-        × post.bus.rdram ≡ pre.bus.rdram
+        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
         × code_frame × replacement_frame pre post
 
@@ -995,3 +1019,244 @@ step_fetch_miss_data_replacements pre post =
     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
     ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
     cached_replacements pre post word (after_ifill pre.cache post.cache) (filled_instruction pre post code)
+
+-- MI Repeat on dirty LW replacement. Specify the writeback directly, using
+-- pre-eviction bytes for the pattern and post-writeback RAM for the fill.
+-- https://github.com/thelemmy/nemu64-test/pull/33
+unfoldable pub repeat_fill : ⦃this_target : ThisTarget⦄ →
+    (old new : Cache) (before after : List ℕ) (mode next va pa : ℕ) (victim : DCacheLine) → Type 0
+repeat_fill old new before after mode next va pa victim =
+    let idx = line_index va in let line = get_or new.dcache idx victim in
+    let base = (victim.tag % 1048576) * 4096 + (idx % 256) * 16 in
+    let block = base / 2048 * 2048 in let count = mode % 128 + 1 in
+    new.icache ≡ old.icache × new.inval_count ≡ old.inval_count ×
+    new.fill_count ≡ (old.fill_count + 1) % 18446744073709551616 ×
+    new.wb_count ≡ (old.wb_count + 1) % 18446744073709551616 ×
+    new.last_wb_valid ≡ true × new.last_wb_addr ≡ base ×
+    length new.dcache ≡ length old.dcache ×
+    ((i : ℕ) → i ≢ idx → get_elem? new.dcache i ≡ get_elem? old.dcache i) ×
+    get_elem? new.dcache idx ≡ Some line × line.valid ≡ true × line.tag ≡ pa / 4096 ×
+    line.dirty ≡ false × line.written_mask ≡ 0 ×
+    ((j : ℕ) → j < 16 → get_elem? line.data j ≡ Some (get_or after (pa / 16 * 16 + j) 0)) ×
+    (base < 0x03F0_0000 → next ≡ bit_and mode 0xFFFF_FF7F × length after ≡ length before ×
+        ((i : ℕ) → i < block → get_elem? after i ≡ get_elem? before i) ×
+        ((i : ℕ) → block + 2048 ≤ i → get_elem? after i ≡ get_elem? before i) ×
+        ((j : ℕ) → count ≤ j → j < 2048 →
+            let dst = block + (base + j) % 2048 in get_elem? after dst ≡ get_elem? before dst) ×
+        ((j : ℕ) → j < count → let dst = block + (base + j) % 2048 in
+            dst < length before → get_elem? after dst ≡ get_elem? victim.data (8 + j % 8)))
+
+abbrev pub prepare_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) (va pa : ℕ) → Type 0
+prepare_repeat pre post va pa =
+    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp ×
+    post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb ×
+    repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa line
+
+abbrev pub read_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) (va pa : ℕ) (cached : Bool) (value : ℕ) → Type 0
+read_repeat pre post va pa cached value =
+    cached ≡ true → pa + 4 ≤ 0x03F0_0000 →
+    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    va % 16 + 4 ≤ 16 → pa % 16 + 4 ≤ 16 → line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp ×
+    post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb ×
+    repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa line ×
+    value ≡ word_at post.bus.rdram pa
+
+abbrev pub aligned_lw_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) (op rt vaddr phys : ℕ) (cached : Bool) → Type 0
+aligned_lw_repeat pre post op rt vaddr phys cached =
+    op ≡ 0x23 → cached ≡ true → phys + 4 ≤ 0x03F0_0000 → (pre.cop0.status / 8) % 4 ≡ 0 →
+    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index vaddr) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ phys / 4096 →
+    (0 < rt % 32 → get_elem? post.cpu.gpr (rt % 32) ≡ Some (sign_word (word_at post.bus.rdram phys)))
+        × ((i : ℕ) → i ≢ rt % 32 → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × post.cpu.pc ≡ pre.cpu.pc × post.cpu.next_pc ≡ pre.cpu.next_pc
+        × post.cpu.in_delay_slot ≡ pre.cpu.in_delay_slot
+        × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
+        × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
+        × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb × repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode vaddr phys line
+
+abbrev pub execute_lw_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) (word : ℕ) → Type 0
+execute_lw_repeat pre post word =
+    (base : ℕ) → word / 67108864 ≡ 0x23 →
+    pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at post.bus.rdram pa)))
+        × ((i : ℕ) → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × post.cpu.pc ≡ pre.cpu.pc × post.cpu.next_pc ≡ pre.cpu.next_pc
+        × post.cpu.in_delay_slot ≡ pre.cpu.in_delay_slot
+        × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
+        × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
+        × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb × repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa line
+
+abbrev pub step_lw_fetch_uncached_data_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
+step_lw_fetch_uncached_data_repeat pre post =
+    (word base : ℕ) →
+    pre.power_on.pipeline_timing ≡ false → pre.rsp.halted ≡ true →
+    (pre.cop0.status / 8) % 4 ≡ 0 → pre.cop0.status % 8 ≢ 1 →
+    let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+    0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+    word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x23 →
+    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at post.bus.rdram pa)))
+        × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa line
+        × post.cpu.pc ≡ pre.cpu.next_pc
+        × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+        × post.cpu.in_delay_slot ≡ false
+        × post.tlb ≡ pre.tlb × post.rsp ≡ pre.rsp
+        × post.cop0.status ≡ pre.cop0.status × post.cop0.config ≡ pre.cop0.config
+        × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
+
+-- MI Repeat stores write a single word into the post-writeback fill.
+-- In both instruction-cache cases the instruction comes from before eviction.
+unfoldable pub repeat_allocation : ⦃this_target : ThisTarget⦄ →
+    (old new : Cache) (before after : List ℕ) (mode next va pa value : ℕ) (victim : DCacheLine) → Type 0
+repeat_allocation old new before after mode next va pa value victim =
+    let idx = line_index va in let line = get_or new.dcache idx victim in
+    let base = (victim.tag % 1048576) * 4096 + (idx % 256) * 16 in
+    let block = base / 2048 * 2048 in let count = mode % 128 + 1 in
+    new.icache ≡ old.icache × new.inval_count ≡ old.inval_count ×
+    new.fill_count ≡ (old.fill_count + 1) % 18446744073709551616 ×
+    new.wb_count ≡ (old.wb_count + 1) % 18446744073709551616 ×
+    new.last_wb_valid ≡ true × new.last_wb_addr ≡ base ×
+    length new.dcache ≡ length old.dcache ×
+    ((i : ℕ) → i ≢ idx → get_elem? new.dcache i ≡ get_elem? old.dcache i) ×
+    get_elem? new.dcache idx ≡ Some line × line.valid ≡ true × line.tag ≡ pa / 4096 ×
+    line.dirty ≡ true × allocated_word after line.data pa value line.written_mask ×
+    (base < 0x03F0_0000 → next ≡ bit_and mode 0xFFFF_FF7F × length after ≡ length before ×
+        ((i : ℕ) → i < block → get_elem? after i ≡ get_elem? before i) ×
+        ((i : ℕ) → block + 2048 ≤ i → get_elem? after i ≡ get_elem? before i) ×
+        ((j : ℕ) → count ≤ j → j < 2048 →
+            let dst = block + (base + j) % 2048 in get_elem? after dst ≡ get_elem? before dst) ×
+        ((j : ℕ) → j < count → let dst = block + (base + j) % 2048 in
+            dst < length before → get_elem? after dst ≡ get_elem? victim.data (8 + j % 8)))
+
+abbrev pub execute_sw_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) (word : ℕ) → Type 0
+execute_sw_repeat pre post word =
+    (base value : ℕ) → word / 67108864 ≡ 0x2B →
+    pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
+    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    repeat_allocation pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa (value % 4294967296) line
+        × post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
+        × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb
+
+abbrev pub step_sw_fetch_uncached_data_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
+step_sw_fetch_uncached_data_repeat pre post =
+    (word base value : ℕ) →
+    pre.power_on.pipeline_timing ≡ false → pre.rsp.halted ≡ true →
+    (pre.cop0.status / 8) % 4 ≡ 0 → pre.cop0.status % 8 ≢ 1 →
+    let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+    0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+    word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x2B →
+    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    repeat_allocation pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa (value % 4294967296) line
+        × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × post.cpu.pc ≡ pre.cpu.next_pc
+        × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+        × post.cpu.in_delay_slot ≡ false
+        × post.tlb ≡ pre.tlb × post.rsp ≡ pre.rsp
+        × post.cop0.status ≡ pre.cop0.status × post.cop0.config ≡ pre.cop0.config
+        × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
+
+abbrev pub write_repeat : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (vaddr phys val : ℕ) (cached : Bool) → Type 0
+write_repeat pre post vaddr phys val cached =
+    cached ≡ true → phys + 4 ≤ 0x03F0_0000 →
+    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index vaddr) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ phys / 4096 →
+    post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 ×
+    post.rsp ≡ pre.rsp × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb ×
+    repeat_allocation pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode vaddr phys val line
+
+abbrev pub cached_lw_repeat : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+cached_lw_repeat pre post word fetched code_frame =
+    (base : ℕ) → word / 67108864 ≡ 0x23 → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at post.bus.rdram pa)))
+        × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × repeat_fill fetched post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa line
+        × code_frame × replacement_frame pre post
+
+abbrev pub cached_sw_repeat : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+cached_sw_repeat pre post word fetched code_frame =
+    (base value : ℕ) → word / 67108864 ≡ 0x2B → bit_and pre.bus.mi.mode 128 ≢ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+    line_index va < length pre.cache.dcache →
+    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
+    repeat_allocation fetched post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa (value % 4294967296) line
+        × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × code_frame × replacement_frame pre post
+
+abbrev pub cached_repeat : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+cached_repeat pre post word fetched code_frame =
+    cached_lw_repeat pre post word fetched code_frame ×
+    cached_sw_repeat pre post word fetched code_frame
+
+abbrev pub step_fetch_hit_data_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
+step_fetch_hit_data_repeat pre post =
+    (word : ℕ) →
+    pre.power_on.pipeline_timing ≡ false → pre.rsp.halted ≡ true →
+    (pre.cop0.status / 8) % 4 ≡ 0 → pre.cop0.status % 8 ≢ 1 → pre.cop0.config % 8 ≢ 2 →
+    let pp = pre.cpu.pc - 0xFFFF_FFFF_8000_0000 in let slot = fetch_index pre.cpu.pc in
+    0xFFFF_FFFF_8000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+    slot < length pre.cache.icache →
+    (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+    code.valid ≡ true → code.tag ≡ pp / 4096 → word ≡ word_at code.data (pp % 32) →
+    cached_repeat pre post word pre.cache (post.cache.icache ≡ pre.cache.icache)
+
+abbrev pub step_fetch_miss_data_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
+step_fetch_miss_data_repeat pre post =
+    (word : ℕ) →
+    pre.power_on.pipeline_timing ≡ false → pre.rsp.halted ≡ true →
+    (pre.cop0.status / 8) % 4 ≡ 0 → pre.cop0.status % 8 ≢ 1 → pre.cop0.config % 8 ≢ 2 →
+    let pp = pre.cpu.pc - 0xFFFF_FFFF_8000_0000 in let slot = fetch_index pre.cpu.pc in
+    0xFFFF_FFFF_8000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+    slot < length pre.cache.icache →
+    (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+    ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
+    cached_repeat pre post word (after_ifill pre.cache post.cache) (filled_instruction pre post code)

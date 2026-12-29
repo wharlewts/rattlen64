@@ -1,0 +1,835 @@
+--- a/crates/n64/specs/Lib.antt
++++ b/crates/n64/specs/Lib.antt
+@@ -85,7 +85,7 @@
+ execute_lw_hit pre post word =
+     (base : ℕ) → word / 67108864 ≡ 0x23 →
+     pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -104,7 +104,7 @@
+ execute_sw_hit pre post word =
+     (base value : ℕ) → word / 67108864 ≡ 0x2B →
+     pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -116,7 +116,7 @@
+         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
+-        × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram
++        × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
+         × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb
+
+@@ -174,7 +174,7 @@
+     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x23 →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -183,7 +183,7 @@
+     line.valid ≡ true → line.tag ≡ pa / 4096 →
+     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
+         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+-        × post.cache ≡ pre.cache × post.bus.rdram ≡ pre.bus.rdram
++        × post.cache ≡ pre.cache × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × post.cpu.pc ≡ pre.cpu.next_pc
+         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+         × post.cpu.in_delay_slot ≡ false
+@@ -199,7 +199,7 @@
+     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x2B →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -211,7 +211,7 @@
+         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
+-        × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram
++        × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × post.cpu.pc ≡ pre.cpu.next_pc
+         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+@@ -283,7 +283,7 @@
+     slot < length pre.cache.icache →
+     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+     code.valid ≡ true → code.tag ≡ pp / 4096 → word ≡ word_at code.data (pp % 32) →
+-    word / 67108864 ≡ 0x23 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    word / 67108864 ≡ 0x23 →
+     gpr_is pre.cpu.gpr (base_field word) base →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -292,7 +292,7 @@
+     line.valid ≡ true → line.tag ≡ pa / 4096 →
+     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
+         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+-        × post.bus.rdram ≡ pre.bus.rdram × post.cache.dcache ≡ pre.cache.dcache
++        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode × post.cache.dcache ≡ pre.cache.dcache
+         × post.cache.icache ≡ pre.cache.icache
+         × post.cpu.pc ≡ pre.cpu.next_pc
+         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+@@ -312,7 +312,7 @@
+     slot < length pre.cache.icache →
+     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+     code.valid ≡ true → code.tag ≡ pp / 4096 → word ≡ word_at code.data (pp % 32) →
+-    word / 67108864 ≡ 0x2B → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    word / 67108864 ≡ 0x2B →
+     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -324,7 +324,7 @@
+         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
+-        × post.bus.rdram ≡ pre.bus.rdram
++        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × post.cache.icache ≡ pre.cache.icache
+         × post.cpu.pc ≡ pre.cpu.next_pc
+@@ -404,7 +404,7 @@
+     slot < length pre.cache.icache →
+     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+     ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
+-    word / 67108864 ≡ 0x23 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    word / 67108864 ≡ 0x23 →
+     gpr_is pre.cpu.gpr (base_field word) base →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -413,7 +413,7 @@
+     line.valid ≡ true → line.tag ≡ pa / 4096 →
+     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
+         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+-        × post.bus.rdram ≡ pre.bus.rdram × post.cache.dcache ≡ pre.cache.dcache
++        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode × post.cache.dcache ≡ pre.cache.dcache
+         × ((i : ℕ) → i ≢ slot → get_elem? post.cache.icache i ≡ get_elem? pre.cache.icache i)
+         × (let filled = get_or post.cache.icache slot code in
+             get_elem? post.cache.icache slot ≡ Some filled × filled.valid ≡ true × filled.tag ≡ pp / 4096
+@@ -436,7 +436,7 @@
+     slot < length pre.cache.icache →
+     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+     ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
+-    word / 67108864 ≡ 0x2B → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    word / 67108864 ≡ 0x2B →
+     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -448,7 +448,7 @@
+         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
+         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
+-        × post.bus.rdram ≡ pre.bus.rdram
++        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × ((i : ℕ) → i ≢ slot → get_elem? post.cache.icache i ≡ get_elem? pre.cache.icache i)
+         × (let filled = get_or post.cache.icache slot code in
+@@ -476,7 +476,7 @@
+ abbrev pub aligned_lw_hit : ⦃this_target : ThisTarget⦄ → (pre post : N64) (op rt vaddr phys : ℕ) (cached : Bool) → Type 0
+ aligned_lw_hit pre post op rt vaddr phys cached =
+     op ≡ 0x23 → cached ≡ true → phys + 4 ≤ 0x03F0_0000 → (pre.cop0.status / 8) % 4 ≡ 0 →
+-    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.power_on.pipeline_timing ≡ false →
+     vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length pre.cache.dcache →
+     (line : _) → get_elem? pre.cache.dcache (line_index vaddr) ≡ Some line →
+     line.valid ≡ true → line.tag ≡ phys / 4096 →
+@@ -513,7 +513,7 @@
+ abbrev pub aligned_lw_no_writeback : ⦃this_target : ThisTarget⦄ → (pre post : N64) (op rt vaddr phys : ℕ) (cached : Bool) → Type 0
+ aligned_lw_no_writeback pre post op rt vaddr phys cached =
+     op ≡ 0x23 → cached ≡ true → phys + 4 ≤ 0x03F0_0000 → (pre.cop0.status / 8) % 4 ≡ 0 →
+-    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.power_on.pipeline_timing ≡ false →
+     vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length pre.cache.dcache →
+     (line : _) → get_elem? pre.cache.dcache (line_index vaddr) ≡ Some line →
+     ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ phys / 4096) →
+@@ -529,7 +529,7 @@
+ execute_lw_no_writeback pre post word =
+     (base : ℕ) → word / 67108864 ≡ 0x23 →
+     pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -552,7 +552,7 @@
+     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x23 →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -561,7 +561,7 @@
+     line.valid ≡ true → line.dirty ≡ false → line.tag ≢ pa / 4096 →
+     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at pre.bus.rdram pa)))
+         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+-        × clean_fill pre.cache post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram
++        × clean_fill pre.cache post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × post.cpu.pc ≡ pre.cpu.next_pc
+         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+         × post.cpu.in_delay_slot ≡ false
+@@ -594,7 +594,7 @@
+ execute_sw_no_writeback pre post word =
+     (base value : ℕ) → word / 67108864 ≡ 0x2B →
+     pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -602,7 +602,7 @@
+     (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+     ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ pa / 4096) →
+     clean_allocation pre.cache post.cache pre.bus.rdram va pa (value % 4294967296) line
+-        × post.bus.rdram ≡ pre.bus.rdram
++        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
+         × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb
+
+@@ -614,7 +614,7 @@
+     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x2B →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -622,7 +622,7 @@
+     (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+     line.valid ≡ true → line.dirty ≡ false → line.tag ≢ pa / 4096 →
+     clean_allocation pre.cache post.cache pre.bus.rdram va pa (value % 4294967296) line
+-        × post.bus.rdram ≡ pre.bus.rdram
++        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × post.cpu.pc ≡ pre.cpu.next_pc
+         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+@@ -821,7 +821,7 @@
+     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x23 →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -830,7 +830,7 @@
+     line.valid ≡ false →
+     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at pre.bus.rdram pa)))
+         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+-        × clean_fill pre.cache post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram
++        × clean_fill pre.cache post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × post.cpu.pc ≡ pre.cpu.next_pc
+         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+         × post.cpu.in_delay_slot ≡ false
+@@ -850,7 +850,7 @@
+     let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+     0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+     word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x2B →
+-    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 →
+     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -858,7 +858,7 @@
+     (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+     line.valid ≡ false →
+     clean_allocation pre.cache post.cache pre.bus.rdram va pa (value % 4294967296) line
+-        × post.bus.rdram ≡ pre.bus.rdram
++        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × post.cpu.pc ≡ pre.cpu.next_pc
+         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+@@ -896,7 +896,7 @@
+ abbrev pub cached_lw_no_writeback : ⦃this_target : ThisTarget⦄ →
+     (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+ cached_lw_no_writeback pre post word fetched code_frame =
+-    (base : ℕ) → word / 67108864 ≡ 0x23 → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    (base : ℕ) → word / 67108864 ≡ 0x23 →
+     gpr_is pre.cpu.gpr (base_field word) base →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -905,13 +905,13 @@
+     ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ pa / 4096) →
+     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at pre.bus.rdram pa)))
+         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+-        × clean_fill fetched post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram
++        × clean_fill fetched post.cache pre.bus.rdram va pa line × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × code_frame × replacement_frame pre post
+
+ abbrev pub cached_sw_no_writeback : ⦃this_target : ThisTarget⦄ →
+     (pre post : N64) (word : ℕ) (fetched : Cache) (code_frame : Type 0) → Type 0
+ cached_sw_no_writeback pre post word fetched code_frame =
+-    (base value : ℕ) → word / 67108864 ≡ 0x2B → bit_and pre.bus.mi.mode 128 ≡ 0 →
++    (base value : ℕ) → word / 67108864 ≡ 0x2B →
+     gpr_is pre.cpu.gpr (base_field word) base → gpr_is pre.cpu.gpr (rt_field word) value →
+     let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+     va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
+@@ -919,7 +919,7 @@
+     (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
+     ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ pa / 4096) →
+     clean_allocation fetched post.cache pre.bus.rdram va pa (value % 4294967296) line
+-        × post.bus.rdram ≡ pre.bus.rdram
++        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × code_frame × replacement_frame pre post
+
+--- a/crates/n64/proofs/Lib.antt
++++ b/crates/n64/proofs/Lib.antt
+@@ -3,7 +3,8 @@
+ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+ from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths
+ from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌-◌, false, inl, inr, true, length, ◌≢◌
+-from Prim.Native.Nat use ℕ, ◌/◌, ◌%◌, ◌*◌, ◌+◌, ◌<◌, bit_or, ◌≤◌
++from Prim.Native.Nat use ℕ, ◌/◌, ◌%◌, ◌*◌, ◌+◌, ◌<◌, bit_or, ◌≤◌, bit_and
++from std.Logic use ◌⊎◌
+ from native.Bits use
+     bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
+     bit_and-eq-zero, bit_or-eq-add
+@@ -182,21 +183,21 @@
+
+ pub mem-exec_load_n64-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_load_n64-returns-clause-unnamed-2-goal {𝓁}
+ mem-exec_load_n64-returns-clause-unnamed-2 known =
+-    λ base opcode untimed kernel cacheable plain based waligned wkseg0 wram present line there valid tag.
++    λ base opcode untimed kernel cacheable based waligned wkseg0 wram present line there valid tag.
+     let op : known.mips_opcode-op.result ≡ 35 = grind only (known.mips_opcode-op.ensures.value, opcode) in
+     let va : known.wrapping_add-vaddr.result ≡ effective base known.args.word = grind (default_tactic, based) in
+     let hit = known.translate_access-ok.ensures.unnamed-2 untimed kernel
+         (grind (default_tactic, bit_and-two-pow-sub-one 2, op, va, waligned)) cacheable
+         (grind only (va, wkseg0)) (grind only (va, wram)) in
+     let done = known.exec_aligned_load.ensures.unnamed-2 op (grind only (hit)) (grind only (hit, va, wram))
+-        (grind only (hit, kernel)) (grind only (hit, untimed)) (grind only (hit, plain))
++        (grind only (hit, kernel)) (grind only (hit, untimed))
+         (grind only (va, waligned)) (grind only (hit, va, waligned, wkseg0))
+         (grind only (hit, va, present)) line (grind only (hit, va, there)) valid (grind only (hit, va, tag)) in
+     grind (done, hit, va, known.mips_rt-rt.ensures.value)
+
+ pub mem-exec_store_n64-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_store_n64-returns-clause-unnamed-2-goal {𝓁}
+ mem-exec_store_n64-returns-clause-unnamed-2 known =
+-    λ base value opcode untimed kernel cacheable plain based stored waligned wkseg0 wram present line there valid tag.
++    λ base value opcode untimed kernel cacheable based stored waligned wkseg0 wram present line there valid tag.
+     let op : known.mips_opcode-op.result ≡ 43 = grind only (known.mips_opcode-op.ensures.value, opcode) in
+     let va : known.wrapping_add-vaddr.result ≡ effective base known.args.word = grind (default_tactic, based) in
+     let hit = known.translate_access-ok.ensures.unnamed-2 untimed kernel
+@@ -213,7 +214,7 @@
+       | inr (inl way) ↦ grind only (way.in_41-op-2.is, op)
+       | inr (inr (inl way)) ↦
+         let done = way.vi_write_u32.ensures.unnamed-2 (grind only (hit)) (grind only (place, hit, va, wram))
+-            (grind only (same, untimed)) (grind only (same, plain))
++            (grind only (same, untimed))
+             (grind only (va, waligned)) (grind only (place, hit, va, waligned, wkseg0))
+             (grind only (same, va, present)) line (grind only (same, va, there)) valid
+             (grind only (place, hit, va, tag)) in
+@@ -226,10 +227,10 @@
+
+ pub exec_word-returns-clause-unnamed-4 {𝓁} : needs.exec_word-returns-clause-unnamed-4-goal {𝓁}
+ exec_word-returns-clause-unnamed-4 known =
+-    λ base value opcode untimed kernel cacheable plain based stored waligned wkseg0 wram present line there valid tag.
++    λ base value opcode untimed kernel cacheable based stored waligned wkseg0 wram present line there valid tag.
+     let same : known.if-pipeline_timing.n64 ≡ known.args.n64.old = grind only (known.if-pipeline_timing, untimed) in
+     let done = known.execute.ensures.unnamed-4 base value opcode (grind only (same, untimed)) (grind only (same, kernel))
+-        (grind only (same, cacheable)) (grind only (same, plain)) (grind only (same, based)) (grind only (same, stored))
++        (grind only (same, cacheable)) (grind only (same, based)) (grind only (same, stored))
+         waligned wkseg0 wram (grind only (same, present)) line (grind only (same, there)) valid tag in
+     let after : known.if-pipeline_timing-2.n64 ≡ known.borrow-execute.new =
+         grind only (known.if-pipeline_timing-2, done, same, untimed) in
+@@ -239,12 +240,12 @@
+
+ pub mem-vi_read_u32-returns-clause-unnamed-2 {𝓁} : needs.mem-vi_read_u32-returns-clause-unnamed-2-goal {𝓁}
+ mem-vi_read_u32-returns-clause-unnamed-2 known =
+-    λ hit in_ram untimed plain va_fits pa_fits present line there valid tag.
++    λ hit in_ram untimed va_fits pa_fits present line there valid tag.
+     grind (default_tactic, get_elem?-eq-get_or, known.ranges.n64-cache-dcache-facts, word_or (get_or line.data (known.args.phys % 16) 0) (get_or line.data (known.args.phys % 16 + 1) 0) (get_or line.data (known.args.phys % 16 + 2) 0) (get_or line.data (known.args.phys % 16 + 3) 0))
+
+ pub impl-N64-step-returns-clause-unnamed-4 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-4-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-4 known =
+-    λ word base untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable plain based waligned wkseg0 wram present line there valid tag.
++    λ word base untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable based waligned wkseg0 wram present line there valid tag.
+     let go = known.if-try_interrupt.is in
+     let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu =
+         grind only (known.try_interrupt.ensures.unnamed-5, go) in
+@@ -265,7 +266,7 @@
+     let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+     let done = known.exec_word.ensures.unnamed-3 base
+         (grind only (read, opcode)) (grind only (same, on0, untimed)) (grind only (same, status0, kernel))
+-        (grind only (same, config0, cacheable)) (grind only (same, bus0, plain)) (grind only (read, same, cpu0, based))
++        (grind only (same, config0, cacheable)) (grind only (read, same, cpu0, based))
+         (grind only (read, waligned)) (grind only (read, wkseg0)) (grind only (read, wram))
+         (grind only (read, same, cache0, present)) line (grind only (read, same, cache0, there)) valid
+         (grind only (read, tag)) in
+@@ -283,11 +284,11 @@
+     let status1 = known.tick_timers-2.ensures.unnamed-6 in
+     let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+         grind only (idle, done, on0, untimed, same) in
+-    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
++    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
+
+ pub impl-N64-step-returns-clause-unnamed-5 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-5-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-5 known =
+-    λ word base value untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable plain based stored waligned wkseg0 wram present line there valid tag.
++    λ word base value untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable based stored waligned wkseg0 wram present line there valid tag.
+     let go = known.if-try_interrupt.is in
+     let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu =
+         grind only (known.try_interrupt.ensures.unnamed-5, go) in
+@@ -308,7 +309,7 @@
+     let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+     let done = known.exec_word.ensures.unnamed-4 base value
+         (grind only (read, opcode)) (grind only (same, on0, untimed)) (grind only (same, status0, kernel))
+-        (grind only (same, config0, cacheable)) (grind only (same, bus0, plain)) (grind only (read, same, cpu0, based))
++        (grind only (same, config0, cacheable)) (grind only (read, same, cpu0, based))
+         (grind only (read, same, cpu0, stored))
+         (grind only (read, waligned)) (grind only (read, wkseg0)) (grind only (read, wram))
+         (grind only (read, same, cache0, present)) line (grind only (read, same, cache0, there)) valid
+@@ -327,7 +328,7 @@
+     let status1 = known.tick_timers-2.ensures.unnamed-6 in
+     let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+         grind only (idle, done, on0, untimed, same) in
+-    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
++    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
+
+ pub impl-N64-step-returns-clause-unnamed-6 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-6-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-6 known =
+@@ -454,7 +455,7 @@
+
+ pub impl-N64-step-returns-clause-unnamed-8 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-8-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-8 known =
+-    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode plain based waligned wkseg wram present line there valid tag.
++    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode based waligned wkseg wram present line there valid tag.
+     let go = known.if-try_interrupt.is in
+     let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+     let frame = known.try_interrupt.ensures.unnamed-6 go in
+@@ -495,7 +496,6 @@
+     let done = known.exec_word.ensures.unnamed-3 base
+         (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+         (grind only (config2, cacheable))
+-        (grind only (bus2, plain))
+         (grind only (word_is, cpu2, based))
+         (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+         (grind only (word_is, data2, present)) line (grind only (word_is, data2, there)) valid (grind only (word_is, tag)) in
+@@ -513,11 +513,11 @@
+     let status1 = known.tick_timers-2.ensures.unnamed-6 in
+     let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+         grind only (idle, done, on0, untimed, got) in
+-    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
++    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+ pub impl-N64-step-returns-clause-unnamed-9 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-9-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-9 known =
+-    λ word base value untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode plain based stored waligned wkseg wram present line there valid tag.
++    λ word base value untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode based stored waligned wkseg wram present line there valid tag.
+     let go = known.if-try_interrupt.is in
+     let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+     let frame = known.try_interrupt.ensures.unnamed-6 go in
+@@ -558,7 +558,6 @@
+     let done = known.exec_word.ensures.unnamed-4 base value
+         (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+         (grind only (config2, cacheable))
+-        (grind only (bus2, plain))
+         (grind only (word_is, cpu2, based))
+         (grind only (word_is, cpu2, stored))
+         (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+@@ -577,7 +576,7 @@
+     let status1 = known.tick_timers-2.ensures.unnamed-6 in
+     let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+         grind only (idle, done, on0, untimed, got) in
+-    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
++    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+ pub impl-N64-step-returns-clause-unnamed-10 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-10-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-10 known =
+@@ -724,7 +723,7 @@
+
+ pub impl-N64-step-returns-clause-unnamed-12 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-12-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-12 known =
+-    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode plain based waligned wkseg wram present line there valid tag.
++    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode based waligned wkseg wram present line there valid tag.
+     let go = known.if-try_interrupt.is in
+     let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+     let frame = known.try_interrupt.ensures.unnamed-6 go in
+@@ -775,7 +774,6 @@
+     let done = known.exec_word.ensures.unnamed-3 base
+         (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+         (grind only (config2, cacheable))
+-        (grind only (bus2, plain))
+         (grind only (word_is, cpu2, based))
+         (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+         (grind only (word_is, data2, present)) line (grind only (word_is, data2, there)) valid (grind only (word_is, tag)) in
+@@ -793,11 +791,11 @@
+     let status1 = known.tick_timers-2.ensures.unnamed-6 in
+     let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+         grind only (idle, done, on0, untimed, got) in
+-    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
++    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+ pub impl-N64-step-returns-clause-unnamed-13 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-13-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-13 known =
+-    λ word base value untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode plain based stored waligned wkseg wram present line there valid tag.
++    λ word base value untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode based stored waligned wkseg wram present line there valid tag.
+     let go = known.if-try_interrupt.is in
+     let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+     let frame = known.try_interrupt.ensures.unnamed-6 go in
+@@ -848,7 +846,6 @@
+     let done = known.exec_word.ensures.unnamed-4 base value
+         (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+         (grind only (config2, cacheable))
+-        (grind only (bus2, plain))
+         (grind only (word_is, cpu2, based))
+         (grind only (word_is, cpu2, stored))
+         (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+@@ -867,16 +864,22 @@
+     let status1 = known.tick_timers-2.ensures.unnamed-6 in
+     let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+         grind only (idle, done, on0, untimed, got) in
+-    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
++    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+ pub mem-vi_read_u32-returns-clause-unnamed-3 {𝓁} : needs.mem-vi_read_u32-returns-clause-unnamed-3-goal {𝓁}
+ unfolding clean_fill
+ mem-vi_read_u32-returns-clause-unnamed-3 known =
+-    λ cached in_ram untimed plain va_fits pa_fits present line there clean tag.
++    λ cached in_ram untimed va_fits pa_fits present line there clean tag.
+     let ram = known.args.n64.old.bus.rdram in
+     let pa = known.args.phys in
+-    grind (default_tactic, get_elem?-eq-get_or,
++    let split : (bit_and known.args.n64.old.bus.mi.mode 128 ≡ 0) ⊎ (bit_and known.args.n64.old.bus.mi.mode 128 ≢ 0) =
++        grind default_tactic in
++    elim split [
++      | inl state ↦ grind (default_tactic, state, get_elem?-eq-get_or,
+         word_or (get_or ram pa 0) (get_or ram (pa + 1) 0) (get_or ram (pa + 2) 0) (get_or ram (pa + 3) 0))
++      | inr state ↦ grind (default_tactic, state, get_elem?-eq-get_or,
++        word_or (get_or ram pa 0) (get_or ram (pa + 1) 0) (get_or ram (pa + 2) 0) (get_or ram (pa + 3) 0))
++    ]
+
+ pub mem-exec_load_n64-returns-then-not-ok-clause-unnamed-3 {𝓁} : needs.mem-exec_load_n64-returns-then-not-ok-clause-unnamed-3-goal {𝓁}
+ mem-exec_load_n64-returns-then-not-ok-clause-unnamed-3 known =
+@@ -884,14 +887,14 @@
+
+ pub mem-exec_load_n64-returns-clause-unnamed-3 {𝓁} : needs.mem-exec_load_n64-returns-clause-unnamed-3-goal {𝓁}
+ mem-exec_load_n64-returns-clause-unnamed-3 known =
+-    λ base opcode untimed kernel cacheable plain based waligned wkseg0 wram present line there clean tag.
++    λ base opcode untimed kernel cacheable based waligned wkseg0 wram present line there clean tag.
+     let op : known.mips_opcode-op.result ≡ 35 = grind only (known.mips_opcode-op.ensures.value, opcode) in
+     let va : known.wrapping_add-vaddr.result ≡ effective base known.args.word = grind (default_tactic, based) in
+     let translated = known.translate_access-ok.ensures.unnamed-2 untimed kernel
+         (grind (default_tactic, bit_and-two-pow-sub-one 2, op, va, waligned)) cacheable
+         (grind only (va, wkseg0)) (grind only (va, wram)) in
+     let done = known.exec_aligned_load.ensures.unnamed-3 op (grind only (translated)) (grind only (translated, va, wram))
+-        (grind only (translated, kernel)) (grind only (translated, untimed)) (grind only (translated, plain))
++        (grind only (translated, kernel)) (grind only (translated, untimed))
+         (grind only (va, waligned)) (grind only (translated, va, waligned, wkseg0))
+         (grind only (translated, va, present)) line (grind only (translated, va, there)) clean (grind only (translated, va, tag)) in
+     grind (done, translated, va, known.mips_rt-rt.ensures.value)
+@@ -899,7 +902,7 @@
+ pub impl-N64-step-returns-clause-unnamed-14 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-14-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-14 known =
+     let step-clean-lw : step_lw_fetch_uncached_data_clean_miss known.args.self.old known.args.self.new =
+-        λ word base untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable plain based waligned wkseg0 wram present line there valid clean tag.
++        λ word base untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable based waligned wkseg0 wram present line there valid clean tag.
+         let go = known.if-try_interrupt.is in
+         let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu =
+             grind only (known.try_interrupt.ensures.unnamed-5, go) in
+@@ -920,7 +923,7 @@
+         let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+         let done = known.exec_word.ensures.unnamed-5 base
+             (grind only (read, opcode)) (grind only (same, on0, untimed)) (grind only (same, status0, kernel))
+-            (grind only (same, config0, cacheable)) (grind only (same, bus0, plain)) (grind only (read, same, cpu0, based))
++            (grind only (same, config0, cacheable)) (grind only (read, same, cpu0, based))
+             (grind only (read, waligned)) (grind only (read, wkseg0)) (grind only (read, wram))
+             (grind only (read, same, cache0, present)) line (grind only (read, same, cache0, there)) (grind only (clean))
+             (grind only (read, tag)) in
+@@ -938,9 +941,9 @@
+         let status1 = known.tick_timers-2.ensures.unnamed-6 in
+         let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+             grind only (idle, done, on0, untimed, same) in
+-        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0) in
++        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0) in
+     let step-invalid-lw : step_lw_fetch_uncached_data_invalid known.args.self.old known.args.self.new =
+-        λ word base untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable plain based waligned wkseg0 wram present line there invalid.
++        λ word base untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable based waligned wkseg0 wram present line there invalid.
+         let go = known.if-try_interrupt.is in
+         let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu =
+             grind only (known.try_interrupt.ensures.unnamed-5, go) in
+@@ -961,7 +964,7 @@
+         let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+         let done = known.exec_word.ensures.unnamed-5 base
+             (grind only (read, opcode)) (grind only (same, on0, untimed)) (grind only (same, status0, kernel))
+-            (grind only (same, config0, cacheable)) (grind only (same, bus0, plain)) (grind only (read, same, cpu0, based))
++            (grind only (same, config0, cacheable)) (grind only (read, same, cpu0, based))
+             (grind only (read, waligned)) (grind only (read, wkseg0)) (grind only (read, wram))
+             (grind only (read, same, cache0, present)) line (grind only (read, same, cache0, there)) (grind only (invalid))
+             (grind only (invalid)) in
+@@ -979,13 +982,18 @@
+         let status1 = known.tick_timers-2.ensures.unnamed-6 in
+         let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+             grind only (idle, done, on0, untimed, same) in
+-        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0) in
++        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0) in
+     (step-clean-lw, step-invalid-lw)
+
+ pub mem-vi_write_u32-returns-clause-unnamed-3 {𝓁} : needs.mem-vi_write_u32-returns-clause-unnamed-3-goal {𝓁}
+-unfolding clean_allocation
++unfolding clean_fill clean_allocation
+ mem-vi_write_u32-returns-clause-unnamed-3 known =
+-    grind (default_tactic)
++    let split : (bit_and known.args.n64.old.bus.mi.mode 128 ≡ 0) ⊎ (bit_and known.args.n64.old.bus.mi.mode 128 ≢ 0) =
++        grind default_tactic in
++    elim split [
++      | inl state ↦ grind (default_tactic, state)
++      | inr state ↦ grind (default_tactic, state, get_elem?-eq-get_or)
++    ]
+
+ pub mem-exec_store_n64-returns-then-not-ok-clause-unnamed-3 {𝓁} : needs.mem-exec_store_n64-returns-then-not-ok-clause-unnamed-3-goal {𝓁}
+ mem-exec_store_n64-returns-then-not-ok-clause-unnamed-3 known =
+@@ -997,7 +1005,7 @@
+
+ pub mem-exec_store_n64-returns-clause-unnamed-3 {𝓁} : needs.mem-exec_store_n64-returns-clause-unnamed-3-goal {𝓁}
+ mem-exec_store_n64-returns-clause-unnamed-3 known =
+-    λ base value opcode untimed kernel cacheable plain based stored waligned wkseg0 wram present line there clean tag.
++    λ base value opcode untimed kernel cacheable based stored waligned wkseg0 wram present line there clean tag.
+     let op : known.mips_opcode-op.result ≡ 43 = grind only (known.mips_opcode-op.ensures.value, opcode) in
+     let va : known.wrapping_add-vaddr.result ≡ effective base known.args.word = grind (default_tactic, based) in
+     let translated = known.translate_access-ok.ensures.unnamed-2 untimed kernel
+@@ -1014,7 +1022,7 @@
+       | inr (inl way) ↦ grind only (way.in_41-op-2.is, op)
+       | inr (inr (inl way)) ↦
+         let done = way.vi_write_u32.ensures.unnamed-3 (grind only (translated)) (grind only (place, translated, va, wram))
+-            (grind only (same, untimed)) (grind only (same, plain))
++            (grind only (same, untimed))
+             (grind only (va, waligned)) (grind only (place, translated, va, waligned, wkseg0))
+             (grind only (same, va, present)) line (grind only (same, va, there)) clean
+             (grind only (place, translated, va, tag)) in
+@@ -1027,10 +1035,10 @@
+
+ pub exec_word-returns-clause-unnamed-6 {𝓁} : needs.exec_word-returns-clause-unnamed-6-goal {𝓁}
+ exec_word-returns-clause-unnamed-6 known =
+-    λ base value opcode untimed kernel cacheable plain based stored waligned wkseg0 wram present line there clean tag.
++    λ base value opcode untimed kernel cacheable based stored waligned wkseg0 wram present line there clean tag.
+     let same : known.if-pipeline_timing.n64 ≡ known.args.n64.old = grind only (known.if-pipeline_timing, untimed) in
+     let done = known.execute.ensures.unnamed-6 base value opcode (grind only (same, untimed)) (grind only (same, kernel))
+-        (grind only (same, cacheable)) (grind only (same, plain)) (grind only (same, based)) (grind only (same, stored))
++        (grind only (same, cacheable)) (grind only (same, based)) (grind only (same, stored))
+         waligned wkseg0 wram (grind only (same, present)) line (grind only (same, there)) clean tag in
+     let after : known.if-pipeline_timing-2.n64 ≡ known.borrow-execute.new =
+         grind only (known.if-pipeline_timing-2, done, same, untimed) in
+@@ -1041,7 +1049,7 @@
+ pub impl-N64-step-returns-clause-unnamed-15 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-15-goal {𝓁}
+ impl-N64-step-returns-clause-unnamed-15 known =
+     let step-clean-sw : step_sw_fetch_uncached_data_clean_miss known.args.self.old known.args.self.new =
+-        λ word base value untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable plain based stored waligned wkseg0 wram present line there valid clean tag.
++        λ word base value untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable based stored waligned wkseg0 wram present line there valid clean tag.
+         let go = known.if-try_interrupt.is in
+         let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu =
+             grind only (known.try_interrupt.ensures.unnamed-5, go) in
+@@ -1062,7 +1070,7 @@
+         let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+         let done = known.exec_word.ensures.unnamed-6 base value
+             (grind only (read, opcode)) (grind only (same, on0, untimed)) (grind only (same, status0, kernel))
+-            (grind only (same, config0, cacheable)) (grind only (same, bus0, plain)) (grind only (read, same, cpu0, based))
++            (grind only (same, config0, cacheable)) (grind only (read, same, cpu0, based))
+             (grind only (read, same, cpu0, stored))
+             (grind only (read, waligned)) (grind only (read, wkseg0)) (grind only (read, wram))
+             (grind only (read, same, cache0, present)) line (grind only (read, same, cache0, there)) (grind only (clean))
+@@ -1081,9 +1089,9 @@
+         let status1 = known.tick_timers-2.ensures.unnamed-6 in
+         let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+             grind only (idle, done, on0, untimed, same) in
+-        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0) in
++        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0) in
+     let step-invalid-sw : step_sw_fetch_uncached_data_invalid known.args.self.old known.args.self.new =
+-        λ word base value untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable plain based stored waligned wkseg0 wram present line there invalid.
++        λ word base value untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable based stored waligned wkseg0 wram present line there invalid.
+         let go = known.if-try_interrupt.is in
+         let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu =
+             grind only (known.try_interrupt.ensures.unnamed-5, go) in
+@@ -1104,7 +1112,7 @@
+         let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+         let done = known.exec_word.ensures.unnamed-6 base value
+             (grind only (read, opcode)) (grind only (same, on0, untimed)) (grind only (same, status0, kernel))
+-            (grind only (same, config0, cacheable)) (grind only (same, bus0, plain)) (grind only (read, same, cpu0, based))
++            (grind only (same, config0, cacheable)) (grind only (read, same, cpu0, based))
+             (grind only (read, same, cpu0, stored))
+             (grind only (read, waligned)) (grind only (read, wkseg0)) (grind only (read, wram))
+             (grind only (read, same, cache0, present)) line (grind only (read, same, cache0, there)) (grind only (invalid))
+@@ -1123,7 +1131,7 @@
+         let status1 = known.tick_timers-2.ensures.unnamed-6 in
+         let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+             grind only (idle, done, on0, untimed, same) in
+-        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0) in
++        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0) in
+     (step-clean-sw, step-invalid-sw)
+
+ pub mem-vi_read_u32-returns-clause-unnamed-4 {𝓁} : needs.mem-vi_read_u32-returns-clause-unnamed-4-goal {𝓁}
+@@ -1360,10 +1368,10 @@
+     let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+     let load-clean-or-invalid : cached_lw_no_writeback known.args.self.old known.args.self.new word
+             known.args.self.old.cache (known.args.self.new.cache.icache ≡ known.args.self.old.cache.icache) =
+-        λ base opcode plain based waligned wkseg wram present line there clean tag.
++        λ base opcode based waligned wkseg wram present line there clean tag.
+         let done = known.exec_word.ensures.unnamed-5 base
+             (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+-            (grind only (config2, cacheable)) (grind only (bus2, plain)) (grind only (word_is, cpu2, based))
++            (grind only (config2, cacheable)) (grind only (word_is, cpu2, based))
+             (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+             (grind only (word_is, data2, present)) line (grind only (word_is, data2, there))
+             clean (grind only (word_is, tag)) in
+@@ -1381,13 +1389,13 @@
+         let status1 = known.tick_timers-2.ensures.unnamed-6 in
+         let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+             grind only (idle, done, on0, untimed, got) in
+-        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
++        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
+     let store-clean-or-invalid : cached_sw_no_writeback known.args.self.old known.args.self.new word
+             known.args.self.old.cache (known.args.self.new.cache.icache ≡ known.args.self.old.cache.icache) =
+-        λ base value opcode plain based stored waligned wkseg wram present line there clean tag.
++        λ base value opcode based stored waligned wkseg wram present line there clean tag.
+         let done = known.exec_word.ensures.unnamed-6 base value
+             (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+-            (grind only (config2, cacheable)) (grind only (bus2, plain)) (grind only (word_is, cpu2, based))
++            (grind only (config2, cacheable)) (grind only (word_is, cpu2, based))
+             (grind only (word_is, cpu2, stored))
+             (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+             (grind only (word_is, data2, present)) line (grind only (word_is, data2, there))
+@@ -1406,7 +1414,7 @@
+         let status1 = known.tick_timers-2.ensures.unnamed-6 in
+         let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+             grind only (idle, done, on0, untimed, got) in
+-        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
++        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
+     let load-dirty : cached_lw_dirty known.args.self.old known.args.self.new word
+             known.args.self.old.cache (known.args.self.new.cache.icache ≡ known.args.self.old.cache.icache) =
+         λ base opcode plain based waligned wkseg wram present line there valid dirty tag.
+@@ -1519,10 +1527,10 @@
+     let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+     let load-clean-or-invalid : cached_lw_no_writeback known.args.self.old known.args.self.new word
+             (after_ifill known.args.self.old.cache known.args.self.new.cache) (filled_instruction known.args.self.old known.args.self.new code) =
+-        λ base opcode plain based waligned wkseg wram present line there clean tag.
++        λ base opcode based waligned wkseg wram present line there clean tag.
+         let done = known.exec_word.ensures.unnamed-5 base
+             (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+-            (grind only (config2, cacheable)) (grind only (bus2, plain)) (grind only (word_is, cpu2, based))
++            (grind only (config2, cacheable)) (grind only (word_is, cpu2, based))
+             (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+             (grind only (word_is, data2, present)) line (grind only (word_is, data2, there))
+             clean (grind only (word_is, tag)) in
+@@ -1540,13 +1548,13 @@
+         let status1 = known.tick_timers-2.ensures.unnamed-6 in
+         let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+             grind only (idle, done, on0, untimed, got) in
+-        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
++        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
+     let store-clean-or-invalid : cached_sw_no_writeback known.args.self.old known.args.self.new word
+             (after_ifill known.args.self.old.cache known.args.self.new.cache) (filled_instruction known.args.self.old known.args.self.new code) =
+-        λ base value opcode plain based stored waligned wkseg wram present line there clean tag.
++        λ base value opcode based stored waligned wkseg wram present line there clean tag.
+         let done = known.exec_word.ensures.unnamed-6 base value
+             (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+-            (grind only (config2, cacheable)) (grind only (bus2, plain)) (grind only (word_is, cpu2, based))
++            (grind only (config2, cacheable)) (grind only (word_is, cpu2, based))
+             (grind only (word_is, cpu2, stored))
+             (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+             (grind only (word_is, data2, present)) line (grind only (word_is, data2, there))
+@@ -1565,7 +1573,7 @@
+         let status1 = known.tick_timers-2.ensures.unnamed-6 in
+         let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+             grind only (idle, done, on0, untimed, got) in
+-        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
++        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
+     let load-dirty : cached_lw_dirty known.args.self.old known.args.self.new word
+             (after_ifill known.args.self.old.cache known.args.self.new.cache) (filled_instruction known.args.self.old known.args.self.new code) =
+         λ base opcode plain based waligned wkseg wram present line there valid dirty tag.
+@@ -1994,3 +2002,8 @@
+             grind only (idle, done, on0, untimed, got) in
+         grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
+     (load-dirty, store-dirty)
++
++pub mem-prepare_dcache_access-returns-clause-unnamed-4 {𝓁} : needs.mem-prepare_dcache_access-returns-clause-unnamed-4-goal {𝓁}
++unfolding clean_fill
++mem-prepare_dcache_access-returns-clause-unnamed-4 known =
++    grind (default_tactic)
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -329,6 +329,20 @@
+         n64.new ≡ n64.old
+     }
+     ensures { prepare_repeat n64.old n64.new vaddr phys }
++    ensures {
++        n64.old.power_on.pipeline_timing ≡ false → line_index vaddr < length n64.old.cache.dcache →
++        (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
++        line.valid ≡ true → line.tag ≡ phys / 4096 → n64.new ≡ n64.old
++    }
++    ensures {
++        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≢ 0 →
++        line_index vaddr < length n64.old.cache.dcache →
++        (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
++        ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ phys / 4096) →
++        n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 ×
++        n64.new.rsp ≡ n64.old.rsp × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb ×
++        clean_fill n64.old.cache n64.new.cache n64.old.bus.rdram vaddr phys line
++    }
+ {
+     if n64.power_on.pipeline_timing {
+         crate::pipeline::cached(n64, vaddr, phys);
+@@ -418,7 +432,7 @@
+     }
+     ensures {
+         cached ≡ true → phys + 4 ≤ 0x03F0_0000 →
+-        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
++        n64.old.power_on.pipeline_timing ≡ false →
+         vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
+         (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
+         line.valid ≡ true → line.tag ≡ phys / 4096 →
+@@ -426,7 +440,7 @@
+     }
+     ensures {
+         cached ≡ true → phys + 4 ≤ 0x03F0_0000 →
+-        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
++        n64.old.power_on.pipeline_timing ≡ false →
+         vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
+         (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
+         ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ phys / 4096) →
+@@ -519,7 +533,7 @@
+     }
+     ensures {
+         cached ≡ true → phys + 4 ≤ 0x03F0_0000 →
+-        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
++        n64.old.power_on.pipeline_timing ≡ false →
+         vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
+         (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
+         line.valid ≡ true → line.tag ≡ phys / 4096 →
+@@ -528,13 +542,13 @@
+             × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+             × after.data ≡ store_word line.data (phys % 16) val
+             × ((i : ℕ) → i ≢ line_index vaddr → get_elem? n64.new.cache.dcache i ≡ get_elem? n64.old.cache.dcache i)
+-            × n64.new.cache.icache ≡ n64.old.cache.icache × n64.new.bus.rdram ≡ n64.old.bus.rdram
++            × n64.new.cache.icache ≡ n64.old.cache.icache × n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi.mode ≡ n64.old.bus.mi.mode
+             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
+             × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb
+     }
+     ensures {
+         cached ≡ true → phys + 4 ≤ 0x03F0_0000 →
+-        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
++        n64.old.power_on.pipeline_timing ≡ false →
+         vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
+         (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
+         ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ phys / 4096) →
+@@ -794,7 +808,7 @@
+     ensures {
+         (base : ℕ) → word / 67108864 ≡ 0x23 →
+         n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+-        n64.old.cop0.config % 8 ≢ 2 → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
++        n64.old.cop0.config % 8 ≢ 2 →
+         gpr_is n64.old.cpu.gpr (base_field word) base →
+         let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
+         va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →

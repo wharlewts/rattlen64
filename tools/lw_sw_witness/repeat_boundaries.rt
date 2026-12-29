@@ -1,0 +1,138 @@
+//! Synthetic MI Repeat boundaries. No guest reachability assumption.
+//! https://n64brew.dev/wiki/MIPS_Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const D: usize = 127;
+const I: usize = 128;
+const VICTIM: [u8; 16] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 0x41, 0x52, 0x63, 0x74, 0x85, 0x96, 0xA7, 0xB8,
+];
+const ORIGINAL: [u8; 16] = [
+    0xFF, 0xFE, 0xFD, 0xFC, 0x12, 0x23, 0x34, 0x45, 0x56, 0x67, 0x78, 0x89, 0x9A, 0xAB, 0xBC, 0xCD,
+];
+const STORE: [u8; 4] = [0xCA, 0xFE, 0xBA, 0xBE];
+const PATTERN: [u8; 8] = [0x41, 0x52, 0x63, 0x74, 0x85, 0x96, 0xA7, 0xB8];
+// Full alias, partial alias, partial victim, partial refill, absent victim,
+// above Repeat aperture, ordinary disjoint control.
+const TAG: [u32; 7] = [0x100002, 0x100002, 4, 4, 4, 0x3F00, 4];
+const BASE: [usize; 7] = [0x27F0, 0x27F0, 0x47F0, 0x47F0, 0x47F0, 0x03F0_07F0, 0x47F0];
+const SIZE: [usize; 7] = [0x4800, 0x27F6, 0x47F6, 0x27F6, 0x2800, 0x4800, 0x4800];
+const HEAD: [usize; 7] = [16, 6, 6, 0, 0, 0, 16];
+const WRAP: [usize; 7] = [16, 16, 16, 0, 0, 0, 16];
+const LOAD: [u64; 7] = [
+    0xFFFF_FFFF_8596_A7B8, 0xFFFF_FFFF_8596_0000, 0x1223_3445, 0x1223_0000,
+    0x1223_3445, 0x1223_3445, 0x1223_3445,
+];
+
+fn initial(k: usize, fetch: usize, op: u8, fields: u8) -> N64 {
+    let mut m = N64::power_on(vec![0u8; 4096], PowerOn::ntsc_4mb(0x8000_1000));
+    m.bus.rdram = vec![0x5Au8; SIZE[k]];
+    m.cpu.pc = if fetch == 0 { 0xFFFF_FFFF_A000_1004 } else { 0xFFFF_FFFF_8000_1004 };
+    m.cpu.next_pc = m.cpu.pc.wrapping_add(4);
+    m.cpu.gpr[8] = 0x1122_3344_CAFE_BABE;
+    m.cpu.gpr[9] = 0xFFFF_FFFF_8000_0000;
+    m.cop0.status = 0x3400_0000;
+    m.cop0.config = 3;
+    m.bus.mi.mode = 0x19F;
+    for j in 0usize..16 {
+        if 0x27F0+j < SIZE[k] { m.bus.rdram[0x27F0+j] = ORIGINAL[j]; }
+    }
+    m.bus.rdram[0x1004] = if fetch == 1 { op ^ 0x20 } else { op };
+    m.bus.rdram[0x1005] = fields;
+    m.bus.rdram[0x1006] = 0x27;
+    m.bus.rdram[0x1007] = 0xF4;
+    let mut i = m.cache.icache[I];
+    i.valid = true;
+    i.tag = if fetch == 2 { 7 } else { 1 };
+    i.data = [0x44; 32];
+    i.data[4] = if fetch == 1 { op } else { op ^ 0x20 };
+    i.data[5] = fields;
+    i.data[6] = 0x27;
+    i.data[7] = 0xF4;
+    m.cache.icache[I] = i;
+    m.cache.dcache[D].valid = true;
+    m.cache.dcache[D].dirty = true;
+    m.cache.dcache[D].tag = TAG[k];
+    m.cache.dcache[D].written_mask = 1;
+    m.cache.dcache[D].data = VICTIM;
+    m.cache.fill_count = 7;
+    m.cache.wb_count = 0xFFFF_FFFF_FFFF_FFFF;
+    m.cache.inval_count = 2;
+    m
+}
+
+fn ready(m: &N64, k: usize, fetch: usize, op: u8, fields: u8) -> bool {
+    let pc = if fetch == 0 { 0xFFFF_FFFF_A000_1004u64 } else { 0xFFFF_FFFF_8000_1004u64 };
+    let i = m.cache.icache[I];
+    let d = m.cache.dcache[D];
+    !m.power_on.pipeline_timing && m.rsp.halted && m.cop0.status == 0x3400_0000
+        && m.cop0.config == 3 && !m.cpu.in_delay_slot && m.bus.mi.mode == 0x19F
+        && m.cpu.pc == pc && m.cpu.next_pc == pc.wrapping_add(4)
+        && m.cpu.gpr[0] == 0 && m.cpu.gpr[9] == 0xFFFF_FFFF_8000_0000
+        && m.cpu.gpr[8] == 0x1122_3344_CAFE_BABE && m.bus.rdram.len() == SIZE[k]
+        && i.valid && (i.tag == 1) == (fetch != 2) && (i.data[4] == op) == (fetch == 1)
+        && i.data[5] == fields && i.data[6] == 0x27 && i.data[7] == 0xF4
+        && (m.bus.rdram[0x1004] == op) == (fetch != 1) && m.bus.rdram[0x1005] == fields
+        && m.bus.rdram[0x1006] == 0x27 && m.bus.rdram[0x1007] == 0xF4
+        && d.valid && d.dirty && d.tag == TAG[k] && d.tag != 2 && d.data == VICTIM
+        && d.written_mask == 1 && m.cache.fill_count == 7 && m.cache.inval_count == 2
+        && m.cache.wb_count == 0xFFFF_FFFF_FFFF_FFFF
+}
+
+#[unconfined]
+fn witness(k: usize, fetch: usize, store: bool, zero: bool) {
+    let op = if store { 0xADu8 } else { 0x8Du8 };
+    let fields = if zero { 0x20u8 } else { 0x28u8 };
+    let mut m = initial(k, fetch, op, fields);
+    let pre = ready(&m, k, fetch, op, fields);
+    let next = m.cpu.next_pc;
+    let mut ram = m.bus.rdram.clone();
+    let mut insn = m.cache.icache.clone();
+    if fetch == 2 {
+        insn[I].tag = 1;
+        for j in 0usize..32 { insn[I].data[j] = ram[0x1000+j]; }
+    }
+    for j in 0usize..HEAD[k] { ram[BASE[k]+j] = PATTERN[j % 8]; }
+    for j in 0usize..WRAP[k] { ram[BASE[k]-0x7F0+j] = PATTERN[j % 8]; }
+    let mut d = m.cache.dcache.clone();
+    d[D].tag = 2;
+    d[D].dirty = store;
+    d[D].written_mask = if store { 0xF0 } else { 0 };
+    for j in 0usize..16 {
+        d[D].data[j] = if 0x27F0+j < SIZE[k] { ram[0x27F0+j] } else { 0 };
+    }
+    let mut regs = m.cpu.gpr;
+    if store {
+        for j in 0usize..4 { d[D].data[4+j] = if zero { 0 } else { STORE[j] }; }
+    } else if !zero {
+        regs[8] = LOAD[k];
+    }
+    m.step();
+    let reg = m.cpu.gpr == regs;
+    let pc = m.cpu.pc == next && m.cpu.next_pc == next.wrapping_add(4)
+        && !m.cpu.in_delay_slot && m.cpu.exc_raised == 0 && m.cycles == 1;
+    let counters = m.cache.wb_count == 0 && m.cache.inval_count == 2
+        && m.cache.fill_count == (if fetch == 2 { 9u64 } else { 8u64 });
+    let wb = m.cache.last_wb_valid && m.cache.last_wb_addr == BASE[k] as u32;
+    let memory = m.bus.rdram == ram;
+    let mode = m.bus.mi.mode == (if k == 5 { 0x19Fu32 } else { 0x11Fu32 });
+    let code = m.cache.icache == insn;
+    let data = m.cache.dcache == d;
+    println!("boundary {} {} {} {} pre {} regs {} pc {} code {} data {} memory {} counters {} wb {} mode {}",
+        k, fetch, store, zero, pre, reg, pc, code, data, memory, counters, wb, mode);
+}
+
+#[unconfined]
+fn main() {
+    for k in 0usize..7 {
+        for fetch in 0usize..3 {
+            witness(k, fetch, false, false);
+            witness(k, fetch, false, true);
+            witness(k, fetch, true, false);
+            witness(k, fetch, true, true);
+        }
+    }
+}

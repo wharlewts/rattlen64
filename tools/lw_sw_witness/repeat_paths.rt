@@ -1,0 +1,157 @@
+//! MI Repeat replacement from power-on, including a stale instruction hit.
+//! https://github.com/thelemmy/nemu64-test/pull/33
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const I: usize = 63;  // (0x47fc / 32) mod 512
+const D: usize = 127; // (0x27f0 / 16) mod 512
+const FILL: [u8; 16] = [
+    0x81, 0x23, 0x45, 0x67, 0x01, 0xAB, 0xCD, 0xFE,
+    0x90, 0x32, 0x54, 0x76, 0x18, 0xBA, 0xDC, 0xFE,
+];
+const LOAD: [u64; 4] = [0xFFFF_FFFF_8123_4567, 0x01AB_CDFE, 0xFFFF_FFFF_9032_5476, 0x18BA_DCFE];
+const STORE: [u8; 4] = [0xCA, 0xFE, 0xBA, 0xBE];
+const MASK: [u16; 4] = [0xF, 0xF0, 0xF00, 0xF000];
+const REPEAT: [u8; 8] = [0x42, 0x01, 0x98, 0xFA, 0x76, 0x54, 0x32, 0x10];
+const DIRTY: [u8; 16] = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0x42, 0x01, 0x98, 0xFA, 0x76, 0x54, 0x32, 0x10,
+];
+
+fn put(ram: &mut [u8], a: usize, w: u32) {
+    ram[a] = (w >> 24) as u8;
+    ram[a+1] = (w >> 16) as u8;
+    ram[a+2] = (w >> 8) as u8;
+    ram[a+3] = w as u8;
+}
+
+// Fetch 0 = uncached, 1 = I-cache hit, 2 = I-cache miss.
+fn boot(fetch: usize, store: bool, lane: usize) -> N64 {
+    let mut rom = vec![0u8; 0x4804];
+    let hit = fetch == 1;
+    let lo = 0x27F0u32 | ((lane as u32) << 2);
+    let program = [
+        0x3C09_8000u32, 0x3C0C_A430, // $9 = KSEG0, $12 = MI
+        0x3C0F_A000, 0x35EF_1024, // $15 = uncached return PC
+        0x352E_47E0, // $14 = cached JR stub
+        0x3C10_A000, 0x3610_47FC, // $16 = uncached subject PC
+        if hit { 0x01C0_0008 } else { 0x01E0_0008 }, 0, // JR, NOP
+        if store { 0x3C0B_8D28 } else { 0x3C0B_AD28 }, 0x356B_0000 | lo,
+        if hit { 0xAE0B_0000 } else { 0 }, // SW opposite instruction via KSEG1
+        0x3C08_CAFE, 0x3508_BABE, // $8 = operand
+        0x3C0A_7654, 0x354A_3210, 0xAD2A_47FC, // dirty victim, $10 in last four lanes
+        0x340D_051F, 0xAD8D_0000, // SW command to MI_MODE
+        0x352E_47FC, // $14 = cached subject PC
+        if fetch == 0 { 0x0200_0008 } else { 0x01C0_0008 }, 0,
+    ];
+    for i in 0usize..22 { put(&mut rom, 0x1000 + 4 * i, program[i]); }
+    for i in 0usize..16 { rom[0x27F0+i] = FILL[i]; }
+    put(&mut rom, 0x47E0, 0x01E0_0008); // JR $15 followed by NOP
+    put(&mut rom, 0x47F8, 0x4201_98FA);
+    put(&mut rom, 0x47FC, (if store { 0xAD28_0000 } else { 0x8D28_0000 }) | lo);
+    put(&mut rom, 0x4800, 0x8D8E_0000); // LW $14, MI_MODE
+    let mut m = N64::power_on(rom, PowerOn::ntsc_4mb(0xA000_1000));
+    for _step in 0usize..22 { m.step(); }
+    if hit { m.step(); m.step(); }
+    m
+}
+
+fn ready(m: &N64, fetch: usize, store: bool, lane: usize) -> bool {
+    let hit = fetch == 1;
+    let pc = if fetch == 0 { 0xFFFF_FFFF_A000_47FCu64 } else { 0xFFFF_FFFF_8000_47FCu64 };
+    let i = m.cache.icache[I];
+    let d = m.cache.dcache[D];
+    let op = if store { 0xADu8 } else { 0x8Du8 };
+    let low = 0xF0u8 | ((lane as u8) << 2);
+    let stale = !hit || (i.tag == 4 && i.data[28] == op && i.data[29] == 0x28
+        && i.data[30] == 0x27 && i.data[31] == low);
+    !m.power_on.pipeline_timing && m.rsp.halted && m.cop0.status == 0x2410_00E0
+        && m.cop0.config == 0x7006_E463 && m.bus.mi.mode == 0x19F
+        && !m.cpu.in_delay_slot && m.cpu.exc_raised == 0 && m.cycles == (if hit { 24u64 } else { 22u64 })
+        && m.cpu.pc == pc && m.cpu.next_pc == pc.wrapping_add(4)
+        && m.cpu.gpr[9] == 0xFFFF_FFFF_8000_0000 && m.cpu.gpr[8] == 0xFFFF_FFFF_CAFE_BABE
+        && m.bus.rdram[0x47FC] == (if hit { op ^ 0x20 } else { op })
+        && m.bus.rdram[0x47FD] == 0x28 && m.bus.rdram[0x47FE] == 0x27 && m.bus.rdram[0x47FF] == low
+        && m.bus.rdram.len() == 0x400000 && m.cache.dcache.len() == 512 && m.cache.icache.len() == 512
+        && i.valid == hit && stale && m.cache.fill_count == (if hit { 2u64 } else { 1u64 })
+        && m.cache.wb_count == 0 && !m.cache.last_wb_valid
+        && d.valid && d.dirty && d.tag == 4 && d.data == DIRTY && d.written_mask == 0xF000
+}
+
+fn frame(m: &N64, before: &N64) -> bool {
+    let a = &m.rsp;
+    let b = &before.rsp;
+    m.cpu.hi == before.cpu.hi && m.cpu.lo == before.cpu.lo
+        && m.cpu.fpr == before.cpu.fpr && m.cpu.fcsr == before.cpu.fcsr
+        && m.cpu.ll_bit == before.cpu.ll_bit && m.tlb == before.tlb
+        && m.cop0.status == before.cop0.status && m.cop0.config == before.cop0.config
+        && a.pipeline_timing == b.pipeline_timing && a.gpr == b.gpr && a.vpr == b.vpr
+        && a.acc_hi == b.acc_hi && a.acc_mid == b.acc_mid && a.acc_lo == b.acc_lo
+        && a.vco == b.vco && a.vcc == b.vcc && a.vce == b.vce && a.pc == b.pc
+        && a.next_pc == b.next_pc && a.halted == b.halted && a.broke == b.broke
+        && a.dmem == b.dmem && a.imem == b.imem && a.div_in == b.div_in
+        && a.div_out == b.div_out && a.div_dp == b.div_dp && a.cop0 == b.cop0
+        && a.cop0_write_pending == b.cop0_write_pending && a.cop0_write_reg == b.cop0_write_reg
+        && a.cop0_write_val == b.cop0_write_val && a.cop0_read_sem == b.cop0_read_sem
+}
+
+#[unconfined]
+fn witness(fetch: usize, store: bool, lane: usize) {
+    let before = boot(fetch, store, lane);
+    let mut m = boot(fetch, store, lane);
+    let pre = ready(&before, fetch, store, lane) && ready(&m, fetch, store, lane);
+    let mut i = before.cache.icache.clone();
+    if fetch == 2 {
+        i[I].valid = true;
+        i[I].tag = 4;
+        for j in 0usize..32 { i[I].data[j] = before.bus.rdram[0x47E0+j]; }
+    }
+    let mut ram = before.bus.rdram.clone();
+    for j in 0usize..16 {
+        ram[0x47F0+j] = REPEAT[j % 8];
+        ram[0x4000+j] = REPEAT[j % 8];
+    }
+    let mut d = before.cache.dcache.clone();
+    d[D].tag = 2;
+    d[D].dirty = store;
+    d[D].written_mask = if store { MASK[lane] } else { 0 };
+    d[D].data = FILL;
+    let mut regs = before.cpu.gpr;
+    if store {
+        for j in 0usize..4 { d[D].data[4 * lane + j] = STORE[j]; }
+    } else {
+        regs[8] = LOAD[lane];
+    }
+    m.step();
+    let pc = m.cpu.pc == before.cpu.next_pc && m.cpu.next_pc == before.cpu.next_pc.wrapping_add(4)
+        && !m.cpu.in_delay_slot && m.cpu.exc_raised == 0 && m.cycles == before.cycles.wrapping_add(1);
+    let counters = m.cache.fill_count == (if fetch == 0 { 2u64 } else { 3u64 }) && m.cache.inval_count == 0;
+    let wb = m.cache.wb_count == 1 && m.cache.last_wb_valid && m.cache.last_wb_addr == 0x47F0;
+    let line = m.cache.dcache[D];
+    let bytes = line.data == d[D].data;
+    let tag = line.valid && line.tag == 2 && line.dirty == store && line.written_mask == d[D].written_mask;
+    d[D] = line;
+    let others = m.cache.dcache == d;
+    let insn = m.cache.icache == i;
+    let reg = m.cpu.gpr == regs;
+    let stable = frame(&m, &before);
+    let memory = m.bus.rdram == ram;
+    let mode = m.bus.mi.mode == 0x11F;
+    m.step();
+    let readback = m.cpu.gpr[14] == 0x11F && m.cpu.exc_raised == 0
+        && m.cpu.pc == before.cpu.next_pc.wrapping_add(4) && m.cycles == before.cycles.wrapping_add(2);
+    println!("repeat {} {} {} pre {} regs {} pc {} frame {} i {} tag {} bytes {} others {} memory {} counters {} wb {} mode {} readback {}",
+        fetch, store, lane, pre, reg, pc, stable, insn, tag, bytes, others, memory, counters, wb, mode, readback);
+}
+
+#[unconfined]
+fn main() {
+    for fetch in 0usize..3 {
+        for lane in 0usize..4 {
+            witness(fetch, false, lane);
+            witness(fetch, true, lane);
+        }
+    }
+}

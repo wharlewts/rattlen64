@@ -1,0 +1,27 @@
+{
+  "baseline": {
+    "tree": "f4a3f26232e035fcf94dd6429b41db61b4a06c66043a844b5486d3efe8576a21",
+    "output": "203b59333ce1dcfa795981a3d851ddb6827169332c4dac9c3fbb7bd9405a21cf",
+    "witness": "22767dda49168018c75862b2e2ea1617c2dead4f46ba7b92b71c6aa2735872f7",
+    "rows": 248,
+    "changed": 0,
+    "verdict": "proved",
+    "failed": []
+  },
+  "fault": {
+    "tree": "cf2e3ef95dc61729680382e846f5a9e7e044cf9dd17c27f69bbe2eb479f8306f",
+    "output": "c40d3e2db60c1970235b207c6d74b9be25548fe60acdbc2ac271ff52383e855f",
+    "witness": "22767dda49168018c75862b2e2ea1617c2dead4f46ba7b92b71c6aa2735872f7",
+    "rows": 248,
+    "changed": 124,
+    "verdict": "all-refused",
+    "failed": [
+      "addiu",
+      "andi",
+      "daddiu",
+      "lui",
+      "ori",
+      "xori"
+    ]
+  }
+}

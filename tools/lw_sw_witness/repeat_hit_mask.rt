@@ -1,0 +1,148 @@
+//! Untimed, equal-value SW hits and LW controls. Synthetic cache provenance.
+//! https://n64brew.dev/wiki/MIPS_Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_cache::{byte_provenance, ByteProvenance};
+
+const D: usize = 127;
+const I: usize = 128;
+const MAX: u64 = 0xFFFF_FFFF_FFFF_FFFF;
+const LINE: [u8; 16] = [
+    0x01,0x23,0x45,0x67,0x89,0xAB,0xCD,0xEF,
+    0x12,0x34,0x56,0x78,0x98,0x76,0x54,0x32,
+];
+const WORDS: [u64; 4] = [0x0123_4567,0x89AB_CDEF,0x1234_5678,0x9876_5432];
+const LOADS: [u64; 4] = [0x0123_4567,0xFFFF_FFFF_89AB_CDEF,0x1234_5678,0xFFFF_FFFF_9876_5432];
+const MASK: [u16; 4] = [0x000F,0x00F0,0x0F00,0xF000];
+
+fn setup(fetch: usize, lane: usize, dirty: bool, zero: bool, armed: bool, store: bool) -> N64 {
+    let mut n = N64::power_on(vec![0u8;4096],PowerOn::ntsc_4mb(0x8000_1000));
+    n.cpu.pc = if fetch == 0 { 0xFFFF_FFFF_A000_1000 } else { 0xFFFF_FFFF_8000_1000 };
+    n.cpu.next_pc = n.cpu.pc.wrapping_add(4);
+    n.cpu.gpr[8] = if store { WORDS[lane] } else { 0xAA55_AA55 };
+    n.cpu.gpr[9] = 0xFFFF_FFFF_8000_0000;
+    n.cop0.status = 0x3400_0000;
+    n.cop0.config = 3;
+    n.bus.mi.mode = if armed { 0x19F } else { 0x11F };
+    let op = if store { 0xADu8 } else { 0x8Du8 };
+    n.bus.rdram[0x1000] = if fetch == 1 { op ^ 0x20 } else { op };
+    n.bus.rdram[0x1001] = if zero { 0x20 } else { 0x28 };
+    n.bus.rdram[0x1002] = 0x27;
+    n.bus.rdram[0x1003] = 0xF0 | ((lane as u8) << 2);
+    n.bus.rdram[0x1004] = 0x8D; // LW $11,0x47F0($9) evicts the dirty line
+    n.bus.rdram[0x1005] = 0x2B;
+    n.bus.rdram[0x1006] = 0x47;
+    n.bus.rdram[0x1007] = 0xF0;
+    n.bus.rdram[0x47F0] = 0x34;
+    let mut i = n.cache.icache[I];
+    i.valid = true;
+    i.tag = if fetch == 2 { 7 } else { 1 };
+    for j in 0usize..32 { i.data[j] = n.bus.rdram[0x1000+j]; }
+    i.data[0] = i.data[0] ^ 0x20;
+    n.cache.icache[I] = i;
+    let mut d = n.cache.dcache[D];
+    d.valid = true;
+    d.tag = 2;
+    d.data = LINE;
+    if zero {
+        for j in 0usize..4 { d.data[4*lane+j] = 0; }
+    }
+    d.dirty = dirty;
+    d.written_mask = if dirty { 0x1111 } else { 0 };
+    n.cache.dcache[D] = d;
+    n.cache.fill_count = MAX;
+    n.cache.inval_count = 17;
+    n.cache.wb_count = MAX;
+    n.cache.last_wb_valid = true;
+    n.cache.last_wb_addr = 0x3310;
+    n
+}
+
+fn provenance(n: &N64, dirty: bool, mask: u16) -> bool {
+    for j in 0u32..16 {
+        let expected = if !dirty { ByteProvenance::CacheClean }
+            else if (mask & (1u16 << j)) == 0 { ByteProvenance::CacheDirtyNeighbor }
+            else { ByteProvenance::CacheDirtyWritten };
+        if byte_provenance(&n.cache,0x27F0u32.wrapping_add(j)) != expected { return false; }
+    }
+    true
+}
+
+fn counters(n: &N64, fills: u64) -> bool {
+    n.cache.fill_count == fills && n.cache.wb_count == MAX && n.cache.inval_count == 17
+        && n.cache.last_wb_valid && n.cache.last_wb_addr == 0x3310
+}
+
+fn evict(n: &mut N64, expected: &[u8], fills: u64) -> bool {
+    n.step();
+    let d = n.cache.dcache[D];
+    n.cpu.gpr[11] == 0x3400_0000 && n.cpu.exc_raised == 0 && n.cycles == 2
+        && n.bus.rdram.len() == expected.len()
+        && d.valid && !d.dirty && d.tag == 4 && d.written_mask == 0
+        && n.cache.fill_count == fills.wrapping_add(1) && n.cache.wb_count == 0
+        && n.cache.last_wb_valid && n.cache.last_wb_addr == 0x27F0 && n.cache.inval_count == 17
+        && n.bus.mi.mode == 0x11F && byte_provenance(&n.cache,0x27F0) == ByteProvenance::Rdram
+}
+
+#[unconfined]
+fn witness(fetch: usize, lane: usize, dirty: bool, zero: bool, armed: bool, store: bool) {
+    let mut n = setup(fetch,lane,dirty,zero,armed,store);
+    let before = n.cache.dcache[D];
+    let mut ram = n.bus.rdram.clone();
+    let next = n.cpu.next_pc;
+    let mode = if armed { 0x19Fu32 } else { 0x11Fu32 };
+    let old = if dirty { 0x1111u16 } else { 0u16 };
+    let mask = if store { old | MASK[lane] } else { old };
+    let pre = !n.power_on.pipeline_timing && n.rsp.halted && n.cop0.status == 0x3400_0000
+        && n.cop0.config == 3 && n.cpu.gpr[0] == 0 && n.cpu.gpr[9] == 0xFFFF_FFFF_8000_0000
+        && n.bus.mi.mode == mode && counters(&n,MAX) && before.written_mask == old
+        && before.valid && before.tag == 2 && before.dirty == dirty && provenance(&n,dirty,old);
+    let mut regs = n.cpu.gpr;
+    if !store && !zero { regs[8] = LOADS[lane]; }
+    let mut expected = n.cache.dcache.clone();
+    expected[D].written_mask = mask;
+    expected[D].dirty = dirty || store;
+    let fills = if fetch == 2 { 0u64 } else { MAX };
+    n.step();
+    let cpu = n.cpu.gpr == regs && n.cpu.pc == next && n.cpu.next_pc == next.wrapping_add(4)
+        && n.cpu.exc_raised == 0 && n.cycles == 1;
+    let bytes = n.cache.dcache[D].data == before.data && n.bus.rdram == ram && n.bus.mi.mode == mode;
+    let line = n.cache.dcache == expected;
+    let count = counters(&n,fills);
+    let prov = provenance(&n,dirty || store,mask);
+    println!("hit {} {} {} {} {} {} pre {} cpu {} bytes {} line {} count {} provenance {}",
+        fetch,lane,dirty,zero,armed,store,pre,cpu,bytes,line,count,prov);
+    if store {
+        let mut other = setup(fetch,lane,dirty,zero,armed,store);
+        other.step();
+        let matched = other.cache.dcache == expected && other.bus.rdram == ram && counters(&other,fills)
+            && other.bus.mi.mode == mode && other.cpu.gpr == regs && other.cpu.pc == next;
+        other.cache.dcache[D].written_mask = !mask;
+        let flipped = provenance(&other,true,!mask);
+        for j in 0usize..16 {
+            if armed {
+                ram[0x27F0+j] = before.data[8+j%8];
+                ram[0x2000+j] = before.data[8+j%8];
+            } else {
+                ram[0x27F0+j] = before.data[j];
+            }
+        }
+        let original = evict(&mut n,&ram,fills) && n.bus.rdram == ram;
+        let changed = evict(&mut other,&ram,fills) && other.bus.rdram == ram;
+        println!("evict {} {} {} {} {} matched {} flipped {} original {} changed {}",
+            fetch,lane,dirty,zero,armed,matched,flipped,original,changed);
+    }
+}
+
+#[unconfined]
+fn main() {
+    for fetch in 0usize..3 {
+        for lane in 0usize..4 {
+            for bits in 0u32..16 {
+                witness(fetch,lane,(bits & 8) != 0,(bits & 4) != 0,(bits & 2) != 0,(bits & 1) != 0);
+            }
+        }
+    }
+}

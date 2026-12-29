@@ -47,7 +47,9 @@ use rattlen64_vr4300::{exec_pure, Cpu};
 
 ghost { from Rattle.rattlen64_n64.specs use step_fetch_hit_data_replacements };
 ghost { from Rattle.rattlen64_n64.specs use step_fetch_miss_data_replacements };
+ghost { from Rattle.rattlen64_n64.specs use execute_sw_repeat, step_sw_fetch_uncached_data_repeat, step_fetch_hit_data_repeat, step_fetch_miss_data_repeat };
 ghost { from Rattle.rattlen64_n64.specs use execute_sw_dirty_miss };
+ghost { from Rattle.rattlen64_n64.specs use execute_lw_repeat, step_lw_fetch_uncached_data_repeat };
 ghost { from Rattle.rattlen64_n64.specs use execute_lw_dirty_miss, step_fetch_uncached_data_dirty_miss };
 ghost { from Rattle.rattlen64_n64.specs use execute_sw_no_writeback, step_sw_fetch_uncached_data_no_writeback };
 ghost { from Rattle.rattlen64_n64.specs use execute_lw_no_writeback, step_lw_fetch_uncached_data_no_writeback };
@@ -265,6 +267,7 @@ fn tick_timers(n64: &mut N64)
     ensures { untimed_device_frame n64.old n64.new }
     ensures { random_wrap n64.old n64.new }
     ensures { random_decrement n64.old n64.new }
+    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.bus.mi.mode ≡ n64.old.bus.mi.mode }
 {
     n64.cycles = n64.cycles.wrapping_add(1);
     if n64.power_on.pipeline_timing {
@@ -390,6 +393,7 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
     ensures { execute_sw_no_writeback n64.old n64.new word }
     ensures { execute_lw_dirty_miss n64.old n64.new word }
     ensures { execute_sw_dirty_miss n64.old n64.new word }
+    ensures { execute_lw_repeat n64.old n64.new word } ensures { execute_sw_repeat n64.old n64.new word }
 {
     if n64.cop0.effective_mode() != MODE_KERNEL
         && !n64.cop0.is_64bit_mode()
@@ -422,6 +426,7 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
     ensures { execute_sw_no_writeback n64.old n64.new word }
     ensures { execute_lw_dirty_miss n64.old n64.new word }
     ensures { execute_sw_dirty_miss n64.old n64.new word }
+    ensures { execute_lw_repeat n64.old n64.new word } ensures { execute_sw_repeat n64.old n64.new word }
 {
     let op = mips_opcode(word);
     match op {
@@ -589,7 +594,7 @@ impl N64 {
         ensures { step_sw_fetch_uncached_data_no_writeback self.old self.new }
         ensures { step_fetch_uncached_data_dirty_miss self.old self.new }
         ensures { step_fetch_hit_data_replacements self.old self.new }
-        ensures { step_fetch_miss_data_replacements self.old self.new }
+        ensures { step_fetch_miss_data_replacements self.old self.new } ensures { step_lw_fetch_uncached_data_repeat self.old self.new } ensures { step_sw_fetch_uncached_data_repeat self.old self.new } ensures { step_fetch_hit_data_repeat self.old self.new } ensures { step_fetch_miss_data_repeat self.old self.new }
     {
         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
         self.decoded_valid = false;

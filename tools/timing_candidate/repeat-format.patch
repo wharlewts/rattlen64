@@ -1,0 +1,12 @@
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -807,8 +807,7 @@
+     ensures { aligned_lw_uncached n64.old n64.new op rt vaddr phys cached }
+     ensures { aligned_lw_hit n64.old n64.new op rt vaddr phys cached }
+     ensures { aligned_lw_no_writeback n64.old n64.new op rt vaddr phys cached }
+-    ensures { aligned_lw_dirty_miss n64.old n64.new op rt vaddr phys cached }
+-    ensures { aligned_lw_repeat n64.old n64.new op rt vaddr phys cached }
++    ensures { aligned_lw_dirty_miss n64.old n64.new op rt vaddr phys cached } ensures { aligned_lw_repeat n64.old n64.new op rt vaddr phys cached }
+ {
+     let re = n64.cop0.is_reverse_endian();
+     match op {

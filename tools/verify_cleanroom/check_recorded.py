@@ -21,6 +21,7 @@ sys.path[:0] = [str(MUT), str(WIT), str(ROOT / 'tools/external_suites'), str(ROO
 import mutate
 import n64_replay
 import proof_plan
+from prove_repeat_lw import sources
 import rdp_contracts
 import run_clean_miss
 import run_clean_store
@@ -68,19 +69,19 @@ def check_fixtures(tree):
     return controls
 
 
-def check_sample():
+def check_sample(base):
     sample = read(MUT/'fetch-rerun-mutants.json')
     rows = mutate.checked_results(sample, (MUT/'pinned-release.jsonl').read_text().splitlines())
     # The native N64 witnesses predate the RDP contract revisions.
     # Reconstruct their exact source and check both mutation and proof digests.
     with TemporaryDirectory() as tmp:
         out = Path(tmp)
-        rdp_contracts.verify(ROOT/'crates', out)
+        rdp_contracts.verify(base, out)
         initial = read(DATA/'rdp-initial-audit.json')
         validate(initial, write_inventory(out/'candidate', out))
         validate_modules(initial['replay'])
         manual = proof_plan.plan(out/'release')
-        require(manual['mutants'] == proof_plan.plan()['mutants'], 'changed deliberate edits')
+        require(manual['mutants'] == proof_plan.plan(base)['mutants'], 'changed deliberate edits')
     jobs = mutate.checked_results(manual, (MUT/'bugs-release.jsonl').read_text().splitlines())
     for results in (rows, jobs):
         for key in ('base-n64', 'base-history'):
@@ -93,7 +94,7 @@ def check_sample():
     native = read(MUT/'n64-release.json')
     require(native['crates_sha256'] == manual['crates_sha256'], 'native witness tree mismatch')
     require(native['witnesses'].keys() == n64_replay.EXPECTED.keys(), 'wrong N64 witness set')
-    for site in n64_replay.relocate():
+    for site in n64_replay.relocate(base):
         key = site['id']
         obs = native['witnesses'][key]
         require(all(site[k] == obs[k] for k in ('line', 'function')), f'moved {key}')
@@ -145,7 +146,10 @@ def main():
     check(ROOT/'crates', audit, DATA/'console-functions.csv')
     current = audit['replay']['crates_sha256']
     require(read(DATA/'dependency-coverage.json')['tree'] == current, 'coverage source mismatch')
-    tree = recorded_digest(ROOT/'crates')
+    with TemporaryDirectory() as tmp:
+        base, _ = sources(Path(tmp))
+        tree = recorded_digest(base)
+        seeded = check_sample(base)
     require(tree == RECORDED_TREE, '30-case release source mismatch')
     cache = read(DATA/'cache-release-controls.json')
     require(cache['tree'] == tree and cache['baseline']['exit'] == 0
@@ -153,7 +157,7 @@ def main():
     require(Counter(x['name'] for x in cache['cases']) == Counter(list(ALL)), 'cache case set')
     require(all(x['exit'] == 101 and x['rejected'] is True for x in cache['cases']), 'cache verdict')
     print(json.dumps(dict(current=current, recorded=tree, cache=len(ALL), variations=check_fixtures(tree),
-                          seeded=check_sample()), indent=2))
+                          seeded=seeded), indent=2))
     suite = unittest.defaultTestLoader.loadTestsFromModule(test_clean_lw_results)
     require(read(WIT/"cached-results.json")["tree"] == tree, "cached replacement source mismatch")
     require(read(WIT/'cached-proof-results.json')['tree'] == tree, 'cached proof source mismatch')

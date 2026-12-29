@@ -18,23 +18,65 @@ PATCHED = '252d6fb6be72bcb399c0e72b5d85d6d4b941984d17a5dccf7d5ecb152a429b5a'
 OVERLAY = 'fc559d69917062d1634eedde36b77864ba329bcd6c1d112c2eea5a9f0bb95284'
 
 
-def sources(work, root=ROOT):
-    """Private copies only. Accept the recorded base or the recorded result."""
-    patch = (HERE / 'repeat-step.patch').read_bytes()
-    if sha256(patch).hexdigest() != OVERLAY:
+EXTENDED = '25fd80471c5fb3737207138e5ea00e7d436622f2b95467716226fe4ca8668840'
+PATHS = 'c2f60579a5dc9edf4a83d477b5ed297d18b1fd8a45a47ffd273c48eb3e7d22db'
+
+
+PRESERVED = 'd143059bae1f1d5b26a96e8a6a40d25b8271feb71178ef0575be5f901a7e4b86'
+PRESERVE_PATCH = 'ef9058a3a124b91af0504bef0b2c761bf38ce2f605aeb50fc8023d28baffb945'
+
+
+MASKED = '249596f47f7bf1b6f98a6e81340e8c0e185a8d3ce1d9b3dda6be9bc6eaddc40f'
+MASK_PATCH = '0cb38502406944e101b10dea80598723d55d266347b4285c136ec637b7de499d'
+
+VERSIONS = (BASE, PATCHED, EXTENDED, PRESERVED, MASKED)
+DIFFS = (('repeat-step', OVERLAY), ('repeat-paths', PATHS),
+         ('repeat-preserve', PRESERVE_PATCH), ('repeat-mask', MASK_PATCH))
+
+
+def change_version(tree, start, end):
+    """Apply only adjacent recorded transitions, checking the source at each end."""
+    i, j = VERSIONS.index(start), VERSIONS.index(end)
+    if abs(i - j) != 1 or tree_digest(tree) != start:
+        raise ValueError('unexpected Repeat input')
+    name, digest = DIFFS[min(i, j)]
+    data = (HERE / (name + '.patch')).read_bytes()
+    if sha256(data).hexdigest() != digest:
         raise ValueError('overlay changed')
-    before, after = (work / v / 'crates' for v in ('before', 'after'))
-    direct = tree_digest(root / 'crates') == BASE
-    first, second = (before, after) if direct else (after, before)
-    shutil.copytree(root / 'crates', first, ignore=shutil.ignore_patterns('target'))
-    if tree_digest(first) != (BASE if direct else PATCHED):
-        raise ValueError('expected 4fcd348 crates with or without the Repeat overlay')
-    shutil.copytree(first, second)
-    command = ['git', 'apply', '--no-index'] + ([] if direct else ['--reverse'])
-    subprocess.run(command, input=patch, check=True, cwd=second.parent)
-    if tree_digest(second) != (PATCHED if direct else BASE):
-        raise ValueError('unexpected patched or reconstructed tree')
-    return before, after
+    flags = ['--reverse'] if i > j else []
+    subprocess.run(['git', 'apply', '--no-index', *flags], input=data, cwd=tree.parent, check=True)
+    if tree_digest(tree) != end:
+        raise ValueError('unexpected Repeat output')
+
+
+def apply_paths(tree, reverse=False):
+    start, end = (EXTENDED, PATCHED) if reverse else (PATCHED, EXTENDED)
+    change_version(tree, start, end)
+
+
+def materialize(work, version, root=ROOT):
+    """Produce an isolated recorded source from any of the five verified snapshots."""
+    tree = work / 'crates'
+    shutil.copytree(root / 'crates', tree, ignore=shutil.ignore_patterns('target'))
+    i = VERSIONS.index(tree_digest(tree))
+    target = VERSIONS.index(version)
+    while i != target:
+        j = i + (1 if i < target else -1)
+        change_version(tree, VERSIONS[i], VERSIONS[j])
+        i = j
+    return tree
+
+
+def sources(work, root=ROOT):
+    single = materialize(work / 'after', PATCHED, root)
+    base = work / 'before' / 'crates'
+    shutil.copytree(single, base)
+    change_version(base, PATCHED, BASE)
+    return base, single
+
+
+def preserve_tree(work):
+    return materialize(work, PRESERVED)
 
 
 def prove(source, label, jobs, logs):

@@ -1,0 +1,101 @@
+{
+  "new": "25fd80471c5fb3737207138e5ea00e7d436622f2b95467716226fe4ca8668840",
+  "prior": "252d6fb6be72bcb399c0e72b5d85d6d4b941984d17a5dccf7d5ecb152a429b5a",
+  "results": {
+    "new-bypass-mi": {
+      "failed": [
+        1623
+      ],
+      "limits": [],
+      "owner": "n64"
+    },
+    "new-cached-flag": "unclassified",
+    "new-cached-opcode": "unclassified",
+    "new-consume-clean": {
+      "failed": [
+        184
+      ],
+      "limits": [],
+      "owner": "cache"
+    },
+    "new-consume-hit": {
+      "failed": [
+        "dcache-dcache_ensure_line_vi_mi"
+      ],
+      "limits": [],
+      "owner": "cache"
+    },
+    "new-count-as-length": {
+      "failed": [
+        209
+      ],
+      "limits": [],
+      "owner": "cache"
+    },
+    "new-erase-count": {
+      "failed": [
+        209
+      ],
+      "limits": [],
+      "owner": "cache"
+    },
+    "new-erase-ebus": {
+      "failed": [
+        209
+      ],
+      "limits": [],
+      "owner": "cache"
+    },
+    "new-first-half": {
+      "failed": [
+        199
+      ],
+      "limits": [],
+      "owner": "cache"
+    },
+    "new-intact": "proved",
+    "new-no-row-wrap": {
+      "failed": [
+        199
+      ],
+      "limits": [],
+      "owner": "cache"
+    },
+    "new-skip-instruction-cache": "unclassified",
+    "new-sticky-arm": {
+      "failed": [
+        209
+      ],
+      "limits": [],
+      "owner": "cache"
+    },
+    "new-store-bypass": {
+      "failed": [
+        1699
+      ],
+      "limits": [],
+      "owner": "n64"
+    },
+    "new-store-byte": {
+      "failed": [
+        1699
+      ],
+      "limits": [],
+      "owner": "n64"
+    },
+    "new-store-sticky": {
+      "failed": [
+        1699
+      ],
+      "limits": [],
+      "owner": "n64"
+    },
+    "prior-cached-flag": "unclassified",
+    "prior-cached-opcode": "unclassified",
+    "prior-intact": "proved",
+    "prior-skip-instruction-cache": "unclassified",
+    "prior-store-bypass": "proved",
+    "prior-store-byte": "proved",
+    "prior-store-sticky": "proved"
+  }
+}

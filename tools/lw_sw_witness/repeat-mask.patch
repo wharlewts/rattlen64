@@ -1,0 +1,129 @@
+--- a/crates/n64/proofs/Lib.antt
++++ b/crates/n64/proofs/Lib.antt
+@@ -740,6 +740,11 @@
+     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+             × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
++            × (known.after-if-decoded.self.cache.wb_count ≡ known.borrow-try_interrupt.new.cache.wb_count)
++            × (known.after-if-decoded.self.cache.inval_count ≡ known.borrow-try_interrupt.new.cache.inval_count)
++            × (known.after-if-decoded.self.cache.last_wb_valid ≡ known.borrow-try_interrupt.new.cache.last_wb_valid)
++            × (known.after-if-decoded.self.cache.last_wb_addr ≡ known.borrow-try_interrupt.new.cache.last_wb_addr)
++            × (known.after-if-decoded.self.cache.fill_count ≡ (known.borrow-try_interrupt.new.cache.fill_count + 1) % 18446744073709551616)
+             × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
+             × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
+             × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
+@@ -812,6 +817,11 @@
+     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+             × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
++            × (known.after-if-decoded.self.cache.wb_count ≡ known.borrow-try_interrupt.new.cache.wb_count)
++            × (known.after-if-decoded.self.cache.inval_count ≡ known.borrow-try_interrupt.new.cache.inval_count)
++            × (known.after-if-decoded.self.cache.last_wb_valid ≡ known.borrow-try_interrupt.new.cache.last_wb_valid)
++            × (known.after-if-decoded.self.cache.last_wb_addr ≡ known.borrow-try_interrupt.new.cache.last_wb_addr)
++            × (known.after-if-decoded.self.cache.fill_count ≡ (known.borrow-try_interrupt.new.cache.fill_count + 1) % 18446744073709551616)
+             × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
+             × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
+             × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
+--- a/crates/n64/specs/Lib.antt
++++ b/crates/n64/specs/Lib.antt
+@@ -81,6 +81,20 @@
+         × post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
+         × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb × post.cache ≡ pre.cache
+
++
++-- On a data hit only the earlier instruction fetch can have filled a line.
++abbrev pub hit_account : ⦃this_target : ThisTarget⦄ → (old new : Cache) (fills : ℕ) → Type 0
++hit_account old new fills =
++    new.fill_count ≡ (old.fill_count + fills) % 18446744073709551616 ×
++    new.inval_count ≡ old.inval_count × new.wb_count ≡ old.wb_count ×
++    new.last_wb_valid ≡ old.last_wb_valid × new.last_wb_addr ≡ old.last_wb_addr
++
++abbrev pub hit_mask : (before pa : ℕ) → ℕ
++hit_mask before pa =
++    let off = pa % 16 in
++    let half = bit_or (bit_or before ((2 ^ off) % 65536)) ((2 ^ (off + 1)) % 65536) in
++    bit_or (bit_or half ((2 ^ (off + 2)) % 65536)) ((2 ^ (off + 3)) % 65536)
++
+ abbrev pub execute_lw_hit : ⦃this_target : ThisTarget⦄ → (pre post : N64) (word : ℕ) → Type 0
+ execute_lw_hit pre post word =
+     (base : ℕ) → word / 67108864 ≡ 0x23 →
+@@ -115,8 +129,10 @@
+     get_elem? post.cache.dcache (line_index va) ≡ Some after
+         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
++        × after.written_mask ≡ hit_mask line.written_mask pa
+         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
+         × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
++        × hit_account pre.cache post.cache 0
+         × post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
+         × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb
+
+@@ -210,8 +226,10 @@
+     get_elem? post.cache.dcache (line_index va) ≡ Some after
+         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
++        × after.written_mask ≡ hit_mask line.written_mask pa
+         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
+         × post.cache.icache ≡ pre.cache.icache × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
++        × hit_account pre.cache post.cache 0
+         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × post.cpu.pc ≡ pre.cpu.next_pc
+         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+@@ -293,6 +311,7 @@
+     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
+         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode × post.cache.dcache ≡ pre.cache.dcache
++        × hit_account pre.cache post.cache 0
+         × post.cache.icache ≡ pre.cache.icache
+         × post.cpu.pc ≡ pre.cpu.next_pc
+         × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+@@ -323,8 +342,10 @@
+     get_elem? post.cache.dcache (line_index va) ≡ Some after
+         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
++        × after.written_mask ≡ hit_mask line.written_mask pa
+         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
+         × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
++        × hit_account pre.cache post.cache 0
+         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × post.cache.icache ≡ pre.cache.icache
+         × post.cpu.pc ≡ pre.cpu.next_pc
+@@ -414,6 +435,7 @@
+     (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at line.data (pa % 16))))
+         × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode × post.cache.dcache ≡ pre.cache.dcache
++        × hit_account pre.cache post.cache 1
+         × ((i : ℕ) → i ≢ slot → get_elem? post.cache.icache i ≡ get_elem? pre.cache.icache i)
+         × (let filled = get_or post.cache.icache slot code in
+             get_elem? post.cache.icache slot ≡ Some filled × filled.valid ≡ true × filled.tag ≡ pp / 4096
+@@ -447,8 +469,10 @@
+     get_elem? post.cache.dcache (line_index va) ≡ Some after
+         × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+         × after.data ≡ store_word line.data (pa % 16) (value % 4294967296)
++        × after.written_mask ≡ hit_mask line.written_mask pa
+         × ((i : ℕ) → i ≢ line_index va → get_elem? post.cache.dcache i ≡ get_elem? pre.cache.dcache i)
+         × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
++        × hit_account pre.cache post.cache 1
+         × ((i : ℕ) → 0 < i → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+         × ((i : ℕ) → i ≢ slot → get_elem? post.cache.icache i ≡ get_elem? pre.cache.icache i)
+         × (let filled = get_or post.cache.icache slot code in
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -14,7 +14,7 @@
+ ghost { from Rattle.rattlen64_n64.specs use clean_allocation, execute_sw_no_writeback };
+ ghost { from Rattle.rattlen64_n64.specs use clean_fill, aligned_lw_no_writeback, execute_lw_no_writeback };
+ ghost { from Rattle.rattlen64_n64.specs use aligned_lw_uncached, aligned_lw_hit };
+-ghost { from Rattle.rattlen64_n64.specs use execute_sw_uncached, execute_sw_hit };
++ghost { from Rattle.rattlen64_n64.specs use execute_sw_uncached, execute_sw_hit, hit_mask, hit_account };
+ ghost { from native.List use get_elem?, get_or, length };
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
+ ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word, line_index };
+@@ -541,6 +541,8 @@
+         get_elem? n64.new.cache.dcache (line_index vaddr) ≡ Some after
+             × after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true
+             × after.data ≡ store_word line.data (phys % 16) val
++            × after.written_mask ≡ hit_mask line.written_mask phys
++            × hit_account n64.old.cache n64.new.cache 0
+             × ((i : ℕ) → i ≢ line_index vaddr → get_elem? n64.new.cache.dcache i ≡ get_elem? n64.old.cache.dcache i)
+             × n64.new.cache.icache ≡ n64.old.cache.icache × n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi.mode ≡ n64.old.bus.mi.mode
+             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp

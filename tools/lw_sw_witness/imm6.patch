@@ -1,0 +1,248 @@
+--- a/crates/n64/proofs/Lib.antt
++++ b/crates/n64/proofs/Lib.antt
+@@ -2017,3 +2017,42 @@
+ unfolding clean_fill
+ mem-prepare_dcache_access-returns-clause-unnamed-4 known =
+     grind (default_tactic)
++
++pub impl-N64-step-returns-clause-unnamed-23 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-23-goal {𝓁}
++impl-N64-step-returns-clause-unnamed-23 known =
++    λ word base untimed halted kernel masked in_kseg1 aligned in_ram fetched low high based.
++    let go = known.if-try_interrupt.is in
++    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu =
++        grind only (known.try_interrupt.ensures.unnamed-5, go) in
++    let frame = known.try_interrupt.ensures.unnamed-6 go in
++    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
++    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
++    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
++    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
++    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFFA0000000; cached = false } =
++        grind only (known.translate_vaddr.ensures.unnamed-2, known.in-Mapped.is, cpu0, status0, kernel, in_kseg1, aligned, in_ram) in
++    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFFA0000000 =
++        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
++    let same : known.after-if-decoded.self ≡ known.borrow-try_interrupt.new =
++        grind only (known.after-if-decoded, on0, untimed, direct) in
++    let read : known.after-if-decoded.word ≡ word =
++        grind only (known.after-if-decoded, on0, untimed, direct, big, bus0, in_ram, fetched) in
++    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
++    let done = known.exec_word.ensures.unnamed-11 base
++        (grind only (read, low)) (grind only (read, high)) (grind only (same, on0, untimed)) (grind only (same, status0, kernel))
++        (grind only (read, same, cpu0, based)) in
++    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
++        grind only (known.step_rsp_n64.ensures.value, done, same, on0, untimed, rsp0, halted) in
++    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
++        grind only (known.tick_timers-2.ensures.value, idle, done, same, on0, untimed) in
++    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
++        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, same, on0, untimed) in
++    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
++        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, same, on0, untimed) in
++    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
++    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
++    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
++    let status1 = known.tick_timers-2.ensures.unnamed-6 in
++    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
++        grind only (idle, done, on0, untimed, same) in
++    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
+--- a/crates/n64/specs/Lib.antt
++++ b/crates/n64/specs/Lib.antt
+@@ -1,6 +1,6 @@
+ -- Reference semantics for the untimed LW and SW slice (docs/spec/toplevel.md).
+ -- Written from the MIPS III definition, not from the model's helper functions.
+-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, ◌^◌, bit_or
++from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, ◌^◌, bit_or, bit_xor
+ from native.List use get_elem?, get_or, set
+ from std.List use List
+ from std.Option use some
+@@ -1260,3 +1260,48 @@
+     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+     ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
+     cached_repeat pre post word (after_ifill pre.cache post.cache) (filled_instruction pre post code)
++
++-- Untrapped integer immediates ORI, ANDI, XORI, LUI, ADDIU and DADDIU.
++-- The two implications restrict the opcode to { 9, 12, 13, 14, 15, 25 }.
++abbrev pub execute_imm6 : ⦃this_target : ThisTarget⦄ → (pre post : N64) (word : ℕ) → Type 0
++execute_imm6 pre post word =
++    (base : ℕ) → (word / 67108864 ≢ 9 → 11 < word / 67108864) → (word / 67108864 ≢ 25 → word / 67108864 < 16) →
++    pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
++    gpr_is pre.cpu.gpr (base_field word) base →
++    (0 < rt_field word → (word / 67108864 ≡ 12 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_and base (word % 65536)))
++            × (word / 67108864 ≡ 13 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_or base (word % 65536)))
++            × (word / 67108864 ≡ 14 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_xor base (word % 65536)))
++            × (word / 67108864 ≡ 9 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (((base + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) + (((base + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) / 2147483648) * 18446744069414584320))
++            × (word / 67108864 ≡ 15 → get_elem? post.cpu.gpr (rt_field word) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320))
++            × (word / 67108864 ≡ 25 → get_elem? post.cpu.gpr (rt_field word) ≡ Some ((base + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616)))
++        × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
++        × post.cpu.pc ≡ pre.cpu.pc × post.cpu.next_pc ≡ pre.cpu.next_pc
++        × post.cpu.in_delay_slot ≡ pre.cpu.in_delay_slot
++        × post.cpu.exc_raised ≡ 0 × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
++        × post.bus ≡ pre.bus × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
++        × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb × post.cache ≡ pre.cache
++
++abbrev pub step_imm6_fetch_uncached : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
++step_imm6_fetch_uncached pre post =
++    (word base : ℕ) →
++    pre.power_on.pipeline_timing ≡ false → pre.rsp.halted ≡ true →
++    (pre.cop0.status / 8) % 4 ≡ 0 → pre.cop0.status % 8 ≢ 1 →
++    let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
++    0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
++    word ≡ word_at pre.bus.rdram pp → (word / 67108864 ≢ 9 → 11 < word / 67108864) → (word / 67108864 ≢ 25 → word / 67108864 < 16) →
++    gpr_is pre.cpu.gpr (base_field word) base →
++    (0 < rt_field word → (word / 67108864 ≡ 12 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_and base (word % 65536)))
++            × (word / 67108864 ≡ 13 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_or base (word % 65536)))
++            × (word / 67108864 ≡ 14 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_xor base (word % 65536)))
++            × (word / 67108864 ≡ 9 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (((base + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) + (((base + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) / 2147483648) * 18446744069414584320))
++            × (word / 67108864 ≡ 15 → get_elem? post.cpu.gpr (rt_field word) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320))
++            × (word / 67108864 ≡ 25 → get_elem? post.cpu.gpr (rt_field word) ≡ Some ((base + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616)))
++        × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
++        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
++        × post.cache ≡ pre.cache
++        × post.cpu.pc ≡ pre.cpu.next_pc
++        × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
++        × post.cpu.in_delay_slot ≡ false
++        × post.tlb ≡ pre.tlb × post.rsp ≡ pre.rsp
++        × post.cop0.status ≡ pre.cop0.status × post.cop0.config ≡ pre.cop0.config
++        × post.cpu.exc_raised ≡ 0 × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -45,6 +45,7 @@
+ use rattlen64_vr4300::cop0::COP0_STATUS;
+ use rattlen64_vr4300::{exec_pure, Cpu};
+ 
++ghost { from Rattle.rattlen64_n64.specs use execute_imm6, step_imm6_fetch_uncached };
+ ghost { from Rattle.rattlen64_n64.specs use step_fetch_hit_data_replacements };
+ ghost { from Rattle.rattlen64_n64.specs use step_fetch_miss_data_replacements };
+ ghost { from Rattle.rattlen64_n64.specs use execute_sw_repeat, step_sw_fetch_uncached_data_repeat, step_fetch_hit_data_repeat, step_fetch_miss_data_repeat };
+@@ -394,6 +395,7 @@
+     ensures { execute_lw_dirty_miss n64.old n64.new word }
+     ensures { execute_sw_dirty_miss n64.old n64.new word }
+     ensures { execute_lw_repeat n64.old n64.new word } ensures { execute_sw_repeat n64.old n64.new word }
++    ensures { execute_imm6 n64.old n64.new word }
+ {
+     if n64.cop0.effective_mode() != MODE_KERNEL
+         && !n64.cop0.is_64bit_mode()
+@@ -427,6 +429,7 @@
+     ensures { execute_lw_dirty_miss n64.old n64.new word }
+     ensures { execute_sw_dirty_miss n64.old n64.new word }
+     ensures { execute_lw_repeat n64.old n64.new word } ensures { execute_sw_repeat n64.old n64.new word }
++    ensures { execute_imm6 n64.old n64.new word }
+ {
+     let op = mips_opcode(word);
+     match op {
+@@ -594,7 +597,7 @@
+         ensures { step_sw_fetch_uncached_data_no_writeback self.old self.new }
+         ensures { step_fetch_uncached_data_dirty_miss self.old self.new }
+         ensures { step_fetch_hit_data_replacements self.old self.new }
+-        ensures { step_fetch_miss_data_replacements self.old self.new } ensures { step_lw_fetch_uncached_data_repeat self.old self.new } ensures { step_sw_fetch_uncached_data_repeat self.old self.new } ensures { step_fetch_hit_data_repeat self.old self.new } ensures { step_fetch_miss_data_repeat self.old self.new }
++        ensures { step_fetch_miss_data_replacements self.old self.new } ensures { step_lw_fetch_uncached_data_repeat self.old self.new } ensures { step_sw_fetch_uncached_data_repeat self.old self.new } ensures { step_fetch_hit_data_repeat self.old self.new } ensures { step_fetch_miss_data_repeat self.old self.new } ensures { step_imm6_fetch_uncached self.old self.new }
+     {
+         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
+         self.decoded_valid = false;
+--- a/crates/vr4300/proofs/Lib.antt
++++ b/crates/vr4300/proofs/Lib.antt
+@@ -3,7 +3,7 @@
+ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+ from native.List use get_elem?-eq-get_or, elements, get_elem?, lengths
+ 
+-from RattleGenerated.Prelude use ThisTarget
++from RattleGenerated.Prelude use ThisTarget, inl, inr
+ from Prim.Native.Nat use ℕ
+ from native.Bits use bit_and-le_right, bit_and-two-pow-sub-one
+ use Rattle.rattlen64_vr4300.crate.needs as needs
+@@ -63,3 +63,18 @@
+ pub cop1-read_fpr_u64-returns-clause-unnamed-2 {𝓁} : needs.cop1-read_fpr_u64-returns-clause-unnamed-2-goal {𝓁}
+ cop1-read_fpr_u64-returns-clause-unnamed-2 known =
+     grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)
++
++pub exec_pure-returns-clause-unnamed-7 {𝓁} : needs.exec_pure-returns-clause-unnamed-7-goal {𝓁}
++exec_pure-returns-clause-unnamed-7 known =
++    λ a opcode zero source target.
++    elim known.match-op.branch [
++      | inl way ↦ grind (default_tactic, way.in_0.is, opcode)
++      | inr (inl way) ↦ grind (default_tactic, way.in_1.is, opcode)
++      | inr (inr (inl way)) ↦ grind (default_tactic, way.in_2.is, opcode)
++      | inr (inr (inr (inl way))) ↦
++        let done = way.exec_imm.ensures.value a zero source target in
++        grind (default_tactic, done, way.cpu-is, opcode, target)
++      | inr (inr (inr (inr (inl way)))) ↦ grind (default_tactic, way.in_17.is, opcode)
++      | inr (inr (inr (inr (inr (inl way))))) ↦ grind (default_tactic, way.in_19.is, opcode)
++      | inr (inr (inr (inr (inr (inr way))))) ↦ grind (default_tactic, way.in_default.is, opcode)
++    ]
+--- a/crates/vr4300/src/alu.rt
++++ b/crates/vr4300/src/alu.rt
+@@ -27,6 +27,12 @@
+             × (word / 67108864 ≡ 9 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) + (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) / 2147483648) * 18446744069414584320))
+             × (word / 67108864 ≡ 15 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320))
+             × (word / 67108864 ≡ 25 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((a + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616))
++    }
++    ensures {
++        (word / 67108864 ≢ 9 → 11 < word / 67108864) → (word / 67108864 ≢ 25 → word / 67108864 < 16) → ((i : ℕ) → 0 < i → i ≢ (word / 65536) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
++        × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
++        × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
++        × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ cpu.old.exc_raised
+     }
+ {
+     let op = mips_opcode(word);
+--- a/crates/vr4300/src/lib.rt
++++ b/crates/vr4300/src/lib.rt
+@@ -22,7 +22,7 @@
+ use rattlen64_bus::{kseg_to_phys, Bus};
+ 
+ ghost { from native.List use get_elem? };
+-ghost { from Prim.Native.Nat use bit_and, bit_or };
++ghost { from Prim.Native.Nat use bit_and, bit_or, bit_xor };
+ 
+ /// Architectural state of the NEC VR4300i processor core.
+ ///
+@@ -103,6 +103,7 @@
+                 × self.new.fpr ≡ self.old.fpr × self.new.fcsr ≡ self.old.fcsr
+                 × self.new.ll_bit ≡ self.old.ll_bit × self.new.cop0 ≡ self.old.cop0
+         }
++        ensures { self.new.exc_raised ≡ self.old.exc_raised }
+     {
+         let idx = (reg & 0x1F) as usize;
+         if idx != 0 && idx < 32 {
+@@ -172,6 +173,44 @@
+ /// if a synchronous exception was raised (Syscall/Break/CpU/Overflow/Trap/FPE).
+ pub fn exec_pure(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
+     ensures { get_elem? cpu.new.gpr 0 ≡ Some 0 }
++    ensures {
++        (word / 67108864 ≢ 9 → 11 < word / 67108864) → (word / 67108864 ≢ 25 → word / 67108864 < 16) →
++        ((i : ℕ) → 0 < i → i ≢ (word / 65536) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
++        × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
++        × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
++        × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
++        × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ 0
++    }
++    ensures {
++        (a : ℕ) → word / 67108864 ≡ 12 →
++        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
++        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_and a (word % 65536))
++    }
++    ensures {
++        (a : ℕ) → word / 67108864 ≡ 13 →
++        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
++        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_or a (word % 65536))
++    }
++    ensures {
++        (a : ℕ) → word / 67108864 ≡ 14 →
++        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
++        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_xor a (word % 65536))
++    }
++    ensures {
++        (a : ℕ) → word / 67108864 ≡ 9 →
++        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
++        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) + (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) / 2147483648) * 18446744069414584320)
++    }
++    ensures {
++        (a : ℕ) → word / 67108864 ≡ 15 →
++        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
++        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320)
++    }
++    ensures {
++        (a : ℕ) → word / 67108864 ≡ 25 →
++        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
++        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((a + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616)
++    }
+ {
+     cpu.exc_raised = 0;
+     let op = mips_opcode(word);

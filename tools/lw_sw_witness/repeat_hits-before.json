@@ -1,0 +1,140 @@
+{
+  "tree": "25fd80471c5fb3737207138e5ea00e7d436622f2b95467716226fe4ca8668840",
+  "witness_sha256": "bee912a5cb1a32d51104a041e8ff5a17fb23687729bbae90f0a0876220189511",
+  "cases": [
+    {
+      "case": "baseline",
+      "tree": "25fd80471c5fb3737207138e5ea00e7d436622f2b95467716226fe4ca8668840",
+      "verdict": "proved",
+      "rows": 144,
+      "changed": 0,
+      "output_sha256": "d1fd2b254fe238e1553502b560474deb9543a61d9be0e12cc4181d5484b8cb50"
+    },
+    {
+      "case": "step-hit",
+      "tree": "da03b34bd0b75315a88286d626d68a4720500ae80d2e3424509f6f07ff85392b",
+      "verdict": "inconclusive",
+      "failed": [
+        "impl-N64-step-returns-clause-unnamed-20"
+      ],
+      "limits": [
+        "impl-N64-step-returns-clause-unnamed-19",
+        "impl-N64-step-returns-clause-unnamed-21",
+        "impl-N64-step-returns-clause-unnamed-22"
+      ],
+      "rows": 144,
+      "changed": 6,
+      "output_sha256": "75f1f973e387eaa4ea6459cba73b7afc9eac48f557b989f9aee0da2d85f66464"
+    },
+    {
+      "case": "step-clean",
+      "tree": "0ee3edc547d51ff52075cd2a981cc1e114d255b7935fbd5f9a4167d31e2212a0",
+      "verdict": "inconclusive",
+      "failed": [
+        "impl-N64-step-returns-clause-unnamed-20"
+      ],
+      "limits": [
+        "impl-N64-step-returns-clause-unnamed-19",
+        "impl-N64-step-returns-clause-unnamed-21",
+        "impl-N64-step-returns-clause-unnamed-22"
+      ],
+      "rows": 144,
+      "changed": 3,
+      "output_sha256": "dc981d9a2549fd6c597b4ef8791b18a16d996b75448aae212b7ffcb7283efa81"
+    },
+    {
+      "case": "step-invalid",
+      "tree": "6bf3d62b451860b64b0eed2409d2f981425952c5c0053ac5bc62ccf018821f2e",
+      "verdict": "inconclusive",
+      "failed": [
+        "impl-N64-step-returns-clause-unnamed-20"
+      ],
+      "limits": [
+        "impl-N64-step-returns-clause-unnamed-19",
+        "impl-N64-step-returns-clause-unnamed-21",
+        "impl-N64-step-returns-clause-unnamed-22"
+      ],
+      "rows": 144,
+      "changed": 9,
+      "output_sha256": "8daa02d6a58d2e1dd2b77d48cbbd52bcc53af9677099b3056b1a07cc7a9489a8"
+    },
+    {
+      "case": "consume-hit",
+      "tree": "417676be9f5e6851f5bd283f5688e458b44a25546bfd57b4316084d509de6875",
+      "verdict": "target-refusal",
+      "failed": [
+        "mem-prepare_dcache_access-returns-clause-unnamed-2"
+      ],
+      "limits": [],
+      "rows": 144,
+      "changed": 24,
+      "output_sha256": "abbe34e5f73d8adc2a5aa75a29921439811974ea86251b1e1ac52ccd68f95281"
+    },
+    {
+      "case": "lose-dirty",
+      "tree": "713859c815e6af3b1fcae8fc4b84edb8611b0041d330714db0f470db4d230c2c",
+      "verdict": "target-refusal",
+      "failed": [
+        "mem-vi_read_u32-returns-clause-unnamed-2",
+        "mem-vi_read_u32-returns-clause-unnamed-3",
+        "mem-vi_read_u32-returns-clause-unnamed-4",
+        "mem-vi_read_u32-returns-clause-unnamed-5"
+      ],
+      "limits": [],
+      "rows": 144,
+      "changed": 12,
+      "output_sha256": "41ffcea15cf8f06c158a9579a8d32d8b17317ac0c27222cdb97faec6f183556f"
+    },
+    {
+      "case": "drop-mask",
+      "tree": "597e7aa6f4f2b7d57774e2a77f552a8fe1f59e320f281e435c4137ce24d69f9f",
+      "verdict": "target-refusal",
+      "failed": [
+        "mem-vi_write_u32",
+        "mem-vi_write_u32-returns-clause-unnamed-3",
+        "mem-vi_write_u32-returns-clause-unnamed-4",
+        "mem-vi_write_u32-returns-clause-unnamed-5"
+      ],
+      "limits": [],
+      "rows": 144,
+      "changed": 12,
+      "output_sha256": "837bb93c9d460363b6bce6323b383dedb2d1d180bcc1ba866a6003fd72beed97"
+    },
+    {
+      "case": "skip-clean",
+      "tree": "61023ac8b4696d8a597bb7242204e1e0f9decbeddfa3f600c386ff0e09dd7ee9",
+      "verdict": "target-refusal",
+      "failed": [
+        "mem-prepare_dcache_access-returns-clause-unnamed-2"
+      ],
+      "limits": [],
+      "rows": 144,
+      "changed": 12,
+      "output_sha256": "98ddcec21e99b930b7fac8d42e5aaae85a017595ac29ea6a877f1f828478a25c"
+    },
+    {
+      "case": "accept-invalid",
+      "tree": "077e1af9790a42e95f8471ce081e904d7de6ce118f0cf20ef37485c7aa266b03",
+      "verdict": "target-refusal",
+      "failed": [
+        "mem-prepare_dcache_access-returns-clause-unnamed-2"
+      ],
+      "limits": [],
+      "rows": 144,
+      "changed": 24,
+      "output_sha256": "455e0b7ab6ff33e3606c6d7eb81cbe4c90389584cd225ba6257e420351e935ba"
+    },
+    {
+      "case": "skip-zero",
+      "tree": "cde1a70089bec0e8b6eac9e61abf477be86bbfcecf1e10801c6d1c36c92db9e9",
+      "verdict": "target-refusal",
+      "failed": [
+        "mem-exec_aligned_load"
+      ],
+      "limits": [],
+      "rows": 144,
+      "changed": 24,
+      "output_sha256": "77a2bceaf2c4ee813273c6b3b8ea1f28a172bf130c87498225fd864306a3ee33"
+    }
+  ]
+}
