@@ -189,10 +189,84 @@ rows are the first visit of `g10-first`. Count was 26, 27 and 25 against
 python3 -B tools/external_suites/restore_fill.py score docs/validation/restore-filled-observations.csv
 ```
 
-For [transfer predictions](validation/restore-transfer.csv), join by
-layout and ROM SHA-256. Compare the observed `before` with predicted
-`aux`, plus `cause`, `epc1`, `epc2` and `compare` exactly. The original
-matched 18/30, short 21/30, sample 30/30 and stall 30/30. Each of these
-four models missed all 30 complete record digests. Those observations
-cannot distinguish sample from stall on the selected fields. The
-production timing model is unchanged.
+The prefill command exits with status 1 for the three misses. To report
+calibration and held-out results separately and score all transfer models,
+run the [combined scorer](../tools/external_suites/restore_transfer_score.py).
+
+```sh
+python3 -B tools/external_suites/restore_transfer_score.py
+```
+
+The scorer checks the frozen prediction table hashes, including the
+[transfer mirror inventory](validation/restore-transfer-silent.csv).
+It requires exactly one normal observation per layout and repeat 1–3
+with the published ROM SHA-256. DMTC0 and silent images are excluded.
+Use `--transfer` and `--prefill` to supply other complete, validated
+reductions with the same columns. Invalid input fails the command.
+Successful scoring reports mismatches in JSON. Only the prefill
+experiment has a calibration and held-out split.
+
+For each [transfer model](validation/restore-transfer.csv), `field_matches`
+counts exact 32-bit matches. The predicted `aux` corresponds to `before`
+from 2015:0, even when it contains Cause. All five fields must agree in
+the same run for `selected_matches`. Each `misses` entry identifies the
+layout, repeat and differing fields. The separate `full_matches` count
+and `full_hits` list compare the supplied 92-record `digest` with
+`records_sha256`. The reduced CSV alone cannot reconstruct that digest.
+
+| Model | Aux | Cause | EPC 1 | EPC 2 | Compare | All five | Full digest |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original | 24 | 18 | 30 | 30 | 30 | 18/30 | 0/30 |
+| Short | 21 | 27 | 30 | 30 | 30 | 21/30 | 0/30 |
+| Sample | 30 | 30 | 30 | 30 | 30 | 30/30 | 0/30 |
+| Stall | 30 | 30 | 30 | 30 | 30 | 30/30 | 0/30 |
+
+All 30 complete transfer traces remain unresolved for each model. The
+selected fields cannot distinguish sample from stall. Production timing
+is unchanged.
+
+## Isolating the first visit to g10-first
+
+The table subtracts visit 2015 from visit 2011 within each run. The
+Count columns use signed 32-bit observations. The DP columns use
+24-bit intervals from separate images. Entries follow repeat order.
+
+| Prefill | g10 Count difference | d80 outer difference | d80 inner difference |
+|---|---|---|---|
+| Neither | 22, 22, 22 | 28, 26, 36 | −1, −3, −1 |
+| Only `80000e80` | 27, 28, 26 | 34, 34, 42 | 0, 0, −1 |
+| Only `80000ea0` | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Both | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+
+All g10 second visits read −1. Filling `80000ea0` removed both
+differences even though the Count read at `80000e98` precedes that
+line. Filling only `80000e80` increased the first Count reading by
+4–6 relative to neither. The outer DP ranges overlap. Repeats from
+different images do not measure the same event, so these data leave
+the division between fetch latency and Count visibility unresolved.
+
+### Next test to freeze
+
+Keep the first line filled. Cross the second target (`80000ea0` or
+the existing dummy) with a Count sample at `80000e98` or `80000e94`.
+Swap the sample and a NOP to hold the restore at `80000e9c`. Keep
+the earlier sample as a held-out check. For each layout retain a
+Count-only control and add a paired observation in the same execution.
+Read DPC_CLOCK at `80000e70` and `80000ea0` around the two Count writes,
+returning elapsed DP ticks instead of the final Cause. Check the
+Count-only controls first for changes introduced by the reads.
+
+Proposed UNPINNED predictions use the same visit differences as above.
+With both lines filled expect zero Count difference and at most 3 DP
+ticks in absolute value. With only the first line filled expect at
+least 15 extra DP ticks at either placement. The visibility hypothesis
+predicts zero Count difference at the earlier sample and a positive
+difference at the later sample. If the extra interval is wholly visible
+to the later Count read, compare four times its Count difference with
+three times its DP difference, assuming one Count tick per two CPU
+clocks and two DP ticks per three CPU clocks. A changed control or
+unexplained residual keeps that interpretation open.
+
+Before collection, freeze the residual tolerance, emitted instruction
+words, ROM hashes, control criteria and held-out predictions. Retain
+the warm scope above and score all three repetitions individually.
