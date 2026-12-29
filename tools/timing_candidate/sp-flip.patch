@@ -1,0 +1,25 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -98,5 +98,6 @@
+     let mut config = PowerOn::ipl3_8mb();
+     let trace = args.len() == 5 && args[4].as_str() == "--timer-trace";
+-    if (args.len() > 4 && !trace) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
++    let mut flip = args.len() == 5 && args[4].as_str() == "--sp-flip";
++    if (args.len() > 4 && !trace && !flip) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
+         println!("NEMU64_ERROR unknown option");
+         return;
+@@ -146,4 +147,14 @@
+         } else {
+             let pc = n64.cpu.pc as u32;
++            // Synthetic intervention at the first warm repeat dispatch only.
++            if flip && pc == 0x8000_06d8 {
++                let setup = n64.cpu.gpr[24];
++                let command = n64.cpu.gpr[14];
++                eprintln!("SPFLIP {} {} {} {} {} {}", steps, n64.cycles,
++                    n64.rdram_timing.tick_562, n64.cop0.count, setup, command);
++                n64.cpu.gpr[24] = command;
++                n64.cpu.gpr[14] = setup;
++                flip = false;
++            }
+             let watched = pc == 0x8000_1788 || pc == 0x8000_188C;
+             if watched { sp_snapshot(&n64, steps, pc, 0); }

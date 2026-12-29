@@ -11,7 +11,7 @@
 | MI Repeat | Dirty replacement now has six one-step cases in the candidate. The hit proof passes the development prover. | Preserve mode through clean and invalid replacements. Keep each source digest and mutation score separate. |
 | AI | An [earlier LEN read](tests/hw_probes/aipoll.md) can reproduce individual +8 differences. One common shift breaks eleven controls. | Keep all ten differences open. Test a cause that can affect a single transfer. |
 | VI | [Three more windows](tests/hw_probes/vi_transfer.md) reproduced 144 predictions. Small VI accumulator shifts produced no differences. | [Row boundary tests](tests/hw_probes/vi_boundary.md) confirmed all 48 synthetic predictions. Preserve the deliberate phase jump as a model-only control. |
-| SP | [Row-read and dispatch controls](tests/hw_probes/spram.md) identify all 288 model origins. The conservative rule has 122 unknowns and no wrong predictions. | [Dispatch](tests/hw_probes/sp_dispatch.md) localized changes to the first ACK. Test [polarity](tests/hw_probes/sp_polarity.md) with an identical primer. Keep all 38 physical differences open. |
+| SP | [Row-read and dispatch controls](tests/hw_probes/spram.md) identify all 288 model origins. The conservative rule has 122 unknowns and no wrong predictions. | [Dispatch](tests/hw_probes/sp_dispatch.md) localized changes to the first ACK. The [matched-primer test](tests/hw_probes/sp_flip.md) isolated the first bit. Resolve the overlap/wait collision at phase six with a guest-only change. Keep all 38 physical differences open. |
 
 ### Partial-command regression gate
 
