@@ -1,0 +1,97 @@
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -195,5 +195,54 @@
+ }
+
+-fn vi_burst_target(n64: &N64) -> (bool, usize, u16)
++// UNPINNED experiments on non-interlaced NTSC geometry. Event zero
++// remains the independent refresh opportunity. Vary one factor at a time.
++// https://n64brew.dev/wiki/Video_Interface
++const DISTRIBUTE: bool = true;
++const STEP_ADDRESS: bool = true;
++const EXTRA_FETCH: bool = true;
++const SERVICE_REFRESH: bool = true;
++const MIDPOINT: bool = false;
++
++fn source_slots(n64: &N64) -> u32 {
++    let left = (n64.vi.h_start >> 16) & 1023;
++    let right = n64.vi.h_start & 1023;
++    let scale = n64.vi.x_scale & 4095;
++    if left < 64 || left >= right || right > 768 || scale == 0 || (n64.vi.ctrl & 3) != 2 {
++        return 0;
++    }
++    let span = right.wrapping_sub(left).wrapping_mul(scale);
++    let slots = span.wrapping_add(32767) / 32768;
++    if slots > 10 { 0 } else { slots }
++}
++
++fn request_tick(n64: &N64, idx: u8, slots: u32) -> u64 {
++    if idx == 0 || slots == 0 || !DISTRIBUTE {
++        return ev_offset_562(idx);
++    }
++    // Disabled slots are kept at the end of the window so times never
++    // go backwards. The caller advances the line after slot 10.
++    let left = ((n64.vi.h_start >> 16) & 1023) as u64;
++    let right = (n64.vi.h_start & 1023) as u64;
++    let count = slots as u64;
++    let k = (idx.wrapping_sub(1)) as u64;
++    let j = if k >= count { count } else { k };
++    let half = if MIDPOINT && k < count { 1u64 } else { 0u64 };
++    let start = left.wrapping_mul(2).wrapping_mul(count);
++    let offset = right.wrapping_sub(left).wrapping_mul(j.wrapping_mul(2).wrapping_add(half));
++    start.wrapping_add(offset).wrapping_mul(DOT64_STEP_562).wrapping_add(count.wrapping_mul(64)) / count.wrapping_mul(128)
++}
++
++fn request_enabled(idx: u8, slots: u32) -> bool {
++    if slots == 0 { return true; }
++    if idx == 0 { return EXTRA_FETCH; }
++    (idx as u32) <= slots
++}
++
++fn request_bytes(idx: u8, slots: u32) -> u32 {
++    if idx == 0 || slots == 0 || !STEP_ADDRESS { return 0; }
++    (idx.wrapping_sub(1) as u32).wrapping_mul(64)
++}
++
++fn vi_burst_target(n64: &N64, offset: u32) -> (bool, usize, u16)
+     ensures { result.1 < 8 }
+     ensures { result.2 < 512 }
+@@ -218,5 +267,5 @@
+     let row_stride = n64.vi.width.wrapping_mul(bpp);
+     let line_idx = hl.wrapping_sub(v_start) >> 1;
+-    let pa = n64.vi.origin.wrapping_add(line_idx.wrapping_mul(row_stride));
++    let pa = n64.vi.origin.wrapping_add(line_idx.wrapping_mul(row_stride)).wrapping_add(offset);
+     let bank = ((pa >> 20) & 7) as usize;
+     let row = ((pa >> 11) & 0x01FF) as u16;
+@@ -224,6 +273,6 @@
+ }
+
+-fn fire_bg_event(n64: &mut N64, ev_tick: u64, ev_idx: u8) {
+-    if ev_idx == 0 && (n64.bus.ri.refresh & 0x0002_0000) != 0 {
++fn fire_bg_event(n64: &mut N64, ev_tick: u64, ev_idx: u8, slots: u32) {
++    if SERVICE_REFRESH && ev_idx == 0 && (n64.bus.ri.refresh & 0x0002_0000) != 0 {
+         // UNPINNED: RI_REFRESH clean refresh holds RDRAM bus 54 MClocks (81 PClocks).
+         let start = max_u64(n64.rdram_timing.bus_free, ceil_mclk(ev_tick));
+@@ -236,5 +285,6 @@
+         }
+     }
+-    let (active, vi_bank, vi_row) = vi_burst_target(n64);
++    if !request_enabled(ev_idx, slots) { return; }
++    let (active, vi_bank, vi_row) = vi_burst_target(n64, request_bytes(ev_idx, slots));
+     if active && vi_bank < 8 {
+         // UNPINNED: VI 64-byte burst = 11 MClocks hit, 16 MClocks row miss (+5 MClocks).
+@@ -266,11 +316,12 @@
+         n64.rdram_timing.ev_idx = 0;
+     }
++    let slots = source_slots(n64);
+     for _step in 0u32..64 {
+         let idx = n64.rdram_timing.ev_idx;
+-        let ev_tick = n64.rdram_timing.line_tick.wrapping_add(ev_offset_562(idx));
++        let ev_tick = n64.rdram_timing.line_tick.wrapping_add(request_tick(n64, idx, slots));
+         if ev_tick > target {
+             break;
+         }
+-        fire_bg_event(n64, ev_tick, idx);
++        fire_bg_event(n64, ev_tick, idx, slots);
+         if idx >= 10 {
+             n64.rdram_timing.ev_idx = 0;

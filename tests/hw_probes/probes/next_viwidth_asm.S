@@ -3,7 +3,16 @@
  * See common/vi_screen.c and https://n64.readthedocs.io/#video-interface
  * for register setup. Count and bandwidth hypotheses UNPINNED.
  */
-#ifdef VI_SCALE_HOLDOUT
+#ifdef VI_POSITION
+#define SELECTED 36
+#if VI_POSITION == 160
+#define MAGIC 0x5031
+#elif VI_POSITION == 240
+#define MAGIC 0x5032
+#else
+#error unknown horizontal position span
+#endif
+#elif defined(VI_SCALE_HOLDOUT)
 #define SELECTED 48
 #define TOGGLE 0x300
 #define MAGIC 0x5331
@@ -41,7 +50,13 @@
     .else
     ori     $v1, $zero, 0x1357
     .endif
+#ifdef VI_POSITION
+    /* Place a fixed-width window flush left or right in [108,748). */
+    lui     $a0, (108+(640-2*VI_POSITION)*\halfspan)
+    ori     $a0, $a0, (108+2*VI_POSITION+(640-2*VI_POSITION)*\halfspan)
+#else
     xori    $a0, $fp, (TOGGLE*\halfspan)
+#endif
     jal     .Lmeasure
     ori     $s4, $a1, (0x0c40+0x2000*\conflict)
     .endm

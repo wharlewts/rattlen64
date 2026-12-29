@@ -1,0 +1,15 @@
+# Optional position study. Use make -f Makefile -f Makefile.vipos vipos-images.
+VIPOS := next_vipos160 next_vipos240
+$(addprefix $(BUILD_DIR)/,$(addsuffix _asm.o,$(VIPOS))): $(BUILD_DIR)/next_vipos%_asm.o: probes/next_viwidth_asm.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -DVI_POSITION=$* -c -o $@ $<
+$(addprefix $(BUILD_DIR)/,$(addsuffix _main.o,$(VIPOS))): $(BUILD_DIR)/next_vipos%_main.o: probes/next_viwidth_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DVI_POSITION=$* -c -o $@ $<
+$(addprefix $(BUILD_DIR)/,$(addsuffix _silent_main.o,$(VIPOS))): $(BUILD_DIR)/next_vipos%_silent_main.o: probes/next_viwidth_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DVI_POSITION=$* -DSILENT_BUILD=1 -c -o $@ $<
+$(addprefix $(BUILD_DIR)/,$(addsuffix -silent.elf,$(VIPOS))): $(BUILD_DIR)/next_%-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_%_asm.o $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen.o $(BUILD_DIR)/next_%_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+.PHONY: vipos-images vipos160-images vipos240-images
+vipos-images: vipos160-images vipos240-images
+vipos160-images vipos240-images: vipos%-images: $(BUILD_DIR)/next_vipos%.dis $(BUILD_DIR)/next_vipos%.z64 $(BUILD_DIR)/next_vipos%-silent.dis $(BUILD_DIR)/next_vipos%-silent.z64
+	$(PYTHON) -B check_vipos.py "$*" "$(BUILD_DIR)"

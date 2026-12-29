@@ -54,14 +54,14 @@ def references():
     return images, hardware
 
 
-def reduce_inputs(inputs, images, runners=RUNNERS):
+def reduce_inputs(inputs, images, runners=RUNNERS, studies=STUDIES, contrasts=contrast):
     """Losslessly intern ordered model samples. Keep no external strings."""
     vectors, series = {}, {}
-    require(len(inputs) == 4, "expected two spans per runner")
+    require(len(inputs) == len(studies) * len(runners), "expected two spans per runner")
     it = iter(inputs)
     for variant, digest in runners.items():
         series[variant] = {}
-        for span, study in STUDIES.items():
+        for span, study in studies.items():
             data = next(it)
             profiles = data["profiles"]
             require(data["unique_nonces"] == 12 and set(profiles) == set(MODES), "bad repeat set")
@@ -78,7 +78,7 @@ def reduce_inputs(inputs, images, runners=RUNNERS):
                     rows = profile["samples"]
                     require(len(rows) == 3, "need three warm samples")
                     out[observer] = [store(study, mode, row, vectors) for row in rows]
-                    expected = [] if mode == "default" else contrast(study, rows)
+                    expected = [] if mode == "default" else contrasts(study, rows)
                     require(identical(profile["contrasts"], expected), "changed replay contrasts")
     return dict(vectors=vectors, series=series)
 

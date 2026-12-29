@@ -2,7 +2,13 @@
  * Count sum or VI_CURRENT bracket to a fixed regression expectation. */
 #include "../common/probe_common.h"
 
-#ifdef VI_SCALE_HOLDOUT
+#if VI_POSITION == 160
+#define VI_CASE 2900
+#define VI_LABEL "VI POS 160"
+#elif VI_POSITION == 240
+#define VI_CASE 2920
+#define VI_LABEL "VI POS 240"
+#elif defined(VI_SCALE_HOLDOUT)
 #define VI_CASE 2600
 #define VI_LABEL "VI SCALE"
 #else
