@@ -1,0 +1,82 @@
+//! Synthetic trace of the experimental DP queue at individual RCP edges.
+//! UNPINNED. https://n64brew.dev/wiki/Reality_Display_Processor/Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_n64::rdp_ops::{rdp_read_mmio_n64, rdp_write_mmio_n64};
+use rattlen64_n64::rsp_ops::tick_rcp;
+
+const PAUSE: [u32; 5] = [11, 25, 28, 40, 80];
+const BASE: u32 = 0x1FF8;
+
+fn setup(length: u32) -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.pipeline_timing = true;
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    n.rdp.clock = 0xFFFFF0;
+    n.bus.mi.intr = 8;
+    for j in 0u32..length {
+        let op = if j.wrapping_add(1) == length { 0x29u64 } else { 0x27u64 };
+        n.bus.write_u64(BASE.wrapping_add(j << 3), op << 56);
+    }
+    rdp_write_mmio_n64(&mut n, 0, BASE);
+    rdp_write_mmio_n64(&mut n, 4, BASE.wrapping_add(length << 3));
+    n
+}
+
+fn intervention(n: &mut N64, mode: usize, phase: u32, t: u32, end: u32) {
+    if t == phase {
+        if mode == 5 { rdp_write_mmio_n64(n, 12, 0x20); }
+        else if mode == 6 { rdp_write_mmio_n64(n, 12, 0x28); }
+        else if mode == 8 {
+            rdp_write_mmio_n64(n, 0, end.wrapping_sub(8));
+            rdp_write_mmio_n64(n, 4, end);
+        } else { rdp_write_mmio_n64(n, 12, 8); }
+    }
+    if t == phase.wrapping_add(3) {
+        if mode == 1 { rdp_write_mmio_n64(n, 0, end.wrapping_sub(8)); }
+        if mode == 0 || mode == 1 { rdp_write_mmio_n64(n, 4, end); }
+        if mode == 7 { rdp_write_mmio_n64(n, 12, 0x180); }
+    }
+    if t == phase.wrapping_add(7) && mode != 8 {
+        let resume = [4u32, 4, 0x104, 0x84, 0x184, 0x10, 0x14, 4];
+        rdp_write_mmio_n64(n, 12, resume[mode]);
+    }
+}
+
+fn mirrors(n: &N64) -> bool {
+    let d = &n.bus.dp;
+    let regs = [d.start, d.end, d.current, d.status, d.clock, d.bufbusy, d.pipebusy, d.tmem];
+    for i in 0usize..8 {
+        let value = rdp_read_mmio_n64(n, (i as u32) << 2);
+        if value != regs[i] || value != n.rsp.cop0[8+i] { return false; }
+    }
+    d.fill_color == n.rdp.fill_color
+}
+
+#[unconfined]
+fn trace(n: &N64, k: usize, t: u32) {
+    let d = &n.bus.dp;
+    println!("dp {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+        k, t, d.start, d.end, d.current, d.status, d.clock, d.bufbusy, d.pipebusy, d.tmem,
+        n.bus.mi.intr, n.dp_sync_count, n.rdp.sync_pipe_count, n.rdp.sync_full_count,
+        n.rdp.commands_executed, n.dp_depth, n.dp_age, n.dp_bits, d.fill_color,
+        n.rdp.rects_count, n.rdp_tick_div, mirrors(n) as u32, n.rdp.sync_full_irq as u32);
+}
+
+#[unconfined]
+fn main() {
+    for k in 0usize..45 {
+        let phase = PAUSE[k % 5];
+        let length = if phase == 80 { 28u32 } else { 4u32 };
+        let mut n = setup(length);
+        trace(&n, k, 0);
+        let stop = length.wrapping_mul(42).wrapping_add(151);
+        for t in 1u32..stop {
+            tick_rcp(&mut n);
+            intervention(&mut n, k / 5, phase, t, BASE.wrapping_add(length << 3));
+            trace(&n, k, t);
+        }
+    }
+}

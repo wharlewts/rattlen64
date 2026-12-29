@@ -1,0 +1,44 @@
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -361,6 +361,8 @@
+     if (n64.rdp_tick_div & 1) != 0 {
+         return;
+     }
++    // A completed issue slot cannot count toward a later sync transfer.
++    n64.rdp_tick_div = 0;
+     let clock = n64.rdp.clock;
+     let cmd_addr = n64.rdp.current;
+     let xbus = n64.rdp.xbus_dmem_dma;
+@@ -390,10 +392,30 @@
+ /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
+ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
+     let pending = n64.dp_depth != 0;
++    let reg = (offset & 0x1F) >> 2;
++    // UNPINNED. See tools/timing_candidate/dp_device.md.
++    // A repeated END cannot redirect an active stream without a latched START.
++    if reg == 1 && n64.power_on.pipeline_timing && !n64.rdp.start_valid
++        && !n64.rdp.freeze && (n64.rdp.dma_busy || pending)
++        && align_dp_addr(val) == n64.rdp.end {
++        sync_rdp_mirrors(n64);
++        return;
++    }
++    let resume = reg == 3 && (val & DPC_CLR_FREEZE) != 0 && (val & 8) == 0;
++    let running = n64.power_on.pipeline_timing && n64.rdp.dma_busy;
++    let cmd = n64.rdp.cmd_busy;
++    let buf = n64.rdp.bufbusy;
+     n64.rdp.write_mmio(offset, val);
+-    let reg = (offset & 0x1F) >> 2;
+-    if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !n64.rdp.freeze {
++    if resume && running && (val & 0x100) == 0 {
++        // Restoring a suspended startup or transfer must preserve its divider.
++        n64.rdp.cmd_busy = cmd;
++        n64.rdp.bufbusy = buf;
++        sync_rdp_mirrors(n64);
++        return;
++    }
++    if (reg == 1 || resume) && !n64.rdp.freeze {
+         if pending {
++            n64.rdp.end_valid = false;
+             n64.rdp.dma_busy = align_dp_addr(n64.rdp.current) < align_dp_addr(n64.rdp.end);
+             n64.rdp.cmd_busy = true;
+             n64.rdp.pipe_busy = true;

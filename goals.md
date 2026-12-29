@@ -2,6 +2,21 @@
 
 ## Three-hour follow-up
 
+### Reassessment after the complete matrix
+
+* The release with the expanded MI proof reproduced 336 logs. Verify the
+  four timing trees and directed edits before updating the proof dashboard.
+* The [DP matrix](docs/validation/dp-retirement.md#full-regression-comparison)
+  kept all 80 failure classes and changed guest words only in six warm
+  jobs per order. Separate fetch timing from service by selectively
+  warming the four first-trial instruction lines in [the new probe](tests/hw_probes/dpedge.md).
+* The [device correction](tools/timing_candidate/dp_device.md) resolved
+  nine synthetic inconsistencies across 26 cases. Challenge it with
+  simultaneous status writes, duplicate END and redirects during FREEZE.
+* The [one-instruction VI delay](tests/hw_probes/vi_delay.md) shifted
+  one diagnostic sum by 115 clocks while both continuous variants stayed
+  within two. Test a second position before generalizing this result.
+
 ### DP retirement checkpoint
 
 [The first candidate](docs/validation/dp-retirement.md) reached all 72

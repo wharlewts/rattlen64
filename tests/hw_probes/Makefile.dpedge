@@ -1,0 +1,19 @@
+# Standalone matched DP discovery experiment.
+DPEDGE_NAMES := next_dpedge76 next_dpedge75 next_dpedge176 next_dpedge175
+DPEDGE_IMAGES := $(addprefix $(BUILD_DIR)/,$(DPEDGE_NAMES) $(addsuffix -silent,$(DPEDGE_NAMES)))
+
+$(BUILD_DIR)/next_dpedge%_asm.o: check_dpedge.py probes/next_terminal_asm.S | $(BUILD_DIR)
+	$(PYTHON) -B $< $* asm > $(BUILD_DIR)/dpedge$*.S
+	$(CC) $(ASFLAGS) -c -o $@ $(BUILD_DIR)/dpedge$*.S
+
+$(BUILD_DIR)/next_dpedge%_main.o: check_dpedge.py probes/next_terminal_main.c common/probe_common.h | $(BUILD_DIR)
+	$(PYTHON) -B $< $* main > $@.c
+	$(CC) $(CFLAGS) -Iprobes -c -o $@ $@.c
+
+$(BUILD_DIR)/next_dpedge%_silent_main.o: check_dpedge.py probes/next_terminal_main.c common/probe_common.h | $(BUILD_DIR)
+	$(PYTHON) -B $< $* main > $@.c
+	$(CC) $(CFLAGS) -Iprobes -DSILENT_BUILD=1 -c -o $@ $@.c
+
+.PHONY: dpedge-images
+dpedge-images: $(addsuffix .z64,$(DPEDGE_IMAGES)) $(addsuffix .dis,$(DPEDGE_IMAGES))
+	$(PYTHON) -B check_dpedge.py "$(BUILD_DIR)"

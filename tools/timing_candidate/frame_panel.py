@@ -27,7 +27,10 @@ def plan(root):
          "n64.write_buf.len = 0;")
     edit("pipeline", "vi_burst_target", "(pa >> 20) & 7", "(pa >> 20) & 15")
     edit("pipeline", "prefetch_mfc0_next", "if !n64.power_on.pipeline_timing {", "if false {")
-    edit("rdp_ops", "tick_rdp", "if n64.rdp.freeze || !n64.rdp.dma_busy", "if !n64.rdp.dma_busy")
+    if "if n64.rdp.freeze { return; }" in (root / "n64/src/rdp_ops.rt").read_text().split("fn tick_rdp(")[1].split("\n}")[0]:
+        edit("rdp_ops", "tick_rdp", "if n64.rdp.freeze { return; }", "if false { return; }")
+    else:
+        edit("rdp_ops", "tick_rdp", "if n64.rdp.freeze || !n64.rdp.dma_busy", "if !n64.rdp.dma_busy")
     for fn in ("record_cop2_load32", "record_cop2_after_load"):
         for field in ("cpu.hi", "cop0.status"):
             guard = "if !n64.power_on.pipeline_timing { return; }"

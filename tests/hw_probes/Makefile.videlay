@@ -1,0 +1,16 @@
+# Offline stub only. Tools and reporters are shared with the position study.
+include Makefile.vipos
+
+$(BUILD_DIR)/vi_delay.S: probes/next_viwidth_asm.S probes/vi_delay.inc | $(BUILD_DIR)
+	sed '/ori     \$$t0, \$$zero, 2048/{n;s/\.Lclear/vi_delay_gate/;}' $< > $@
+	cat probes/vi_delay.inc >> $@
+$(BUILD_DIR)/vi_delay.o: $(BUILD_DIR)/vi_delay.S
+	$(CC) $(ASFLAGS) -DVI_POSITION=240 -c -o $@ $<
+$(BUILD_DIR)/vi_delay.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/vi_delay.o $(COMMON_C_OBJS) $(BUILD_DIR)/next_vipos240_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+$(BUILD_DIR)/vi_delay-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/vi_delay.o $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen.o $(BUILD_DIR)/next_vipos240_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+.PHONY: videlay-images
+videlay-images: $(BUILD_DIR)/vi_delay.dis $(BUILD_DIR)/vi_delay.z64 $(BUILD_DIR)/vi_delay-silent.dis $(BUILD_DIR)/vi_delay-silent.z64
+	$(PYTHON) -B check_vi_delay.py "$(BUILD_DIR)"

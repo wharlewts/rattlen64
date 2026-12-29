@@ -129,3 +129,31 @@ ORDER-STARTUP-SERVICE and use `python3 -B dp_grid.py --build MATRICES`.
 The [reduced grid](../../tools/timing_candidate/dp-retirement/grid.json)
 covers 176 jobs, including all 160 additional jobs in the tie check.
 Do not pool the two lane orders or select a service time per list.
+
+## Full regression comparison
+
+The [matrix](../../tools/timing_candidate/dp-retirement/matrix.json)
+records a rerun of all 336 jobs per build against the existing
+[ledger](../../tools/timing_candidate/log_review.py). Use
+`dp_matrix.py framed PARENT RESULT` for overlap, `drain` for wait
+and `release` for the MI proof-only change. The reducer checks the
+parent log hashes, matched inputs, manifest fields, exact image hashes,
+primer and guest sessions, including the observed failing prefix.
+A different pass or failure class aborts comparison. Step counts include
+the warm primer separately. No new console data or axioms.
+
+Both retirement models still passed 256 of 336 embedded expectations.
+For each, 305 logs were identical, 25 differed only in step counts,
+and six warm pipeline logs changed 160 observation words across both
+reporters. Early ACK changed 38 per reporter, progress 12 and terminal
+30. All six retained their lengths. The separate 336-job release run
+with expanded MI Repeat proofs reproduced every log. These checks use
+the same I_boot input and controller domains and 50 million step cap
+as the parent. Cold results and warm reentry remain separate.
+
+[Odd and even probes](../../tests/hw_probes/dpedge.md) distinguish two
+service rates at 1,024 iterations, including after swapping FLUSH order.
+The [device-only controls](../../tools/timing_candidate/dp_device.md)
+identify nine cases where freezing, reissuing or mixing work violates
+the candidate's proposed schedule. Keep the correction separate until
+the remaining redirect and counter-clear boundaries have been checked.
