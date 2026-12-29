@@ -1,14 +1,22 @@
 # Console goals and results
 
-## Active goal · next eight hours
+## December 29 · load/store and memory timing
 
-Follow [the eight-hour plan](docs/eight-hour-plan.md) from dispatch. Test whether recent RDRAM access history predicts clean refill latency at unseen addresses. In parallel, extend the untimed LW/SW matrix from **18/30 (60.0%)** toward **30/30**. Publish the measured outcomes and remaining failures on public `main`.
+The [eight-hour work plan](docs/eight-hour-plan.md) reached **30/30**
+untimed LW/SW cases. [Results and next steps](docs/validation/step-and-timing.md)
+include the proof gates, 156 valid hardware captures and four excluded
+attempts. The same-bank video effect is missing from the timing model.
+Keep that discrepancy open.
 
-## Completed window · December 29, 2026 UTC
+Next, vary framebuffer placement independently of video mode. In parallel,
+test MI Repeat during writeback and specify the remaining device fields.
+The arithmetic and timing percentages refer to separate checks.
+
+## Earlier window · [18-case snapshot](https://github.com/wharlewts/rattlen64/tree/62de27f)
 
 The starting point was public `main` at `496aab1`. The
 [combined review](docs/validation/combined-review.json) had six size
-violations. The [new audit](docs/validation/console-audit.json) on
+violations. The [then-current audit](https://github.com/wharlewts/rattlen64/blob/62de27f/docs/validation/console-audit.json) on
 the console tree at `0a57f94` passed with zero violations. The earlier
 12 instruction cases still apply. Both W12 handoffs are integrated.
 

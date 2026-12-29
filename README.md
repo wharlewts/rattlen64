@@ -36,6 +36,12 @@ The [fixed mutation sample](tools/proof_mutation/release.md) rose from
 Two cycle-related mutations still survive. All [834 paired regressions](docs/cache-pairs.md#thirty-case-replay)
 matched the earlier outputs, including their existing failures.
 
+The [campaign report](docs/validation/step-and-timing.md) accounts for
+156 valid warm captures and four excluded attempts. The [video-mode
+experiment](docs/critical-vi.md) measured slower same-bank loads with
+active output. The model predicts no difference. Split-bank timing
+remains unresolved.
+
 ### Progress on the current goals
 
 | Measure | Recorded result | Rate |

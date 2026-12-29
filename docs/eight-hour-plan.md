@@ -1,5 +1,9 @@
 # Eight hours on RDRAM timing and untimed load/store proofs
 
+**[Results and next experiments](validation/step-and-timing.md)** ·
+30/30 untimed cases. The timing controls still leave open discrepancies.
+The original plan follows.
+
 **Start at dispatch.** The goal is to predict the cost of a clean cache
 fill at previously untested addresses and extend the verified one-step
 LW/SW cases from 18 to 30. Keep the two results independent. A failed

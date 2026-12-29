@@ -108,3 +108,15 @@ class PublishedTrials(unittest.TestCase):
             for order in ('01', '10'):
                 gains.extend(visit['deltas']['ci-x13-' + order])
         self.assertEqual((len(gains), min(gains), max(gains)), (12, 1933, 2108))
+
+    def test_vi_mode(self):
+        import critical_vi_score as vi
+        with observations('critical-vi') as stream:
+            result = vi.report(stream)
+        self.assertEqual(result['trials'], 18)
+        self.assertEqual(result['results'], dict(hot='inside_band', x13='active_slower', x20='unresolved'))
+        for case, bounds in ((2011, [2263, 2419]), (2015, [2385, 2402])):
+            visit = result['visits'][case]
+            self.assertEqual(visit['errors'], [])
+            self.assertEqual(visit['comparisons']['x13']['bounds'], bounds)
+        self.assertEqual(result['visits'][2015]['comparisons']['x20']['differences'], [730, 459, -2146])
