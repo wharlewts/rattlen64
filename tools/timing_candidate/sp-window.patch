@@ -1,0 +1,10 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -145,4 +145,6 @@
+         } else {
+             let pc = n64.cpu.pc as u32;
+-            let watched = pc == 0x8000_1788 || pc == 0x8000_188C;
++            let watched = pc >= 0x8000_1100 && pc < 0x8000_3000
++                && (n64.cpu.gpr[8] as u32) == 0xA404_0000
++                && (n64.cpu.gpr[12] as u32) == 0xA430_0000;
+             if watched { sp_snapshot(&n64, steps, pc, 0); }

@@ -1,0 +1,17 @@
+# Standalone discovery pairs. Keep the default regression inventory unchanged.
+SPREF_NAMES := $(addprefix next_spref,0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)
+SPREF_IMAGES := $(addprefix $(BUILD_DIR)/,$(SPREF_NAMES) $(addsuffix -silent,$(SPREF_NAMES)))
+
+$(BUILD_DIR)/next_spref%_asm.o: gen_spref.py probes/spref.inc $(addprefix probes/next_,$(addsuffix _asm.S,repeat swap margin tail)) | $(BUILD_DIR)
+	$(PYTHON) -B gen_spref.py $* > $(BUILD_DIR)/next_spref$*_asm.S
+	$(CC) $(ASFLAGS) -c -o $@ $(BUILD_DIR)/next_spref$*_asm.S
+
+$(BUILD_DIR)/next_spref%_main.o: probes/next_spref_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DSPREF=$* -c -o $@ $<
+
+$(BUILD_DIR)/next_spref%_silent_main.o: probes/next_spref_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DSPREF=$* -DSILENT_BUILD=1 -c -o $@ $<
+
+.PHONY: spref-images
+spref-images: $(addsuffix .z64,$(SPREF_IMAGES)) $(addsuffix .dis,$(SPREF_IMAGES))
+	$(PYTHON) -B check_spref.py "$(BUILD_DIR)"

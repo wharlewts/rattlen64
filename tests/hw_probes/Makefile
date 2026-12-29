@@ -124,3 +124,4 @@ include Makefile.vidark
 include Makefile.viwidth
 include Makefile.align
 include Makefile.viiso
+include Makefile.spref
