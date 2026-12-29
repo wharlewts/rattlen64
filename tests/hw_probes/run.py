@@ -11,6 +11,10 @@ import subprocess
 import tempfile
 import zlib
 
+import fp
+import sp
+import vi
+
 BUILD = Path(__file__).resolve().parent / "build"
 LIMIT = 50_000_000
 # Preflight ID, first discovery ID, records per ID including the preflight.
@@ -19,6 +23,9 @@ GROUPS = {
     "next_ch": (1080, 1008, [1, 3, 16, 4, 9]),
     "next_tm": (1081, 1012, [1, 5, 12, 5, 4, 14, 3]),
     "next_cf": (1082, 1018, [2, 8, 24, 26]),
+    "next_fp": fp.GROUP,
+    "next_sp": sp.GROUP,
+    "next_vi": vi.GROUP,
     "next_rg": (1083, 1021, [1, 4, 8, 9]),
 }
 # Expected words are already masked by the guest. All other rows are discovery.
@@ -41,6 +48,11 @@ REGRESSION = {
     1023: [0x1111, 0x1111, 0x3333, 0x2222, 0x3333, 0x3333, 0x4444, 0x5555, 0x6666],
 }
 EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in enumerate(words)})
+
+
+PLATFORM = ("next_rg", "next_fp", "next_sp", "next_vi")
+for profile in (fp, sp, vi):
+    EXPECTED.update(profile.EXPECTED)
 
 
 def check_repeat(index, crc, detail):
@@ -86,6 +98,13 @@ def decode(group, nonce, log):
     if parts != list(range(parts[0], parts[-1] + 1)):
         raise ValueError("fragmented final block")
     blob = bytes.fromhex(b"".join(lines[i][5:] for i in parts).decode("ascii"))
+    return int(end[1]), decode_block(group, nonce, blob, 0)
+
+
+def decode_block(group, nonce, blob, reset):
+    """Check the complete final block, independently of transport framing."""
+    if reset not in (0, 1):
+        raise ValueError("unknown reset class")
     control, first, counts = GROUPS[group]
     ids = [control, *range(first, first + len(counts) - 1)]
     keys = [(cid, i) for cid, count in zip(ids, counts) for i in range(count)]
@@ -95,22 +114,22 @@ def decode(group, nonce, log):
     if zlib.crc32(blob[:-4]) != int.from_bytes(blob[-4:], "big"):
         raise ValueError("invalid block CRC")
     header = struct.unpack_from(">3IQ7I", blob)
-    if not nonce or header != (0x4E363450, 1, len(blob), nonce, 0, 8 << 20, count, 0, count+1, 0, 0):
+    if not nonce or header != (0x4E363450, 1, len(blob), nonce, reset, 8 << 20, count, 0, count+1, 0, 0):
         raise ValueError("unexpected header, boot state, nonce or record count")
     rows = []
     for seq, key in enumerate(keys, 1):
         row = struct.unpack_from(">8IQ", blob, 48 + 40 * (seq - 1))
         if row[:3] != (seq, *key) or row[-1] != nonce:
             raise ValueError(f"invalid sequence, ID or nonce at record {seq}")
-        expected = EXPECTED.get(key, 0)
+        expected = EXPECTED[key] if group in PLATFORM else EXPECTED.get(key, 0)
         if row[3:6] != (0, expected, expected):
             raise ValueError(f"case {key} failed, expected {expected:#x}, got {row[3:6]}")
-        if group == "next_rg" and row[6:8] != (0, 0):
+        if group in PLATFORM and row[6:8] != (0, 0):
             raise ValueError(f"unexpected regression metadata at record {seq}")
         if key[0] == 1019:
             check_repeat(key[1], row[6], row[7])
         rows.append(row[:-1])
-    return int(end[1]), rows
+    return rows
 
 
 def run(runner, group, suffix, out, nonce, pipeline=False):
@@ -147,13 +166,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner", type=Path, required=True)
     parser.add_argument("--pipeline", action="store_true", help="Use experimental PClock timing")
-    parser.add_argument("--group", choices=GROUPS, help="Run one pair (default: all pairs)")
+    selected = parser.add_mutually_exclusive_group()
+    selected.add_argument("--platform", action="store_true", help="Run all fully asserted platform pairs")
+    selected.add_argument("--group", choices=GROUPS, help="Run one pair (default: all pairs)")
     args = parser.parse_args()
     out = Path(tempfile.mkdtemp(dir=BUILD, prefix="runs-"))
     print(f"Evidence directory {out}", flush=True)
     used = {0}
     mismatches = []
-    for group in ([args.group] if args.group else GROUPS):
+    groups = PLATFORM if args.platform else GROUPS
+    for group in ([args.group] if args.group else groups):
         variants = []
         for suffix in ("", "-silent"):
             nonce = secrets.randbits(64)

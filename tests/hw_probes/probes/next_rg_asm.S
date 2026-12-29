@@ -1,4 +1,4 @@
-/* Emulator regressions, no timing assumptions. VR4300 User's Manual,
+/* Platform regressions, no timing assumptions. VR4300 User's Manual,
  * MIPS III branches, load/store instructions and CACHE operations.
  * Scratch line 0x00245000 is outside the probe image, VI and stack.
  */
