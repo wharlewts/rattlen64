@@ -22,6 +22,7 @@ import exc
 import fifo
 import fill
 import fine
+import flush
 import fp
 import gap
 import ip
@@ -31,13 +32,16 @@ import line
 import markdma
 import marker
 import multi
+import nested
 import offsets
 import phase
 import pi
+import post
 import predict
 import regs
 import retained
 import si
+import sled
 import sp
 import tones
 import vi
@@ -75,9 +79,9 @@ EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in en
 
 
 PROFILES = (
-    ai, ai_queue, burst, cpu, cross, edge, edges, exc, fifo, fill, fine, fp, gap, ip, irq, join,
-    line, markdma, marker, multi, offsets, phase, pi, predict, regs, retained, si, sp, tones,
-    vi,
+    ai, ai_queue, burst, cpu, cross, edge, edges, exc, fifo, fill, fine, flush, fp, gap, ip,
+    irq, join, line, markdma, marker, multi, nested, offsets, phase, pi, post, predict, regs,
+    retained, si, sled, sp, tones, vi,
 )
 PLATFORM = ("next_rg", *("next_" + p.__name__.removeprefix("ai_") for p in PROFILES))
 GROUPS.update({"next_" + p.__name__.removeprefix("ai_"): p.GROUP for p in PROFILES})
@@ -127,6 +131,10 @@ CHECKPOINTS = {
     "next_marker": (16,),
     "next_markdma": (22,),
     "next_offsets": (51,),
+    "next_nested": (52,),
+    "next_flush": (25,),
+    "next_post": (61,),
+    "next_sled": (61,),
     "next_phase": (31,),
     "next_queue": (67,),
     "next_irq": (51,),
