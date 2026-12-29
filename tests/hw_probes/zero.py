@@ -27,15 +27,15 @@ def unpack(word):
 
 
 def snapshots(depth, raw):
-    # Hypothesis: effective zero alters only a pending slot in a full queue.
+    # An enabled AI raises IRQ even for an idle masked-zero submission.
     # Its promotion raises MI.AI but leaves the engine idle.
     size = raw & ~7
     start = BUSY | (32 << 3)
     small = BUSY | (size << 3) if size else 0
     if depth == 0:
-        return 0, small | IRQ if size else 0, small, 0
+        return 0, small | IRQ, small, 0
     if depth == 1:
-        return start, start | FULL if size else start, small | IRQ if size else start, 0
+        return start, start | FULL, small | IRQ, 0
     return start | FULL, start | FULL, small | IRQ, 0
 
 

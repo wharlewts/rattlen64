@@ -1,0 +1,9 @@
+# Separate discovery experiment. Keep the display identical in both
+# builds. Only the normal build publishes the intermediate checkpoint.
+$(BUILD_DIR)/next_vibank-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_vibank_asm.o \
+        $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen.o $(BUILD_DIR)/next_vibank_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+.PHONY: vibank-images
+vibank-images: $(addprefix $(BUILD_DIR)/,next_vibank.z64 next_vibank.dis next_vibank-silent.z64 next_vibank-silent.dis)
+	$(PYTHON) -B check_vibank.py "$(BUILD_DIR)"

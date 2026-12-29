@@ -6,7 +6,7 @@
 //! - T03_VI_FULL_FRAME_WRAP: NTSC 525 half-line frame wrap, frame_count, interlace field toggle, v_sync=0 safety
 //! - T04_AI_2ENTRY_FIFO_ENQUEUE_FULL: AI 2-entry FIFO enqueue, 0->1 IRQ, AI_STATUS bits, pending transfer replacement
 //! - T05_AI_DMA_DRAIN_AND_IRQ_CLEAR: dacrate-timed sample drain, slot 1->0 shift + IRQ, AI_STATUS write clear
-//! - T06_AI_EMPTY_AND_ZERO_LEN_NOOP: Empty FIFO no-op, zero/sub-8-byte AI_LEN no-op, dma_enabled=false hold
+//! - T06_AI_EMPTY_AND_ZERO_LEN_IRQ: Empty FIFO no-op, masked-zero AI_LEN interrupt, dma_enabled=false hold
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -236,8 +236,8 @@ fn test_ai_dma_drain_and_irq_clear() -> bool {
     mid_ok && shift_ok && clear_ok && done_ok && !ai.ai_irq
 }
 
-/// T06: Empty AI no-op, zero/sub-8-byte AI_LEN no-op, and dma_enabled=false hold.
-fn test_ai_empty_and_zero_len_noop() -> bool {
+/// T06: Empty AI no-op, masked-zero AI_LEN interrupt, and dma_enabled=false hold.
+fn test_ai_empty_and_zero_len_irq() -> bool {
     let mut ai = Ai::new();
     ai.write_mmio(AI_DACRATE_OFF, 1520);
 
@@ -252,8 +252,10 @@ fn test_ai_empty_and_zero_len_noop() -> bool {
     // Zero or sub-8-byte AI_LEN masks to 0 -> must not enqueue or raise IRQ.
     ai.write_mmio(AI_DRAM_ADDR_OFF, 0x0008_0000);
     ai.write_mmio(AI_LEN_OFF, 0);
+    let signalled = ai.ai_irq && ai.fifo_count == 0;
+    ai.write_mmio(AI_STATUS_OFF, 0);
     ai.write_mmio(AI_LEN_OFF, 7);
-    let zero_ok = !ai.ai_irq && ai.fifo_count == 0 && ai.read_mmio(AI_LEN_OFF) == 0;
+    let zero_ok = signalled && ai.ai_irq && ai.fifo_count == 0 && ai.read_mmio(AI_LEN_OFF) == 0;
 
     // Enqueue with dma_enabled == false: queued, but step_ai does not drain bytes.
     ai.write_mmio(AI_LEN_OFF, 64);
@@ -296,14 +298,14 @@ fn main() {
     let t3 = test_vi_full_frame_wrap();
     let t4 = test_ai_2entry_fifo_enqueue_full();
     let t5 = test_ai_dma_drain_and_irq_clear();
-    let t6 = test_ai_empty_and_zero_len_noop();
+    let t6 = test_ai_empty_and_zero_len_irq();
 
     println!("VI_AI_SMOKE T01_VI_SCANLINE_AND_VINTR_IRQ: {}", if t1 { "PASS" } else { "FAIL" });
     println!("VI_AI_SMOKE T02_VI_CURRENT_WRITE_CLEARS_IRQ: {}", if t2 { "PASS" } else { "FAIL" });
     println!("VI_AI_SMOKE T03_VI_FULL_FRAME_WRAP: {}", if t3 { "PASS" } else { "FAIL" });
     println!("VI_AI_SMOKE T04_AI_2ENTRY_FIFO_ENQUEUE_FULL: {}", if t4 { "PASS" } else { "FAIL" });
     println!("VI_AI_SMOKE T05_AI_DMA_DRAIN_AND_IRQ_CLEAR: {}", if t5 { "PASS" } else { "FAIL" });
-    println!("VI_AI_SMOKE T06_AI_EMPTY_AND_ZERO_LEN_NOOP: {}", if t6 { "PASS" } else { "FAIL" });
+    println!("VI_AI_SMOKE T06_AI_EMPTY_AND_ZERO_LEN_IRQ: {}", if t6 { "PASS" } else { "FAIL" });
 
     if t1 && t2 && t3 && t4 && t5 && t6 && t7 {
         println!("VI_AI_SMOKE ALL 7/7 PASSED");

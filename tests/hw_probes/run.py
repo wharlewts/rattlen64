@@ -39,6 +39,7 @@ import multi
 import nested
 import offsets
 import order
+import paused
 import phase
 import pi
 import post
@@ -89,8 +90,8 @@ EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in en
 PROFILES = (
     ai, ai_queue, blind, burst, conflict, cpu, cross, edge, edges, exc, fifo, fill, fine, flush,
     fp, gap, ip, irq, join, latch, line, markdma, marker, maskall, multi, nested, offsets,
-    order, phase, pi, post, predict, regs, retained, si, sibits, siword, sled, sp, tones, vi,
-    zero,
+    order, paused, phase, pi, post, predict, regs, retained, si, sibits, siword, sled, sp,
+    tones, vi, zero,
 )
 PLATFORM = ("next_rg", *("next_" + p.__name__.removeprefix("ai_") for p in PROFILES))
 GROUPS.update({"next_" + p.__name__.removeprefix("ai_"): p.GROUP for p in PROFILES})
@@ -153,6 +154,7 @@ CHECKPOINTS = {
     "next_order": (61,),
     "next_maskall": (64,),
     "next_zero": (84,),
+    "next_paused": (76,),
     "next_phase": (31,),
     "next_queue": (67,),
     "next_irq": (51,),

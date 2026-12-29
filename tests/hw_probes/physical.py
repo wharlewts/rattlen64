@@ -34,6 +34,7 @@ import check_multi
 import check_nested
 import check_offsets
 import check_order
+import check_paused
 import check_phase
 import check_pi
 import check_post
@@ -62,9 +63,9 @@ CHECKERS = (
     check_edges, check_exc, check_fifo, check_fill, check_fine, check_flush, check_fp,
     check_gap, check_ip, check_irq, check_join, check_latch, check_line, check_markdma,
     check_marker, check_maskall, check_multi, check_nested, check_offsets, check_order,
-    check_phase, check_pi, check_post, check_predict, check_queue, check_regs, check_retained,
-    check_rg, check_si, check_sibits, check_siword, check_sled, check_sp, check_tones, check_vi,
-    check_zero,
+    check_paused, check_phase, check_pi, check_post, check_predict, check_queue, check_regs,
+    check_retained, check_rg, check_si, check_sibits, check_siword, check_sled, check_sp,
+    check_tones, check_vi, check_zero,
 )
 CHECKS = {"next_" + c.__name__.removeprefix("check_"): c for c in CHECKERS}
 STAGE1 = "29ffcd7b324acc744137796a26014931d746baac48400e2102bb0a4f95fce429"

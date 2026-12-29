@@ -296,13 +296,13 @@ impl Ai {
     /// write replaces the pending length, including a masked zero.
     pub fn enqueue(&mut self, raw_len: u32) -> bool
         ensures { self.old.fifo_count < 2 → (raw_len / 8) % 0x8000 > 0 → result ≡ true }
-        ensures { (raw_len / 8) % 0x8000 ≡ 0 → result ≡ false }
+        ensures { self.old.fifo_count ≡ 0 → (raw_len / 8) % 0x8000 ≡ 0 → result ≡ false }
+        ensures { self.old.fifo_count ≡ 1 → result ≡ true }
+        ensures { self.old.fifo_count ≡ 0 → self.new.ai_irq ≡ true }
         ensures { result ≡ true → self.new.fifo_count ≡ self.old.fifo_count + 1 }
         ensures { result ≡ true → self.old.fifo_count ≡ 0 → self.new.ai_irq ≡ true }
-        ensures { result ≡ false → self.new.ai_irq ≡ self.old.ai_irq }
+        ensures { self.old.fifo_count > 0 → self.new.ai_irq ≡ self.old.ai_irq }
         ensures { self.new.fifo_count ≤ 2 }
-        ensures { raw_len ≡ 0 → self.new.ai_irq ≡ self.old.ai_irq }
-        ensures { raw_len ≡ 0 → result ≡ false }
         ensures { self.old.fifo_count ≥ 2 → self.new.fifo_count ≡ 2 }
         ensures { self.old.fifo_count ≥ 2 → result ≡ false }
         ensures { self.old.fifo_count ≡ 2 → get_or self.new.fifo_len 1 0 ≡ ((raw_len / 8) % 0x8000) * 8 }
@@ -316,7 +316,11 @@ impl Ai {
             self.fifo_len[1] = len;
             return false;
         }
-        if len == 0 {
+        // next_zero 2251–2268 and next_paused 2401–2409. A masked zero
+        // raises an IRQ immediately on idle AI or waits behind a busy head.
+        // CONTROL gates consumption, including when programming the queue.
+        if len == 0 && self.fifo_count == 0 {
+            self.ai_irq = true;
             return false;
         }
         let addr = ai_align_addr(self.next_addr);

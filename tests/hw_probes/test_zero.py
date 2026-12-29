@@ -33,12 +33,12 @@ class ZeroTests(unittest.TestCase):
             self.assertEqual(a['full'], 0x80000001 if depth == 2 else 0)
             self.assertEqual(a['busy'], depth > 0)
             self.assertFalse(a['irq'])
-            self.assertEqual(b['irq'], depth == 0 and j >= 8)
-            self.assertEqual(b['full'], 0x80000001 if depth + int(j >= 8) >= 2 else 0)
+            self.assertEqual(b['irq'], depth == 0)
+            self.assertEqual(b['full'], 0x80000001 if depth >= 1 else 0)
             self.assertEqual(b['length_capped_at_32'], 32 if depth else length)
             self.assertEqual(c['full'], 0)
             self.assertEqual(c['irq'], bool(b['full']))
-            active = 32 if depth == 1 and j < 8 else length
+            active = length
             self.assertEqual(c['length_capped_at_32'], active)
             self.assertEqual(c['busy'], active > 0)
             self.assertFalse(d['irq_after_ack'])
