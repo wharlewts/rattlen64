@@ -59,6 +59,14 @@ impl-Bus-write_u64-returns known =
     let m32 = bit_and-two-pow-sub-one 32 (known.args.val / 4294967296) in
     grind default_tactic
 
+pub regs-impl-SiRegs-write-returns-clause-unnamed-5 {𝓁} : needs.regs-impl-SiRegs-write-returns-clause-unnamed-5-goal {𝓁}
+regs-impl-SiRegs-write-returns-clause-unnamed-5 known =
+    grind (default_tactic,
+           bit_and-div-two-pow 2 known.args.val 16777212,
+           bit_and-mod-two-pow 2 known.args.val 16777212,
+           bit_and-zero (known.args.val % 4),
+           bit_and-two-pow-sub-one 22 (known.args.val / 4))
+
 pub regs-impl-SpRegs-finish_dma-returns {𝓁} : needs.regs-impl-SpRegs-finish_dma-returns-goal {𝓁}
 regs-impl-SpRegs-finish_dma-returns known =
     grind (bit_and-div-two-pow 3 known.args.mem 8184,

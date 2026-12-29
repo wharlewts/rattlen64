@@ -75,6 +75,30 @@ impl MiRegs {
         ensures { bit_and offset 15 ≡ 12 → val ≡ 512 → self.new.mask ≡ bit_or self.old.mask 16 }
         ensures { bit_and offset 15 ≡ 12 → val ≡ 1024 → self.new.mask ≡ bit_and self.old.mask 0xFFFFFFDF }
         ensures { bit_and offset 15 ≡ 12 → val ≡ 2048 → self.new.mask ≡ bit_or self.old.mask 32 }
+        ensures { ¬(bit_and offset 15 ≡ 0) → self.new.mode ≡ self.old.mode }
+        ensures { ¬(bit_and offset 15 ≡ 12) → self.new.mask ≡ self.old.mask }
+        ensures { bit_and offset 15 ≡ 0 → bit_and val 0x800 ≡ 0 → self.new.intr ≡ self.old.intr }
+        ensures { bit_and offset 15 ≡ 0 → val ≡ 0x180 → self.new.mode ≡ self.old.mode }
+        ensures { bit_and offset 15 ≡ 0 → val ≡ 0x1000 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FDFF }
+        ensures { bit_and offset 15 ≡ 0 → val ≡ 0x2000 → self.new.mode ≡ bit_or self.old.mode 512 }
+        // Each command pair can be idle or conflicting independently.
+        ensures {
+            bit_and offset 15 ≡ 12 →
+            ¬(bit_and val 0x003 ≡ 0x001) → ¬(bit_and val 0x003 ≡ 0x002) →
+            ¬(bit_and val 0x00C ≡ 0x004) → ¬(bit_and val 0x00C ≡ 0x008) →
+            ¬(bit_and val 0x030 ≡ 0x010) → ¬(bit_and val 0x030 ≡ 0x020) →
+            ¬(bit_and val 0x0C0 ≡ 0x040) → ¬(bit_and val 0x0C0 ≡ 0x080) →
+            ¬(bit_and val 0x300 ≡ 0x100) → ¬(bit_and val 0x300 ≡ 0x200) →
+            ¬(bit_and val 0xC00 ≡ 0x400) → ¬(bit_and val 0xC00 ≡ 0x800) →
+            self.new.mask ≡ self.old.mask
+        }
+        // Five conflicts leave the remaining Set command effective.
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 0xFFE → self.new.mask ≡ bit_or self.old.mask 1 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 0xFFB → self.new.mask ≡ bit_or self.old.mask 2 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 0xFEF → self.new.mask ≡ bit_or self.old.mask 4 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 0xFBF → self.new.mask ≡ bit_or self.old.mask 8 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 0xEFF → self.new.mask ≡ bit_or self.old.mask 16 }
+        ensures { bit_and offset 15 ≡ 12 → val ≡ 0xBFF → self.new.mask ≡ bit_or self.old.mask 32 }
     {
         match offset & 0x0F {
             0x00 => self.write_mode(val),
@@ -87,6 +111,10 @@ impl MiRegs {
         ensures { bit_and val 0x800 ≡ 0 → self.new.intr ≡ self.old.intr }
         ensures { ¬(bit_and val 0x800 ≡ 0) → self.new.intr ≡ bit_and self.old.intr 0xFFFF_FFDF }
         ensures { self.new.version ≡ self.old.version }
+        ensures { self.new.mask ≡ self.old.mask }
+        ensures { val ≡ 0x180 → self.new.mode ≡ self.old.mode }
+        ensures { val ≡ 0x1000 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FDFF }
+        ensures { val ≡ 0x2000 → self.new.mode ≡ bit_or self.old.mode 512 }
     {
         // https://n64brew.dev/wiki/MIPS_Interface and https://github.com/thelemmy/nemu64-test/pull/33
         // Only SetRepeat latches a new count. ClearRepeat preserves it, and
@@ -128,6 +156,23 @@ impl MiRegs {
         ensures { val ≡ 192 → self.new.mask ≡ self.old.mask }
         ensures { val ≡ 768 → self.new.mask ≡ self.old.mask }
         ensures { val ≡ 3072 → self.new.mask ≡ self.old.mask }
+        // Each command pair can be idle or conflicting independently.
+        ensures {
+            ¬(bit_and val 0x003 ≡ 0x001) → ¬(bit_and val 0x003 ≡ 0x002) →
+            ¬(bit_and val 0x00C ≡ 0x004) → ¬(bit_and val 0x00C ≡ 0x008) →
+            ¬(bit_and val 0x030 ≡ 0x010) → ¬(bit_and val 0x030 ≡ 0x020) →
+            ¬(bit_and val 0x0C0 ≡ 0x040) → ¬(bit_and val 0x0C0 ≡ 0x080) →
+            ¬(bit_and val 0x300 ≡ 0x100) → ¬(bit_and val 0x300 ≡ 0x200) →
+            ¬(bit_and val 0xC00 ≡ 0x400) → ¬(bit_and val 0xC00 ≡ 0x800) →
+            self.new.mask ≡ self.old.mask
+        }
+        // Five conflicts leave the remaining Set command effective.
+        ensures { val ≡ 0xFFE → self.new.mask ≡ bit_or self.old.mask 1 }
+        ensures { val ≡ 0xFFB → self.new.mask ≡ bit_or self.old.mask 2 }
+        ensures { val ≡ 0xFEF → self.new.mask ≡ bit_or self.old.mask 4 }
+        ensures { val ≡ 0xFBF → self.new.mask ≡ bit_or self.old.mask 8 }
+        ensures { val ≡ 0xEFF → self.new.mask ≡ bit_or self.old.mask 16 }
+        ensures { val ≡ 0xBFF → self.new.mask ≡ bit_or self.old.mask 32 }
     {
         if (val & 0x003) == 0x001 { self.mask &= !(1 << 0); }
         if (val & 0x003) == 0x002 { self.mask |= (1 << 0); }
@@ -413,6 +458,12 @@ impl SiRegs {
         ensures { bit_and offset 0x1F ≡ 0x04 → self.new.pif_ad_rd64b ≡ val }
         ensures { bit_and offset 0x1F ≡ 0x10 → self.new.pif_ad_wr64b ≡ val }
         ensures { bit_and offset 31 ≡ 24 → self.new.status ≡ bit_and self.old.status 0xFFFF_EFFF }
+        // Exactly bits 2..23 feed the readback word, independent of DMA.
+        ensures { bit_and offset 31 ≡ 0 → self.new.dram_addr ≡ ((val / 4) % 4194304) * 4 }
+        ensures { ¬(bit_and offset 31 ≡ 0) → self.new.dram_addr ≡ self.old.dram_addr }
+        ensures { ¬(bit_and offset 31 ≡ 4) → self.new.pif_ad_rd64b ≡ self.old.pif_ad_rd64b }
+        ensures { ¬(bit_and offset 31 ≡ 16) → self.new.pif_ad_wr64b ≡ self.old.pif_ad_wr64b }
+        ensures { ¬(bit_and offset 31 ≡ 24) → self.new.status ≡ self.old.status }
     {
         match offset & 0x1F {
             0x00 => self.dram_addr = val & 0x00FF_FFFC,

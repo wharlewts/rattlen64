@@ -96,10 +96,12 @@ def check_sample():
 
 
 # This historical release predates two standalone input changes and the
-# audio and bus corrections. Verify all other source bytes against that release.
+# audio, bus and DMA contract updates. Verify all other source bytes against that release.
 # The current dashboard independently covers the complete tree on disk.
 RECORDED_TREE = "505dd83c4e05928aa02c1132e4817c12b3a91980f6a2c266b96876dd7b1e50de"
 RECORDED_FIXTURES = {
+    "n64/src/ports.rt": "9f8074c17ba405cf1e509d5a27949220dc17e7ea0f649e5c58bccac9377a7d3c",
+    "bus/proofs/Lib.antt": "f6f3ce3c97c2ffb67078b3476914c0cf114f86a3a5dac9f9d65c71c3878a60e9",
     "bus/src/regs.rt": "44a595c50549842a7fff10af62096cb0ee26c241ad7549e3415ff4ae1574dedc",
     "vi_ai/src/ai.rt": "cfd6d8a70cbf69601eea4b5cec1e59d142810b1f721ea939e84b664cef300f06",
     "bits/tests/diff_softfloat.py": "b420d766cb6368dbfefb6185be2a3e6b8bf39107ef4105c36fc303d7c55705f0",

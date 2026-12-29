@@ -27,13 +27,17 @@ def site(root, row):
     return bodies((root / row['file']).read_text()).get(row['line'])
 
 
-def relocate(original, current):
-    sample = json.loads((HERE / 'fetch-rerun-mutants.json').read_text())
+def relocate(original, current, plan=None):
+    source = plan if plan is not None else HERE / 'fetch-rerun-mutants.json'
+    sample = json.loads(source.read_text())
     # The archived generator also hashed standalone soft-float tests.
     # The published snapshot replaces those fixtures. Pin it separately.
     synthetic = 'a9950738bddbcb44989f0e91170b32025ae9c145d722f9762b442a51df2b49c4'
-    if digest(original) not in (sample['crates_sha256'], synthetic):
-        raise ValueError('use the crates from 27a8c89')
+    accepted = {sample['crates_sha256']}
+    if plan is None:
+        accepted.add(synthetic)
+    if digest(original) not in accepted:
+        raise ValueError('original crates do not match the mutation plan')
     pools = {}
     for row in sample['mutants']:
         crate = row['crate']
@@ -55,5 +59,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('original', type=Path)
     parser.add_argument('current', type=Path)
+    parser.add_argument('--plan', type=Path, help='use an exact source-matched sample')
     args = parser.parse_args()
-    print(json.dumps(relocate(args.original, args.current), indent=1))
+    print(json.dumps(relocate(args.original, args.current, args.plan), indent=1))
