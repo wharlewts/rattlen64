@@ -1,6 +1,8 @@
 """Verify the linked VI bank experiment before model or physical use."""
 from argparse import ArgumentParser
 from pathlib import Path
+from functools import partial
+from types import SimpleNamespace
 import re
 import struct
 
@@ -23,8 +25,8 @@ ad070c48 3409369a ad092c40 ad072c48 0000000f
 """)
 
 
-def call(cpu, origin, conflict):
-    return struct.pack(">5I", 0x3c058028 + 16 * cpu, 0x3c150020 + 16 * origin,
+def call(cpu, origin, conflict, shift=0):
+    return struct.pack(">5I", 0x3c058028 + 16 * cpu, 0x3c150020 + 16 * origin + shift,
                        0x3403369a if conflict else 0x34031357, 0x0c000274,
                        0x34b42c40 if conflict else 0x34b40c40)
 
@@ -62,22 +64,35 @@ TAIL = bytes.fromhex("""
 KERNEL = SETUP + b"".join(FORWARD + FORWARD[::-1]) + RESTORE + GATES + INTERVAL + TAIL
 
 
-def check_image(disassembly, rom):
+MID_SETUP = SETUP.replace(bytes.fromhex("3c08a020 3c09a030"), bytes.fromhex("3c08a021 3c09a031"))
+MID_FORWARD = [call(cpu, cpu ^ other, conflict, shift=1)
+               for cpu in (0, 1) for other in (0, 1) for conflict in (False, True)]
+MID_GATES = GATES.replace(bytes.fromhex("392a0050"), bytes.fromhex("392a0100"))
+MID_KERNEL = MID_SETUP + b"".join(MID_FORWARD + MID_FORWARD[::-1]) + RESTORE + MID_GATES + INTERVAL + TAIL
+
+
+def check_image(disassembly, rom, *, kernel=KERNEL):
     symbols = re.findall(r"^([0-9a-f]{8}) <(probe_vibank(?:_end)?|vibank_loop)>:$", disassembly, re.M)
     if [(int(addr, 16), name) for addr, name in symbols] != [
-            (BASE, "probe_vibank"), (LOOP, "vibank_loop"), (BASE + len(KERNEL), "probe_vibank_end")]:
+            (BASE, "probe_vibank"), (LOOP, "vibank_loop"), (BASE + len(kernel), "probe_vibank_end")]:
         raise ValueError("missing or moved VI kernel symbol")
     off = 0x1000 + BASE - 0x80000400
-    if rom[off:off + len(KERNEL)] != KERNEL:
+    if rom[off:off + len(kernel)] != kernel:
         raise ValueError("VI instructions changed")
     return BASE
+
+
+MID = SimpleNamespace(KERNEL=MID_KERNEL, check_image=partial(check_image, kernel=MID_KERNEL))
 
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--mid", action="store_true")
     args = parser.parse_args()
-    for name in ("next_vibank", "next_vibank-silent"):
+    group = "next_vimid" if args.mid else "next_vibank"
+    kernel = MID_KERNEL if args.mid else KERNEL
+    for name in (group, group + "-silent"):
         path = args.directory / name
-        check_image(path.with_suffix(".dis").read_text(), path.with_suffix(".z64").read_bytes())
-    print(f"next_vibank pair verified {len(KERNEL)//4} words, timed loop at {LOOP:#x}")
+        check_image(path.with_suffix(".dis").read_text(), path.with_suffix(".z64").read_bytes(), kernel=kernel)
+    print(f"{group} pair verified {len(kernel)//4} words, timed loop at {LOOP:#x}")

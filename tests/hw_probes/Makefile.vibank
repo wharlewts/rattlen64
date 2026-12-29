@@ -7,3 +7,18 @@ $(BUILD_DIR)/next_vibank-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_vibank
 .PHONY: vibank-images
 vibank-images: $(addprefix $(BUILD_DIR)/,next_vibank.z64 next_vibank.dis next_vibank-silent.z64 next_vibank-silent.dis)
 	$(PYTHON) -B check_vibank.py "$(BUILD_DIR)"
+
+# Same sources, distinct objects and case IDs for the mid-frame holdout.
+$(BUILD_DIR)/next_vimid_asm.o: probes/next_vibank_asm.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -DVIBANK_MID -c -o $@ $<
+$(BUILD_DIR)/next_vimid_main.o: probes/next_vibank_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DVIBANK_MID -c -o $@ $<
+$(BUILD_DIR)/next_vimid_silent_main.o: probes/next_vibank_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DVIBANK_MID -DSILENT_BUILD=1 -c -o $@ $<
+$(BUILD_DIR)/next_vimid-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_vimid_asm.o \
+        $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen.o $(BUILD_DIR)/next_vimid_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+.PHONY: vimid-images
+vimid-images: $(addprefix $(BUILD_DIR)/,next_vimid.z64 next_vimid.dis next_vimid-silent.z64 next_vimid-silent.dis)
+	$(PYTHON) -B check_vibank.py --mid "$(BUILD_DIR)"

@@ -10,7 +10,7 @@ import audit_pair
 import check_vibank as check
 import physical
 import run
-from vibank import GROUP, HEADER, KEYS, ORDER, contrast, decode_words
+from vibank import GROUP, HEADER, KEYS, MID, ORDER, contrast, decode_words
 from vibank_study import decode_log, hardware, registered
 
 
@@ -125,6 +125,52 @@ class VIBankTests(unittest.TestCase):
                 report.get("runs", [report])[0]["digest"] = "wrong"
                 with self.assertRaisesRegex(ValueError, "digest"):
                     hardware(args)
+
+    def test_mid_frame_transfer(self):
+        words = sample()
+        for i in range(8, 120, 7):
+            words[i] += 0x10000
+            words[i+1] = 256
+            words[i+2] += 176
+        row = decode_words(words, "hardware", MID)
+        self.assertFalse(row["failures"])
+        self.assertTrue(decode_words(words, "hardware")["failures"])
+        for index, wrong in ((8, 0x200000), (9, 80), (10, 256), (10, 512)):
+            modified = words.copy()
+            modified[index] = wrong
+            self.assertIn("2321 origin or phase", decode_words(modified, "hardware", MID)["failures"])
+        self.assertEqual(contrast([row], MID)[0]["cases"], [2322, 2324])
+        with registered(MID):
+            cases = physical.cases("next_vimid", True)
+            self.assertEqual([(c["id"], c["index"]) for c in cases], MID.keys)
+            self.assertIn("--mid model", cases[0]["replay_cmd"])
+            self.assertTrue(set(KEYS).isdisjoint(MID.keys))
+            self.assertIs(physical.CHECKS[MID.group], check.MID)
+            with self.assertRaises(ValueError):
+                run.decode_block(MID.group, 42, block(words), 1, discovery=True)
+        self.assertNotIn(MID.group, run.GROUPS)
+
+    def test_holdout_word_scope(self):
+        labels = "800006a0 <probe_vibank>:\n80000a80 <vibank_loop>:\n80000b68 <probe_vibank_end>:\n"
+        rom = bytearray(0x12a0) + check.MID_KERNEL
+        self.assertEqual(check.MID.check_image(labels, rom), check.BASE)
+        with self.assertRaises(ValueError):
+            check.check_image(labels, rom)
+        with self.assertRaises(ValueError):
+            check.MID.check_image(labels, bytes(0x12a0) + check.KERNEL)
+        pairs = list(zip(struct.unpack(">306I", check.KERNEL),
+                         struct.unpack(">306I", check.MID_KERNEL), strict=True))
+        changes = [(a, b) for a, b in pairs if a != b]
+        self.assertEqual(len(changes), 19)
+        self.assertEqual(changes[:2], [(0x3c08a020, 0x3c08a021), (0x3c09a030, 0x3c09a031)])
+        self.assertEqual(changes.count((0x3c150020, 0x3c150021)), 8)
+        self.assertEqual(changes.count((0x3c150030, 0x3c150031)), 8)
+        self.assertEqual(changes[-1], (0x392a0050, 0x392a0100))
+        for i in range(0x12a0, len(rom), 4):
+            rom[i+3] ^= 1
+            with self.subTest(pos=i), self.assertRaises(ValueError):
+                check.MID.check_image(labels, rom)
+            rom[i+3] ^= 1
 
     def test_linked_words(self):
         labels = "800006a0 <probe_vibank>:\n80000a80 <vibank_loop>:\n80000b68 <probe_vibank_end>:\n"

@@ -68,3 +68,35 @@ The adapter reports raw measurements for each nonce-checked run. Its
 hardware audit exits nonzero on observer or repeat drift, even when
 all controls pass. Keep the original six observations and phase information.
 Do not substitute rounded or majority results.
+
+## Pre-registered mid-frame transfer test
+
+The independent `next_vimid` pair uses cases **2320–2337** with the same
+record layout, order and scoring rule as above. Before any mid-frame
+captures, we predict the same-bank penalty transfers to **all eight**
+observer × CPU × direction comparisons. Every lower bound must exceed
++1,024 and every control must pass. We do not predict the magnitude
+from the first experiment. A bound straddling the band is unresolved.
+One interval wholly inside the band or on the opposite side defeats
+the prediction of universal transfer for this fixture. Preserve drift
+and score each comparison separately.
+
+Move both 256 KiB source regions, including initialization and readback,
+by 64 KiB to 0x00210000 and 0x00310000. Start each visit at half-line
+256, still changing origin at 516. Retain the same active image, CPU
+target and alias addresses, 44-word loop, 32 warmups, 2,048 measured
+intervals, end guard through 510, restore checks and separate observers.
+The offset moves the source to other RDRAM addresses within the same
+hypothesized 1 MiB grouping. A physical row map is not assumed. This
+joint change cannot separate phase from row placement. VI_CURRENT brackets
+the loop and does not expose individual bus transactions. Results scope
+only these placements, active mode, timing loop and reset class.
+
+Use a fresh bundle and separate captures. Add `--mid` **before** the
+subcommand for each invocation above, including the physical build.
+
+    make -C "$h" vimid-images
+    python3 -B "$h/vibank_study.py" --mid model "$RUNNER" "$h/build"
+    python3 -B "$h/vibank_study.py" --mid build "$LIBDRAGON_ROM" "$LIBDRAGON_LICENSE" "$MID_BUNDLE"
+    python3 -B "$h/vibank_study.py" --mid model "$WARM_RUNNER" "$MID_BUNDLE" --warm --repeat 3
+    python3 -B "$h/vibank_study.py" --mid audit "$MID_BUNDLE" warm "$N1" "$N2" "$N3" "$S1" "$S2" "$S3"

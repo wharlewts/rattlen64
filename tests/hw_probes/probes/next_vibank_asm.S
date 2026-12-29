@@ -5,6 +5,13 @@
  * No instruction in the timed loop changes between placements.
  * CPU/RCP timing and the 1 MiB contention hypothesis remain UNPINNED.
  */
+#ifdef VIBANK_MID
+#define VI_SHIFT 1
+#define VI_PHASE 256
+#else
+#define VI_SHIFT 0
+#define VI_PHASE 80
+#endif
     .section .text.probe_asm, "ax"
     .set noreorder
     .set noat
@@ -28,7 +35,7 @@
 
     .macro visit cpu, screen, conflict
     lui     $a1, (0x8028+16*\cpu)
-    lui     $s5, (0x0020+16*\screen)
+    lui     $s5, (0x0020+VI_SHIFT+16*\screen)
     .if \conflict
     ori     $v1, $zero, 0x369a
     .else
@@ -101,8 +108,8 @@ probe_vibank:
 
     /* Initialize and verify 256 KiB per source, including guard area
      * beyond the 320 x 240 x 2 visible bytes. All accesses uncached. */
-    lui     $t0, 0xa020
-    lui     $t1, 0xa030
+    lui     $t0, (0xa020+VI_SHIFT)
+    lui     $t1, (0xa030+VI_SHIFT)
     lui     $t2, 0x0843
     ori     $t2, $t2, 0x0843
     lui     $t3, 1
@@ -193,7 +200,7 @@ probe_vibank:
     lw      $t1, 4($s0)
     nop
     sw      $t1, 0($s6)
-    wait_line 80, 4
+    wait_line VI_PHASE, 4
     sw      $t1, 4($s6)
     ori     $t0, $zero, 32
     ori     $1, $zero, 1

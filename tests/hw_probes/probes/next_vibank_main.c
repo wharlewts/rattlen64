@@ -2,6 +2,12 @@
  * Count sum or VI_CURRENT bracket to a fixed regression expectation. */
 #include "../common/probe_common.h"
 
+#ifdef VIBANK_MID
+#define VI_CASE 2320
+#else
+#define VI_CASE 2300
+#endif
+
 extern void probe_vibank(uint32_t out[124]);
 
 void probe_main(uint32_t boot_status, uint32_t reset_type, uint32_t ram_bytes) {
@@ -15,7 +21,7 @@ void probe_main(uint32_t boot_status, uint32_t reset_type, uint32_t ram_bytes) {
     for (uint32_t group = 0; group < 18; ++group) {
         uint32_t count = group == 0 ? 8 : group == 17 ? 4 : 7;
         for (uint32_t j = 0; j < count; ++j) {
-            n64p_record_discovery(&rec, 2300 + group, j, out[i++], 0u);
+            n64p_record_discovery(&rec, VI_CASE + group, j, out[i++], 0u);
         }
         if (group == 8) n64p_checkpoint(&rec);
     }
