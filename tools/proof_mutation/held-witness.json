@@ -1,0 +1,70 @@
+{
+  "base": {
+    "bus-repeat": 129,
+    "bus-clear": 0,
+    "bus-set": 256,
+    "vi_ai-partial-address": 8196,
+    "vi_ai-partial-length": 4,
+    "vi_ai-partial-bytes": 4,
+    "vi_ai-promoted-address": 12288,
+    "vi_ai-promoted-length": 16,
+    "vi_ai-promoted-bytes": 8,
+    "vi_ai-completed": 1,
+    "vi_ai-latched": 1
+  },
+  "changes": {
+    "held-001": {
+      "bus-repeat": 1
+    },
+    "held-003": {
+      "bus-clear": 256
+    },
+    "held-005": {
+      "bus-set": 0
+    },
+    "held-006": {
+      "bus-set": 16
+    },
+    "held-040": {
+      "vi_ai-promoted-address": 0,
+      "vi_ai-promoted-length": 0,
+      "vi_ai-promoted-bytes": 24,
+      "vi_ai-completed": 2
+    },
+    "held-041": {},
+    "held-042": {
+      "vi_ai-promoted-bytes": 18446744073709551608
+    },
+    "held-043": {
+      "vi_ai-completed": 18446744073709551615
+    },
+    "held-049": {
+      "vi_ai-partial-address": 8188
+    },
+    "held-050": {
+      "vi_ai-partial-length": 12
+    },
+    "held-051": {
+      "vi_ai-partial-bytes": 18446744073709551612
+    },
+    "held-061": {
+      "vi_ai-partial-address": 8192,
+      "vi_ai-partial-length": 8,
+      "vi_ai-partial-bytes": 0,
+      "vi_ai-promoted-address": 8192,
+      "vi_ai-promoted-length": 8,
+      "vi_ai-promoted-bytes": 0,
+      "vi_ai-completed": 0,
+      "vi_ai-latched": 0
+    },
+    "held-063": {
+      "vi_ai-partial-address": 0,
+      "vi_ai-partial-length": 0,
+      "vi_ai-partial-bytes": 24,
+      "vi_ai-promoted-address": 0,
+      "vi_ai-promoted-length": 0,
+      "vi_ai-promoted-bytes": 24,
+      "vi_ai-completed": 2
+    }
+  }
+}

@@ -1,0 +1,48 @@
+//! Device observations for the disjoint operator sample. Timing UNPINNED.
+//! I_synthetic, two independent one-call AI advances and three MI writes.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+fn state() -> N64 {
+    N64::power_on(vec![0u8; 0], PowerOn::ntsc_4mb(0xA000_1000))
+}
+
+fn observe_audio(samples: u32) {
+    let mut m = state();
+    m.ai.write_mmio(8, 1);
+    m.ai.write_mmio(0, 0x2000);
+    m.ai.write_mmio(4, 8);
+    m.ai.write_mmio(12, 0);
+    m.ai.write_mmio(0, 0x3000);
+    m.ai.write_mmio(4, 16);
+    let period = m.ai.sample_period_cycles();
+    let _ = m.ai.step_ai(period.wrapping_mul(samples));
+    if samples == 1 {
+        println!("vi_ai-partial-address {}", m.ai.active_addr());
+        println!("vi_ai-partial-length {}", m.ai.active_len());
+        println!("vi_ai-partial-bytes {}", m.ai.bytes_consumed);
+    } else {
+        println!("vi_ai-promoted-address {}", m.ai.active_addr());
+        println!("vi_ai-promoted-length {}", m.ai.active_len());
+        println!("vi_ai-promoted-bytes {}", m.ai.bytes_consumed);
+        println!("vi_ai-completed {}", m.ai.buffers_completed);
+        println!("vi_ai-latched {}", m.ai.irq_pending() as u32);
+    }
+}
+
+fn main() {
+    let mut m = state();
+    m.bus.mi.mode = 0;
+    m.bus.mi.write(0, 0x101);
+    println!("bus-repeat {}", m.bus.mi.mode);
+    m.bus.mi.mode = 256;
+    m.bus.mi.write(0, 512);
+    println!("bus-clear {}", m.bus.mi.mode);
+    m.bus.mi.mode = 0;
+    m.bus.mi.write(0, 1024);
+    println!("bus-set {}", m.bus.mi.mode);
+    observe_audio(1);
+    observe_audio(2);
+}

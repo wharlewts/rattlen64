@@ -97,3 +97,44 @@ python3 -B "$t/replay_sample.py" "$original/crates" crates --plan "$t/architectu
 cmp "$scratch/relocated.json" "$t/architecture-after.json"
 python3 -B "$t/mutate.py" run --crates crates --mutants "$scratch/relocated.json" --scratch "$scratch" --out "$scratch/observed.jsonl" --workers 8
 ```
+
+## Held-out operators in the changed functions
+
+After the contract edits, the [generator](architecture_controls.py)
+selected all remaining operator candidates in the nine targeted
+functions, excluding every line used by the first sample. This left 64
+edits across seven functions. The two register methods named write
+contributed no additional candidates. The same functions occur in both
+experiments. The new edits test generalization to other lines within
+those functions. They cannot estimate coverage across the console.
+
+| Function | Earlier rejections | Current rejections |
+|---|---:|---:|
+| MI write_mode | 1/8 | 4/8 |
+| MI write_mask | 18/18 | 18/18 |
+| pi_write_blocked | 0/5 | 5/5 |
+| tick_si | 0/5 | 5/5 |
+| ai_drain_active_slot | 1/16 | 9/16 |
+| enqueue | 8/8 | 8/8 |
+| step_ai | 1/4 | 2/4 |
+| **Total** | **29/64 (45.3%)** | **51/64 (79.7%)** |
+
+See the [earlier plan](held-before.json), [earlier jobs](held-before.jsonl),
+[current plan](held-after.json) and [current jobs](held-after.jsonl).
+There were zero invalid edits, timeouts or lost rejections. No result
+from this second panel was used to adjust the tested contracts.
+
+The [native observations](held-witness.json) cover all 13 survivors.
+Twelve changed at least one observed field. In held-050, consuming
+one four-byte sample from an eight-byte buffer left 12 bytes instead
+of four. In held-006, the mode write produced 16 instead of 256.
+Held-041 changed an address update immediately before reassignment.
+It produced no difference in these observations. No equivalence claim
+is made. Keep all 13 survivors in the denominator.
+
+The [witness](held_witness.rt) uses I_synthetic, empty ROM, NTSC 4 MiB,
+no input, three MI register writes and two independent AI advances
+of one and two sample periods. It uses no CPU instructions and no
+hardware timing assumptions. Run `python3 -B tools/proof_mutation/held_witness.py`
+with cargo-rattle to regenerate the deltas. The output is a bounded
+model comparison, separate from the proofs.

@@ -62,3 +62,26 @@ class Architecture(unittest.TestCase):
                     self.assertNotEqual(f["expected"], f["actual"])
         self.assertEqual(totals, {"wrong_word": 85, "incomplete": 616})
         self.assertEqual(sum(bool(r["failures"]) for r in rows), 24)
+
+    def test_held_out_edits(self):
+        from held_witness import EXPECTED
+
+        sampled, _ = panel("architecture-before")
+        held, _ = panel("held-before")
+        def sites(plan):
+            return {(r["file"], r["line"]) for r in plan["mutants"]}
+        self.assertFalse(sites(sampled) & sites(held))
+        outcomes = self.compare("held")
+        self.assertEqual(Counter(outcomes.values()), {
+            ("killed", "killed"): 29,
+            ("survived", "killed"): 22,
+            ("survived", "survived"): 13,
+        })
+        data = json.loads((ROOT / "held-witness.json").read_text())
+        self.assertEqual(data["base"], EXPECTED)
+        self.assertEqual(set(data["changes"]),
+                         {k for k, v in outcomes.items() if v[1] == "survived"})
+        self.assertEqual([k for k, v in data["changes"].items() if not v], ["held-041"])
+        for changes in data["changes"].values():
+            for field, value in changes.items():
+                self.assertNotEqual(EXPECTED[field], value)
