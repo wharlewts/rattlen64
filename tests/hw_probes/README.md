@@ -246,3 +246,12 @@ validation, record the inferred frequencies for six shuffled trials before
 opening the submission table. Reject any missing or ambiguous trial and
 preserve unsuccessful recordings separately. Calibration data cannot
 serve as an independent validation set.
+
+### Reading the first failure
+
+A regression can stop on its first wrong word. The host reports that
+word only after checking the block length, CRC, nonce, sequence, IDs,
+expected values and any checkpoints due before the failing record.
+The last record must have its failure flag set. A short block with no
+mismatch remains incomplete. A failed observation always fails the
+run. Discovery mode still requires all records.

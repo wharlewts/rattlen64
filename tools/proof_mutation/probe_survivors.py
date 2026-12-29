@@ -5,7 +5,6 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import re
 import secrets
 import shutil
 import subprocess
@@ -56,14 +55,10 @@ def trial(runner, group, pipeline, out):
         return dict(status="timeout")
     except subprocess.CalledProcessError as error:
         return dict(status="runner_exit", code=error.returncode)
+    except run.FailedObservation as error:
+        return dict(status="wrong_word", case=error.key[0], index=error.key[1],
+                    expected=error.expected, actual=error.observed)
     except ValueError as error:
-        match = re.fullmatch(r"case \((\d+), (\d+)\) failed, expected 0x[0-9a-f]+, got "
-                             r"\((\d+), (\d+), (\d+)\)", str(error))
-        if match:
-            cid, index, flag, expected, actual = map(int, match.groups())
-            if expected == run.EXPECTED[cid, index] and actual != expected and flag == 1:
-                return dict(status="wrong_word", case=cid, index=index,
-                            expected=expected, actual=actual)
         return dict(status="incomplete", reason=str(error)[:128])
 
 

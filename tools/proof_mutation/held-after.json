@@ -1,0 +1,645 @@
+{
+ "crates_sha256": "3e180767fa3c2d2f5ea29b3469c72b7b6afff88ce827a69bf7902c6fc99022ee",
+ "mutants": [
+  {
+   "id": "held-001",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 124,
+   "function": "write_mode",
+   "annotated": true,
+   "before": "            0x100 => self.mode = (self.mode & !0xFF) | 0x80 | (val & 0x7F),\n",
+   "after": "            0x100 => self.mode = (self.mode & !0xFF) & 0x80 | (val & 0x7F),\n"
+  },
+  {
+   "id": "held-002",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 127,
+   "function": "write_mode",
+   "annotated": true,
+   "before": "        if (val & (1 << 9)) != 0 { self.mode &= !(1 << 8); }\n",
+   "after": "        if (val & (1 << 9)) == 0 { self.mode &= !(1 << 8); }\n"
+  },
+  {
+   "id": "held-003",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 127,
+   "function": "write_mode",
+   "annotated": true,
+   "before": "        if (val & (1 << 9)) != 0 { self.mode &= !(1 << 8); }\n",
+   "after": "        if (val & (1 << 9)) != 0 { self.mode &= !(1 << 4); }\n"
+  },
+  {
+   "id": "held-004",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 128,
+   "function": "write_mode",
+   "annotated": true,
+   "before": "        if (val & (1 << 10)) != 0 { self.mode |= 1 << 8; }\n",
+   "after": "        if (val & (1 << 10)) == 0 { self.mode |= 1 << 8; }\n"
+  },
+  {
+   "id": "held-005",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 128,
+   "function": "write_mode",
+   "annotated": true,
+   "before": "        if (val & (1 << 10)) != 0 { self.mode |= 1 << 8; }\n",
+   "after": "        if (val & (1 << 10)) != 0 { self.mode &= 1 << 8; }\n"
+  },
+  {
+   "id": "held-006",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 128,
+   "function": "write_mode",
+   "annotated": true,
+   "before": "        if (val & (1 << 10)) != 0 { self.mode |= 1 << 8; }\n",
+   "after": "        if (val & (1 << 10)) != 0 { self.mode |= 1 << 4; }\n"
+  },
+  {
+   "id": "held-007",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 129,
+   "function": "write_mode",
+   "annotated": true,
+   "before": "        if (val & (1 << 11)) != 0 { self.intr &= !(1 << 5); }\n",
+   "after": "        if (val & (1 << 11)) == 0 { self.intr &= !(1 << 5); }\n"
+  },
+  {
+   "id": "held-008",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 130,
+   "function": "write_mode",
+   "annotated": true,
+   "before": "        if (val & (1 << 12)) != 0 { self.mode &= !(1 << 9); }\n",
+   "after": "        if (val & (1 << 12)) == 0 { self.mode &= !(1 << 9); }\n"
+  },
+  {
+   "id": "held-009",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 177,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x003) == 0x001 { self.mask &= !(1 << 0); }\n",
+   "after": "        if (val & 0x003) != 0x001 { self.mask &= !(1 << 0); }\n"
+  },
+  {
+   "id": "held-010",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 178,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x003) == 0x002 { self.mask |= (1 << 0); }\n",
+   "after": "        if (val & 0x003) != 0x002 { self.mask |= (1 << 0); }\n"
+  },
+  {
+   "id": "held-011",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 178,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x003) == 0x002 { self.mask |= (1 << 0); }\n",
+   "after": "        if (val & 0x003) == 0x002 { self.mask &= (1 << 0); }\n"
+  },
+  {
+   "id": "held-012",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 179,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x00C) == 0x004 { self.mask &= !(1 << 1); }\n",
+   "after": "        if (val & 0x00C) != 0x004 { self.mask &= !(1 << 1); }\n"
+  },
+  {
+   "id": "held-013",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 180,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x00C) == 0x008 { self.mask |= (1 << 1); }\n",
+   "after": "        if (val & 0x00C) != 0x008 { self.mask |= (1 << 1); }\n"
+  },
+  {
+   "id": "held-014",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 180,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x00C) == 0x008 { self.mask |= (1 << 1); }\n",
+   "after": "        if (val & 0x00C) == 0x008 { self.mask &= (1 << 1); }\n"
+  },
+  {
+   "id": "held-015",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 181,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x030) == 0x010 { self.mask &= !(1 << 2); }\n",
+   "after": "        if (val & 0x030) != 0x010 { self.mask &= !(1 << 2); }\n"
+  },
+  {
+   "id": "held-016",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 182,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x030) == 0x020 { self.mask |= (1 << 2); }\n",
+   "after": "        if (val & 0x030) != 0x020 { self.mask |= (1 << 2); }\n"
+  },
+  {
+   "id": "held-017",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 182,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x030) == 0x020 { self.mask |= (1 << 2); }\n",
+   "after": "        if (val & 0x030) == 0x020 { self.mask &= (1 << 2); }\n"
+  },
+  {
+   "id": "held-018",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 183,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x0C0) == 0x040 { self.mask &= !(1 << 3); }\n",
+   "after": "        if (val & 0x0C0) != 0x040 { self.mask &= !(1 << 3); }\n"
+  },
+  {
+   "id": "held-019",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 184,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x0C0) == 0x080 { self.mask |= (1 << 3); }\n",
+   "after": "        if (val & 0x0C0) != 0x080 { self.mask |= (1 << 3); }\n"
+  },
+  {
+   "id": "held-020",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 184,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x0C0) == 0x080 { self.mask |= (1 << 3); }\n",
+   "after": "        if (val & 0x0C0) == 0x080 { self.mask &= (1 << 3); }\n"
+  },
+  {
+   "id": "held-021",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 185,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x300) == 0x100 { self.mask &= !(1 << 4); }\n",
+   "after": "        if (val & 0x300) != 0x100 { self.mask &= !(1 << 4); }\n"
+  },
+  {
+   "id": "held-022",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 186,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x300) == 0x200 { self.mask |= (1 << 4); }\n",
+   "after": "        if (val & 0x300) != 0x200 { self.mask |= (1 << 4); }\n"
+  },
+  {
+   "id": "held-023",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 186,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0x300) == 0x200 { self.mask |= (1 << 4); }\n",
+   "after": "        if (val & 0x300) == 0x200 { self.mask &= (1 << 4); }\n"
+  },
+  {
+   "id": "held-024",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 187,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0xC00) == 0x400 { self.mask &= !(1 << 5); }\n",
+   "after": "        if (val & 0xC00) != 0x400 { self.mask &= !(1 << 5); }\n"
+  },
+  {
+   "id": "held-025",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 188,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0xC00) == 0x800 { self.mask |= (1 << 5); }\n",
+   "after": "        if (val & 0xC00) != 0x800 { self.mask |= (1 << 5); }\n"
+  },
+  {
+   "id": "held-026",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 188,
+   "function": "write_mask",
+   "annotated": true,
+   "before": "        if (val & 0xC00) == 0x800 { self.mask |= (1 << 5); }\n",
+   "after": "        if (val & 0xC00) == 0x800 { self.mask &= (1 << 5); }\n"
+  },
+  {
+   "id": "held-027",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 111,
+   "function": "pi_write_blocked",
+   "annotated": false,
+   "before": "    if addr >= 0x0460_0000 && addr < 0x0460_0010 {\n",
+   "after": "    if addr >= 0x0460_0000 && addr >= 0x0460_0010 {\n"
+  },
+  {
+   "id": "held-028",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 111,
+   "function": "pi_write_blocked",
+   "annotated": false,
+   "before": "    if addr >= 0x0460_0000 && addr < 0x0460_0010 {\n",
+   "after": "    if addr >= 0x0460_0000 || addr < 0x0460_0010 {\n"
+  },
+  {
+   "id": "held-029",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 112,
+   "function": "pi_write_blocked",
+   "annotated": false,
+   "before": "        n64.bus.pi.status |= PI_STATUS_ERROR;\n",
+   "after": "        n64.bus.pi.status &= PI_STATUS_ERROR;\n"
+  },
+  {
+   "id": "held-030",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 113,
+   "function": "pi_write_blocked",
+   "annotated": false,
+   "before": "        return true;\n",
+   "after": "        return false;\n"
+  },
+  {
+   "id": "held-031",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 115,
+   "function": "pi_write_blocked",
+   "annotated": false,
+   "before": "    false\n",
+   "after": "    true\n"
+  },
+  {
+   "id": "held-032",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 240,
+   "function": "tick_si",
+   "annotated": false,
+   "before": "    if n64.ports.si_io != 0 {\n",
+   "after": "    if n64.ports.si_io == 0 {\n"
+  },
+  {
+   "id": "held-033",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 241,
+   "function": "tick_si",
+   "annotated": false,
+   "before": "        n64.ports.si_io = n64.ports.si_io.wrapping_sub(1);\n",
+   "after": "        n64.ports.si_io = n64.ports.si_io.wrapping_add(1);\n"
+  },
+  {
+   "id": "held-034",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 242,
+   "function": "tick_si",
+   "annotated": false,
+   "before": "        if n64.ports.si_io == 0 { n64.bus.si.status &= !2u32; }\n",
+   "after": "        if n64.ports.si_io != 0 { n64.bus.si.status &= !2u32; }\n"
+  },
+  {
+   "id": "held-035",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 244,
+   "function": "tick_si",
+   "annotated": false,
+   "before": "    if n64.ports.si_remaining != 0 {\n",
+   "after": "    if n64.ports.si_remaining == 0 {\n"
+  },
+  {
+   "id": "held-036",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 245,
+   "function": "tick_si",
+   "annotated": false,
+   "before": "        n64.ports.si_remaining = n64.ports.si_remaining.wrapping_sub(1);\n",
+   "after": "        n64.ports.si_remaining = n64.ports.si_remaining.wrapping_add(1);\n"
+  },
+  {
+   "id": "held-037",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 130,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "    if ai.fifo_count == 0 || bytes_avail == 0 {\n",
+   "after": "    if ai.fifo_count != 0 || bytes_avail == 0 {\n"
+  },
+  {
+   "id": "held-038",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 130,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "    if ai.fifo_count == 0 || bytes_avail == 0 {\n",
+   "after": "    if ai.fifo_count == 0 && bytes_avail == 0 {\n"
+  },
+  {
+   "id": "held-039",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 131,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        return (bytes_avail, false);\n",
+   "after": "        return (bytes_avail, true);\n"
+  },
+  {
+   "id": "held-040",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 135,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        let left = bytes_avail.wrapping_sub(rem);\n",
+   "after": "        let left = bytes_avail.wrapping_add(rem);\n"
+  },
+  {
+   "id": "held-041",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 136,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        ai.fifo_addr[0] = ai.fifo_addr[0].wrapping_add(rem as u32) & AI_DRAM_WRAP_MASK;\n",
+   "after": "        ai.fifo_addr[0] = ai.fifo_addr[0].wrapping_sub(rem as u32) & AI_DRAM_WRAP_MASK;\n"
+  },
+  {
+   "id": "held-042",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 138,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        ai.bytes_consumed = ai.bytes_consumed.wrapping_add(rem);\n",
+   "after": "        ai.bytes_consumed = ai.bytes_consumed.wrapping_sub(rem);\n"
+  },
+  {
+   "id": "held-043",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 139,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        ai.buffers_completed = ai.buffers_completed.wrapping_add(1);\n",
+   "after": "        ai.buffers_completed = ai.buffers_completed.wrapping_sub(1);\n"
+  },
+  {
+   "id": "held-044",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 140,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        if ai.fifo_count == 2 {\n",
+   "after": "        if ai.fifo_count != 2 {\n"
+  },
+  {
+   "id": "held-045",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 147,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "            ai.fifo_count = if ai.fifo_len[0] == 0 { 0 } else { 1 };\n",
+   "after": "            ai.fifo_count = if ai.fifo_len[0] != 0 { 0 } else { 1 };\n"
+  },
+  {
+   "id": "held-046",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 148,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "            if ai.fifo_count == 0 {\n",
+   "after": "            if ai.fifo_count != 0 {\n"
+  },
+  {
+   "id": "held-047",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 153,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "            (left, true)\n",
+   "after": "            (left, false)\n"
+  },
+  {
+   "id": "held-048",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 162,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "            (left, false)\n",
+   "after": "            (left, true)\n"
+  },
+  {
+   "id": "held-049",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 166,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        ai.fifo_addr[0] = ai.fifo_addr[0].wrapping_add(take) & AI_DRAM_WRAP_MASK;\n",
+   "after": "        ai.fifo_addr[0] = ai.fifo_addr[0].wrapping_sub(take) & AI_DRAM_WRAP_MASK;\n"
+  },
+  {
+   "id": "held-050",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 167,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        ai.fifo_len[0] = ai.fifo_len[0].wrapping_sub(take);\n",
+   "after": "        ai.fifo_len[0] = ai.fifo_len[0].wrapping_add(take);\n"
+  },
+  {
+   "id": "held-051",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 168,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        ai.bytes_consumed = ai.bytes_consumed.wrapping_add(bytes_avail);\n",
+   "after": "        ai.bytes_consumed = ai.bytes_consumed.wrapping_sub(bytes_avail);\n"
+  },
+  {
+   "id": "held-052",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 169,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        (0, false)\n",
+   "after": "        (0, true)\n"
+  },
+  {
+   "id": "held-053",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 330,
+   "function": "enqueue",
+   "annotated": true,
+   "before": "        if self.fifo_count == 2 {\n",
+   "after": "        if self.fifo_count != 2 {\n"
+  },
+  {
+   "id": "held-054",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 333,
+   "function": "enqueue",
+   "annotated": true,
+   "before": "            return false;\n",
+   "after": "            return true;\n"
+  },
+  {
+   "id": "held-055",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 339,
+   "function": "enqueue",
+   "annotated": true,
+   "before": "            self.ai_irq = true;\n",
+   "after": "            self.ai_irq = false;\n"
+  },
+  {
+   "id": "held-056",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 340,
+   "function": "enqueue",
+   "annotated": true,
+   "before": "            return false;\n",
+   "after": "            return true;\n"
+  },
+  {
+   "id": "held-057",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 343,
+   "function": "enqueue",
+   "annotated": true,
+   "before": "        if self.fifo_count == 0 {\n",
+   "after": "        if self.fifo_count != 0 {\n"
+  },
+  {
+   "id": "held-058",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 347,
+   "function": "enqueue",
+   "annotated": true,
+   "before": "            self.ai_irq = true;\n",
+   "after": "            self.ai_irq = false;\n"
+  },
+  {
+   "id": "held-059",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 348,
+   "function": "enqueue",
+   "annotated": true,
+   "before": "            true\n",
+   "after": "            false\n"
+  },
+  {
+   "id": "held-060",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 353,
+   "function": "enqueue",
+   "annotated": true,
+   "before": "            true\n",
+   "after": "            false\n"
+  },
+  {
+   "id": "held-061",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 410,
+   "function": "step_ai",
+   "annotated": true,
+   "before": "        if self.fifo_count == 0 || !self.dma_enabled {\n",
+   "after": "        if self.fifo_count != 0 || !self.dma_enabled {\n"
+  },
+  {
+   "id": "held-062",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 410,
+   "function": "step_ai",
+   "annotated": true,
+   "before": "        if self.fifo_count == 0 || !self.dma_enabled {\n",
+   "after": "        if self.fifo_count == 0 && !self.dma_enabled {\n"
+  },
+  {
+   "id": "held-063",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 414,
+   "function": "step_ai",
+   "annotated": true,
+   "before": "        let total = (self.cycle_accum as u64).wrapping_add(cycles as u64);\n",
+   "after": "        let total = (self.cycle_accum as u64).wrapping_sub(cycles as u64);\n"
+  },
+  {
+   "id": "held-064",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 420,
+   "function": "step_ai",
+   "annotated": true,
+   "before": "        raised1 || raised2\n",
+   "after": "        raised1 && raised2\n"
+  }
+ ]
+}

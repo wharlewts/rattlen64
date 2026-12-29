@@ -176,7 +176,7 @@ CHECKPOINTS = {
 }
 
 
-def check_prefixes(group, lines, first, blob, silent):
+def check_prefixes(group, lines, first, blob, silent, failed_at=None):
     """Each checkpoint must exactly reproduce a prefix of the final observations."""
     found = bytearray()
     for idx, line in enumerate(lines):
@@ -187,6 +187,8 @@ def check_prefixes(group, lines, first, blob, silent):
         found.extend(bytes.fromhex(line[5:].decode()))
     required = bytearray()
     for count in (() if silent else CHECKPOINTS[group]):
+        if failed_at is not None and count >= failed_at:
+            continue
         prefix = bytearray(blob[:48 + count*40])
         struct.pack_into(">I", prefix, 8, len(prefix)+8)
         struct.pack_into(">4I", prefix, 28, count, 0, count+1, 1)
@@ -216,7 +218,12 @@ def decode(group, nonce, log, warm=False, silent=None, discovery=False, fixture=
     if parts != list(range(parts[0], parts[-1] + 1)):
         raise ValueError("fragmented final block")
     blob = bytes.fromhex(b"".join(lines[i][5:] for i in parts).decode("ascii"))
-    rows = decode_block(group, nonce, blob, int(warm), discovery)
+    try:
+        rows = decode_block(group, nonce, blob, int(warm), discovery)
+    except FailedObservation as error:
+        if silent is not None:
+            check_prefixes(group, lines, parts[0], blob, silent, error.sequence)
+        raise
     if silent is not None and group in PLATFORM:
         check_prefixes(group, lines, parts[0], blob, silent)
     if discovery:
@@ -228,6 +235,17 @@ def decode(group, nonce, log, warm=False, silent=None, discovery=False, fixture=
     return int(end[1]), rows
 
 
+class FailedObservation(ValueError):
+    """A validated fail-fast record. The run still fails."""
+
+    def __init__(self, seq, key, expected, observed):
+        self.sequence = seq
+        self.key = key
+        self.expected = expected
+        self.observed = observed
+        super().__init__(f"case {key} failed, expected {expected:#x}, observed {observed:#x}")
+
+
 def decode_block(group, nonce, blob, reset, discovery=False):
     """Check the complete final block, independently of transport framing."""
     if reset not in (0, 1):
@@ -236,6 +254,8 @@ def decode_block(group, nonce, blob, reset, discovery=False):
     ids = [control, *range(first, first + len(counts) - 1)]
     keys = [(cid, i) for cid, count in zip(ids, counts) for i in range(count)]
     count = len(keys)
+    if group in PLATFORM and not discovery and 56 < len(blob) < 56 + count*40:
+        count = (len(blob) - 56) // 40
     if len(blob) != 56 + 40 * count or blob[-8:-4] != b"END!":
         raise ValueError("truncated or oversized block")
     if zlib.crc32(blob[:-4]) != int.from_bytes(blob[-4:], "big"):
@@ -244,7 +264,7 @@ def decode_block(group, nonce, blob, reset, discovery=False):
     if not nonce or header != (0x4E363450, 1, len(blob), nonce, reset, 8 << 20, count, 0, count+1, 0, 0):
         raise ValueError("unexpected header, boot state, nonce or record count")
     rows = []
-    for seq, key in enumerate(keys, 1):
+    for seq, key in enumerate(keys[:count], 1):
         row = struct.unpack_from(">8IQ", blob, 48 + 40 * (seq - 1))
         if row[:3] != (seq, *key) or row[-1] != nonce:
             raise ValueError(f"invalid sequence, ID or nonce at record {seq}")
@@ -252,6 +272,9 @@ def decode_block(group, nonce, blob, reset, discovery=False):
         if discovery:
             if group not in PLATFORM or row[3:6] != (0, 0, 0) or row[7] != expected:
                 raise ValueError(f"wrong discovery schema or model prediction at {key}")
+        elif (group in PLATFORM and seq == count and row[3:5] == (1, expected)
+              and row[5] != expected and row[6:8] == (0, 0)):
+            raise FailedObservation(seq, key, expected, row[5])
         elif row[3:6] != (0, expected, expected):
             raise ValueError(f"case {key} failed, expected {expected:#x}, got {row[3:6]}")
         elif group in PLATFORM and row[6:8] != (0, 0):
@@ -259,6 +282,8 @@ def decode_block(group, nonce, blob, reset, discovery=False):
         if key[0] == 1019:
             check_repeat(key[1], row[6], row[7])
         rows.append(row[:-1])
+    if count != len(keys):
+        raise ValueError("short block without a failing observation")
     return rows
 
 

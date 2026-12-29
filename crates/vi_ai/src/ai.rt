@@ -112,20 +112,15 @@ pub struct Ai {
 fn ai_drain_active_slot(ai: &mut Ai, bytes_avail: u64) -> (u64, bool)
     requires { ai.old.fifo_count ≤ 2 }
     ensures { ai.new.fifo_count ≤ 2 }
-    ensures { ai.old.fifo_count ≡ 0 → ai.new.fifo_count ≡ 0 }
-    ensures { ai.old.fifo_count ≡ 0 → result.1 ≡ false }
-    ensures { result.1 ≡ true → ai.new.ai_irq ≡ true }
+    ensures { ai.old.fifo_count ≡ 0 → ai.new.fifo_count ≡ 0 × result.1 ≡ false }
+    ensures { result.1 ≡ true → ai.new.ai_irq ≡ true × ai.old.fifo_count ≡ 2 }
     ensures { result.1 ≡ false → ai.new.ai_irq ≡ ai.old.ai_irq }
-    ensures { result.1 ≡ true → ai.old.fifo_count ≡ 2 }
-    ensures { bytes_avail ≡ 0 → result.1 ≡ false }
-    ensures { bytes_avail ≡ 0 → ai.new.fifo_count ≡ ai.old.fifo_count }
-    ensures { bytes_avail < get_or ai.old.fifo_len 0 0 → result.1 ≡ false }
-    ensures { bytes_avail < get_or ai.old.fifo_len 0 0 → ai.new.fifo_count ≡ ai.old.fifo_count }
+    ensures { bytes_avail ≡ 0 → result.1 ≡ false × ai.new.fifo_count ≡ ai.old.fifo_count }
+    ensures { bytes_avail < get_or ai.old.fifo_len 0 0 → result.1 ≡ false × ai.new.fifo_count ≡ ai.old.fifo_count }
     ensures { ai.old.fifo_count ≡ 1 → bytes_avail > 0 → bytes_avail ≥ get_or ai.old.fifo_len 0 0 → ai.new.fifo_count ≡ 0 }
     ensures { ai.old.fifo_count ≡ 2 → bytes_avail > 0 → bytes_avail ≥ get_or ai.old.fifo_len 0 0 → result.1 ≡ true }
     ensures { result.1 ≡ true → get_or ai.new.fifo_len 0 0 ≡ get_or ai.old.fifo_len 1 0 }
-    ensures { result.1 ≡ true → get_or ai.new.fifo_len 1 0 ≡ 0 }
-    ensures { result.1 ≡ true → get_or ai.new.fifo_addr 1 0 ≡ 0 }
+    ensures { result.1 ≡ true → get_or ai.new.fifo_addr 1 0 ≡ 0 × get_or ai.new.fifo_len 1 0 ≡ 0 }
     ensures { result.1 ≡ true → get_or ai.old.fifo_len 1 0 ≡ 0 → ai.new.fifo_count ≡ 0 }
     ensures { result.1 ≡ true → get_or ai.old.fifo_len 1 0 ≡ 0 → get_or ai.new.fifo_addr 0 0 ≡ 0 }
     ensures { result.1 ≡ true → get_or ai.old.fifo_len 1 0 ≡ 0 → ai.new.cycle_accum ≡ 0 }

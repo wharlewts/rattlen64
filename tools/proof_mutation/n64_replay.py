@@ -31,7 +31,7 @@ def relocate():
         yield dict(id=row['id'], **matches[0])
 
 
-def observe(row):
+def observe(row, witness="n64_witness.rt", expected=EXPECTED):
     with tempfile.TemporaryDirectory(prefix='n64-witness-') as name:
         tmp = Path(name)
         shutil.copytree(ROOT, tmp / 'crates', ignore=shutil.ignore_patterns('target'))
@@ -49,14 +49,14 @@ def observe(row):
         (package / 'src').mkdir(parents=True)
         manifest = (HERE.parent / 'lw_sw_witness/Rattle.json').read_text()
         (package / 'Rattle.json').write_text(manifest.replace('lw_sw_witness', 'n64_witness'))
-        shutil.copyfile(HERE / 'n64_witness.rt', package / 'src/main.rt')
+        shutil.copyfile(HERE / witness, package / 'src/main.rt')
         env = dict(os.environ, ANTT_CACHE_DIR=str(tmp / 'cache'))
         env.pop('CARGO_TARGET_DIR', None)
         output = subprocess.check_output(['cargo-rattle', 'run', '-q'], cwd=package,
                                          env=env, text=True, timeout=300)
-    pairs = [line.split() for line in output.splitlines() if line.startswith('n64-')]
+    pairs = [line.split() for line in output.splitlines() if line.startswith(('n64-', 'bus-', 'vi_ai-'))]
     values = {key: int(v) for key, v in pairs}
-    if len(pairs) != len(EXPECTED) or values.keys() != EXPECTED.keys():
+    if len(pairs) != len(expected) or values.keys() != expected.keys():
         raise ValueError(f'incomplete observations: {output}')
     return values
 

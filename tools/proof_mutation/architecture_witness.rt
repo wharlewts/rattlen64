@@ -1,0 +1,51 @@
+//! Isolated model observations for the four December 29 proof changes.
+//! I_synthetic, no controller inputs or ROM. All timing remains UNPINNED.
+//! https://n64brew.dev/wiki/Memory_map
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+fn state() -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.pipeline_timing = true;
+    p.vi_line_period = 0;
+    p.status_init = 0x3400_0000;
+    N64::power_on(vec![0u8; 0], p)
+}
+
+fn store(addr: u64, value: u64) -> N64 {
+    let mut m = state();
+    m.bus.pi.dram_addr = 0;
+    m.cpu.gpr[8] = addr;
+    m.cpu.gpr[9] = value;
+    m.bus.write_u32(0x1000, 0xAD09_0000); // SW r9, 0(r8)
+    m.bus.write_u32(0x1004, 0);
+    m.step();
+    m.step();
+    m
+}
+
+fn audio() -> u32 {
+    let mut m = state();
+    m.ai.write_mmio(8, 1);
+    m.ai.write_mmio(4, 8);
+    m.ai.write_mmio(12, 0);
+    m.ai.write_mmio(4, 0);
+    let period = m.ai.sample_period_cycles();
+    let raised = m.ai.step_ai(period.wrapping_mul(2));
+    if !raised || m.ai.fifo_count != 0 { return 255; }
+    m.ai.irq_pending() as u32
+}
+
+fn main() {
+    let mut m = state();
+    m.bus.mi.mode = 0;
+    m.bus.mi.write(0, 0x2000);
+    println!("bus-E2 {}", m.bus.mi.mode);
+    println!("vi_ai-E3 {}", audio());
+    let si = store(0xFFFF_FFFF_A480_0004, 0x1FC0_07C0);
+    println!("n64-N1 {}", si.bus.si.status & 1);
+    let pi = store(0xFFFF_FFFF_A460_0000, 0x1000);
+    println!("n64-N3 {}", pi.bus.pi.dram_addr);
+}
