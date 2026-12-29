@@ -59,3 +59,51 @@ unresolved. These comparisons do not enter fixed regression totals.
   negative or wholly inside-band interval as defined in the study.
   `undecided` includes unresolved verdicts and invalid controls. A zero
   mismatch count alone never establishes timing accuracy.
+
+## Horizontal window diagnostics
+
+The [single-step check](../../tools/timing_candidate/vibus/src/main.rt)
+shows that four active register pairs give the same bus-free time
+within each of 24 synthetic conditions on both timing candidates.
+This led to two exploratory slot limits on the overlap candidate,
+phase zero with the lane guarantee. Both leave event zero alone and
+accept at most ten further events per active line.
+
+* [Width](../../tools/timing_candidate/width.patch) permits one slot per
+  64 displayed pixels, rounding up. At 160 the wide and narrow counts
+  are 10 and 5. At 240 they are 10 and 8.
+* [Span](../../tools/timing_candidate/span.patch) permits one slot per
+  32 nominal source pixels, rounding up. Each 160 window gets 5 slots
+  and each 240 window gets 8. Both experiments retain the original
+  spacing and address calculation. Neither models filter taps.
+
+[Recorded vectors and results](../../tools/timing_candidate/windows.json)
+cover 48 warm model legs with the same scope and bounds as above.
+All controls passed. Each historical visit gives the same verdict counts.
+
+| Rule | Matched verdicts | Wrong | Undecided | Overlapping interaction intervals |
+|---|---:|---:|---:|---:|
+| Fixed slots | 0 | 8 | 0 | 0/8 |
+| Width | 8 | 0 | 0 | 0/8 |
+| Span | 1 | 6 | 1 | 0/8 |
+
+Width gets the direction right but overshoots every 160 interaction
+and undershoots every 240 interaction. Across both visits the nearest
+endpoints differ by +1,376 to +1,775 and −1,655 to −875 Count ticks
+respectively. A single positive multiplier on the predicted interaction
+cannot correct both. All eight cells per visit and variant remain
+unresolved. The two visits were known during design. Neither patch
+is proved or part of the release model. Timing stays UNPINNED.
+
+For each diagnostic, start with a separate scratch checkout following
+[the overlap build](../../tools/timing_candidate/README.md#reproduce-in-an-empty-scratch-directory).
+Apply exactly one window patch and then
+`git apply tools/external_suites/warm-entry.patch`. Build the release
+runner in tools/nemu64_runner. Collect the four model reports as above.
+The window comparison pins separate runner hashes.
+
+```sh
+h=tests/hw_probes
+python3 -B "$h/geometry_replay.py" --windows "$WIDTH160" "$WIDTH240" "$SPAN160" "$SPAN240" > "$OUT"
+python3 -B "$h/geometry_replay.py" --windows --verify tools/timing_candidate/windows.json
+```

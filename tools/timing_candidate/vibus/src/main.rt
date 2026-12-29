@@ -1,0 +1,71 @@
+//! I_synthetic, NTSC 4 MiB, empty ROM, no input, one step per case.
+//! Candidate characterization only. Timing UNPINNED, no added axioms.
+//! https://n64brew.dev/wiki/Video_Interface
+//! https://n64brew.dev/wiki/RDRAM_Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+// Seed the line origin, an empty row table and a single cold cached LW.
+// The KSEG1 fetch and halted RSP leave the data request isolated.
+fn sample(h: u32, x: u32, pa: u32, tick: u64, refresh: bool) -> u64 {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.pipeline_timing = true;
+    p.count_step = 0;
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    if !n.rsp.halted { return 0; }
+    n.cpu.gpr[1] = 0xFFFF_FFFF_8000_0000 | (pa as u64);
+    n.bus.write_u32(0x1000, 0x8C22_0000); // lw v0,0(at)
+    n.bus.write_u32(pa, 0x1357_2468);
+    n.bus.ri.refresh = if refresh { 0x0002_0000 } else { 0 };
+    n.vi.ctrl = 2;
+    n.vi.width = 320;
+    n.vi.origin = 0x2000;
+    n.vi.h_start = h;
+    n.vi.x_scale = x;
+    n.vi.v_start = 0x0020_0200;
+    n.vi.half_line = 32;
+    n.rdram_timing.inited = true;
+    n.rdram_timing.tick_562 = tick;
+    n.step();
+    if n.cpu.gpr[2] != 0x1357_2468 { return 0; }
+    n.rdram_timing.bus_free
+}
+
+// Reproduce this candidate's event boundaries. The control immediately
+// before the second event lets the CPU miss start without a VI request.
+fn control(pa: u32, tick: u64, refresh: bool) -> (u64, u64) {
+    let same = pa == 0x2000;
+    if tick == 2904 {
+        let dark = if refresh { 3546u64 } else { 3060u64 };
+        return (dark, dark.wrapping_add(if same { 99 } else { 144 }));
+    }
+    if tick == 4926 {
+        return (5085, if same { 5040 } else { 5085 });
+    }
+    let dark = if tick == 4938 { 5094u64 } else { 25803u64 };
+    (dark, dark.wrapping_add(if same { 54 } else { 99 }))
+}
+
+fn panel(pa: u32, tick: u64, refresh: bool) -> bool {
+    let dark = sample(0x006C_006C, 0x100, pa, tick, refresh);
+    let a = sample(0x006C_02EC, 0x100, pa, tick, refresh);
+    let b = sample(0x006C_01AC, 0x200, pa, tick, refresh);
+    let c = sample(0x006C_02EC, 0x180, pa, tick, refresh);
+    let d = sample(0x006C_024C, 0x200, pa, tick, refresh);
+    println!("pa={} tick={} refresh={} dark={} a={} b={} c={} d={}", pa, tick, refresh, dark, a, b, c, d);
+    let (blank, active) = control(pa, tick, refresh);
+    dark == blank && a == active && a == b && a == c && a == d
+}
+
+fn main() {
+    let mut ok = true;
+    for pa in [0x2000u32, 0x2800, 0x102000] {
+        for tick in [2904u64, 4926, 4938, 25644] {
+            if !panel(pa, tick, false) { ok = false; }
+            if !panel(pa, tick, true) { ok = false; }
+        }
+    }
+    if ok { println!("VIBUS 24/24 MATCHED"); } else { println!("VIBUS FAILED"); }
+}

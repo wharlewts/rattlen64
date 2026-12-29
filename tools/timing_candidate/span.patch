@@ -1,0 +1,18 @@
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -236,7 +236,14 @@
+         }
+     }
+     let (active, vi_bank, vi_row) = vi_burst_target(n64);
+-    if active && vi_bank < 8 {
++    // UNPINNED diagnostic. Keep slot zero, cap the remaining ten slots.
++    // https://n64brew.dev/wiki/Video_Interface
++    let left = (n64.vi.h_start >> 16) & 0x03FF;
++    let right = n64.vi.h_start & 0x03FF;
++    let scale = n64.vi.x_scale & 0x0FFF;
++    let span = right.wrapping_sub(left).wrapping_mul(scale);
++    let offset = (ev_idx.wrapping_sub(1) as u32).wrapping_mul(32768);
++    if active && vi_bank < 8 && (ev_idx == 0 || offset < span) {
+         // UNPINNED: VI 64-byte burst = 11 MClocks hit, 16 MClocks row miss (+5 MClocks).
+         let start = max_u64(
+             ceil_mclk(ev_tick),

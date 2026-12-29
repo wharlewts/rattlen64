@@ -6,6 +6,7 @@ from pathlib import Path
 import unittest
 
 import campaign
+import read_order
 import hourly
 import margin_ip2
 from phase_replay import scores
@@ -13,26 +14,11 @@ import tail_ip2
 import viiso
 
 
-def measured():
-    blocks = {}
-    for panel in ("visits", "repeat", "repeat2", "margin", "tail"):
-        data = json.loads((hourly.DATA / f"hourly-{panel}.json").read_bytes())
-        for label, block in data["blocks"].items():
-            if label == "next_margin":
-                label = "side:margin"
-            for i, leg in enumerate(block["runs"]):
-                key = leg["digest"]
-                words = campaign.restore(block["group"], key, data["outputs"][key])
-                blocks[label, i] = (block["group"], block["rom_sha256"][int(leg["silent"])],
-                                    key, words, leg["unresolved"])
-    return blocks
-
-
 class PhaseReplay(unittest.TestCase):
     def test_actual_phase_predictions(self):
         path = hourly.DATA.parents[1] / "tools/timing_candidate"
         with margin_ip2.registered(), tail_ip2.registered():
-            samples = measured()
+            samples = read_order.measured()
             for name, total in (("cp-first", [498, 648, 260, 227, 39]),
                                 ("rp-first", [602, 306, 342, 238, 121]),
                                 ("drain-first", [442, 640, 236, 236, 67])):
@@ -62,6 +48,13 @@ class PhaseReplay(unittest.TestCase):
                     totals = [a+b for a,b in zip(totals, vs, strict=True)]
                 self.assertEqual(totals, total)
                 self.assertEqual(sum(r["immediate"] for r in report["runs"]), 3470)
+
+    def test_shared_residuals(self):
+        self.assertEqual(read_order.compare(), dict(
+            shared=38, wait_vs_original=[28, 0], overlap_vs_wait=[82, 28],
+            overlap_vs_original=[83, 1],
+            by_gap={"19 ack": 9, "19 assert": 8, "20 ack": 5, "20 assert": 6,
+                    "21 ack": 2, "21 assert": 6, "22 assert": 2}))
 
     def test_visits(self):
         data = json.loads((hourly.DATA / "hourly-visits.json").read_bytes())

@@ -34,7 +34,7 @@ def reverse_edits(variant):
         raise ValueError("missing file")
 
 
-def prepare(variant, out):
+def prepare(variant, out, phase=0):
     original = subprocess.check_output(
         ["git", "show", BASE + ":tools/timing_candidate/tandem.patch"], cwd=ROOT)
     if sha256(original).hexdigest() != EXPECTED:
@@ -50,10 +50,17 @@ def prepare(variant, out):
     subprocess.run(["git", "apply", "-R"], cwd=out, input=undo, check=True)
     subprocess.run(["git", "apply", "tools/external_suites/warm-entry.patch"], cwd=out, check=True)
 
+    pipeline = out / "crates/n64/src/pipeline.rt"
+    source = pipeline.read_text()
+    if source.count("tick_562: 0,") != 1:
+        raise ValueError("unexpected phase initializer")
+    pipeline.write_text(source.replace("tick_562: 0,", f"tick_562: {phase},"))
+
 
 if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("variant", choices=sorted(json.loads((HERE / "read-order.json").read_bytes())))
     cli.add_argument("out", type=Path)
+    cli.add_argument("--phase", type=int, choices=(0, 3, 6), default=0)
     args = cli.parse_args()
-    prepare(args.variant, args.out.resolve())
+    prepare(args.variant, args.out.resolve(), args.phase)

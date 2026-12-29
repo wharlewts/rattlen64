@@ -40,13 +40,17 @@ class HourEvidence(unittest.TestCase):
             data = hold.read(hold.TRAIN / (label + "-first.json"))
             runs = data["runs"]
             self.assertEqual(len(runs), 78)
-            rows = [[r["block"], r["image"], r["digest"], r["predictions"][0],
-                     r["steps"][0], r["errors"][0]] for r in runs]
-            sha = sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
-            for variant in names.split():
-                self.assertEqual(receipt[variant]["matches"], label)
-                self.assertEqual(receipt[variant]["receipt"], sha)
-                self.assertRegex(receipt[variant]["runner_sha256"], "^[0-9a-f]{64}$")
+            for index, phase in enumerate(hold.PHASES):
+                rows = [[r["block"], r["image"], r["digest"], r["predictions"][index],
+                         r["steps"][index], r["errors"][index]] for r in runs]
+                sha = sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
+                for variant in names.split():
+                    record = receipt[variant]
+                    self.assertEqual(set(record["by_phase"]), {"3", "6"})
+                    item = record if phase == 0 else record["by_phase"][str(phase)]
+                    self.assertEqual(item["matches"], label)
+                    self.assertEqual(item["receipt"], sha)
+                    self.assertRegex(item["runner_sha256"], "^[0-9a-f]{64}$")
 
     def test_matched_logs(self):
         import csv

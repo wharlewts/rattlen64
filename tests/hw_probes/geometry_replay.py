@@ -15,6 +15,10 @@ RUNNERS = {
     "bin-warm": "0c6cf5446ea83139a7c71c04b7873d34874e274f2a83a0743cdc74733e0ad4ea",
     "drain-0": "919db9eef86e7875e3dd0d81aa7e6d1b47ec2fdcb349a9570220b2bae630fb84",
 }
+WINDOWS = {
+    "width": "0a97083dbd66fd4719600e40c6279fa7484c20b5403eeaa786b3c237778122ea",
+    "span": "3c9bf23d29a91ea6fc3923d535d6bb726370256340158fb51e76cf2ce78e21a6",
+}
 SCOPE = dict(domain="I_boot", reset="warm", memory_bytes=8 << 20, controllers="none")
 MODES = ("default", "pipeline")
 OBSERVERS = ("normal", "silent")
@@ -50,12 +54,12 @@ def references():
     return images, hardware
 
 
-def reduce_inputs(inputs, images):
+def reduce_inputs(inputs, images, runners=RUNNERS):
     """Losslessly intern ordered model samples. Keep no external strings."""
     vectors, series = {}, {}
     require(len(inputs) == 4, "expected two spans per runner")
     it = iter(inputs)
-    for variant, digest in RUNNERS.items():
+    for variant, digest in runners.items():
         series[variant] = {}
         for span, study in STUDIES.items():
             data = next(it)
@@ -153,34 +157,36 @@ def score(variant, vectors, used, hardware):
     return dict(controls=controls, cells=cells, totals={v: totals(cells, v) for v in VISITS})
 
 
-def rebuild(evidence, images, hardware):
+def rebuild(evidence, images, hardware, runners=RUNNERS):
     used = set()
     records = evidence["series"]
-    require(set(records) == set(RUNNERS) and set(evidence) == {"series", "vectors"}, "wrong runners")
-    scores = {v: score(records[v], evidence["vectors"], used, hardware) for v in RUNNERS}
+    require(set(records) == set(runners) and set(evidence) == {"series", "vectors"}, "wrong runners")
+    scores = {v: score(records[v], evidence["vectors"], used, hardware) for v in runners}
     require(used == set(evidence["vectors"]), "unused model outputs")
     controls = {name: {span: [s["unresolved_controls"] for s in lab["samples"]]
                        for span, lab in data.items()} for name, data in hardware.items()}
     return dict(schema=1, **SCOPE, max_steps=LIMIT, band=BAND, metrics=list(METRICS),
-                runner_sha256=RUNNERS, visit_sha256=VISITS, rom_sha256=images,
+                runner_sha256=runners, visit_sha256=VISITS, rom_sha256=images,
                 hardware_controls=controls, scores=scores, evidence=evidence)
 
 
-def verify(report):
-    require(identical(report, rebuild(report["evidence"], *references())), "changed geometry report")
+def verify(report, runners=RUNNERS):
+    require(identical(report, rebuild(report["evidence"], *references(), runners)), "changed geometry report")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inputs", type=Path, nargs="*", help="bin-warm 160,240 then drain-0 160,240")
     parser.add_argument("--verify", type=Path)
+    parser.add_argument("--windows", action="store_true", help="use width 160,240 then span 160,240")
     args = parser.parse_args()
+    selected = WINDOWS if args.windows else RUNNERS
     if args.verify and not args.inputs:
-        verify(json.loads(args.verify.read_text()))
+        verify(json.loads(args.verify.read_text()), selected)
         print("Geometry comparison reconstructed")
     elif not args.verify and len(args.inputs) == 4:
         roms, visits = references()
         raw = [json.loads(p.read_text()) for p in args.inputs]
-        print(json.dumps(rebuild(reduce_inputs(raw, roms), roms, visits), separators=(",", ":")))
+        print(json.dumps(rebuild(reduce_inputs(raw, roms, selected), roms, visits, selected), separators=(",", ":")))
     else:
         parser.error("provide four model paths or --verify REPORT")

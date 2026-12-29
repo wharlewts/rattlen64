@@ -131,6 +131,23 @@ class TestReplay(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay.verify(edited)
 
+    def test_window_diagnostics(self):
+        path = replay.ROOT.parents[1] / "tools/timing_candidate/windows.json"
+        report = json.loads(path.read_bytes())
+        replay.verify(report, replay.WINDOWS)
+        with self.assertRaises(ValueError):
+            replay.verify(report)
+        for name, expected in (("width", (0, 0)), ("span", (6, 1))):
+            score = report["scores"][name]
+            for visit, row in score["totals"].items():
+                self.assertEqual((row["verdict_mismatches"], row["undecided"]), expected)
+                self.assertEqual((row["cells"], row["invalid"]), (8, 0))
+                self.assertEqual(row["disjoint"], dict(wide=8, narrow=8, interaction=8))
+                if name == "width":
+                    for cell in score["cells"]:
+                        gap = cell["visits"][visit]["gaps"][2]
+                        self.assertTrue(gap > 0 if cell["span"] == 160 else gap < 0)
+
     def test_interval_edges(self):
         a = dict(verdict="unresolved", bounds=[-300, 400])
         for lo, hi, gap in ((400, 500, 0), (401, 500, -1), (-500, -302, 2), (-100, 100, 0)):
