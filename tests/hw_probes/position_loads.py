@@ -15,7 +15,6 @@ from vipos import SPAN240
 
 ARCHIVE = TOOL/"position-loads.json"
 RUNNER = "f38e9a476b9557ee20656c6ba90a5b350257169ddb8c5b28fb90ae12d658435c"
-CASES = (2923, 2924, 2925, 2926)
 CORNERS = (*paired.KINDS, "elf-observer")
 PCS = (0xa84, 0xa88, 0xab0, 0xab4, 0xacc, 0xb10)
 COUNT = 2048
@@ -81,7 +80,7 @@ def summarize(stream, case):
 def reduce_run(raw):
     stream = points(raw)
     try:
-        records = [summarize(stream, case) for case in CASES]
+        records = [summarize(stream, case) for case in (2923, 2924, 2925, 2926)]
     except StopIteration as exc:
         raise ValueError("short trace") from exc
     require(next(stream, None) is None, "extra snapshots")

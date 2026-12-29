@@ -61,7 +61,10 @@ visit. Every predicted interaction still fell outside its measured
 range, too high at 160 pixels and too low at 240. In a separate
 [window position test](docs/validation/position-cross.md), one
 prediction failed twice with the packaged loader and observer together.
-Changing either alone preserved 120/120 model predictions. All 144
+Changing either alone preserved 120/120 model predictions. In the
+[matched follow-up](docs/validation/position-cross.md#refresh-and-fetch-controls),
+removing refresh restored the selected threshold. That build still
+missed 13/16 historical equal-span intervals. All 144 original
 position cells await silicon measurements. Timing remains UNPINNED. See the
 [handoff review](docs/validation/tandem-review.md) and [work plan](goals.md).
 

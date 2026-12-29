@@ -104,3 +104,96 @@ same controls. Report the silent bank 2 cell first, then all other
 banks and observers, even if they contradict the hypothesis. These
 controls change scheduling throughout boot and execution. They cannot
 isolate a single event or pin timing on a console.
+
+## Load accounting
+
+The [instrumented runner](../../tools/timing_candidate/position-trace.patch)
+reproduced the original stdout including steps in 24/24 model replays.
+For MB116 at span 240 we kept all four corners, normal and silent
+observers and three matched inputs. Each replay includes 2,048
+iterations for each of cases 2923–2926. Across 196,608 iterations,
+the two pairs of Count samples differed by the target load duration
+in model CPU cycles plus eight. Every sum agreed with the guest
+accumulator. This comparison uses the model's doubled Count estimator.
+
+| Case | Position and bank | Signed contribution to silent difference |
+|---|---|---:|
+| 2923 | Left, same | +24 |
+| 2924 | Right, same | +140 |
+| 2925 | Right, other | +518 |
+| 2926 | Left, other | +141 |
+
+The four terms sum to +823 for all three silent inputs. Normal totals
+were +485, +729 and +485. Retaining each challenge matters, even with
+identical payloads. The trace confirms the model arithmetic without
+establishing the actual cost of a console load.
+
+For 2925, both stub combinations gave 100,952. With ELF the plain and
+observer values were 101,016 and 101,534. Above a 41-cycle reference
+load, seven long loads coinciding with event 0→1 added 649 cycles in
+the plain image. Twelve added 1,099 in the observer image. Three
+additional long loads at 1→2 added 43 cycles. The remaining 25 came
+from the change from 15 to 40 loads lasting 42 cycles. The 0→1
+transition marks a scheduling opportunity. It does not identify
+which device owned the bus.
+
+## Refresh and fetch controls
+
+The [control archive](../../tools/timing_candidate/position-controls.json)
+uses the matched model challenges. All 144 new legs passed their controls.
+The threshold below −256 applies to the signed position metric. The
+2925 column separately shows that term's contribution to the interaction
+between boot path and observer payload.
+
+| Extra fetch | Refresh | Build | Silent ELF observer, bank 2 | 2925 contribution | Threshold met across 16 cells | Historical equal-span intervals touched / 16 |
+|---|---|---|---:|---:|---:|---:|
+| On | On | MB116 | −228 | +518 | 15 | 0 |
+| On | Off | MB106 | −353 | −32 | 16 | 3 |
+| Off | On | MB016 | −108 | −52 | 0 | 0 |
+| Off | Off | MB006 | −13 | −33 | 0 | 0 |
+
+Removing refresh reduced the absolute contribution and restored the
+threshold as predicted in `2087265`. Removing extra fetch also reduced
+the contribution while losing the threshold entirely. The last column
+uses a **different** [historical experiment](../../tests/hw_probes/slot_replay.md)
+with two physical visits. MB106 still missed 13 of those 16 intervals.
+The result supports isolating refresh placement from the video burst
+in a future test. It gives no basis for disabling physical refresh.
+All 64 position cells across these four selected builds are unresolved
+on hardware. The 16 MB116 cells overlap the original position panel.
+
+## Reproduction
+
+Run the following from `tests/hw_probes` to check the public reductions.
+
+```sh
+python3 -B position_paired.py
+python3 -B position_loads.py
+python3 -B position_control_results.py
+python3 -B -m unittest test_position_effects test_position_paired
+```
+
+To rebuild locally from private inputs use the [scheduler](../../tools/timing_candidate/schedule.py)
+and [bundle guide](../../tests/hw_probes/vipos_cross.md). Store runners as
+`ROOT/bins/BUILD` and the original packaged runs under
+`ROOT/tmp/qualified-BUILD-SPAN/RUN`. For each runner and span pass
+`KIND SPAN RUNNER RUN ROOT/matched/KIND/BUILD-SPAN --bundle BUNDLE`
+to `position_matched.py` for stub-plain, stub-observer and elf-plain.
+Pass `--build ROOT` to `position_paired.py`. Challenges are paired only
+within offline replays. Never reuse them for a physical visit.
+
+Build MB116 from the original scheduler source with the trace patch
+applied to the warm runner. Run `position_loads.py --build ROOT RUNNER
+STUB STUB_OBSERVER ELF_PLAIN ELF_OBSERVER` with the four bundle paths.
+The reduction retains the starting tick relative to the scheduled line,
+initial event index and exceptions to the 41-cycle reference per run.
+Each exception stores iteration, cycles and the event indices before and
+after the target load. It omits raw snapshots and guest challenges.
+
+For the three control builds run `position_controls.py ROOT KEY CORNER
+--bundle BUNDLE` once per combination. Save stdout to
+`ROOT/ctrlres/KEY-CORNER.json` and append the successful job name
+`KEY-CORNER` once to `ROOT/ctrl-done`. Run
+`position_control_results.py --build ROOT` to verify the private
+manifests, logs and controls. Omit `--build` for the public scores
+for both banks and observers in every corner.
