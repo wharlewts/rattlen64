@@ -121,9 +121,10 @@ sixteen states and not a proof.
 
 ### Checks
 
-The crates of commit `39cdc12` were rebuilt with an empty proof cache. Both `antt-core` kernels accept all 8,887 modules
-([report](lw-sw-replay.json)). The proof fails for each of 14 deliberate LW and SW bugs, run on `88ccf7a`
-([list](../../tools/proof_mutation/README.md)). `39cdc12` changes no executable code and only adds to those contracts.
+The crates of commit `e8f461c` were rebuilt with an empty proof cache. Both `antt-core` kernels accept all 8,896 modules
+([report](lw-sw-replay.json)). The proof fails for each of 25 deliberate bugs in LW, SW and instruction fetch, and each bug gives
+a wrong result on at least one state that meets the conditions ([list](../../tools/proof_mutation/README.md)). The bugs were run on
+`88ccf7a` and `8a05297`. The later commits change no executable code in these paths.
 
 ### What the proof rests on
 
