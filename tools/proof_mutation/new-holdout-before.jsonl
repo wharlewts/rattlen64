@@ -1,0 +1,73 @@
+{"id": "new-001", "own": {"rc": 101, "seconds": 3.3, "errors": ["error: expected `=>`", "error: the theorem of the tests of `rattlen64_rdp` failed, so nothing is proved"], "goals": []}, "verdict": "invalid"}
+{"id": "new-002", "own": {"rc": 101, "seconds": 3.5, "errors": ["error: expected `=>`", "error: the theorem of the tests of `rattlen64_rdp` failed, so nothing is proved"], "goals": []}, "verdict": "invalid"}
+{"id": "new-004", "own": {"rc": 101, "seconds": 3.5, "errors": ["error: expected `=>`", "error: the theorem of the tests of `rattlen64_rdp` failed, so nothing is proved"], "goals": []}, "verdict": "invalid"}
+{"id": "base-history", "own": {"rc": 0, "seconds": 13.6, "errors": [], "goals": []}, "verdict": "survived"}
+{"id": "base-n64", "own": {"rc": 0, "seconds": 109.5, "errors": [], "goals": []}, "verdict": "survived"}
+{"id": "new-003", "own": {"rc": 0, "seconds": 13.0, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 112.5, "errors": [], "goals": []}}
+{"id": "new-005", "own": {"rc": 0, "seconds": 13.0, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 112.2, "errors": [], "goals": []}}
+{"id": "new-006", "own": {"rc": 0, "seconds": 12.9, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 110.6, "errors": [], "goals": []}}
+{"id": "new-010", "own": {"rc": 101, "seconds": 11.7, "errors": ["error: `cmd-step_one_cmd` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"], "goals": ["cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-7", "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-7-goal"]}, "verdict": "killed"}
+{"id": "new-007", "own": {"rc": 0, "seconds": 14.6, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 104.9, "errors": [], "goals": []}}
+{"id": "new-012", "own": {"rc": 101, "seconds": 11.1, "errors": ["error: `cmd-step_one_cmd` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"], "goals": ["cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-7", "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-7-goal"]}, "verdict": "killed"}
+{"id": "new-008", "own": {"rc": 0, "seconds": 12.8, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 103.5, "errors": [], "goals": []}}
+{"id": "new-009", "own": {"rc": 0, "seconds": 12.7, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 102.4, "errors": [], "goals": []}}
+{"id": "new-014", "own": {"rc": 101, "seconds": 10.7, "errors": ["error: `cmd-step_one_cmd` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"], "goals": ["cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-7", "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-7-goal"]}, "verdict": "killed"}
+{"id": "new-011", "own": {"rc": 0, "seconds": 13.1, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.7, "errors": [], "goals": []}}
+{"id": "new-013", "own": {"rc": 0, "seconds": 12.1, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 109.0, "errors": [], "goals": []}}
+{"id": "new-015", "own": {"rc": 0, "seconds": 12.9, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 109.4, "errors": [], "goals": []}}
+{"id": "new-016", "own": {"rc": 0, "seconds": 15.1, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.7, "errors": [], "goals": []}}
+{"id": "new-019", "own": {"rc": 101, "seconds": 11.4, "errors": ["error: `cmd-step_one_cmd` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"], "goals": ["cmd-step_one_cmd-returns-clause-unnamed-6", "cmd-step_one_cmd-returns-clause-unnamed-6-goal"]}, "verdict": "killed"}
+{"id": "new-017", "own": {"rc": 0, "seconds": 12.0, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.9, "errors": [], "goals": []}}
+{"id": "new-020", "own": {"rc": 101, "seconds": 11.6, "errors": ["error: `impl-Rdp-new` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"], "goals": ["impl-Rdp-new-returns-clause-unnamed-4", "impl-Rdp-new-returns-clause-unnamed-4-goal"]}, "verdict": "killed"}
+{"id": "new-023", "own": {"rc": 101, "seconds": 12.0, "errors": ["error: `impl-Rdp-new` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"], "goals": ["impl-Rdp-new-returns-clause-unnamed-5", "impl-Rdp-new-returns-clause-unnamed-5-goal"]}, "verdict": "killed"}
+{"id": "new-018", "own": {"rc": 0, "seconds": 13.0, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.2, "errors": [], "goals": []}}
+{"id": "new-021", "own": {"rc": 0, "seconds": 12.3, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.9, "errors": [], "goals": []}}
+{"id": "new-022", "own": {"rc": 0, "seconds": 12.6, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.1, "errors": [], "goals": []}}
+{"id": "new-024", "own": {"rc": 0, "seconds": 12.9, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.0, "errors": [], "goals": []}}
+{"id": "new-025", "own": {"rc": 0, "seconds": 12.8, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 108.4, "errors": [], "goals": []}}
+{"id": "new-026", "own": {"rc": 0, "seconds": 11.8, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.4, "errors": [], "goals": []}}
+{"id": "new-027", "own": {"rc": 0, "seconds": 12.8, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.7, "errors": [], "goals": []}}
+{"id": "new-028", "own": {"rc": 0, "seconds": 12.5, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.9, "errors": [], "goals": []}}
+{"id": "new-029", "own": {"rc": 0, "seconds": 12.7, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 105.6, "errors": [], "goals": []}}
+{"id": "new-030", "own": {"rc": 0, "seconds": 13.3, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.5, "errors": [], "goals": []}}
+{"id": "new-031", "own": {"rc": 0, "seconds": 13.1, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.5, "errors": [], "goals": []}}
+{"id": "new-032", "own": {"rc": 0, "seconds": 13.4, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.2, "errors": [], "goals": []}}
+{"id": "new-033", "own": {"rc": 0, "seconds": 13.3, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.0, "errors": [], "goals": []}}
+{"id": "new-034", "own": {"rc": 0, "seconds": 12.5, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.7, "errors": [], "goals": []}}
+{"id": "new-035", "own": {"rc": 0, "seconds": 12.9, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.9, "errors": [], "goals": []}}
+{"id": "new-036", "own": {"rc": 0, "seconds": 12.6, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.2, "errors": [], "goals": []}}
+{"id": "new-037", "own": {"rc": 0, "seconds": 13.0, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.3, "errors": [], "goals": []}}
+{"id": "new-038", "own": {"rc": 0, "seconds": 13.1, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.0, "errors": [], "goals": []}}
+{"id": "new-039", "own": {"rc": 0, "seconds": 12.2, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 108.6, "errors": [], "goals": []}}
+{"id": "new-040", "own": {"rc": 0, "seconds": 12.6, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.0, "errors": [], "goals": []}}
+{"id": "new-041", "own": {"rc": 0, "seconds": 13.4, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 105.3, "errors": [], "goals": []}}
+{"id": "new-042", "own": {"rc": 0, "seconds": 13.4, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 105.6, "errors": [], "goals": []}}
+{"id": "new-043", "own": {"rc": 0, "seconds": 12.9, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.4, "errors": [], "goals": []}}
+{"id": "new-044", "own": {"rc": 0, "seconds": 13.0, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.3, "errors": [], "goals": []}}
+{"id": "new-045", "own": {"rc": 0, "seconds": 12.2, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 108.0, "errors": [], "goals": []}}
+{"id": "new-046", "own": {"rc": 0, "seconds": 12.4, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 105.4, "errors": [], "goals": []}}
+{"id": "new-047", "own": {"rc": 0, "seconds": 12.0, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 108.2, "errors": [], "goals": []}}
+{"id": "new-048", "own": {"rc": 0, "seconds": 12.5, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.4, "errors": [], "goals": []}}
+{"id": "new-049", "own": {"rc": 0, "seconds": 12.8, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 108.7, "errors": [], "goals": []}}
+{"id": "new-050", "own": {"rc": 0, "seconds": 13.7, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.0, "errors": [], "goals": []}}
+{"id": "new-051", "own": {"rc": 0, "seconds": 12.9, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.7, "errors": [], "goals": []}}
+{"id": "new-052", "own": {"rc": 0, "seconds": 13.2, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.0, "errors": [], "goals": []}}
+{"id": "new-053", "own": {"rc": 0, "seconds": 13.0, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.4, "errors": [], "goals": []}}
+{"id": "new-054", "own": {"rc": 0, "seconds": 12.9, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 109.1, "errors": [], "goals": []}}
+{"id": "new-055", "own": {"rc": 0, "seconds": 13.1, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.5, "errors": [], "goals": []}}
+{"id": "new-056", "own": {"rc": 0, "seconds": 9.6, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.5, "errors": [], "goals": []}}
+{"id": "new-057", "own": {"rc": 0, "seconds": 9.7, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.3, "errors": [], "goals": []}}
+{"id": "new-058", "own": {"rc": 0, "seconds": 9.9, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.0, "errors": [], "goals": []}}
+{"id": "new-059", "own": {"rc": 0, "seconds": 9.4, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 108.3, "errors": [], "goals": []}}
+{"id": "new-060", "own": {"rc": 0, "seconds": 9.7, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 109.0, "errors": [], "goals": []}}
+{"id": "new-063", "own": {"rc": 101, "seconds": 8.6, "errors": ["error: `vi-vi_next_field` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"], "goals": ["vi-vi_next_field-returns", "vi-vi_next_field-returns-goal"]}, "verdict": "killed"}
+{"id": "new-065", "own": {"rc": 101, "seconds": 8.5, "errors": ["error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"], "goals": ["vi-impl-Vi-step_vi-returns-then-steps-eq0", "vi-impl-Vi-step_vi-returns-then-steps-eq0-goal"]}, "verdict": "killed"}
+{"id": "new-061", "own": {"rc": 0, "seconds": 10.0, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 108.0, "errors": [], "goals": []}}
+{"id": "new-062", "own": {"rc": 0, "seconds": 10.4, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 107.6, "errors": [], "goals": []}}
+{"id": "new-068", "own": {"rc": 101, "seconds": 9.0, "errors": ["error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"], "goals": ["vi-impl-Vi-step_vi-returns-clause-unnamed-3", "vi-impl-Vi-step_vi-returns-clause-unnamed-3-goal"]}, "verdict": "killed"}
+{"id": "new-069", "own": {"rc": 101, "seconds": 9.0, "errors": ["error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"], "goals": ["vi-impl-Vi-step_vi-returns", "vi-impl-Vi-step_vi-returns-goal"]}, "verdict": "killed"}
+{"id": "new-064", "own": {"rc": 0, "seconds": 9.7, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.6, "errors": [], "goals": []}}
+{"id": "new-070", "own": {"rc": 101, "seconds": 8.4, "errors": ["error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"], "goals": ["vi-impl-Vi-step_vi-returns-clause-unnamed-2", "vi-impl-Vi-step_vi-returns-clause-unnamed-2-goal"]}, "verdict": "killed"}
+{"id": "new-071", "own": {"rc": 101, "seconds": 8.3, "errors": ["error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove", "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"], "goals": ["vi-impl-Vi-step_vi-returns", "vi-impl-Vi-step_vi-returns-goal"]}, "verdict": "killed"}
+{"id": "new-066", "own": {"rc": 0, "seconds": 10.2, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 106.5, "errors": [], "goals": []}}
+{"id": "new-067", "own": {"rc": 0, "seconds": 10.1, "errors": [], "goals": []}, "verdict": "survived", "n64": {"rc": 0, "seconds": 105.0, "errors": [], "goals": []}}

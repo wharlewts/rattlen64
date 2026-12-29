@@ -1,0 +1,683 @@
+{
+  "crates_sha256": "bbf5e9833d487b22ceefd51fd35a2c8a70ab9dbc19201df5ea3c9628db42ef23",
+  "witness_sha256": "b738c6b467a2856549e764c75794e12ded118743f3d36afb2cee8ae15f4375f3",
+  "timeout_seconds": 300,
+  "base": {
+    "rdp-reset": 128,
+    "rdp-irq": 0,
+    "rdp-scissor": 0,
+    "rdp-field": 0,
+    "rdp-triangles": 1,
+    "rdp-rectangles": 1,
+    "rdp-pipe": 1,
+    "rdp-tile": 1,
+    "rdp-z": 4660,
+    "rdp-partial": 2,
+    "rdp-partial-status": 232,
+    "rdp-cmd-busy": 1,
+    "rdp-pipe-busy": 1,
+    "rdp-bufbusy": 1,
+    "rdp-pipebusy": 1,
+    "rdp-done": 1,
+    "rdp-current": 24,
+    "rdp-clock": 2,
+    "rdp-executed": 1,
+    "rdp-set": 135,
+    "rdp-clear": 128,
+    "rdp-zero-off": 128,
+    "rdp-zero-on": 135,
+    "rdp-both-off": 128,
+    "rdp-both-on": 135,
+    "rdp-resume": 488,
+    "rdp-cleared": 392,
+    "rdp-clock-clear": 0,
+    "vi-coverage": 55,
+    "vi-wrap": 1,
+    "vi-latch": 1,
+    "vi-field": 0,
+    "vi-line": 0,
+    "vi-frames": 1,
+    "vi-even": 1,
+    "vi-progressive": 0,
+    "vi-period": 2976,
+    "vi-early": 0,
+    "vi-residue": 1,
+    "vi-miss": 0,
+    "vi-next": 1
+  },
+  "excluded": {
+    "new-001": "invalid",
+    "new-002": "invalid",
+    "new-004": "invalid"
+  },
+  "results": {
+    "new-003": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-triangles": 18446744073709551615
+      }
+    },
+    "new-005": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-rectangles": 18446744073709551615
+      }
+    },
+    "new-006": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-pipe": 18446744073709551615
+      }
+    },
+    "new-007": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-tile": 18446744073709551615
+      }
+    },
+    "new-008": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-partial": 1,
+        "rdp-partial-status": 128,
+        "rdp-cmd-busy": 0,
+        "rdp-pipe-busy": 0,
+        "rdp-bufbusy": 0,
+        "rdp-pipebusy": 0,
+        "rdp-done": 0
+      }
+    },
+    "new-009": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-partial": 1,
+        "rdp-partial-status": 128,
+        "rdp-cmd-busy": 0,
+        "rdp-pipe-busy": 0,
+        "rdp-bufbusy": 0,
+        "rdp-pipebusy": 0,
+        "rdp-done": 0
+      }
+    },
+    "new-010": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-cmd-busy": 0
+      }
+    },
+    "new-011": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-bufbusy": 0
+      }
+    },
+    "new-012": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-pipe-busy": 0
+      }
+    },
+    "new-013": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-pipebusy": 0
+      }
+    },
+    "new-014": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-partial-status": 224
+      }
+    },
+    "new-015": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-partial-status": 488
+      }
+    },
+    "new-016": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-partial-status": 744
+      }
+    },
+    "new-017": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-current": 16777208
+      }
+    },
+    "new-018": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-clock": 16777214
+      }
+    },
+    "new-019": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-executed": 18446744073709551615
+      }
+    },
+    "new-020": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-reset": 0,
+        "rdp-set": 7,
+        "rdp-clear": 0,
+        "rdp-zero-off": 0,
+        "rdp-zero-on": 7,
+        "rdp-both-off": 0,
+        "rdp-both-on": 7,
+        "rdp-resume": 360,
+        "rdp-cleared": 264
+      }
+    },
+    "new-021": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-reset": 144,
+        "rdp-partial-status": 248,
+        "rdp-set": 151,
+        "rdp-clear": 144,
+        "rdp-zero-off": 144,
+        "rdp-zero-on": 151,
+        "rdp-both-off": 144,
+        "rdp-both-on": 151,
+        "rdp-resume": 504
+      }
+    },
+    "new-022": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-reset": 384,
+        "rdp-set": 391,
+        "rdp-clear": 384,
+        "rdp-zero-off": 384,
+        "rdp-zero-on": 391,
+        "rdp-both-off": 384,
+        "rdp-both-on": 391
+      }
+    },
+    "new-023": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-irq": 1
+      }
+    },
+    "new-024": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-scissor": 1
+      }
+    },
+    "new-025": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-field": 1
+      }
+    },
+    "new-026": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-clear": 129,
+        "rdp-both-on": 134
+      }
+    },
+    "new-027": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-clear": 129,
+        "rdp-zero-on": 134
+      }
+    },
+    "new-028": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-zero-on": 134,
+        "rdp-both-on": 134
+      }
+    },
+    "new-029": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-clear": 129
+      }
+    },
+    "new-030": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-set": 134,
+        "rdp-both-off": 129
+      }
+    },
+    "new-031": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-set": 134,
+        "rdp-zero-off": 129,
+        "rdp-resume": 489,
+        "rdp-cleared": 393
+      }
+    },
+    "new-032": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-zero-off": 129,
+        "rdp-both-off": 129,
+        "rdp-resume": 489,
+        "rdp-cleared": 393
+      }
+    },
+    "new-033": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-set": 134
+      }
+    },
+    "new-034": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-clear": 130,
+        "rdp-both-on": 133,
+        "rdp-resume": 130,
+        "rdp-cleared": 130
+      }
+    },
+    "new-035": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-clear": 130,
+        "rdp-zero-on": 133,
+        "rdp-resume": 130
+      }
+    },
+    "new-036": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-zero-on": 133,
+        "rdp-both-on": 133
+      }
+    },
+    "new-037": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-resume": 128,
+        "rdp-cleared": 128
+      }
+    },
+    "new-038": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-set": 133,
+        "rdp-both-off": 130
+      }
+    },
+    "new-039": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-set": 133,
+        "rdp-zero-off": 130,
+        "rdp-cleared": 394
+      }
+    },
+    "new-040": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-zero-off": 130,
+        "rdp-both-off": 130,
+        "rdp-cleared": 394
+      }
+    },
+    "new-041": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-set": 133
+      }
+    },
+    "new-042": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-clear": 132,
+        "rdp-both-on": 131
+      }
+    },
+    "new-043": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-clear": 132,
+        "rdp-zero-on": 131
+      }
+    },
+    "new-044": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-zero-on": 131,
+        "rdp-both-on": 131
+      }
+    },
+    "new-045": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-clear": 132
+      }
+    },
+    "new-046": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-set": 131,
+        "rdp-both-off": 132
+      }
+    },
+    "new-047": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-set": 131,
+        "rdp-zero-off": 132,
+        "rdp-resume": 492,
+        "rdp-cleared": 396
+      }
+    },
+    "new-048": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-zero-off": 132,
+        "rdp-both-off": 132,
+        "rdp-resume": 492,
+        "rdp-cleared": 396
+      }
+    },
+    "new-049": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-set": 131
+      }
+    },
+    "new-050": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-cleared": 408
+      }
+    },
+    "new-051": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-cleared": 408
+      }
+    },
+    "new-052": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-resume": 456
+      }
+    },
+    "new-053": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-cleared": 424
+      }
+    },
+    "new-054": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-resume": 424
+      }
+    },
+    "new-055": {
+      "proof": "survived",
+      "status": "changed",
+      "changes": {
+        "rdp-clock-clear": 5
+      }
+    },
+    "new-056": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-coverage": 75
+      }
+    },
+    "new-057": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-coverage": 95
+      }
+    },
+    "new-058": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-frames": 97657,
+        "vi-period": 1,
+        "vi-residue": 0,
+        "vi-miss": 1,
+        "vi-next": 351
+      }
+    },
+    "new-059": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-field": 1,
+        "vi-even": 0
+      }
+    },
+    "new-060": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-even": 0
+      }
+    },
+    "new-061": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-progressive": 1
+      }
+    },
+    "new-062": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-field": 1,
+        "vi-even": 0
+      }
+    },
+    "new-063": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-field": 2
+      }
+    },
+    "new-064": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-wrap": 0,
+        "vi-latch": 0,
+        "vi-field": 1,
+        "vi-line": 3,
+        "vi-frames": 0,
+        "vi-even": 0,
+        "vi-next": 0
+      }
+    },
+    "new-065": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-early": 1
+      }
+    },
+    "new-066": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-wrap": 0,
+        "vi-latch": 0,
+        "vi-field": 1,
+        "vi-line": 2,
+        "vi-frames": 0,
+        "vi-miss": 1,
+        "vi-next": 15
+      }
+    },
+    "new-067": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-frames": 18446744073709551615
+      }
+    },
+    "new-068": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-miss": 1
+      }
+    },
+    "new-069": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-latch": 0
+      }
+    },
+    "new-070": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-wrap": 0
+      }
+    },
+    "new-071": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-miss": 1
+      }
+    },
+    "rdp-E3": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-reset": 129,
+        "rdp-partial-status": 233,
+        "rdp-resume": 489,
+        "rdp-cleared": 393
+      }
+    },
+    "rdp-E5": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-clear": 130,
+        "rdp-resume": 490,
+        "rdp-cleared": 394
+      }
+    },
+    "rdp-E6": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-partial-status": 104
+      }
+    },
+    "rdp-E8": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "rdp-z": 13398
+      }
+    },
+    "vi_ai-E1": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-even": 0,
+        "vi-progressive": 1
+      }
+    },
+    "vi_ai-E7": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-coverage": 40
+      }
+    },
+    "vi_ai-E9": {
+      "proof": "killed",
+      "status": "changed",
+      "changes": {
+        "vi-field": 1,
+        "vi-line": 2,
+        "vi-frames": 11805916207174,
+        "vi-early": 1,
+        "vi-residue": 1503,
+        "vi-miss": 1,
+        "vi-next": 524
+      }
+    }
+  },
+  "summary": {
+    "changed": 75,
+    "unchanged": 0,
+    "timeout": 0,
+    "error": 0
+  },
+  "unresolved": 0
+}

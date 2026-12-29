@@ -454,3 +454,25 @@ visit 4. Use the same images and splits. Report each block separately,
 including controls and the number of old-level responses by gap,
 direction and logging mode. The original rejection stands regardless
 of these results. Order and time may still affect the comparison.
+
+## Proof coverage after the replay
+
+On the same 206 edits at `6efac93`, [97 of 204 compilable changes](../../tools/proof_mutation/hourly-final-architecture.jsonl)
+were rejected (47.5%). The two invalid edits remain excluded and 107
+survived. Seven previous survivors now fail proofs. They affect RDP
+initialization, DPC status writes, command readiness, decoding, VI field
+selection, coverage and VI stepping. The [previously held operators](../../tools/proof_mutation/hourly-final-held.jsonl)
+remained at 63/64, with one survivor.
+
+The [new frozen sample](../../tools/proof_mutation/new_holdout.md#frozen-results)
+improved from 12 to 49 rejections in 68 compilable edits. The
+[software witnesses](../../tools/proof_mutation/pixel_witness.md) found
+different results for all seven newly rejected architecture edits
+and all 68 new operators. Three additional operators did not compile.
+
+At `2608615` a fresh builder ran 336 jobs across the 49 regression
+pairs and 35 warm discovery pairs. A second 336-job wave used the
+[earlier release](hourly-ack.csv) inputs. Every image, output digest
+and step count matched the earlier release in the matched wave. This
+confirms reproducibility for those model inputs. The observed
+hardware disagreements remain open.

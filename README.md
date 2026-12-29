@@ -159,8 +159,8 @@ The [December 29 mutation study](tools/proof_mutation/architecture.md)
 replayed 206 edits on both console revisions. Stronger contracts caught
 four additional changes affecting MI mode, audio IRQ, SI completion and
 PI write gating. Each changed a concrete model observation. On [64 other edits](tools/proof_mutation/architecture.md#held-out-operators-in-the-changed-functions)
-in the targeted functions, rejections rose from 29 to 51. The 114
-survivors of the original sample need separate investigation. Two edits did not
+in the targeted functions, rejections rose from 29 to 51. The latest replay leaves 107
+survivors for investigation. Two edits did not
 compile.
 
 The earlier [fixed mutation sample](tools/proof_mutation/release.md) rose from
@@ -183,7 +183,8 @@ remains unresolved.
 | [Usable blind audio recordings](docs/validation/architecture.md#three-register-and-queue-corrections) | 9 / 12 | 75.0% |
 | [Active video contrasts](docs/validation/architecture.md#active-video-and-clean-cache-conflicts) reproduced by pipeline mode | 0 / 16 | 0% |
 | [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 30 / 30 | 100% |
-| [December 29 mutation sample](tools/proof_mutation/architecture.md) | 90 / 204 | 44.1% |
+| [December 29 mutation replay](docs/validation/hourly.md#proof-coverage-after-the-replay) | 97 / 204 | 47.5% |
+| [New RDP and VI held-out edits](tools/proof_mutation/new_holdout.md#frozen-results) | 49 / 68 | 72.1% |
 | [Earlier fixed mutation sample](tools/proof_mutation/release.md) | 53 / 107 | 49.5% |
 | [Earlier N64 mutations](tools/proof_mutation/n64-replay.md) | 8 / 10 | 80.0% |
 | [Held clean refill predictions](docs/critical-page.md) in band, diagnostic only | 98 / 108 | 90.7% |

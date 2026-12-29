@@ -103,3 +103,23 @@ unresolved counts separately from the killed and surviving counts.
 Only failed theorems count as kills. A surviving edit may be equivalent
 or may expose a missing guarantee. A score does not resolve that
 distinction. No mutant outcomes are assumed by this protocol.
+
+## Frozen results
+
+The [earlier results](new-holdout-before.jsonl) rejected **12 of 68**
+compilable edits (17.6%). The [later results](new-holdout-after.jsonl)
+rejected **49 of 68** (72.1%). All 12 earlier rejections persisted,
+37 survivors became rejections, and 19 survived both revisions.
+Three invalid edits remained invalid. Both unmodified controls passed
+on each revision. There were no timeouts.
+
+Grouping by file and line gives 55 sites. Initially all edits at 11
+sites were rejected and one site was mixed. In the later run, all
+edits at 33 sites were rejected, 19 sites had only survivors, and
+three sites had only invalid edits. The operators and sites are
+correlated. Neither percentage estimates console accuracy.
+
+The [executable checks](pixel_witness.md) found an observable effect
+for all 19 surviving edits after a targeted extension to the field
+test. The [paired-result tests](test_hourly_results.py) recompute the
+transition counts and require every worker record and both controls.

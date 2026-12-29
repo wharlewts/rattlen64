@@ -1,0 +1,135 @@
+//! I_synthetic. No ROM, controller, rendering or physical timing claims.
+//! https://n64brew.dev/wiki/Reality_Display_Processor
+//! https://n64brew.dev/wiki/Video_Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_rdp::{Rdp, exec_command, write_dpc_status};
+use rattlen64_vi_ai::{Vi, vi_cycles_per_halfline};
+
+fn commands() {
+    let mut r = Rdp::new();
+    println!("rdp-reset {}", r.read_status());
+    println!("rdp-irq {}", r.sync_full_irq as u32);
+    println!("rdp-scissor {}", r.scissor_set as u32);
+    println!("rdp-field {}", r.scissor_field as u32);
+    exec_command(&mut r, 0x08, 0);
+    exec_command(&mut r, 0x36, 0);
+    exec_command(&mut r, 0x27, 0);
+    exec_command(&mut r, 0x28, 0);
+    exec_command(&mut r, 0x2E, 0x1234_5678);
+    println!("rdp-triangles {}", r.triangles_count);
+    println!("rdp-rectangles {}", r.rects_count);
+    println!("rdp-pipe {}", r.sync_pipe_count);
+    println!("rdp-tile {}", r.sync_tile_count);
+    println!("rdp-z {}", r.prim_depth_z as u32);
+}
+
+fn buffers() {
+    let mut r = Rdp::new();
+    let mut bytes = [0u8; 24];
+    bytes[8] = 0x24;
+    r.current = 8;
+    r.end = 16;
+    r.end_valid = true;
+    r.dma_busy = true;
+    let partial = r.step_one_cmd(&bytes, &bytes);
+    println!("rdp-partial {}", partial as u32);
+    println!("rdp-partial-status {}", r.read_status());
+    println!("rdp-cmd-busy {}", r.cmd_busy as u32);
+    println!("rdp-pipe-busy {}", r.pipe_busy as u32);
+    println!("rdp-bufbusy {}", r.bufbusy);
+    println!("rdp-pipebusy {}", r.pipebusy);
+    r.end = 24;
+    let done = r.step_one_cmd(&bytes, &bytes);
+    println!("rdp-done {}", done as u32);
+    println!("rdp-current {}", r.current);
+    println!("rdp-clock {}", r.clock);
+    println!("rdp-executed {}", r.commands_executed);
+}
+
+fn flags(old: bool, value: u32) -> u32 {
+    let mut r = Rdp::new();
+    r.freeze = old;
+    r.flush = old;
+    r.xbus_dmem_dma = old;
+    write_dpc_status(&mut r, value);
+    r.read_status()
+}
+
+fn status() {
+    println!("rdp-set {}", flags(false, 0x2A));
+    println!("rdp-clear {}", flags(true, 0x15));
+    println!("rdp-zero-off {}", flags(false, 0));
+    println!("rdp-zero-on {}", flags(true, 0));
+    println!("rdp-both-off {}", flags(false, 0x3F));
+    println!("rdp-both-on {}", flags(true, 0x3F));
+    let mut r = Rdp::new();
+    r.freeze = true;
+    r.end = 8;
+    write_dpc_status(&mut r, 4);
+    println!("rdp-resume {}", r.read_status());
+    r.tmem_busy = true;
+    r.tmem = 3;
+    r.clock = 5;
+    write_dpc_status(&mut r, 0x3C0);
+    println!("rdp-cleared {}", r.read_status());
+    println!("rdp-clock-clear {}", r.clock);
+}
+
+fn coverage() {
+    let mut pixels = [0u8; 20];
+    pixels[0] = 80;
+    pixels[3] = 255;
+    pixels[8] = 40;
+    pixels[11] = 128;
+    pixels[16] = 80;
+    pixels[19] = 255;
+    let red = rattlen64_vi_ai::coverage::coverage_byte(&pixels, 8, 5);
+    println!("vi-coverage {}", red as u32);
+}
+
+fn fields() {
+    let mut v = Vi::new();
+    v.ctrl = 64;
+    v.v_sync = 4;
+    v.half_line = 3;
+    v.field = 1;
+    let wrap = v.step_vi(390_625);
+    println!("vi-wrap {}", wrap as u32);
+    println!("vi-latch {}", v.vi_irq as u32);
+    println!("vi-field {}", v.field);
+    println!("vi-line {}", v.half_line);
+    println!("vi-frames {}", v.frame_count);
+    let mut even = Vi::new();
+    even.ctrl = 64;
+    even.v_sync = 4;
+    even.step_vi(1_562_500);
+    println!("vi-even {}", even.field);
+    let mut p = Vi::new();
+    p.v_sync = 4;
+    p.step_vi(1_562_500);
+    println!("vi-progressive {}", p.field);
+}
+
+fn timing() {
+    println!("vi-period {}", vi_cycles_per_halfline(525));
+    let mut v = Vi::new();
+    v.v_sync = 525;
+    v.v_intr = 8;
+    let early = v.step_vi(1);
+    println!("vi-early {}", early as u32);
+    println!("vi-residue {}", v.cycle_accum);
+    let miss = v.step_vi(2_975);
+    println!("vi-miss {}", miss as u32);
+    println!("vi-next {}", v.half_line);
+}
+
+fn main() {
+    commands();
+    buffers();
+    status();
+    coverage();
+    fields();
+    timing();
+}
