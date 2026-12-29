@@ -1,0 +1,14 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -97,4 +97,11 @@
+             n.cycles, n.vi.half_line, tick, t.line_tick, bus, idx, n.cop0.count,
+             t.bank_free[2], t.open_row[2]);
+     }
++    if marker && pc == 0x8000_0a84 {
++        let v = &n.vi;
++        eprintln!("VISEED {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++            v.half_line, v.tick_562_accum, v.ctrl, v.width, v.origin, v.h_start,
++            v.x_scale, v.v_start, v.v_sync, v.h_sync, t.bank_free[3], t.open_row[3],
++            t.early as u8, t.next_early as u8, n.bus.ri.refresh, g[8] as u32);
++    }
+     if marker && pc == 0x8000_0c40 {
