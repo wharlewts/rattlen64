@@ -73,3 +73,10 @@ Use the original capture volume for reduction. The reducer checks the
 order of original manifest timestamps before checking the sealed records.
 The score command can run on the reduced CSV alone. The full score checks
 the calibration digest and held predictions against the published lock.
+
+The [instrumented replay](critical-page-trace.md) explains the later
+30-tick difference in software. The silent telemetry buffer shares a
+D-cache index with the lower target. A telemetry store changes the
+model's memory service phase before the last instruction fetch. The
+trace accounts for the observed difference without resolving the
+hardware question.

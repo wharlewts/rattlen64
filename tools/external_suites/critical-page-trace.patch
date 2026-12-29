@@ -1,0 +1,20 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -129,5 +129,17 @@
+     let mut rows = 0usize;
+     while steps < max_cycles {
++        // Page observer diagnostic. 65th record, then offset 2 mode 0.
++        let pc = n64.cpu.pc as u32;
++        let record = (pc == 0x8000_161C || pc == 0x8000_1620) && n64.cpu.gpr[4] == 65;
++        let timer = (pc == 0x8000_0734 && n64.cpu.gpr[15] == 0
++            || pc == 0x8000_0780 || pc == 0x8000_0784) && n64.cpu.gpr[5] == 2;
++        if config.pipeline_timing && (record || timer) {
++            let line = n64.cache.icache[60];
++            let data = n64.cache.dcache[196];
++            eprintln!("CG_TRACE pc={:08X} cycles={} phase={} count={} half={} t2={:08X} decoded={} i_valid={} i_tag={} d_valid={} d_tag={}",
++                pc, n64.cycles, n64.rdram_service, n64.cop0.count, n64.cop0.count_half,
++                n64.cpu.gpr[10] as u32, n64.decoded_valid, line.valid, line.tag, data.valid, data.tag);
++        }
+         if trace {
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
