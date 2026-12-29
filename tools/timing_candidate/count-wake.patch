@@ -1,0 +1,46 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -65,4 +65,24 @@
+ }
+
++// Silent warm Count follow-up. Record aggregate publication markers and
++// step timing only. No instruction words, addresses or challenge values.
++#[unconfined]
++fn wake_step(n: &mut N64, step: usize) {
++    let start = n.cycles;
++    let prior = n.rdram_timing.bus_free;
++    let cursor = n.rdram_timing.ev_idx;
++    let line = n.rdram_timing.line_tick;
++    let current = n.rdram_timing.tick_562;
++    let sync = n.bus.ri.refresh & 0x0002_0000;
++    n.step();
++    if step <= 85000 && (n.cycles.wrapping_sub(start) != 1 || step == 0) {
++        let half = if n.cop0.count_half { 1u32 } else { 0u32 };
++        eprintln!("DW {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++            step, start, n.cycles, current, n.cop0.count, half, n.cop0.count_write_clocks,
++            sync, prior, n.rdram_timing.bus_free, line, cursor, n.rdram_timing.line_tick,
++            n.rdram_timing.ev_idx);
++    }
++}
++
+ #[unconfined]
+ fn main() {
+@@ -100,5 +120,11 @@
+     let entry = n64.cpu;
+     let mut primer = 0usize;
++    let mut xors = 0usize;
+     while primer < max_cycles && !n64.emux_exit {
++        let pc = n64.cpu.pc as u32;
++        if pc == 0x8000_43D8 { xors = xors.wrapping_add(1); }
++        if pc == 0x8000_43B0 || pc == 0x8000_43FC || pc == 0x8000_4128 {
++            eprintln!("DC {} {} {} {}", pc, primer, n64.cycles, xors);
++        }
+         n64.step();
+         primer = primer.wrapping_add(1);
+@@ -132,5 +158,5 @@
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
+-            n64.step();
++            wake_step(&mut n64, steps);
+         }
+         steps += 1;

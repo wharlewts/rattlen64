@@ -1,0 +1,64 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -65,4 +65,47 @@
+ }
+
++// UNPINNED warm Count diagnostic. Print model boundaries on stderr only.
++#[unconfined]
++fn drift_step(n: &mut N64, step: usize, leg: u32) {
++    let pc = n.cpu.pc as u32;
++    let start = n.cycles;
++    let half_line = n.vi.half_line;
++    let pending = n.bus.mi.intr & 8;
++    let irqs = n.vi_intr_count;
++    let line = n.vi.v_intr;
++    let sync = n.vi.v_sync;
++    let ctrl = n.vi.ctrl;
++    let offset = pc.wrapping_sub(0x8000_1000);
++    let gap = match offset >> 11 {
++        0 => 0u32, 1 => 4u32, 2 => 8u32, 3 => 12u32, 4 => 16u32, _ => 32u32,
++    };
++    let byte = offset & 255;
++    let watched = offset < 0x3000 &&
++        (byte == 0 || byte == 12 || byte == gap.wrapping_mul(4).wrapping_add(16)
++          || byte == gap.wrapping_mul(4).wrapping_add(32));
++    if watched {
++        let half = if n.cop0.count_half { 1u32 } else { 0u32 };
++        eprintln!("DT {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++            leg, step, pc, start, n.rdram_timing.tick_562, n.cop0.count, half,
++            n.cpu.gpr[3] as u32, n.write_buf.len, n.write_buf.last_accept_562,
++            n.write_buf.due_562[0], n.bus.mi.intr, n.bus.mi.mask, half_line,
++            n.vi.tick_562_accum, n.vi_intr_count);
++    }
++    n.step();
++    if watched {
++        eprintln!("DA {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++            leg, step, pc, n.cycles, n.rdram_timing.tick_562, n.cop0.count, n.write_buf.len,
++            n.write_buf.last_accept_562, n.write_buf.due_562[0], n.bus.mi.intr, n.bus.mi.mask,
++            n.cpu.gpr[6] as u32, n.cpu.gpr[2] as u32, n.cpu.gpr[15] as u32);
++    }
++    if step == 0 || n.emux_exit || pending != n.bus.mi.intr & 8 || irqs != n.vi_intr_count
++        || line != n.vi.v_intr || sync != n.vi.v_sync || ctrl != n.vi.ctrl {
++        eprintln!("DV {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++            leg, step, pc, start, n.cycles, pending, n.bus.mi.intr & 8, irqs, n.vi_intr_count,
++            line, n.vi.v_intr, sync, n.vi.v_sync, ctrl, n.vi.ctrl, half_line, n.vi.half_line,
++            n.vi.tick_562_accum, n.rdram_timing.tick_562);
++    }
++}
++
+ #[unconfined]
+ fn main() {
+@@ -101,5 +144,5 @@
+     let mut primer = 0usize;
+     while primer < max_cycles && !n64.emux_exit {
+-        n64.step();
++        drift_step(&mut n64, primer, 0);
+         primer = primer.wrapping_add(1);
+     }
+@@ -132,5 +175,5 @@
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
+-            n64.step();
++            drift_step(&mut n64, steps, 1);
+         }
+         steps += 1;
