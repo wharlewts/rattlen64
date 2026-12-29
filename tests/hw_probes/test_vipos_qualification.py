@@ -82,10 +82,12 @@ class QualificationTests(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             images.check_layout(study, name, bad)
                     # An unchecked byte outside the layout still invalidates qualification.
-                    bad = payload[:-1] + bytes([payload[-1] ^ 1])
+                    size = images.PINS[name][0]
+                    bad = payload[:size].ljust(size, b"\0")
+                    bad = bad[:-1] + bytes([bad[-1] ^ 1])
                     images.check_layout(study, name, bad)
                     if images.digest(bad) == images.PINS[name][1]:
-                        bad = payload
+                        bad = bad[:-1] + bytes([bad[-1] ^ 1])
                     with self.assertRaisesRegex(ValueError, "changed position payload"):
                         images.check_payload(study, name, bad)
                     with self.assertRaises(ValueError):

@@ -42,8 +42,7 @@ def cases(study):
 
 def check_layout(study, name, payload):
     require(name in pair(study), "wrong observer or span")
-    size = PINS[name][0]
-    require(len(payload) == size, "wrong driver size")
+    require(len(payload) >= 0x254 + 8, "missing boot call")
     kernel = check.kernel(study.name)
     offset = check.BASE - boot.ENTRY_POINT
     require(payload[offset:offset + len(kernel)] == kernel, "wrong position instruction words")
@@ -51,6 +50,7 @@ def check_layout(study, name, payload):
     require(struct.unpack_from(">II", payload, 0x254) == (0x0C000000 | (main >> 2 & 0x3FFFFFF), 0),
             "changed boot call")
     entry = main - boot.ENTRY_POINT
+    require(len(payload) >= entry + 0x13C, "truncated driver")
     require(struct.unpack_from(">3I", payload, entry + 0x70) == (0x3C020080, 0x1202002F, 0),
             "wrong 8 MiB gate")
     require(struct.unpack_from(">6I", payload, entry + 0x84) == (
@@ -62,6 +62,7 @@ def check_layout(study, name, payload):
 
 def check_payload(study, name, payload):
     check_layout(study, name, payload)
+    require(len(payload) == PINS[name][0], "wrong driver size")
     require(digest(payload) == PINS[name][1], "changed position payload")
 
 
