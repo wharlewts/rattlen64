@@ -1,16 +1,37 @@
 # Next eight hours of N64 validation
 
-**First priority is the source of the VI timing error.** The best
-directional match still missed every measured interval in its two
-historical visits. The SP problem also needs a new observation. Two
-resets with indistinguishable model traces gave different early
-interrupt bits.
+**The proofs caught more defects. Hardware accuracy is still open.**
+The next decision is whether moving memory refresh relative to video
+requests explains the bank conflict without making other tests worse.
+Keep the release behavior at the [reviewed checkpoint](https://github.com/wharlewts/rattlen64/tree/4f7b1bc)
+while testing that hypothesis.
 
 Use the [run prompt](goal-prompt.md) on public main. The verified
 console stays separate from [experimental timing](tools/timing_candidate/README.md).
 All timing remains UNPINNED. No hardware session is scheduled here.
 
-## What the last hour established
+## Percentage review
+
+These comparisons use the same denominator before and after the last
+contract changes. A mutation is an intentional code edit. Rejection
+means a proof detected the change.
+
+| Measure | Before | After | Change in percentage points |
+|---|---:|---:|---:|
+| [Previously seen RDP/VI edits](tools/proof_mutation/rdp_transfer.md) | 49/68 (72.1%) | 68/68 (100%) | +27.9 |
+| [New directed RDP edits](tools/proof_mutation/rdp_transfer.md), before feedback | 10/21 (47.6%) | 15/21 (71.4%) | +23.8 |
+| Same directed panel after targeted fixes | 15/21 (71.4%) | 21/21 (100%) | +28.6 |
+| [Functions with postconditions](README.md#contract-coverage) | 428/791 (54.1%) | 428/791 (54.1%) | 0 |
+| [Public dependency names covered](docs/validation/dependency-coverage.json) | 275/389 (70.7%) | 275/389 (70.7%) | 0 |
+| [Release model jobs](tools/timing_candidate/proofs.md#replay-after-strengthening-the-rdp-contracts) | 336/336 (100%) | 336/336 (100%) | 0 |
+
+The extra contracts strengthened already covered functions. The 68/68
+and 21/21 scores are retests after seeing failures. Keep 15/21 as the
+blinded result. No fresh silicon measurements establish an accuracy gain.
+The 30/30 [untimed LW/SW cases](docs/spec/toplevel.md) exclude MI Repeat
+during eviction. These percentages cannot be averaged into project completion.
+
+## Evidence behind the priorities
 
 | Area | Evidence | Still open |
 |---|---|---|
@@ -21,22 +42,43 @@ All timing remains UNPINNED. No hardware session is scheduled here.
 | RDP | [45 distinct added postconditions](tools/proof_mutation/rdp_transfer.md). The prior executable panel improved from 49/68 to 68/68. The new panel went from 10/21 to 15/21 blinded and 21/21 after review. | Three invalid prior edits stay visible. Exact readiness by opcode remains open. |
 | Integration | [Both kernels](docs/validation/console-audit.json) checked 8,965 modules. All 25 standard edits rejected. [Release logs](tools/timing_candidate/proofs.md#replay-after-strengthening-the-rdp-contracts) unchanged on 336 jobs. | Each experimental timing variant still has 80 differences against the release expectations. No timing changes promoted. |
 
-## Work order
+## Next eight hours
 
-| Elapsed | Work | Required result |
+Time ranges are coordinator checkpoints. Start independent proof and
+device work in parallel after the baseline check. Use the authorized
+builder within its resource limits and keep one integration owner.
+
+| Elapsed | Priority | Deliverable and decision |
 |---|---|---|
-| 0–45 min | Reproduce the checkpoint | Run source, evidence and image tests in a fresh checkout. Rebuild the four VI corner summaries and SP counts. Stop dependent claims if any source, payload, control or count differs. |
-| 45–130 min | Locate the first divergent VI event | Trace the silent MB116 bank 2 case at span 240, then the normal observer and bank 3 controls. [Case 2925](docs/validation/position-cross.md#load-accounting) already accounts for +518 of the +823 difference. Trace backwards from its first load through the phase wait, cache warmth, VI setup and boot exit. Require the same guest results and steps without tracing. Identify the earliest divergence that survives repeated challenges. |
-| 130–195 min | Test one VI mechanism | Keep refresh enabled. Isolate refresh placement from video slot 0, then freeze a quantitative prediction for both the selected result and the historical misses. Include both spans and banks. Preserve byte counts, count dropped requests and compare signed distances on all historical cells. Report every regression. No picking a phase from an answer. |
-| 195–265 min | Add an independent SP phase reference | Design a matched observer outside the resident sequence. Audit emitted words, delay slots and memory traffic. Use the equal-trace pair as a negative control. Freeze predictions for gap 18, gaps 19–22, ACK and assertion separately. Keep handler entry distinct from Cause visibility. |
-| 265–325 min | Explain packaged Count drift | Pair identical model challenges across observer builds. Start with silent wait-first phase 3 trials 33 and 34. Log pre-sample phase, MI.VI and trial order. Preserve the four held misses and test new predictions on fresh inputs. |
-| 325–355 min | Prepare SI discrimination | Check independent decoding of the existing serialized write-only probe at all four bases. Retain base, last beat and exclusive end before and after ACK. Validate unknown status, timeout and guard failures. No live transfers. |
-| 355–415 min | Strengthen RDP readiness | Specify exact complete versus partial boundaries by opcode, including 1, 2 and 22 words, address alignment, frozen and empty states. Remove the redundant readiness clause in the next recertified tree. Freeze a fresh directed panel before seeing results. Keep prior evidence reproducible. |
-| 415–480 min | Review and publish | Require fresh independent kernels on every changed tree, 25 standard edits, directed panels, 336 paired logs, platform regression in both modes and green CI. Update the README, scope, open counts and next goals. Push reviewed changes to main. |
+| 0–30 min | Confirm the baseline | Run `make source-check evidence-check regression-images` in a fresh checkout. Reconstruct the VI comparison and [SP trace collisions](tests/hw_probes/sp_queue.md). Freeze the proposed change, scoring rules and controls before running it. |
+| 30–150 min | Separate refresh from the first VI burst | Keep refresh enabled and total bytes fixed. Start with [case 2925](docs/validation/position-cross.md#load-accounting), which accounts for +518 of the +823 shift. Trace the first divergent service decision back to phase wait and boot. Test one scheduling rule on both spans, both CPU banks, normal and silent observers and all four boot/payload combinations. |
+| 150–245 min | Explain SP interrupt visibility | Compare repeat and swap against phase and offsets. Trace store issue, device service, MI mask and Cause sampling. Design a phase reference outside the resident loop with a matched control. Separate gap 18 from 19–22, assertion from ACK and Cause visibility from handler entry. |
+| 245–315 min | Triage the 80 model differences | Use the [paired log review](tools/timing_candidate/log-review.md) to classify all 40 cold assertion and 40 warm discovery jobs per variant. Trace DP progress with MI.DP and AI consumption at 2259.1 and 2404.3. Separate stale expectations from implementation defects using independent evidence. Leave unexplained cases open. |
+| 315–370 min | Extend an end-to-end proof | Start with a reachable dirty eviction with MI Repeat enabled. Specify expected writeback and final MI mode independently, add a negative control, then attempt one untimed step through `N64::step`. If semantics are uncertain, publish the distinguishing test and retain the exclusion. Preserve all 30 existing cases. |
+| 370–415 min | Check Count drift and future lab readiness | Replay matched challenges on wait-first silent phase 3 trials 33 and 34. Preserve the four held misses. Prepare a separate physical test plan for VI and SP. Keep the serialized SI test queued until the +56 observation can be discriminated safely. |
+| 415–480 min | Verify and publish | Recheck changed console trees with fresh independent kernels, 25 standard edits and relevant directed panels. Run 336 matched jobs and both 4,432-check modes. Preserve historical scores. Publish reviewed changes, open discrepancies and CI results on main. |
 
-Run independent CPU work in parallel. Start long proof replays as soon
-as their inputs are frozen. Use the authorized builder queue within
-its resource limits. Keep one integration owner.
+## What qualifies as progress
+
+* **VI** — Compare against the same parent on each historical visit.
+  Require smaller total absolute interval gaps on both visits, no fewer
+  interval overlaps and no increase in wrong or undecided verdicts.
+  [Removing refresh](docs/validation/position-cross.md#does-the-refresh-result-generalize)
+  reduced the gap for 21/36 pairs but raised wrong verdicts from 396
+  to 502. Keep any historical improvement experimental until an independent
+  physical visit tests a frozen prediction.
+* **SP** — The 38 common misses had empty queues. Two resets shared the
+  same recorded trajectory but differed at three reads. A proposed
+  explanation must identify a new observable that can distinguish them.
+  Do not select an initial phase using the measured answer.
+* **Proofs** — Report new case coverage only after the reference,
+  reachability witness, deliberate defect and both kernels agree.
+  Keep exact RDP command readiness and duplicate-clause cleanup next
+  in the queue. Count newly covered functions separately from stronger
+  guarantees on functions already covered.
+* **Release** — Keep 336/336 baseline jobs passing and compare words
+  separately from step counts. The 80 experimental discrepancies are
+  model expectation differences, not a physical accuracy estimate.
 
 ## Lab boundary
 

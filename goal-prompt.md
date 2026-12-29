@@ -1,14 +1,13 @@
 # Resume N64 validation
 
-/goal Execute goals.md for eight hours on public main. Start offline
-with the four VI boot and observer combinations, especially MB116
-silent bank 2 at span 240. In parallel, design a phase reference for
-the indistinguishable SP pair and investigate the four held Count
-misses. Use subagents and the authorized builder swarm as appropriate.
-Reproduce the current evidence before changing it. Freeze predictions
-before scoring. Keep timing UNPINNED and experimental behavior isolated.
-Do not operate the console without a separately authorized session.
-Never retry the spent SI overlap. Preserve prior results and report
-unresolved counts. Recheck modified proofs in independent kernels,
-run both regression modes and the archived evidence checks, update
-the README and goals, and publish reviewed work on main.
+/goal Execute the eight-hour plan in goals.md on public main. Confirm
+the baseline first. Keep refresh enabled and isolate its placement
+relative to the first VI burst, starting at case 2925. In parallel,
+investigate the SP phase reference, classify the 80 experimental job
+differences and test MI Repeat during dirty eviction. Use subagents
+and the authorized builder swarm as appropriate. Follow the scoring
+and release gates in goals.md. Separate historical fits, fresh model
+tests and independent hardware evidence. Keep timing UNPINNED and
+experimental behavior isolated. Do not operate the console without
+separate authorization or repeat the spent SI overlap. Publish reviewed
+work, updated percentages and unresolved counts on main.
