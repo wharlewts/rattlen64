@@ -15,7 +15,9 @@ import ai
 import ai_queue
 import burst
 import cpu
+import cross
 import edge
+import edges
 import exc
 import fifo
 import fill
@@ -26,11 +28,17 @@ import ip
 import irq
 import join
 import line
+import markdma
+import marker
+import multi
 import phase
 import pi
+import predict
 import regs
+import retained
 import si
 import sp
+import tones
 import vi
 
 BUILD = Path(__file__).resolve().parent / "build"
@@ -65,10 +73,14 @@ REGRESSION = {
 EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in enumerate(words)})
 
 
-PROFILES = (ai, burst, cpu, edge, exc, fifo, fill, fine, fp, gap, ip, irq, join,
-            line, phase, pi, ai_queue, regs, si, sp, vi)
+PROFILES = (
+    ai, ai_queue, burst, cpu, cross, edge, edges, exc, fifo, fill, fine, fp, gap, ip, irq, join,
+    line, markdma, marker, multi, phase, pi, predict, regs, retained, si, sp, tones, vi,
+)
 PLATFORM = ("next_rg", *("next_" + p.__name__.removeprefix("ai_") for p in PROFILES))
 GROUPS.update({"next_" + p.__name__.removeprefix("ai_"): p.GROUP for p in PROFILES})
+SI_PROFILES = {"next_si": si, "next_retained": retained,
+               "next_marker": marker, "next_markdma": markdma}
 for profile in PROFILES:
     EXPECTED.update(profile.EXPECTED)
 
@@ -104,6 +116,14 @@ def check_repeat(index, crc, detail):
 
 
 CHECKPOINTS = {
+    "next_retained": (37,),
+    "next_cross": (61,),
+    "next_multi": (51,),
+    "next_edges": (61,),
+    "next_predict": (49,),
+    "next_tones": (42,),
+    "next_marker": (16,),
+    "next_markdma": (22,),
     "next_phase": (31,),
     "next_queue": (67,),
     "next_irq": (51,),
@@ -170,7 +190,8 @@ def decode(group, nonce, log, warm=False, silent=None, discovery=False, fixture=
         check_prefixes(group, lines, parts[0], blob, silent)
     if discovery:
         for row in rows:
-            prediction = si.predicted(row[1], row[2], row[7], fixture) if group == "next_si" else row[7]
+            prediction = (SI_PROFILES[group].predicted(row[1], row[2], row[7], fixture)
+                          if group in SI_PROFILES else row[7])
             if row[6] != prediction:
                 raise ValueError(f"model disagrees with prediction at {row[1:3]}: {row[6:8]}")
     return int(end[1]), rows
@@ -211,8 +232,8 @@ def decode_block(group, nonce, blob, reset, discovery=False):
 
 
 def run(runner, group, suffix, out, nonce, pipeline=False, images=BUILD, warm=False, discovery=False, fixture=None):
-    if fixture and (group != "next_si" or not warm or not discovery or fixture not in ("pak", "sticky", "both")):
-        raise ValueError("SI fixture requires warm next_si discovery")
+    if fixture and (group not in SI_PROFILES or not warm or not discovery or fixture not in ("pak", "sticky", "both")):
+        raise ValueError("SI fixture requires warm SI discovery")
     name = group + suffix
     rom = (images / (name + ".z64")).read_bytes()
     if rom[:4] != bytes.fromhex("80371240") or len(rom) != 0x101000:
@@ -224,7 +245,7 @@ def run(runner, group, suffix, out, nonce, pipeline=False, images=BUILD, warm=Fa
             f.seek(0x03F00FC0)
             f.write(nonce.to_bytes(8, "big"))
         meta = dict(profile=name, pipeline=pipeline, nonce=f"{nonce:016x}", domain="I_boot", reset="warm" if warm else "cold",
-                    memory_bytes=8 << 20, controllers="neutral channel 0, no Pak" if group == "next_si" else "none",
+                    memory_bytes=8 << 20, controllers="neutral channel 0, no Pak" if group in SI_PROFILES else "none",
                     discovery=discovery, max_steps=LIMIT,
                     runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
                     rom_sha256=hashlib.sha256(rom).hexdigest())

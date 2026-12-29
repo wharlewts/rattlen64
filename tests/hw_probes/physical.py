@@ -10,7 +10,9 @@ import tempfile
 import check_ai
 import check_burst
 import check_cpu
+import check_cross
 import check_edge
+import check_edges
 import check_exc
 import check_fifo
 import check_fill
@@ -21,25 +23,34 @@ import check_ip
 import check_irq
 import check_join
 import check_line
+import check_markdma
+import check_marker
+import check_multi
 import check_phase
 import check_pi
+import check_predict
 import check_queue
 import check_regs
+import check_retained
 import check_rg
 import check_si
 import check_sp
+import check_tones
 import check_vi
-from run import EXPECTED, GROUPS, decode_block
+from run import EXPECTED, GROUPS, SI_PROFILES, decode_block
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "console_loader"))
 import boot_image as boot
 sys.path.pop(0)
 
-CHECKERS = (check_ai, check_burst, check_cpu, check_edge, check_exc, check_fifo,
-            check_fill, check_fine, check_fp, check_gap, check_ip, check_irq,
-            check_join, check_line, check_phase, check_pi, check_queue, check_regs, check_rg, check_si,
-            check_sp, check_vi)
+CHECKERS = (
+    check_ai, check_burst, check_cpu, check_cross, check_edge, check_edges, check_exc,
+    check_fifo, check_fill, check_fine, check_fp, check_gap, check_ip, check_irq, check_join,
+    check_line, check_markdma, check_marker, check_multi, check_phase, check_pi, check_predict,
+    check_queue, check_regs, check_retained, check_rg, check_si, check_sp, check_tones,
+    check_vi,
+)
 CHECKS = {"next_" + c.__name__.removeprefix("check_"): c for c in CHECKERS}
 STAGE1 = "29ffcd7b324acc744137796a26014931d746baac48400e2102bb0a4f95fce429"
 STAGE2 = "b5802637d2b955a634e15ba1eb77a798f74953553032b245f4bb1c5f640a2d7b"
@@ -83,7 +94,7 @@ def package(group, name, build, out, source, discovery):
 
 
 def build_pair(group, reference, license_file, out, discovery=False):
-    if group == "next_si" and not discovery:
+    if group in SI_PROFILES and not discovery:
         raise ValueError("physical controller state requires discovery")
     source = boot.verify_libdragon_source(reference, license_file)
     if source["ipl3_stage1_sha256"] != STAGE1 or source["stage2_prefix_sha256"] != STAGE2:
