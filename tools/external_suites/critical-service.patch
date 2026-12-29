@@ -1,0 +1,16 @@
+diff --git a/tools/nemu64_runner/src/main.rt b/tools/nemu64_runner/src/main.rt
+index 3b157fc..e40fdc0 100644
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -129,5 +129,11 @@ fn main() {
+     let mut rows = 0usize;
+     while steps < max_cycles {
++        // Paired Count diagnostic. Observe the first measured prime after 32 warmups.
++        if config.pipeline_timing && (n64.cpu.pc as u32) == 0x8000_0DC0 && n64.cpu.gpr[8] == 2048 {
++            eprintln!("CQ_SERVICE step={} cycles={} pc={:016X} t0={} phase={} count={} half={}",
++                steps, n64.cycles, n64.cpu.pc, n64.cpu.gpr[8], n64.rdram_service,
++                n64.cop0.count, n64.cop0.count_half);
++        }
+         if trace {
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
