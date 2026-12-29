@@ -1,0 +1,8 @@
+# Both variants initialize NTSC video. The silent build skips checkpoints.
+$(BUILD_DIR)/next_vidark-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_vidark_asm.o \
+        $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen.o $(BUILD_DIR)/next_vidark_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+.PHONY: vidark-images
+vidark-images: $(addprefix $(BUILD_DIR)/,next_vidark.z64 next_vidark.dis next_vidark-silent.z64 next_vidark-silent.dis)
+	$(PYTHON) -B check_vidark.py "$(BUILD_DIR)"

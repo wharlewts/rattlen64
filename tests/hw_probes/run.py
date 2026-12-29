@@ -49,6 +49,7 @@ import retained
 import si
 import sibits
 import siword
+import repeat
 import sled
 import sp
 import tones
@@ -90,7 +91,7 @@ EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in en
 PROFILES = (
     ai, ai_queue, blind, burst, conflict, cpu, cross, edge, edges, exc, fifo, fill, fine, flush,
     fp, gap, ip, irq, join, latch, line, markdma, marker, maskall, multi, nested, offsets,
-    order, paused, phase, pi, post, predict, regs, retained, si, sibits, siword, sled, sp,
+    order, paused, phase, pi, post, predict, regs, retained, si, sibits, siword, repeat, sled, sp,
     tones, vi, zero,
 )
 PLATFORM = ("next_rg", *("next_" + p.__name__.removeprefix("ai_") for p in PROFILES))
@@ -145,6 +146,7 @@ CHECKPOINTS = {
     "next_nested": (52,),
     "next_flush": (25,),
     "next_post": (61,),
+    "next_repeat": (41,),
     "next_sled": (61,),
     "next_blind": (58,),
     "next_sibits": (49,),
