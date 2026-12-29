@@ -278,3 +278,70 @@ output digests. With fresh host nonces, 319 of 320 shared step counts
 changed. A separate 320-job replay on the new runners with the earlier
 nonces reproduced the earlier CSV byte for byte. Those nonces were used
 only for offline replay. The alignment and VI studies stay separate.
+
+## Moving the first Cause read
+
+The [observer control](../../tests/hw_probes/observer_ip2.md) moved
+the pre-store MFC0 Cause four instructions earlier. It preserved the
+store, gap, early sample and destination. The [six captures](hourly-observer.json)
+had valid contexts and controls. Relative to the matched zero-NOP run,
+the first normal and silent passes changed the number of old levels by
+−3 and +2 at gap 18 and by zero at gap 19. Neither gap reached the
+predeclared 12-of-48 shift in both passes. The four later runs are
+diagnostic only. No shift exceeded three observations. Smaller effects
+and an effect from the presence of the observer remain open.
+
+## Acknowledgement after END
+
+The [early-clear test](../../tests/hw_probes/earlyack.md) compared
+an MI clear-DP-interrupt command with a zero mode command while the
+address had reached END. In all [six runs](hourly-earlyack.json),
+both lengths met the guards before and after the write. Both showed
+a later interrupt in the 2,048-iteration sample. No command suppressed
+the later signal in these trials. An intervening pulse between the
+last pre-read and the write would not be visible. Each run had 50
+differences from immediate execution in 125 words. No words varied
+across the six runs. The [new model receipts](hourly-ack.csv) at
+`98cc793` cover all 336 jobs across 49 build pairs and 35 warm pairs.
+All receipts verified.
+
+## Equal nominal span within one reset
+
+The [paired experiment](../../tests/hw_probes/viiso.md) placed both
+configurations in each run, with constant active mode, row stride
+and CPU addresses. A uses the wider window with a smaller X increment.
+B uses the narrower window with a larger increment. The table reports
+same-bank minus other-bank conflict costs at the two settings, then
+their difference. Each entry bounds all combinations across the three
+passes in that observer. The two studies have separate gates and scores.
+
+| Pixels | Observer | CPU placement | A | B | A minus B |
+|---|---|---:|---:|---:|---:|
+| 160 | Normal | 2 | 1,077–1,090 | 552–706 | 371–538 |
+| 160 | Normal | 3 | 1,073–1,094 | 548–556 | 517–546 |
+| 160 | Silent | 2 | 1,048–1,089 | 530–673 | 375–559 |
+| 160 | Silent | 3 | 1,075–1,089 | 668–701 | 374–421 |
+| 240 | Normal | 2 | 4,441–4,552 | 680–863 | 3,578–3,872 |
+| 240 | Normal | 3 | 4,407–4,557 | 782–959 | 3,448–3,775 |
+| 240 | Silent | 2 | 4,397–4,543 | 701–881 | 3,516–3,842 |
+| 240 | Silent | 3 | 4,427–4,537 | 615–883 | 3,544–3,922 |
+
+Every lower bound exceeded +256, including the independent 240-pixel
+transfer test. All [12 captures](hourly-iso.json) passed controls.
+Both studies retained 16 varying fields. The pipeline interactions
+stayed between −60 and +120. Equal nominal source span alone cannot
+predict these measurements. The relative roles of window duration,
+X increment and request timing are unresolved.
+
+## Prespecified time-separated checks
+
+After the four original panels in visits 2, 3 and 4, repeat the
+within-reset gap experiment once per visit (three pairs), using
+the same alternating observer order as that visit. Check for any
+within-reset changes in each direction and gap. Reuse the frozen
+control and held predictions. At visits 2 and 4 also repeat both
+equal-span studies, 240 first and then 160, silent first in each
+pair. Preserve each study separately and require every interaction
+lower bound above +256 under the original controls. A failed gate
+leaves the affected study unresolved. Stop further add-on runs on
+transport or recovery failure. No additional model fitting.

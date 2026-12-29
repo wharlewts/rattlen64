@@ -130,3 +130,44 @@ class Hourly(unittest.TestCase):
             counts = [r["comparison"]["counts"] for r in scores if r["pad"] == pad]
             self.assertEqual(len(counts), 6)
             self.assertEqual([sum(r[k] for r in counts) for k in ("by_gap", "by_target")], errors)
+
+    def test_observer(self):
+        import observer_ip2
+
+        data = json.loads((hourly.DATA / "hourly-observer.json").read_text())
+        self.assertEqual(data["controller_inputs"], "none")
+        images = {m["rom_sha256"]: m["profile"] for m in data["model"]}
+        self.assertEqual(len(images), 2)
+        self.assertEqual(len({(m["rom_sha256"], m["pipeline"]) for m in data["model"]}), 4)
+        for row in data["model"]:
+            self.assertEqual((row["reset"], row["domain"], row["records"]), ("warm", "I_boot", 121))
+            self.assertTrue(0 < row["steps"] <= row["max_steps"] == 50_000_000)
+        with observer_ip2.registered():
+            self.check_block(data["blocks"]["next_observer"], data["outputs"], images)
+            scores = observer_ip2.score(data)
+        self.assertEqual(data["scores"], json.loads(json.dumps(scores)))
+        self.assertFalse(scores["advance"])
+        self.assertTrue(all(r["valid"] for r in scores["rows"]))
+
+    def test_early_ack(self):
+        import earlyack
+
+        with (hourly.DATA / "hourly-ack.csv").open() as stream:
+            self.images = list(csv.DictReader(stream))
+        self.assertEqual(len({r["sha256"] for r in self.images}), 168)
+        self.assertEqual(sum(int(r["records"]) for r in self.images if r["build"] == "build"), 4432 * 2)
+        for r in self.images:
+            self.assertEqual(digest(campaign.model(r["profile"].removesuffix("-silent"))), r["words_sha256"])
+            for mode in ("default", "pipeline"):
+                self.assertTrue(0 < int(r[mode + "_steps"]) <= 50_000_000)
+        data = self.evidence("earlyack")
+        block = data["blocks"]["early:earlyack"]
+        self.assertEqual([r["unresolved"] for r in block["runs"]], [50]*6)
+        self.assertEqual(block["varying"], [])
+        for words in hourly.post.read_block(data, block):
+            result = earlyack.diagnose(words)
+            self.assertTrue(result["recovered"] and result["bracketed"])
+            for key in ("short", "reserved"):
+                self.assertTrue(result[key]["eligible"] and result[key]["later_irq"])
+            for w in result["windows"].values():
+                self.assertEqual(w["first_later"], "after2048")

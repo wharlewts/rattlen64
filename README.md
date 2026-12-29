@@ -16,6 +16,13 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Latest hardware results
 
+Two hardware results constrain the next model changes. The display
+processor [reached the end address before its interrupt](docs/validation/hourly.md#terminal-synchronization)
+in all 24 short-list trials. With video active, [two configurations
+with the same nominal source span](docs/validation/hourly.md#equal-nominal-span-within-one-reset)
+produced different cache conflict costs at both 160 and 240 pixels.
+The processor and video timings remain UNPINNED.
+
 The [four-hour follow-up](docs/validation/hourly.md) found changing
 Cause.IP2 reads **within a single warm reset** in five of six runs.
 When gap and caller position predicted different results, 187 of 190
@@ -48,7 +55,7 @@ or read the [architecture references](docs/validation/architecture-sources.md).
 
 ## Run the platform regression
 
-Use `make regression` to run **4,307 checks across 48 paired probes** in
+Use `make regression` to run **4,432 checks across 49 paired probes** in
 both default and pipeline timing modes. The probes cover CPU and floating
 point operations, caches, DMA, interrupts, RSP, DP, video, audio and
 controllers. They build from source without external cartridge data.

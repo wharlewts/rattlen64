@@ -100,8 +100,8 @@ source-check:
 
 PLATFORM_GROUPS := paused zero maskall order latch siword conflict sibits blind repeat swap progress terminal earlyack sled post flush nested offsets markdma marker tones predict edges multi cross retained phase queue irq line fine fifo exc burst fill gap pi ai cpu regs ip rg fp sp vi edge join si
 regression-images:
-	$(MAKE) -C tests/hw_probes vibank-images vimid-images $(foreach g,$(PLATFORM_GROUPS),$(foreach ext,dis z64,build/next_$(g).$(ext) build/next_$(g)-silent.$(ext)))
-	@for name in $(PLATFORM_GROUPS); do python3 -B tests/hw_probes/check_$$name.py || exit 1; done
+	$(MAKE) -C tests/hw_probes vibank-images vimid-images vidark-images viwidth-images viscale-images viiso-images align-images $(foreach g,observer $(PLATFORM_GROUPS),$(foreach ext,dis z64,build/next_$(g).$(ext) build/next_$(g)-silent.$(ext)))
+	@for name in observer $(PLATFORM_GROUPS); do python3 -B tests/hw_probes/check_$$name.py || exit 1; done
 	python3 -B tests/hw_probes/negative_controls.py
 	python3 -B -m unittest discover -s tests/hw_probes
 
