@@ -108,6 +108,12 @@ The conditions can be met. [`tools/lw_sw_witness`](../../tools/lw_sw_witness/src
 state for each case, checks the conditions and compares the result with literal values. That is a test of
 four states and not a proof.
 
+### Checks
+
+The crates of commit `39cdc12` were rebuilt with an empty proof cache. Both `antt-core` kernels accept all 8,887 modules
+([report](lw-sw-replay.json)). The proof fails for each of 14 deliberate LW and SW bugs, run on `88ccf7a`
+([list](../../tools/proof_mutation/README.md)). `39cdc12` changes no executable code and only adds to those contracts.
+
 ### What the proof rests on
 
 - The Rattle compiler, the standard library contracts and the two proof kernels.
