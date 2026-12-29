@@ -78,6 +78,15 @@ impl MiRegs {
         ensures { ¬(bit_and offset 15 ≡ 0) → self.new.mode ≡ self.old.mode }
         ensures { ¬(bit_and offset 15 ≡ 12) → self.new.mask ≡ self.old.mask }
         ensures { bit_and offset 15 ≡ 0 → bit_and val 0x800 ≡ 0 → self.new.intr ≡ self.old.intr }
+        ensures { bit_and offset 15 ≡ 0 → val ≡ 0x80 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FF7F }
+        ensures { bit_and offset 15 ≡ 0 → val ≡ 0x200 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FEFF }
+        ensures { bit_and offset 15 ≡ 0 → val ≡ 0x400 → self.new.mode ≡ bit_or self.old.mode 0x100 }
+        ensures {
+            bit_and offset 15 ≡ 0 → bit_and val 0x180 ≡ 0x100 →
+            bit_and val 512 ≡ 0 → bit_and val 1024 ≡ 0 →
+            bit_and val 4096 ≡ 0 → bit_and val 8192 ≡ 0 →
+            self.new.mode ≡ bit_or (bit_or (bit_and self.old.mode 0xFFFF_FF00) 0x80) (bit_and val 0x7F)
+        }
         ensures { bit_and offset 15 ≡ 0 → val ≡ 0x180 → self.new.mode ≡ self.old.mode }
         ensures { bit_and offset 15 ≡ 0 → val ≡ 0x1000 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FDFF }
         ensures { bit_and offset 15 ≡ 0 → val ≡ 0x2000 → self.new.mode ≡ bit_or self.old.mode 512 }
@@ -112,6 +121,15 @@ impl MiRegs {
         ensures { ¬(bit_and val 0x800 ≡ 0) → self.new.intr ≡ bit_and self.old.intr 0xFFFF_FFDF }
         ensures { self.new.version ≡ self.old.version }
         ensures { self.new.mask ≡ self.old.mask }
+        ensures { val ≡ 0x80 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FF7F }
+        ensures { val ≡ 0x200 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FEFF }
+        ensures { val ≡ 0x400 → self.new.mode ≡ bit_or self.old.mode 0x100 }
+        ensures {
+            bit_and val 0x180 ≡ 0x100 →
+            bit_and val 512 ≡ 0 → bit_and val 1024 ≡ 0 →
+            bit_and val 4096 ≡ 0 → bit_and val 8192 ≡ 0 →
+            self.new.mode ≡ bit_or (bit_or (bit_and self.old.mode 0xFFFF_FF00) 0x80) (bit_and val 0x7F)
+        }
         ensures { val ≡ 0x180 → self.new.mode ≡ self.old.mode }
         ensures { val ≡ 0x1000 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FDFF }
         ensures { val ≡ 0x2000 → self.new.mode ≡ bit_or self.old.mode 512 }
