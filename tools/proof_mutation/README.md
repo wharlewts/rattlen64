@@ -175,3 +175,26 @@ Source: commit `88ccf7a`. Both unmodified control runs prove, and the proof fail
 
 The proof can fail in a contract below `step`, because each function on the path has its own contract. In `sw-dropped`,
 one of the errors is a proof script that names the removed call. Another goal in the same run fails without that.
+
+## Deliberate instruction fetch bugs
+
+`fetch-mutants.json` has 11 hand-written bugs for the I-cache theorems. Source: the crates of commit `8a05297`. Both unmodified control runs prove,
+and the proof fails for all 11 bugs.
+
+A failed proof does not show that a theorem is false, because a proof script can also break on a changed name.
+`tools/lw_sw_witness/run_mutants.py` answers that. It runs 16 concrete states that meet the preconditions. For each of these 11 bugs and
+the 14 LW and SW bugs above, at least one state gives a wrong result. The unmodified code passes all 16.
+
+| Bug | Place | Proof | States with a wrong result |
+|---|---|---|---:|
+| The fetch returns the other word of a doubleword | cache/src/icache.rt:135 | killed | 12 |
+| A line with the wrong tag counts as a hit | cache/src/icache.rt:128 | killed | 4 |
+| An invalid line counts as a hit | cache/src/icache.rt:128 | killed | 4 |
+| A hit on a stale line is refilled from RDRAM | cache/src/icache.rt:128 | killed | 4 |
+| The fetch swaps two byte lanes | cache/src/icache.rt:140 | killed | 12 |
+| The fill reads the neighbouring line | cache/src/icache.rt:36 | killed | 8 |
+| The fill swaps the words of each doubleword | cache/src/icache.rt:39 | killed | 8 |
+| The filled line is not marked valid | cache/src/icache.rt:42 | killed | 8 |
+| The filled line gets the wrong tag | cache/src/icache.rt:43 | killed | 8 |
+| A cached fetch reads RDRAM | n64/src/lib.rt:977 | killed | 12 |
+| The fetch uses the neighbouring index | n64/src/lib.rt:981 | killed | 12 |
