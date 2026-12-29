@@ -368,3 +368,9 @@ including INFO and READ. Record all four prior fixture predictions
 without tuning to the replies. The controller is left untouched.
 Report observed accessory responses separately from assumptions about
 physical attachment. This warm sequence cannot identify power-on state.
+
+The follow-up register-only controls use the current `next_siword`
+pair, then `next_sibits`, three warm pairs each after the retained
+test. Neither initiates DMA. Predict low-two-bit masking on every
+address and unchanged bit 3 at the status observations. Even a clean
+result leaves a transient between observations untested.
