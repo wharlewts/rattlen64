@@ -1,0 +1,216 @@
+{
+  "panel_sha256": "4fa2630d0de9c8dfd450053a86cf904ec216aaf7eba33282444bf8477890ea6b",
+  "crates_sha256": "bbf5e9833d487b22ceefd51fd35a2c8a70ab9dbc19201df5ea3c9628db42ef23",
+  "mutants": [
+    {
+      "id": "rdp-T01",
+      "crate": "rdp",
+      "file": "rdp/src/opcodes.rt",
+      "function": "cmd_word_len_0x0",
+      "line": 59,
+      "before": "        0x09 => 6,\n",
+      "after": "        0x09 => 4,\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T02",
+      "crate": "rdp",
+      "file": "rdp/src/opcodes.rt",
+      "function": "cmd_word_len_0x0",
+      "line": 64,
+      "before": "        0x0E => 20,\n",
+      "after": "        0x0E => 12,\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T03",
+      "crate": "rdp",
+      "file": "rdp/src/opcodes.rt",
+      "function": "cmd_word_len_0x2",
+      "line": 80,
+      "before": "        0x05 => 2,\n",
+      "after": "        0x05 => 1,\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T04",
+      "crate": "rdp",
+      "file": "rdp/src/opcodes.rt",
+      "function": "cmd_word_len",
+      "line": 109,
+      "before": "    let code = op & 0x3F;\n",
+      "after": "    let code = op & 0x1F;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T05",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "step_one_cmd",
+      "line": 297,
+      "before": "    if avail_words < need_words {\n",
+      "after": "    if avail_words <= need_words {\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T06",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "step_one_cmd",
+      "line": 308,
+      "before": "    let need_bytes = need_words * 8;\n",
+      "after": "    let need_bytes = need_words * 4;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T07",
+      "crate": "rdp",
+      "file": "rdp/src/mmio.rt",
+      "function": "write_dpc_status",
+      "line": 207,
+      "before": "    if (val & DPC_SET_XBUS_DMEM_DMA) != 0 && (val & DPC_CLR_XBUS_DMEM_DMA) == 0 {\n",
+      "after": "    if (val & DPC_SET_XBUS_DMEM_DMA) != 0 && (val & DPC_CLR_FREEZE) == 0 {\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T08",
+      "crate": "rdp",
+      "file": "rdp/src/mmio.rt",
+      "function": "write_dpc_status",
+      "line": 216,
+      "before": "    if (val & DPC_SET_FREEZE) != 0 && (val & DPC_CLR_FREEZE) == 0 { rdp.freeze = true; }\n",
+      "after": "    if (val & DPC_SET_FREEZE) != 0 && (val & DPC_CLR_FLUSH) == 0 { rdp.freeze = true; }\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T09",
+      "crate": "rdp",
+      "file": "rdp/src/mmio.rt",
+      "function": "write_dpc_status",
+      "line": 218,
+      "before": "    if (val & DPC_SET_FLUSH) != 0 && (val & DPC_CLR_FLUSH) == 0 { rdp.flush = true; }\n",
+      "after": "    if (val & DPC_SET_FLUSH) != 0 && (val & DPC_CLR_XBUS_DMEM_DMA) == 0 { rdp.flush = true; }\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T10",
+      "crate": "rdp",
+      "file": "rdp/src/mmio.rt",
+      "function": "write_dpc_status",
+      "line": 220,
+      "before": "        rdp.tmem = 0;\n",
+      "after": "        rdp.tmem = 0; rdp.pipebusy = 0;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T11",
+      "crate": "rdp",
+      "file": "rdp/src/mmio.rt",
+      "function": "write_dpc_status",
+      "line": 224,
+      "before": "        rdp.pipebusy = 0;\n",
+      "after": "        rdp.pipebusy = 0; rdp.bufbusy = 0;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T12",
+      "crate": "rdp",
+      "file": "rdp/src/mmio.rt",
+      "function": "write_dpc_status",
+      "line": 228,
+      "before": "        rdp.bufbusy = 0;\n",
+      "after": "        rdp.bufbusy = 0; rdp.clock = 0;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T13",
+      "crate": "rdp",
+      "file": "rdp/src/mmio.rt",
+      "function": "write_dpc_status",
+      "line": 232,
+      "before": "        rdp.clock = 0;\n",
+      "after": "        rdp.clock = 0; rdp.tmem = 0;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T14",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "step_one_cmd",
+      "line": 310,
+      "before": "    rdp.clock = rdp.clock.wrapping_add(need_words) & DPC_CTR_MASK;\n",
+      "after": "    rdp.clock = rdp.clock.wrapping_add(need_words);\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T15",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "step_one_cmd",
+      "line": 310,
+      "before": "    rdp.clock = rdp.clock.wrapping_add(need_words) & DPC_CTR_MASK;\n",
+      "after": "    rdp.clock = rdp.clock.wrapping_add(1) & DPC_CTR_MASK;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T16",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "step_one_cmd",
+      "line": 311,
+      "before": "    rdp.commands_executed = rdp.commands_executed.wrapping_add(1);\n",
+      "after": "    rdp.commands_executed = if rdp.commands_executed == 0xFFFF_FFFF_FFFF_FFFF { rdp.commands_executed } else { rdp.commands_executed.wrapping_add(1) };\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T17",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "exec_sync_full",
+      "line": 146,
+      "before": "    rdp.sync_full_count = rdp.sync_full_count.wrapping_add(1);\n",
+      "after": "    rdp.sync_full_count = rdp.sync_full_count.wrapping_add(1) & 0xFFFF_FFFF;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T18",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "exec_sync_full",
+      "line": 141,
+      "before": "    rdp.pipebusy = 0;\n",
+      "after": "    rdp.pipebusy = 0; rdp.tmem = 0;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T19",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "exec_sync_full",
+      "line": 143,
+      "before": "    rdp.bufbusy = 0;\n",
+      "after": "    rdp.bufbusy = 0; rdp.clock = 0;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T20",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "step_one_cmd",
+      "line": 306,
+      "before": "        return STEP_PARTIAL;\n",
+      "after": "        rdp.clock = 0; return STEP_PARTIAL;\n",
+      "annotated": true
+    },
+    {
+      "id": "rdp-T21",
+      "crate": "rdp",
+      "file": "rdp/src/cmd.rt",
+      "function": "step_one_cmd",
+      "line": 286,
+      "before": "    if rdp.freeze {\n",
+      "after": "    if rdp.freeze { rdp.sync_full_irq = false;\n",
+      "annotated": true
+    }
+  ]
+}

@@ -11,7 +11,8 @@ from frame_panel import plan, mutate
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools/verify_cleanroom"))
-from replay_core import tree_digest, AXIOMS, CRATES, STEP_LIMIT
+from check_dashboard import validate, validate_modules
+from proof_jobs import write_inventory
 
 
 def require(ok, why):
@@ -21,16 +22,11 @@ def require(ok, why):
 
 def check(tree, doc, lane):
     replay = doc["replay"]
-    require(tree_digest(tree) == replay["crates_sha256"], "source changed")
-    require(replay["checked"] == sum(replay["modules"].values())
-            and replay["kernels"] == ["new", "proved"]
-            and replay["step_limit"] == STEP_LIMIT and set(replay["crates"]) == set(CRATES)
-            and set(replay["allowed_axioms"]) == set(AXIOMS), "different proof scope")
-    summary = doc["audit_summary"]
-    require(summary["overall_passed"] and summary["hygiene_violations"] == 0
-            and summary["crates_proved"] == summary["crates_audited"] == 12
-            and summary["mutants_killed"] == summary["mutants_total"] == len(set(doc["standard"])) == 25,
-            "invalid standard audit")
+    with tempfile.TemporaryDirectory() as tmp:
+        inventory = write_inventory(tree, Path(tmp))
+    validate(dict(replay=replay, inventory=inventory, audit=doc["audit_summary"],
+                  rejected=doc["standard"]), inventory)
+    validate_modules(replay)
     proposed = plan(tree)
     require(proposed == doc["plan"], "different directed edits")
     results = mutate.checked_results(proposed, map(json.dumps, doc["results"]))

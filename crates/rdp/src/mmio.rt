@@ -140,6 +140,10 @@ fn arm_active_flags(rdp: &mut Rdp)
     ensures { rdp.new.end_valid ≡ rdp.old.end_valid }
     ensures { rdp.new.end ≡ rdp.old.end }
     ensures { rdp.new.current ≡ rdp.old.current }
+    ensures { rdp.new.tmem ≡ rdp.old.tmem × rdp.new.tmem_busy ≡ rdp.old.tmem_busy }
+    ensures { rdp.new.clock ≡ rdp.old.clock }
+    ensures { 0 < rdp.old.bufbusy → rdp.new.bufbusy ≡ rdp.old.bufbusy }
+    ensures { 0 < rdp.old.pipebusy → rdp.new.pipebusy ≡ rdp.old.pipebusy }
 {
     rdp.start_gclk = true;
     rdp.dma_busy = true;
@@ -200,6 +204,18 @@ pub fn write_dpc_status(rdp: &mut Rdp, val: u32)
     ensures { bit_and val 16 ≡ 0 → bit_and val 32 ≡ 0 → rdp.new.flush ≡ rdp.old.flush }
     ensures { ¬(bit_and val 16 ≡ 0) → ¬(bit_and val 32 ≡ 0) → rdp.new.flush ≡ rdp.old.flush }
     ensures { rdp.new.current ≡ rdp.old.current }
+    ensures { bit_and val 4 ≡ 4 → bit_and val 8 ≡ 0 → rdp.old.end_valid ≡ true → rdp.new.dma_busy ≡ true }
+    ensures { bit_and val 4 ≡ 4 → bit_and val 8 ≡ 0 → (rdp.old.current / 8) % 2097152 < (rdp.old.end / 8) % 2097152 → rdp.new.dma_busy ≡ true }
+    ensures { ¬(bit_and val 64 ≡ 0) → rdp.new.tmem ≡ 0 × rdp.new.tmem_busy ≡ false }
+    ensures { ¬(bit_and val 128 ≡ 0) → rdp.new.pipebusy ≡ 0 × rdp.new.pipe_busy ≡ false }
+    ensures { ¬(bit_and val 256 ≡ 0) → rdp.new.bufbusy ≡ 0 × rdp.new.cmd_busy ≡ false }
+    ensures { ¬(bit_and val 512 ≡ 0) → rdp.new.clock ≡ 0 }
+    ensures { bit_and val 64 ≡ 0 → rdp.new.tmem ≡ rdp.old.tmem × rdp.new.tmem_busy ≡ rdp.old.tmem_busy }
+    ensures { bit_and val 512 ≡ 0 → rdp.new.clock ≡ rdp.old.clock }
+    ensures { bit_and val 128 ≡ 0 → 0 < rdp.old.pipebusy → rdp.new.pipebusy ≡ rdp.old.pipebusy }
+    ensures { bit_and val 256 ≡ 0 → 0 < rdp.old.bufbusy → rdp.new.bufbusy ≡ rdp.old.bufbusy }
+    ensures { bit_and val 128 ≡ 0 → bit_and val 4 ≡ 0 → rdp.new.pipebusy ≡ rdp.old.pipebusy × rdp.new.pipe_busy ≡ rdp.old.pipe_busy }
+    ensures { bit_and val 256 ≡ 0 → bit_and val 4 ≡ 0 → rdp.new.bufbusy ≡ rdp.old.bufbusy × rdp.new.cmd_busy ≡ rdp.old.cmd_busy }
 {
     if (val & DPC_CLR_XBUS_DMEM_DMA) != 0 && (val & DPC_SET_XBUS_DMEM_DMA) == 0 {
         rdp.xbus_dmem_dma = false;

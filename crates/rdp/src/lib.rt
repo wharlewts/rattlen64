@@ -161,6 +161,7 @@ impl Rdp {
         ensures { result.pipe_busy ≡ false × result.tmem_busy ≡ false }
         ensures { result.sync_full_irq ≡ false }
         ensures { result.sync_full_count ≡ 0 }
+        ensures { result.scissor_set ≡ false × result.scissor_field ≡ false × result.scissor_odd ≡ false }
     {
         Rdp {
             start: 0, end: 0, current: 0,

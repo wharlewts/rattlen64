@@ -33,7 +33,7 @@ SMOKE_TOOLS := \
 .PHONY: help doctor check prove status recheck smoke audit runner-tests pipeline-test
 
 help:
-	@echo "Targets: doctor | check | prove | status | recheck | smoke | audit | runner-tests | pipeline-test | regression-images | regression | source-check"
+	@echo "Targets: doctor | check | prove | status | recheck | smoke | audit | runner-tests | pipeline-test | regression-images | regression | source-check | evidence-check"
 
 doctor:
 	@rattle --version
@@ -109,3 +109,13 @@ regression: regression-images
 	cd tools/nemu64_runner && cargo-rattle build --release
 	python3 -B tests/hw_probes/run.py --platform --runner tools/nemu64_runner/target/release/nemu64_runner
 	python3 -B tests/hw_probes/run.py --platform --runner tools/nemu64_runner/target/release/nemu64_runner --pipeline
+
+# Offline consistency only. Independent proof replay is a separate release gate.
+.PHONY: evidence-check
+evidence-check:
+	cd tools/verify_cleanroom && python3 -B -m unittest test_dashboard
+	python3 -B tools/verify_cleanroom/check_recorded.py
+	python3 -B tools/timing_candidate/check_evidence.py
+	python3 -B -m unittest discover -s tools/proof_mutation
+	python3 -B -m unittest discover -s tools/timing_candidate
+	cd tools/timing_candidate/slot_trace && python3 -B -m unittest test_slot_trace

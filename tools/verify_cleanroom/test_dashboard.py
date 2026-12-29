@@ -3,10 +3,26 @@ import json
 import unittest
 from pathlib import Path
 
-from check_dashboard import ROOT, validate
+from check_dashboard import ROOT, validate, validate_modules
 
 
 class DashboardTests(unittest.TestCase):
+    def test_current_kernel_inventory(self):
+        report = json.loads((ROOT.parent/'docs/validation/console-audit.json').read_bytes())
+        replay = report['replay']
+        validate_modules(replay)
+        with self.assertRaises(ValueError):
+            validate_modules(dict(replay, checked=replay['checked'] + 1))
+        for value in (None, True, 0, -1, 1.0):
+            modules = dict(replay['modules'])
+            name = 'rattlen64_n64.typing.cache'
+            if value is None:
+                modules['unknown'] = modules.pop(name)
+            else:
+                modules[name] = value
+            with self.assertRaises(ValueError):
+                validate_modules(dict(replay, modules=modules, checked=sum(modules.values())))
+
     def test_negative_controls(self):
         path = ROOT.parent/'docs/validation/window46.json'
         report = json.loads(path.read_text())

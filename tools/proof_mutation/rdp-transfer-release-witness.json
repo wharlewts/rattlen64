@@ -1,0 +1,98 @@
+{
+  "panel_sha256": "4fa2630d0de9c8dfd450053a86cf904ec216aaf7eba33282444bf8477890ea6b",
+  "crates_sha256": "bbf5e9833d487b22ceefd51fd35a2c8a70ab9dbc19201df5ea3c9628db42ef23",
+  "witness_sha256": "4807ca6eae1ac1129de3f7bdedb4b450234eab8f3ea78b7b37d068d385d496e6",
+  "base": {
+    "nop": 1,
+    "tri-z": 6,
+    "tri-st": 20,
+    "rect-flip": 2,
+    "rect-alias": 2,
+    "xbus": 0,
+    "freeze": 0,
+    "flush": 0,
+    "keep-pipe": 3,
+    "keep-buf": 5,
+    "keep-clock": 7,
+    "keep-tmem": 9,
+    "no-write": 19,
+    "exact": 1,
+    "advance": 16,
+    "wrap24": 1,
+    "wrap64": 0,
+    "partial-clock": 17,
+    "frozen-irq": 1,
+    "sync-wide": 4294967296,
+    "sync-tmem": 11,
+    "sync-clock": 13,
+    "sync-irq": 1
+  },
+  "changes": {
+    "rdp-T01": {
+      "tri-z": 4
+    },
+    "rdp-T02": {
+      "tri-st": 12
+    },
+    "rdp-T03": {
+      "rect-flip": 1
+    },
+    "rdp-T04": {
+      "rect-flip": 1,
+      "rect-alias": 1,
+      "advance": 8,
+      "wrap24": 0
+    },
+    "rdp-T05": {
+      "exact": 2
+    },
+    "rdp-T06": {
+      "advance": 8
+    },
+    "rdp-T07": {
+      "xbus": 1
+    },
+    "rdp-T08": {
+      "freeze": 1
+    },
+    "rdp-T09": {
+      "flush": 1
+    },
+    "rdp-T10": {
+      "keep-pipe": 0
+    },
+    "rdp-T11": {
+      "keep-buf": 0
+    },
+    "rdp-T12": {
+      "keep-clock": 0
+    },
+    "rdp-T13": {
+      "keep-tmem": 0
+    },
+    "rdp-T14": {
+      "wrap24": 16777217
+    },
+    "rdp-T15": {
+      "wrap24": 0
+    },
+    "rdp-T16": {
+      "wrap64": 18446744073709551615
+    },
+    "rdp-T17": {
+      "sync-wide": 0
+    },
+    "rdp-T18": {
+      "sync-tmem": 0
+    },
+    "rdp-T19": {
+      "sync-clock": 0
+    },
+    "rdp-T20": {
+      "partial-clock": 0
+    },
+    "rdp-T21": {
+      "frozen-irq": 0
+    }
+  }
+}

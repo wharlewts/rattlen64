@@ -7,8 +7,7 @@ sys.path.insert(0, str(ROOT / 'tools/proof_mutation'))
 from mutate import digest
 
 
-def plan():
-    crates = ROOT / 'crates'
+def plan(crates=ROOT / 'crates'):
     mutations = []
     for group in ('lw-sw', 'fetch'):
         path = ROOT / 'tools/proof_mutation' / (group + '-mutants.json')

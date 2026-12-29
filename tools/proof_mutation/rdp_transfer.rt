@@ -1,0 +1,94 @@
+//! RDP transfer witnesses. I_synthetic, no ROM, controllers or timing claims.
+//! https://n64brew.dev/wiki/Reality_Display_Processor
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_rdp::{Rdp, cmd_word_len, exec_sync_full, write_dpc_status};
+
+fn lengths() {
+    println!("probe-nop {}", cmd_word_len(0));
+    println!("probe-tri-z {}", cmd_word_len(0x09));
+    println!("probe-tri-st {}", cmd_word_len(0x0E));
+    println!("probe-rect-flip {}", cmd_word_len(0x25));
+    println!("probe-rect-alias {}", cmd_word_len(0xE4));
+}
+
+fn status(bits: u32) -> Rdp {
+    let mut r = Rdp::new();
+    r.clock = 7;
+    r.pipebusy = 3;
+    r.bufbusy = 5;
+    r.tmem = 9;
+    r.sync_tile_count = 19;
+    write_dpc_status(&mut r, bits);
+    r
+}
+
+fn clears() {
+    let a = status(3);
+    let b = status(12);
+    let c = status(48);
+    println!("probe-xbus {}", a.xbus_dmem_dma as u32);
+    println!("probe-freeze {}", b.freeze as u32);
+    println!("probe-flush {}", c.flush as u32);
+    let t = status(64);
+    let p = status(128);
+    let m = status(256);
+    let k = status(512);
+    println!("probe-keep-pipe {}", t.pipebusy);
+    println!("probe-keep-buf {}", p.bufbusy);
+    println!("probe-keep-clock {}", m.clock);
+    println!("probe-keep-tmem {}", k.tmem);
+    let untouched = status(0);
+    println!("probe-no-write {}", untouched.sync_tile_count);
+}
+
+fn steps() {
+    let mut bytes = [0u8; 32];
+    let mut exact = Rdp::new();
+    exact.end = 8;
+    let result = exact.step_one_cmd(&bytes, &bytes);
+    println!("probe-exact {}", result as u32);
+
+    bytes[0] = 0x24;
+    let mut r = Rdp::new();
+    r.end = 24;
+    r.clock = 0x00FF_FFFF;
+    r.commands_executed = 0xFFFF_FFFF_FFFF_FFFF;
+    let _ = r.step_one_cmd(&bytes, &bytes);
+    println!("probe-advance {}", r.current);
+    println!("probe-wrap24 {}", r.clock);
+    println!("probe-wrap64 {}", r.commands_executed);
+
+    bytes[0] = 0x08;
+    let mut partial = Rdp::new();
+    partial.clock = 17;
+    partial.end = 8;
+    let _ = partial.step_one_cmd(&bytes, &bytes);
+    println!("probe-partial-clock {}", partial.clock);
+    let mut frozen = Rdp::new();
+    frozen.end = 8;
+    frozen.freeze = true;
+    frozen.sync_full_irq = true;
+    let _ = frozen.step_one_cmd(&bytes, &bytes);
+    println!("probe-frozen-irq {}", frozen.sync_full_irq as u32);
+}
+
+fn sync() {
+    let mut r = Rdp::new();
+    r.sync_full_count = 0xFFFF_FFFF;
+    r.tmem = 11;
+    r.clock = 13;
+    exec_sync_full(&mut r);
+    println!("probe-sync-wide {}", r.sync_full_count);
+    println!("probe-sync-tmem {}", r.tmem);
+    println!("probe-sync-clock {}", r.clock);
+    println!("probe-sync-irq {}", r.sync_full_irq as u32);
+}
+
+fn main() {
+    lengths();
+    clears();
+    steps();
+    sync();
+}

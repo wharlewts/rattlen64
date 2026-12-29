@@ -6,9 +6,11 @@ from pathlib import Path
 from types import SimpleNamespace
 import sys
 import unittest
+from tempfile import TemporaryDirectory
 
 from audit_proofs import CRATES
-from check_dashboard import check
+from check_dashboard import check, validate, validate_modules
+from proof_jobs import write_inventory
 from cache_mutations import ALL
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +21,7 @@ sys.path[:0] = [str(MUT), str(WIT), str(ROOT / 'tools/external_suites'), str(ROO
 import mutate
 import n64_replay
 import proof_plan
+import rdp_contracts
 import run_clean_miss
 import run_clean_store
 import run_dirty_load
@@ -68,7 +71,16 @@ def check_fixtures(tree):
 def check_sample():
     sample = read(MUT/'fetch-rerun-mutants.json')
     rows = mutate.checked_results(sample, (MUT/'pinned-release.jsonl').read_text().splitlines())
-    manual = proof_plan.plan()
+    # The native N64 witnesses predate the RDP contract revisions.
+    # Reconstruct their exact source and check both mutation and proof digests.
+    with TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        rdp_contracts.verify(ROOT/'crates', out)
+        initial = read(DATA/'rdp-initial-audit.json')
+        validate(initial, write_inventory(out/'candidate', out))
+        validate_modules(initial['replay'])
+        manual = proof_plan.plan(out/'release')
+        require(manual['mutants'] == proof_plan.plan()['mutants'], 'changed deliberate edits')
     jobs = mutate.checked_results(manual, (MUT/'bugs-release.jsonl').read_text().splitlines())
     for results in (rows, jobs):
         for key in ('base-n64', 'base-history'):

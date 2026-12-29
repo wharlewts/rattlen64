@@ -6,7 +6,7 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes.** All 12 console crates proved, both kernels checked 8,948 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked 8,965 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
@@ -16,9 +16,21 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Current checkpoint
 
+We added **45 distinct RDP postconditions** without changing executable
+code. The source contains 46 added clauses because one repeats a
+partial-command condition already on `step_one_cmd`.
+The [first revision](tools/proof_mutation/rdp_transfer.md) caught all
+19 surviving executable edits from the earlier panel. On a new directed
+test it caught **15/21** before review. The follow-up caught all 21
+after targeting the six gaps. Three earlier edits remain invalid.
+The extra guarantees strengthen functions that already had contracts.
+Coverage therefore stays at 428/791 functions (54.1%). The release
+[replayed all 336 jobs](tools/timing_candidate/proofs.md#replay-after-strengthening-the-rdp-contracts)
+with byte-identical logs.
+
 The [experimental timing patch](tools/timing_candidate/README.md)
 now passes the aligned-load proof. Both timing variants passed all
-12 crates and 8,983 modules per independent kernel. A
+12 crates and 9,000 modules per independent kernel. A
 [load-data guarantee](tools/timing_candidate/proofs.md) caught a
 one-bit COP2 error and raised directed rejections from 10/11 to
 11/11. Both variants remain
@@ -29,17 +41,28 @@ matched 2,414 of 2,544 words with one frozen phase, including all
 The [read-order comparison](tools/timing_candidate/read-order.md)
 traced 104 extra misses to overlapping MMIO service and posted-write
 retirement. All 16 variants missed the same 38 SP observations
-at gaps 19 through 22 across three clock phases. The [paired probe](tests/hw_probes/drain_ip2.md) can
-distinguish the models using Count. The [serialized SI probe](tests/hw_probes/advance.md)
-can test address progression without overlapping requests. Both are
-offline experiments awaiting hardware validation.
+at gaps 19 through 22 across three clock phases. In two warm resets,
+[the same recorded model trace](tests/hw_probes/sp_queue.md) across
+120 trials corresponded to different physical IP2 values at three reads.
+The model queue was empty at all 38 shared misses. A physical phase
+reference is still missing.
+
+The [packaged Count probe](tests/hw_probes/drain_qualification.md)
+missed 4 of 264 held-out primary contrasts in the model. The
+[serialized SI test](tests/hw_probes/advance_qualification.md)
+kept the base address in all eight model runs. The earlier physical
+readback of base + 56 is unexplained. Both probes are offline.
+
 
 [VI window tests](tests/hw_probes/geometry_replay.md#horizontal-window-diagnostics)
 show why the direction of a timing change is insufficient. Limiting
 requests by visible width matched all eight directions in each warm
 visit. Every predicted interaction still fell outside its measured
-range, too high at 160 pixels and too low at 240. Timing remains
-UNPINNED. See the
+range, too high at 160 pixels and too low at 240. In a separate
+[window position test](docs/validation/position-cross.md), one
+prediction failed twice with the packaged loader and observer together.
+Changing either alone preserved 120/120 model predictions. All 144
+position cells await silicon measurements. Timing remains UNPINNED. See the
 [handoff review](docs/validation/tandem-review.md) and [work plan](goals.md).
 
 ## Latest hardware results
@@ -113,10 +136,11 @@ and Make. The full model run also requires the Rattle preview kit.
 | Command | What it checks |
 |---|---|
 | `make source-check` | Screens files in the Git index for disallowed artifacts and tests the source policy. |
+| `make evidence-check` | Checks archived proof and mutation records against source, including all four timing builds. It does not run the proof kernels. |
 | `make regression-images` | Builds 88 regression images and four VI diagnostics, checks linked instructions and tests rejection of altered instructions and results. |
 | `make regression` | Includes the image checks, builds the runner and executes both model modes. |
 
-[GitHub Actions](.github/workflows/regression.yml) runs the first two
+[GitHub Actions](.github/workflows/regression.yml) runs the first three
 commands. We run the full regression on the builder. **Never flash the
 emulator images.** The console requires a [separate physical build](tests/hw_probes/README.md#physical-builds-and-offline-comparison).
 
@@ -221,6 +245,8 @@ remains unresolved.
 | [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 30 / 30 | 100% |
 | [December 29 mutation replay](docs/validation/hourly.md#proof-coverage-after-the-replay) | 97 / 204 | 47.5% |
 | [New RDP and VI held-out edits](tools/proof_mutation/new_holdout.md#frozen-results) | 49 / 68 | 72.1% |
+| [New RDP directed panel before feedback](tools/proof_mutation/rdp_transfer.md) | 15 / 21 | 71.4% |
+| [Same RDP panel after targeted repair](tools/proof_mutation/rdp_transfer.md) | 21 / 21 | 100% |
 | [Earlier fixed mutation sample](tools/proof_mutation/release.md) | 53 / 107 | 49.5% |
 | [Earlier N64 mutations](tools/proof_mutation/n64-replay.md) | 8 / 10 | 80.0% |
 | [Held clean refill predictions](docs/critical-page.md) in band, diagnostic only | 98 / 108 | 90.7% |
@@ -299,7 +325,7 @@ A dash means the crate is outside this dependency report. The counts use the [fu
 
 </details>
 
-The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. Contracts cover AI transfer accounting, MI mode and mask commands, SI address readback and countdown, PI write gating, DP command readiness and VI field arithmetic. The audit records 1,626 postconditions. Each independent AnTT kernel checked **8,948 modules**, including 2,741 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. Contracts cover AI transfer accounting, MI mode and mask commands, SI address readback and countdown, PI write gating, DP command readiness and VI field arithmetic. The audit records 1,672 postconditions. Each independent AnTT kernel checked **8,965 modules**, including 2,758 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 

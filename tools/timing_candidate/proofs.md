@@ -68,10 +68,10 @@ not a blind generalization estimate.
 
 | Build | Modules per kernel | Standard edits rejected | Directed edits rejected |
 |---|---:|---:|---:|
-| [Overlap, frame only](overlap-proof.json) | 8,983 | 25/25 | 10/11 |
-| [Wait first, frame only](wait-proof.json) | 8,983 | 25/25 | 10/11 |
-| [Overlap with lane value](overlap-lane-proof.json) | 8,983 | 25/25 | 11/11 |
-| [Wait first with lane value](wait-lane-proof.json) | 8,983 | 25/25 | 11/11 |
+| [Overlap, frame only](overlap-proof.json) | 9,000 | 25/25 | 10/11 |
+| [Wait first, frame only](wait-proof.json) | 9,000 | 25/25 | 10/11 |
+| [Overlap with lane value](overlap-lane-proof.json) | 9,000 | 25/25 | 11/11 |
+| [Wait first with lane value](wait-lane-proof.json) | 9,000 | 25/25 | 11/11 |
 
 All 12 crates passed in each build. Both unmodified controls passed
 in each directed panel. No directed edits timed out or failed to compile.
@@ -85,3 +85,31 @@ From an unpatched checkout, run
 patches to disposable source copies, compare all four tree digests
 and check directed results. That command validates the archived data.
 It does not rerun either proof kernel.
+
+## Replay after strengthening the RDP contracts
+
+Four fresh builds ran the same 336 challenges each. The [release
+receipt](rdp-replay.json) records the eight runner hashes and one log
+digest per job shared by the release before and after this update.
+Both release builds passed 336/336. The final overlap and wait builds
+with lane checks reproduced the corresponding [experimental log
+digests](matched-jobs.csv) on all 336 inputs each. Each still has 40
+cold assertion failures and 40 warm discovery differences. The
+`original_sha256` column denotes the original timing experiment. Using
+it as a release baseline would produce 98 cold and 70 warm pipeline
+differences. No behavior patch is part of the release.
+
+All four builds used the ledger's image hashes and matched inputs,
+NTSC 8 MiB I_boot, 50 million steps per leg, no controller except
+neutral channel 0 with no Pak in SI profiles, and no new axioms.
+Keep each mode's 98 cold and 70 warm jobs distinct. Warm runs use
+the warm-entry patch and same-image primer. These are host results,
+with no new judgment about hardware. Timing remains UNPINNED.
+
+Run `python3 -B tools/timing_candidate/rdp_replay.py` to check the
+public inventory. With the private job folders, use `--build ROOT`
+to re-decode all 1,344 logs. Under ROOT, each `matrix-` name in the
+script needs its hash file, build reference, matched input inventory,
+pilot, job receipts and replayed logs. Rebuilding checks per-job
+metadata, challenges, error classes and log hashes. Raw evidence
+and challenges remain private.

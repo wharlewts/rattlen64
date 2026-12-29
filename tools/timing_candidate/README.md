@@ -6,7 +6,7 @@ guarantees now preserve the architectural state while recording
 uncached LW data. This closes the earlier aligned-load obligation.
 The [overlap](overlap-proof.json) and [wait-first](wait-proof.json)
 builds each passed 12/12 crates and 25/25 standard controls. Both
-independent kernels checked 8,983 modules per version. The reported
+independent kernels checked 9,000 modules per version. The reported
 assumptions and limits are in each proof record. The extra contracts
 did not change any of 336 matched model logs.
 

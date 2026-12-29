@@ -262,9 +262,12 @@ standalone host comparisons provide separate evidence.
 
 The separate `check_recorded.py` checks the earlier 30-case LW/SW release.
 It validates the current dashboard and coverage first, then reconstructs
-the historical tree digest from the unchanged sources and the three prior
-file hashes for two host fixtures and the audio model. The historical
-witness and mutation verdicts still refer to that older model.
+the historical tree digest using the explicit file digests in
+`RECORDED_FIXTURES`. The native N64 witnesses use a later source tree.
+For those, the checker removes the two [RDP contract revisions](../proof_mutation/rdp_transfer.md)
+in scratch, checks both intermediate and original identities and verifies
+that the deliberate edit sites have stayed the same. Run `make evidence-check`
+from the repository root for these checks and the timing candidate archives.
 
 The optional standalone soft-float differential test still reports a
 disagreement at vector 4904 of 35,738 with the synthetic inputs. With FS

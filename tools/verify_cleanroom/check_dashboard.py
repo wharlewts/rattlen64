@@ -6,7 +6,18 @@ from tempfile import TemporaryDirectory
 
 from audit_proofs import CRATES, MUTANTS
 from proof_jobs import ROOT, write_inventory
-from replay_core import AXIOMS, STEP_LIMIT
+from replay_core import AXIOMS, STEP_LIMIT, LIBS, PHASES
+
+
+def validate_modules(replay):
+    names = list(LIBS) + ["rattlen64_" + name for name in CRATES]
+    expected = {f"{name}.{phase}.cache" for name in names for phase in PHASES}
+    expected.update(("checked_logic", "checked_linux_logic"))
+    modules = replay.get("modules")
+    if not isinstance(modules, dict) or modules.keys() != expected:
+        raise ValueError("incomplete independent kernel inventory")
+    if any(type(n) is not int or n <= 0 for n in modules.values()) or sum(modules.values()) != replay["checked"]:
+        raise ValueError("invalid independent kernel count")
 
 
 def validate(report, inventory):
@@ -39,6 +50,7 @@ def check(root, report, csv_path):
         out = Path(tmp)
         inventory = write_inventory(root, out)
         validate(report, inventory)
+        validate_modules(report["replay"])
         if (out/"functions.csv").read_bytes() != csv_path.read_bytes():
             raise ValueError("function inventory differs from the current source")
 

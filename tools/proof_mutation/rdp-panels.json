@@ -1,0 +1,3374 @@
+{
+ "release": {
+  "tree": "bbf5e9833d487b22ceefd51fd35a2c8a70ab9dbc19201df5ea3c9628db42ef23",
+  "transfer": [
+   {
+    "id": "base-history",
+    "own": {
+     "rc": 0,
+     "seconds": 13.7,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "base-n64",
+    "own": {
+     "rc": 0,
+     "seconds": 103.0,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "rdp-T01",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `opcodes-cmd_word_len_0x0` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3",
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T02",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `opcodes-cmd_word_len_0x0` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3",
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T03",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `opcodes-cmd_word_len_0x2` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "opcodes-cmd_word_len_0x2-returns-clause-unnamed-3",
+      "opcodes-cmd_word_len_0x2-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T04",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: list a lemma about the terms that it did not look into \u2014 `grind` found no proof.",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": []
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T05",
+    "own": {
+     "rc": 0,
+     "seconds": 12.3,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 101.7,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T06",
+    "own": {
+     "rc": 0,
+     "seconds": 11.8,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 102.3,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T07",
+    "own": {
+     "rc": 101,
+     "seconds": 10.8,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns",
+      "mmio-write_dpc_status-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T08",
+    "own": {
+     "rc": 101,
+     "seconds": 10.9,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-5",
+      "mmio-write_dpc_status-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T09",
+    "own": {
+     "rc": 101,
+     "seconds": 10.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-9",
+      "mmio-write_dpc_status-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T10",
+    "own": {
+     "rc": 0,
+     "seconds": 12.5,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 101.7,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T11",
+    "own": {
+     "rc": 0,
+     "seconds": 12.8,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 102.9,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T12",
+    "own": {
+     "rc": 0,
+     "seconds": 12.2,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 101.8,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T13",
+    "own": {
+     "rc": 0,
+     "seconds": 11.9,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 102.8,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T14",
+    "own": {
+     "rc": 0,
+     "seconds": 11.6,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 103.6,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T15",
+    "own": {
+     "rc": 0,
+     "seconds": 11.7,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 103.7,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T16",
+    "own": {
+     "rc": 101,
+     "seconds": 10.6,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-7",
+      "cmd-step_one_cmd-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T17",
+    "own": {
+     "rc": 101,
+     "seconds": 10.5,
+     "errors": [
+      "error: `cmd-exec_sync_full` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_sync_full-returns-clause-unnamed-9",
+      "cmd-exec_sync_full-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T18",
+    "own": {
+     "rc": 0,
+     "seconds": 11.7,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 103.1,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T19",
+    "own": {
+     "rc": 0,
+     "seconds": 11.6,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 103.1,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T20",
+    "own": {
+     "rc": 0,
+     "seconds": 11.5,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 102.8,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T21",
+    "own": {
+     "rc": 101,
+     "seconds": 10.6,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-freeze-clause-unnamed-6",
+      "cmd-step_one_cmd-returns-then-freeze-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   }
+  ]
+ },
+ "candidate": {
+  "tree": "5b7c00fc396a0292d8df0f478468e30bc16e6fd09849ca7c0c7e4ea472e05eb2",
+  "transfer": [
+   {
+    "id": "base-history",
+    "own": {
+     "rc": 0,
+     "seconds": 13.8,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "base-n64",
+    "own": {
+     "rc": 0,
+     "seconds": 100.5,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "rdp-T01",
+    "own": {
+     "rc": 101,
+     "seconds": 10.9,
+     "errors": [
+      "error: `opcodes-cmd_word_len_0x0` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3",
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T02",
+    "own": {
+     "rc": 101,
+     "seconds": 10.5,
+     "errors": [
+      "error: `opcodes-cmd_word_len_0x0` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3",
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T03",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `opcodes-cmd_word_len_0x2` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "opcodes-cmd_word_len_0x2-returns-clause-unnamed-3",
+      "opcodes-cmd_word_len_0x2-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T04",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: list a lemma about the terms that it did not look into \u2014 `grind` found no proof.",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": []
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T05",
+    "own": {
+     "rc": 0,
+     "seconds": 11.8,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 100.1,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T06",
+    "own": {
+     "rc": 101,
+     "seconds": 10.2,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-14",
+      "cmd-step_one_cmd-returns-clause-unnamed-14-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T07",
+    "own": {
+     "rc": 101,
+     "seconds": 10.7,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns",
+      "mmio-write_dpc_status-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T08",
+    "own": {
+     "rc": 101,
+     "seconds": 11.0,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-5",
+      "mmio-write_dpc_status-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T09",
+    "own": {
+     "rc": 101,
+     "seconds": 10.7,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-9",
+      "mmio-write_dpc_status-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T10",
+    "own": {
+     "rc": 0,
+     "seconds": 11.8,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 99.8,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T11",
+    "own": {
+     "rc": 0,
+     "seconds": 11.8,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 100.4,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T12",
+    "own": {
+     "rc": 0,
+     "seconds": 12.0,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 100.0,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T13",
+    "own": {
+     "rc": 0,
+     "seconds": 11.5,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 99.7,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T14",
+    "own": {
+     "rc": 101,
+     "seconds": 10.0,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-16",
+      "cmd-step_one_cmd-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T15",
+    "own": {
+     "rc": 101,
+     "seconds": 10.2,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-16",
+      "cmd-step_one_cmd-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T16",
+    "own": {
+     "rc": 101,
+     "seconds": 10.4,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-7",
+      "cmd-step_one_cmd-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T17",
+    "own": {
+     "rc": 101,
+     "seconds": 9.9,
+     "errors": [
+      "error: `cmd-exec_sync_full` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_sync_full-returns-clause-unnamed-9",
+      "cmd-exec_sync_full-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T18",
+    "own": {
+     "rc": 0,
+     "seconds": 11.0,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived",
+    "n64": {
+     "rc": 0,
+     "seconds": 105.6,
+     "errors": [],
+     "goals": []
+    }
+   },
+   {
+    "id": "rdp-T19",
+    "own": {
+     "rc": 101,
+     "seconds": 9.8,
+     "errors": [
+      "error: `cmd-exec_sync_full` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_sync_full-returns-clause-unnamed-11",
+      "cmd-exec_sync_full-returns-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T20",
+    "own": {
+     "rc": 101,
+     "seconds": 9.9,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-13",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-13-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T21",
+    "own": {
+     "rc": 101,
+     "seconds": 10.0,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-freeze-clause-unnamed-6",
+      "cmd-step_one_cmd-returns-then-freeze-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   }
+  ],
+  "historical": [
+   {
+    "id": "base-history",
+    "own": {
+     "rc": 0,
+     "seconds": 16.3,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "base-n64",
+    "own": {
+     "rc": 0,
+     "seconds": 108.6,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "new-001",
+    "own": {
+     "rc": 101,
+     "seconds": 3.6,
+     "errors": [
+      "error: expected `=>`",
+      "error: the theorem of the tests of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": []
+    },
+    "verdict": "invalid"
+   },
+   {
+    "id": "new-002",
+    "own": {
+     "rc": 101,
+     "seconds": 3.4,
+     "errors": [
+      "error: expected `=>`",
+      "error: the theorem of the tests of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": []
+    },
+    "verdict": "invalid"
+   },
+   {
+    "id": "new-003",
+    "own": {
+     "rc": 101,
+     "seconds": 13.2,
+     "errors": [
+      "error: `cmd-exec_command` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_command-returns-clause-unnamed-11",
+      "cmd-exec_command-returns-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-004",
+    "own": {
+     "rc": 101,
+     "seconds": 3.7,
+     "errors": [
+      "error: expected `=>`",
+      "error: the theorem of the tests of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": []
+    },
+    "verdict": "invalid"
+   },
+   {
+    "id": "new-005",
+    "own": {
+     "rc": 101,
+     "seconds": 13.4,
+     "errors": [
+      "error: `cmd-exec_command` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_command-returns-clause-unnamed-19",
+      "cmd-exec_command-returns-clause-unnamed-19-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-006",
+    "own": {
+     "rc": 101,
+     "seconds": 13.2,
+     "errors": [
+      "error: `cmd-exec_command` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_command-returns-clause-unnamed-23",
+      "cmd-exec_command-returns-clause-unnamed-23-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-007",
+    "own": {
+     "rc": 101,
+     "seconds": 13.4,
+     "errors": [
+      "error: `cmd-exec_command` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_command-returns-clause-unnamed-24",
+      "cmd-exec_command-returns-clause-unnamed-24-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-008",
+    "own": {
+     "rc": 101,
+     "seconds": 13.2,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-14",
+      "cmd-step_one_cmd-returns-clause-unnamed-14-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-009",
+    "own": {
+     "rc": 101,
+     "seconds": 13.4,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-14",
+      "cmd-step_one_cmd-returns-clause-unnamed-14-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-010",
+    "own": {
+     "rc": 101,
+     "seconds": 13.4,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-011",
+    "own": {
+     "rc": 101,
+     "seconds": 13.3,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-11",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-012",
+    "own": {
+     "rc": 101,
+     "seconds": 13.4,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-013",
+    "own": {
+     "rc": 101,
+     "seconds": 13.4,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-11",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-014",
+    "own": {
+     "rc": 101,
+     "seconds": 11.8,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-015",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-016",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-017",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-14",
+      "cmd-step_one_cmd-returns-clause-unnamed-14-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-018",
+    "own": {
+     "rc": 101,
+     "seconds": 11.6,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-16",
+      "cmd-step_one_cmd-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-019",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-7",
+      "cmd-step_one_cmd-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-020",
+    "own": {
+     "rc": 101,
+     "seconds": 11.7,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-4",
+      "impl-Rdp-new-returns-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-021",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-7",
+      "impl-Rdp-new-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-022",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-6",
+      "impl-Rdp-new-returns-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-023",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-8",
+      "impl-Rdp-new-returns-clause-unnamed-8-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-024",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-10",
+      "impl-Rdp-new-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-025",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-10",
+      "impl-Rdp-new-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-026",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-2",
+      "mmio-write_dpc_status-returns-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-027",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-2",
+      "mmio-write_dpc_status-returns-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-028",
+    "own": {
+     "rc": 101,
+     "seconds": 10.9,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-3",
+      "mmio-write_dpc_status-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-029",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-2",
+      "mmio-write_dpc_status-returns-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-030",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns",
+      "mmio-write_dpc_status-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-031",
+    "own": {
+     "rc": 101,
+     "seconds": 11.0,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns",
+      "mmio-write_dpc_status-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-032",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-3",
+      "mmio-write_dpc_status-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-033",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns",
+      "mmio-write_dpc_status-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-034",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-6",
+      "mmio-write_dpc_status-returns-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-035",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-6",
+      "mmio-write_dpc_status-returns-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-036",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-7",
+      "mmio-write_dpc_status-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-037",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-14",
+      "mmio-write_dpc_status-returns-clause-unnamed-14-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-038",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-5",
+      "mmio-write_dpc_status-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-039",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-5",
+      "mmio-write_dpc_status-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-040",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-7",
+      "mmio-write_dpc_status-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-041",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-5",
+      "mmio-write_dpc_status-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-042",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-10",
+      "mmio-write_dpc_status-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-043",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-10",
+      "mmio-write_dpc_status-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-044",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-11",
+      "mmio-write_dpc_status-returns-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-045",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-10",
+      "mmio-write_dpc_status-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-046",
+    "own": {
+     "rc": 101,
+     "seconds": 11.0,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-9",
+      "mmio-write_dpc_status-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-047",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-9",
+      "mmio-write_dpc_status-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-048",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-11",
+      "mmio-write_dpc_status-returns-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-049",
+    "own": {
+     "rc": 101,
+     "seconds": 11.6,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-9",
+      "mmio-write_dpc_status-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-050",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-16",
+      "mmio-write_dpc_status-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-051",
+    "own": {
+     "rc": 101,
+     "seconds": 11.6,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-16",
+      "mmio-write_dpc_status-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-052",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-17",
+      "mmio-write_dpc_status-returns-clause-unnamed-17-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-053",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-17",
+      "mmio-write_dpc_status-returns-clause-unnamed-17-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-054",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-18",
+      "mmio-write_dpc_status-returns-clause-unnamed-18-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-055",
+    "own": {
+     "rc": 101,
+     "seconds": 11.6,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-19",
+      "mmio-write_dpc_status-returns-clause-unnamed-19-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-056",
+    "own": {
+     "rc": 101,
+     "seconds": 9.3,
+     "errors": [
+      "error: `coverage-coverage_byte` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "coverage-coverage_byte-returns",
+      "coverage-coverage_byte-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-057",
+    "own": {
+     "rc": 101,
+     "seconds": 9.7,
+     "errors": [
+      "error: `coverage-coverage_byte` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "coverage-coverage_byte-returns",
+      "coverage-coverage_byte-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-058",
+    "own": {
+     "rc": 101,
+     "seconds": 9.3,
+     "errors": [
+      "error: `vi-vi_cycles_per_halfline` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_cycles_per_halfline-returns",
+      "vi-vi_cycles_per_halfline-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-059",
+    "own": {
+     "rc": 101,
+     "seconds": 9.1,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-then-wraps-ne0-clause-unnamed-2",
+      "vi-vi_next_field-returns-then-wraps-ne0-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-060",
+    "own": {
+     "rc": 101,
+     "seconds": 9.1,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-clause-unnamed-3",
+      "vi-vi_next_field-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-061",
+    "own": {
+     "rc": 101,
+     "seconds": 9.1,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-clause-unnamed-2",
+      "vi-vi_next_field-returns-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-062",
+    "own": {
+     "rc": 101,
+     "seconds": 8.8,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-clause-unnamed-4",
+      "vi-vi_next_field-returns-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-063",
+    "own": {
+     "rc": 101,
+     "seconds": 8.7,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-clause-unnamed-5",
+      "vi-vi_next_field-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-064",
+    "own": {
+     "rc": 101,
+     "seconds": 9.1,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-then-steps-ne0-clause-unnamed-3",
+      "vi-impl-Vi-step_vi-returns-then-steps-ne0-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-065",
+    "own": {
+     "rc": 101,
+     "seconds": 8.8,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-then-steps-eq0-clause-unnamed-4",
+      "vi-impl-Vi-step_vi-returns-then-steps-eq0-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-066",
+    "own": {
+     "rc": 101,
+     "seconds": 9.0,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-3",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-067",
+    "own": {
+     "rc": 101,
+     "seconds": 9.1,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-3",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-068",
+    "own": {
+     "rc": 101,
+     "seconds": 8.9,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-6",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-069",
+    "own": {
+     "rc": 101,
+     "seconds": 8.2,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-4",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-070",
+    "own": {
+     "rc": 101,
+     "seconds": 7.9,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-5",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-071",
+    "own": {
+     "rc": 101,
+     "seconds": 8.2,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-4",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   }
+  ]
+ },
+ "final": {
+  "tree": "018cfc39fcf795dc69a7b8d577ace3dbf0f1ccd829c43762e60b7c7c4161053c",
+  "transfer": [
+   {
+    "id": "base-history",
+    "own": {
+     "rc": 0,
+     "seconds": 14.6,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "base-n64",
+    "own": {
+     "rc": 0,
+     "seconds": 107.0,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "rdp-T01",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `opcodes-cmd_word_len_0x0` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3",
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T02",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `opcodes-cmd_word_len_0x0` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3",
+      "opcodes-cmd_word_len_0x0-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T03",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `opcodes-cmd_word_len_0x2` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "opcodes-cmd_word_len_0x2-returns-clause-unnamed-3",
+      "opcodes-cmd_word_len_0x2-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T04",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: list a lemma about the terms that it did not look into \u2014 `grind` found no proof.",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": []
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T05",
+    "own": {
+     "rc": 101,
+     "seconds": 10.9,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-17",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-17-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T06",
+    "own": {
+     "rc": 101,
+     "seconds": 11.6,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-14",
+      "cmd-step_one_cmd-returns-clause-unnamed-14-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T07",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns",
+      "mmio-write_dpc_status-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T08",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-5",
+      "mmio-write_dpc_status-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T09",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-9",
+      "mmio-write_dpc_status-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T10",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-22",
+      "mmio-write_dpc_status-returns-clause-unnamed-22-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T11",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-23",
+      "mmio-write_dpc_status-returns-clause-unnamed-23-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T12",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-21",
+      "mmio-write_dpc_status-returns-clause-unnamed-21-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T13",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-20",
+      "mmio-write_dpc_status-returns-clause-unnamed-20-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T14",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-16",
+      "cmd-step_one_cmd-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T15",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-16",
+      "cmd-step_one_cmd-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T16",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-7",
+      "cmd-step_one_cmd-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T17",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `cmd-exec_sync_full` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_sync_full-returns-clause-unnamed-9",
+      "cmd-exec_sync_full-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T18",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `cmd-exec_sync_full` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_sync_full-returns-clause-unnamed-12",
+      "cmd-exec_sync_full-returns-clause-unnamed-12-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T19",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `cmd-exec_sync_full` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_sync_full-returns-clause-unnamed-11",
+      "cmd-exec_sync_full-returns-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T20",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-13",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-13-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "rdp-T21",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-freeze-clause-unnamed-6",
+      "cmd-step_one_cmd-returns-then-freeze-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   }
+  ],
+  "historical": [
+   {
+    "id": "base-history",
+    "own": {
+     "rc": 0,
+     "seconds": 14.0,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "base-n64",
+    "own": {
+     "rc": 0,
+     "seconds": 116.5,
+     "errors": [],
+     "goals": []
+    },
+    "verdict": "survived"
+   },
+   {
+    "id": "new-001",
+    "own": {
+     "rc": 101,
+     "seconds": 3.8,
+     "errors": [
+      "error: expected `=>`",
+      "error: the theorem of the tests of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": []
+    },
+    "verdict": "invalid"
+   },
+   {
+    "id": "new-002",
+    "own": {
+     "rc": 101,
+     "seconds": 3.5,
+     "errors": [
+      "error: expected `=>`",
+      "error: the theorem of the tests of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": []
+    },
+    "verdict": "invalid"
+   },
+   {
+    "id": "new-003",
+    "own": {
+     "rc": 101,
+     "seconds": 10.8,
+     "errors": [
+      "error: `cmd-exec_command` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_command-returns-clause-unnamed-11",
+      "cmd-exec_command-returns-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-004",
+    "own": {
+     "rc": 101,
+     "seconds": 3.6,
+     "errors": [
+      "error: expected `=>`",
+      "error: the theorem of the tests of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": []
+    },
+    "verdict": "invalid"
+   },
+   {
+    "id": "new-005",
+    "own": {
+     "rc": 101,
+     "seconds": 11.0,
+     "errors": [
+      "error: `cmd-exec_command` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_command-returns-clause-unnamed-19",
+      "cmd-exec_command-returns-clause-unnamed-19-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-006",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `cmd-exec_command` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_command-returns-clause-unnamed-23",
+      "cmd-exec_command-returns-clause-unnamed-23-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-007",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `cmd-exec_command` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-exec_command-returns-clause-unnamed-24",
+      "cmd-exec_command-returns-clause-unnamed-24-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-008",
+    "own": {
+     "rc": 101,
+     "seconds": 11.0,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-14",
+      "cmd-step_one_cmd-returns-clause-unnamed-14-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-009",
+    "own": {
+     "rc": 101,
+     "seconds": 10.9,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-17",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-17-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-010",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-011",
+    "own": {
+     "rc": 101,
+     "seconds": 11.0,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-11",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-012",
+    "own": {
+     "rc": 101,
+     "seconds": 10.8,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-013",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-11",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-014",
+    "own": {
+     "rc": 101,
+     "seconds": 11.0,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-clause-unnamed-8-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-015",
+    "own": {
+     "rc": 101,
+     "seconds": 10.7,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-016",
+    "own": {
+     "rc": 101,
+     "seconds": 10.9,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-then-avail_words-need_words",
+      "cmd-step_one_cmd-returns-then-avail_words-need_words-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-017",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-14",
+      "cmd-step_one_cmd-returns-clause-unnamed-14-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-018",
+    "own": {
+     "rc": 101,
+     "seconds": 11.8,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-16",
+      "cmd-step_one_cmd-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-019",
+    "own": {
+     "rc": 101,
+     "seconds": 12.3,
+     "errors": [
+      "error: `cmd-step_one_cmd` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "cmd-step_one_cmd-returns-clause-unnamed-7",
+      "cmd-step_one_cmd-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-020",
+    "own": {
+     "rc": 101,
+     "seconds": 11.7,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-4",
+      "impl-Rdp-new-returns-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-021",
+    "own": {
+     "rc": 101,
+     "seconds": 12.1,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-7",
+      "impl-Rdp-new-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-022",
+    "own": {
+     "rc": 101,
+     "seconds": 11.6,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-6",
+      "impl-Rdp-new-returns-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-023",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-8",
+      "impl-Rdp-new-returns-clause-unnamed-8-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-024",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-10",
+      "impl-Rdp-new-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-025",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `impl-Rdp-new` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "impl-Rdp-new-returns-clause-unnamed-10",
+      "impl-Rdp-new-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-026",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-2",
+      "mmio-write_dpc_status-returns-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-027",
+    "own": {
+     "rc": 101,
+     "seconds": 13.0,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-2",
+      "mmio-write_dpc_status-returns-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-028",
+    "own": {
+     "rc": 101,
+     "seconds": 12.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-3",
+      "mmio-write_dpc_status-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-029",
+    "own": {
+     "rc": 101,
+     "seconds": 11.2,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-2",
+      "mmio-write_dpc_status-returns-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-030",
+    "own": {
+     "rc": 101,
+     "seconds": 11.6,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns",
+      "mmio-write_dpc_status-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-031",
+    "own": {
+     "rc": 101,
+     "seconds": 11.4,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns",
+      "mmio-write_dpc_status-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-032",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-3",
+      "mmio-write_dpc_status-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-033",
+    "own": {
+     "rc": 101,
+     "seconds": 11.1,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns",
+      "mmio-write_dpc_status-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-034",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-6",
+      "mmio-write_dpc_status-returns-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-035",
+    "own": {
+     "rc": 101,
+     "seconds": 11.8,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-6",
+      "mmio-write_dpc_status-returns-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-036",
+    "own": {
+     "rc": 101,
+     "seconds": 12.1,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-7",
+      "mmio-write_dpc_status-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-037",
+    "own": {
+     "rc": 101,
+     "seconds": 11.8,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-14",
+      "mmio-write_dpc_status-returns-clause-unnamed-14-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-038",
+    "own": {
+     "rc": 101,
+     "seconds": 12.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-5",
+      "mmio-write_dpc_status-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-039",
+    "own": {
+     "rc": 101,
+     "seconds": 12.7,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-5",
+      "mmio-write_dpc_status-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-040",
+    "own": {
+     "rc": 101,
+     "seconds": 12.7,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-7",
+      "mmio-write_dpc_status-returns-clause-unnamed-7-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-041",
+    "own": {
+     "rc": 101,
+     "seconds": 12.6,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-5",
+      "mmio-write_dpc_status-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-042",
+    "own": {
+     "rc": 101,
+     "seconds": 12.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-10",
+      "mmio-write_dpc_status-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-043",
+    "own": {
+     "rc": 101,
+     "seconds": 12.1,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-10",
+      "mmio-write_dpc_status-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-044",
+    "own": {
+     "rc": 101,
+     "seconds": 13.6,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-11",
+      "mmio-write_dpc_status-returns-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-045",
+    "own": {
+     "rc": 101,
+     "seconds": 12.8,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-10",
+      "mmio-write_dpc_status-returns-clause-unnamed-10-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-046",
+    "own": {
+     "rc": 101,
+     "seconds": 12.6,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-9",
+      "mmio-write_dpc_status-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-047",
+    "own": {
+     "rc": 101,
+     "seconds": 12.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-9",
+      "mmio-write_dpc_status-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-048",
+    "own": {
+     "rc": 101,
+     "seconds": 12.8,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-11",
+      "mmio-write_dpc_status-returns-clause-unnamed-11-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-049",
+    "own": {
+     "rc": 101,
+     "seconds": 11.8,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-9",
+      "mmio-write_dpc_status-returns-clause-unnamed-9-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-050",
+    "own": {
+     "rc": 101,
+     "seconds": 13.6,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-16",
+      "mmio-write_dpc_status-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-051",
+    "own": {
+     "rc": 101,
+     "seconds": 11.7,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-16",
+      "mmio-write_dpc_status-returns-clause-unnamed-16-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-052",
+    "own": {
+     "rc": 101,
+     "seconds": 12.8,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-17",
+      "mmio-write_dpc_status-returns-clause-unnamed-17-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-053",
+    "own": {
+     "rc": 101,
+     "seconds": 11.3,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-17",
+      "mmio-write_dpc_status-returns-clause-unnamed-17-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-054",
+    "own": {
+     "rc": 101,
+     "seconds": 11.5,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-18",
+      "mmio-write_dpc_status-returns-clause-unnamed-18-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-055",
+    "own": {
+     "rc": 101,
+     "seconds": 13.0,
+     "errors": [
+      "error: `mmio-write_dpc_status` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_rdp` failed, so nothing is proved"
+     ],
+     "goals": [
+      "mmio-write_dpc_status-returns-clause-unnamed-19",
+      "mmio-write_dpc_status-returns-clause-unnamed-19-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-056",
+    "own": {
+     "rc": 101,
+     "seconds": 9.5,
+     "errors": [
+      "error: `coverage-coverage_byte` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "coverage-coverage_byte-returns",
+      "coverage-coverage_byte-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-057",
+    "own": {
+     "rc": 101,
+     "seconds": 10.1,
+     "errors": [
+      "error: `coverage-coverage_byte` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "coverage-coverage_byte-returns",
+      "coverage-coverage_byte-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-058",
+    "own": {
+     "rc": 101,
+     "seconds": 9.8,
+     "errors": [
+      "error: `vi-vi_cycles_per_halfline` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_cycles_per_halfline-returns",
+      "vi-vi_cycles_per_halfline-returns-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-059",
+    "own": {
+     "rc": 101,
+     "seconds": 9.7,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-then-wraps-ne0-clause-unnamed-2",
+      "vi-vi_next_field-returns-then-wraps-ne0-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-060",
+    "own": {
+     "rc": 101,
+     "seconds": 10.3,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-clause-unnamed-3",
+      "vi-vi_next_field-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-061",
+    "own": {
+     "rc": 101,
+     "seconds": 11.7,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-clause-unnamed-2",
+      "vi-vi_next_field-returns-clause-unnamed-2-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-062",
+    "own": {
+     "rc": 101,
+     "seconds": 9.8,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-clause-unnamed-4",
+      "vi-vi_next_field-returns-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-063",
+    "own": {
+     "rc": 101,
+     "seconds": 9.8,
+     "errors": [
+      "error: `vi-vi_next_field` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-vi_next_field-returns-clause-unnamed-5",
+      "vi-vi_next_field-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-064",
+    "own": {
+     "rc": 101,
+     "seconds": 9.8,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-then-steps-ne0-clause-unnamed-3",
+      "vi-impl-Vi-step_vi-returns-then-steps-ne0-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-065",
+    "own": {
+     "rc": 101,
+     "seconds": 9.9,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-then-steps-eq0-clause-unnamed-4",
+      "vi-impl-Vi-step_vi-returns-then-steps-eq0-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-066",
+    "own": {
+     "rc": 101,
+     "seconds": 9.6,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-3",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-067",
+    "own": {
+     "rc": 101,
+     "seconds": 9.3,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-3",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-3-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-068",
+    "own": {
+     "rc": 101,
+     "seconds": 9.5,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-6",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-6-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-069",
+    "own": {
+     "rc": 101,
+     "seconds": 9.1,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-4",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-070",
+    "own": {
+     "rc": 101,
+     "seconds": 9.2,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-5",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-5-goal"
+     ]
+    },
+    "verdict": "killed"
+   },
+   {
+    "id": "new-071",
+    "own": {
+     "rc": 101,
+     "seconds": 8.9,
+     "errors": [
+      "error: `vi-impl-Vi-step_vi` has goals that its tactic doesn't prove",
+      "error: the theorem of `rattlen64_vi_ai` failed, so nothing is proved"
+     ],
+     "goals": [
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-4",
+      "vi-impl-Vi-step_vi-returns-clause-unnamed-4-goal"
+     ]
+    },
+    "verdict": "killed"
+   }
+  ]
+ }
+}

@@ -63,7 +63,7 @@ def inventory(path, jobs, ref):
     return counts, inputs
 
 
-def session(path, job, version, count, token):
+def session(path, job, version, count, token, *, runners=None):
     key = job["job"]
     group = profile(key)
     silent, warm = key.endswith(("-silent-default", "-silent-pipeline")), key.startswith("obs-")
@@ -76,7 +76,7 @@ def session(path, job, version, count, token):
     expected = dict(profile=name, pipeline=pipeline, nonce=f"{token:016x}", domain="I_boot",
                     reset="warm" if warm else "cold", memory_bytes=8 << 20,
                     controllers="neutral channel 0, no Pak" if group in run.SI_PROFILES else "none",
-                    discovery=warm, max_steps=run.LIMIT, runner_sha256=VERSIONS[version][1+warm],
+                    discovery=warm, max_steps=run.LIMIT, runner_sha256=(VERSIONS[version][1:] if runners is None else runners)[warm],
                     rom_sha256=job["image"])
     require(raw.startswith(b"RATTLEN64_PIPELINE enabled\n") == pipeline, "wrong timing mode")
     result = "pass"

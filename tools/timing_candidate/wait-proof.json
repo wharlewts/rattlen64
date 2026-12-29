@@ -11,12 +11,12 @@
   "antt_core_passed": true,
   "mutants_killed": 25,
   "mutants_total": 25,
-  "total_cleanroom_prove_sec": 262.534,
-  "total_mutation_sec": 478.645
+  "total_cleanroom_prove_sec": 324.666,
+  "total_mutation_sec": 669.584
  },
  "toolchain": "rattle 0.1.0-preview.3 (commit 5e4eded2ac5599c3f13a62d70219694c4853e85e, target x86_64-linux)",
  "replay": {
-  "crates_sha256": "814c668c845b26b3ed0a2bc8b7bc5b6e9151c791b19fb938334f54d5d1ea4d6d",
+  "crates_sha256": "a83dff286d2e304e490843518a913700746db95f359d9050bf5c01a1630d2c37",
   "crates": [
    "bits",
    "bus",
@@ -81,8 +81,8 @@
    "rattlen64_cache.contracts.cache": 26,
    "rattlen64_cache.theorem.cache": 195,
    "rattlen64_cache.typing.cache": 1,
-   "rattlen64_rdp.contracts.cache": 7,
-   "rattlen64_rdp.theorem.cache": 155,
+   "rattlen64_rdp.contracts.cache": 17,
+   "rattlen64_rdp.theorem.cache": 161,
    "rattlen64_rdp.typing.cache": 1,
    "rattlen64_pif.contracts.cache": 7,
    "rattlen64_pif.theorem.cache": 170,
@@ -102,12 +102,12 @@
    "rattlen64_rsp.contracts.cache": 10,
    "rattlen64_rsp.theorem.cache": 222,
    "rattlen64_rsp.typing.cache": 1,
-   "rattlen64_n64.contracts.cache": 60,
+   "rattlen64_n64.contracts.cache": 61,
    "rattlen64_n64.theorem.cache": 325,
    "rattlen64_n64.typing.cache": 1
   },
-  "checked": 8983,
-  "elapsed_seconds": 987.02
+  "checked": 9000,
+  "elapsed_seconds": 1097.93
  },
  "standard": [
   "M01_bits_shift_bounds",
@@ -137,7 +137,7 @@
   "M25_n64_set_controller_pad"
  ],
  "plan": {
-  "crates_sha256": "990e6a6a19eca070445220382d79acf1f767a5232f4daddfe096e5b3602623bc",
+  "crates_sha256": "8931169a25b2be2fac3d3593d223ccb54ae607391946015153506f62d1ebec07",
   "mutants": [
    {
     "id": "timing-01",
@@ -256,7 +256,7 @@
    "id": "base-history",
    "own": {
     "rc": 0,
-    "seconds": 14.8,
+    "seconds": 16.2,
     "errors": [],
     "goals": []
    },
@@ -266,7 +266,7 @@
    "id": "base-n64",
    "own": {
     "rc": 0,
-    "seconds": 110.7,
+    "seconds": 117.6,
     "errors": [],
     "goals": []
    },
@@ -276,7 +276,7 @@
    "id": "timing-01",
    "own": {
     "rc": 101,
-    "seconds": 109.9,
+    "seconds": 117.3,
     "errors": [
      "error: `write_buf-enqueue` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -292,7 +292,7 @@
    "id": "timing-02",
    "own": {
     "rc": 101,
-    "seconds": 109.8,
+    "seconds": 117.0,
     "errors": [
      "error: `write_buf-posted_delay_562` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -308,7 +308,7 @@
    "id": "timing-03",
    "own": {
     "rc": 101,
-    "seconds": 109.5,
+    "seconds": 116.9,
     "errors": [
      "error: `write_buf-defer_for_icache` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -324,7 +324,7 @@
    "id": "timing-04",
    "own": {
     "rc": 101,
-    "seconds": 109.8,
+    "seconds": 114.6,
     "errors": [
      "error: `pipeline-vi_burst_target` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -340,7 +340,7 @@
    "id": "timing-05",
    "own": {
     "rc": 101,
-    "seconds": 112.7,
+    "seconds": 113.6,
     "errors": [
      "error: `pipeline-prefetch_mfc0_next` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -356,7 +356,7 @@
    "id": "timing-06",
    "own": {
     "rc": 101,
-    "seconds": 113.6,
+    "seconds": 113.0,
     "errors": [
      "error: `rdp_ops-tick_rdp` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -372,7 +372,7 @@
    "id": "timing-07",
    "own": {
     "rc": 101,
-    "seconds": 108.4,
+    "seconds": 109.4,
     "errors": [
      "error: `mem-record_cop2_load32` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -388,7 +388,7 @@
    "id": "timing-08",
    "own": {
     "rc": 101,
-    "seconds": 105.4,
+    "seconds": 109.0,
     "errors": [
      "error: `mem-record_cop2_load32` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -404,7 +404,7 @@
    "id": "timing-09",
    "own": {
     "rc": 101,
-    "seconds": 104.6,
+    "seconds": 107.7,
     "errors": [
      "error: `mem-record_cop2_after_load` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -420,7 +420,7 @@
    "id": "timing-10",
    "own": {
     "rc": 101,
-    "seconds": 105.3,
+    "seconds": 99.8,
     "errors": [
      "error: `mem-record_cop2_after_load` has goals that its tactic doesn't prove",
      "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
@@ -436,7 +436,7 @@
    "id": "timing-11",
    "own": {
     "rc": 0,
-    "seconds": 106.0,
+    "seconds": 100.0,
     "errors": [],
     "goals": []
    },
