@@ -114,9 +114,9 @@ No clause states the final COP0, TLB or device state. Those are open parts of `R
 | Uncached SW: all four bytes are inside installed RDRAM, and MI Repeat is off | |
 | Cached data: `Config.K0` is not 2, MI Repeat is off, and the line is present, valid and has the right tag | D-cache misses, fills and dirty evictions are not covered |
 
-The conditions can be met. [`tools/lw_sw_witness`](../../tools/lw_sw_witness/src/main.rt) builds one concrete
-state for each case, checks the conditions and compares the result with literal values. That is a test of
-twelve states and not a proof.
+The conditions can be met. [`tools/lw_sw_witness`](../../tools/lw_sw_witness/src/main.rt) builds one
+or more concrete states for each case, checks the conditions and compares the result with literal values. That is a test of
+sixteen states and not a proof.
 
 ### Checks
 
