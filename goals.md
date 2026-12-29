@@ -19,6 +19,22 @@ target. Keep the frozen choice and all 50 residuals in the report.
 3. Retain separate MI Repeat, audio, SP phase and VI contention work.
    Reassess each after its independent checks. No device use.
 
+### Observer checkpoints
+
+* [AI](tests/hw_probes/aioff.md) sampled the old descriptor 600 times
+  when the post-step state was already empty. The pre-final-tick
+  prediction matched all 12,672 model windows. The ten differences
+  against historical hardware remain. Keep both timing controls.
+* [SP](tests/hw_probes/spram.md) identified the modeled starting phase
+  in all 288 matched pairs. The conservative rule got 27,526 correct,
+  none wrong and 122 unknown. The unguarded rule made 16 errors.
+  Before a physical proposal, isolate which early reads retain dispatch
+  timing effects. Preserve the 38 open hardware misses.
+* [VI](tests/hw_probes/vi_service.md) separated two identical +158
+  results. A one-memory-clock intervention produced +161 and +83.
+  Next test the prediction using guest instructions that advance both
+  clocks. The one-clock host intervention remains a diagnostic.
+
 ## Previous eight-hour plan results
 
 **Keep the release timing unchanged.** The group of parallel experiments

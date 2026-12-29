@@ -16,9 +16,17 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Current checkpoint
 
+**Experimental DP retirement** now reproduces all 72 delayed interrupt
+observations in the [historical comparison](docs/validation/dp-retirement.md).
+The frozen choice reduced mismatches from 481 to 50 of 2,664 words
+per read order. Eleven timing choices fit the development cases.
+The comparison does not establish physical timing. The new
+[AI](tests/hw_probes/aioff.md), [SP](tests/hw_probes/spram.md) and
+[VI](tests/hw_probes/vi_service.md) probes are model-only.
+
 **The timing experiments remain offline.** Moving refresh earlier
 [reduced the total gap](docs/validation/refresh-placement.md) but lost
-all nine interval overlaps across two historical visits. A new
+all nine interval overlaps across two historical visits. The earlier
 [SP clock reference](tests/hw_probes/spref.md) added no correct held
 predictions. The [Count trace](tests/hw_probes/count_drift.md)
 explains why two 41-clock windows can report 20 or 21 Count ticks.
