@@ -26,7 +26,7 @@ def token(ordinal):
     return int.from_bytes(sha256(f"spref-model-v1/{ordinal}".encode()).digest()[:8], "big")
 
 
-def execute(key, arms, runners, base):
+def execute(key, arms, runners, base, groups=ref.GROUPS):
     phase, panel, silent, ordinal, status = key
     idx = base+2*panel+int(status)
     rom = arms[idx, silent]
@@ -39,7 +39,7 @@ def execute(key, arms, runners, base):
             f.write(challenge.to_bytes(8, "big"))
         proc = subprocess.run([runners[phase], path, str(run.LIMIT), "--pipeline"],
                               capture_output=True, check=True, timeout=120)
-    steps, rows = decode_candidate(ref.GROUPS[idx], challenge, proc.stdout, silent)
+    steps, rows = decode_candidate(groups[idx], challenge, proc.stdout, silent)
     words = {row[1:3]: row[6] for row in rows}
     obs = ref.decode(idx, words)
     ts = queue.snapshots(proc.stderr, phase, steps)

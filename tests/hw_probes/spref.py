@@ -33,16 +33,16 @@ def schedule(panel):
 
 
 @contextmanager
-def registered():
+def registered(groups=GROUPS, checker=Checker, command=None):
     """Two equal-layout arms deliberately share case IDs and guest expectations."""
     saved, platform = physical.cases, run.PLATFORM
     words = {k: v for p in range(4) for k, v in layout(p)[1].items()}
-    require(not set(GROUPS).intersection(run.GROUPS) and not set(GROUPS).intersection(physical.CHECKS)
-            and not set(GROUPS).intersection(run.CHECKPOINTS) and not words.keys() & run.EXPECTED.keys(),
+    require(not set(groups).intersection(run.GROUPS) and not set(groups).intersection(physical.CHECKS)
+            and not set(groups).intersection(run.CHECKPOINTS) and not words.keys() & run.EXPECTED.keys(),
             "spref profile collision")
 
     def cases(group, discovery=False):
-        if group not in GROUPS:
+        if group not in groups:
             return saved(group, discovery)
         require(discovery, "SP reference requires discovery")
         rows = saved(group, discovery)
@@ -50,37 +50,39 @@ def registered():
             if 1 <= i <= 7:
                 row["expected_spec"] = "raw reference sample, zero detail placeholder"
             row["replay_cmd"] = 'python3 -B tests/hw_probes/spref_model.py model "$BUNDLES" "$P0" "$P3" "$P6"'
-            if GROUPS.index(group) >= 8:
+            if command is not None:
+                row["replay_cmd"] = command
+            elif groups.index(group) >= 8:
                 row["replay_cmd"] += " --followup"
         return rows
 
     try:
-        for index, group in enumerate(GROUPS):
+        for index, group in enumerate(groups):
             run.GROUPS[group] = layout(index%8//2)[0]
             run.CHECKPOINTS[group] = (48,)
-            physical.CHECKS[group] = Checker(index)
+            physical.CHECKS[group] = checker(index)
         run.EXPECTED.update(words)
         physical.cases = cases
-        run.PLATFORM = (*platform, *GROUPS)
+        run.PLATFORM = (*platform, *groups)
         yield
     finally:
         physical.cases, run.PLATFORM = saved, platform
-        for group in GROUPS:
+        for group in groups:
             del run.GROUPS[group], run.CHECKPOINTS[group], physical.CHECKS[group]
         for key in words:
             del run.EXPECTED[key]
 
 
-def build(root, reference, license_file):
+def build(root, reference, license_file, groups=GROUPS, match=matched):
     root.mkdir(parents=True)
-    for group in GROUPS:
+    for group in groups:
         physical.build_pair(group, reference, license_file, root/group, discovery=True)
-    images(root)
+    images(root, groups, match)
 
 
-def images(root):
+def images(root, groups=GROUPS, match=matched):
     result = {}
-    for i, group in enumerate(GROUPS):
+    for i, group in enumerate(groups):
         bundle = root/group
         info = audit_pair.read(bundle/"bundle_manifest.json")
         require(info["discovery"] is True, "missing discovery flag")
@@ -93,7 +95,7 @@ def images(root):
             require(audit_pair.read(bundle/(name+".json")) == physical.cases(group, True), "wrong cases")
             result[i, silent] = rom
             if i % 2:
-                matched(result[i-1, silent][0x1960:], rom[0x1960:])
+                match(result[i-1, silent][0x1960:], rom[0x1960:])
     return result
 
 
