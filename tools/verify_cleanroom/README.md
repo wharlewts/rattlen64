@@ -88,6 +88,20 @@ The time totals sum job durations, which can overlap.
 
 ## VIPT D-cache hit, fill and writeback controls
 
+The [combined run](../../docs/validation/cache-release-controls.json) on
+`57bacfa8` passed the unmodified cache job and rejected 44 distinct changes.
+This counts 33 original sites, eight physical wrappers and three additional
+cross-line faults. The resident suite reuses other sites. The first run
+matched only 33 diagnostics because AnTT printed eleven equality goals
+with infix `≡` in place of `Path`. The matcher now checks both spellings.
+The same original logs matched, then a fresh run confirmed every rejection.
+Use an empty output location with the standard suite.
+
+```sh
+python3 -B tools/verify_cleanroom/cache_mutations.py /tmp/cache-all --workers 4 --threads 4
+```
+
+
 For each of the four read and four write widths in `crates/cache/src/dcache.rt`,
 the first clause covers a hit and the second covers a miss. Both require an
 in-bounds index (VA bits 12–4). The virtual and physical ranges must each

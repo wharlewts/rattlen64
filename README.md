@@ -10,21 +10,21 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 <p align="center">
   <a href="#console-update">
-    <img src="assets/contract-coverage-b1afc677.svg" width="800" alt="Contract coverage rose to 53.2% of functions, 70.7% of dependency names and 100% of called dependency names.">
+    <img src="assets/contract-coverage-67740346.svg" width="800" alt="Contract coverage rose to 53.9% of functions, 70.7% of dependency names and 100% of called dependency names.">
   </a>
 </p>
 
 ## Console update
 
-**December 29, 2026 UTC** · [LW and SW through one untimed step](docs/spec/toplevel.md) now cover 14 cases. Four data operations (LW or SW on uncached data or a D-cache hit) each allow three fetch paths. Two more cases cover a clean D-cache miss with uncached instruction fetch. All assume kernel mode, a halted RSP and no interrupt. Dirty victims, invalid lines and timed execution remain open at the step level.
+**December 29, 2026 UTC** · [LW and SW through one untimed step](docs/spec/toplevel.md) now cover **18 cases**. Uncached data and D-cache hits each allow three instruction fetch paths. With KSEG1 fetch, both instructions also cover clean replacement, invalid lines and dirty writeback. These cases assume kernel mode, a halted RSP and no interrupt. Cached data requires MI Repeat off. Timed execution and D-cache misses with cached fetch remain open.
 
-The [D-cache proofs](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) cover single-line hits and misses, dirty eviction, writeback and resident reads spanning lines. Cross-line writes and misses have bounded tests. [Behavioral witnesses](tools/proof_mutation/n64-replay.md) showed a wrong result for each of ten sampled N64 mutations. New Joybus and Random contracts improved rejection from one to three on the recorded candidate.
+The [D-cache checks](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) rejected 44 targeted changes. The [fixed sample](tools/proof_mutation/release.md) improved from 46 to 52 proof rejections out of 107 scored mutations, including 7 of 10 in the N64 crate. All ten changed a concrete model result. [Paired runs](docs/cache-pairs.md) matched the previous executables across 834 cases, including their existing failures.
 
 **Hardware findings.** [Moving the Count sample](docs/count-phase.md) one instruction earlier removed the first-visit Count difference in the tested layouts. [D-cache trials](docs/critical-word.md) exposed a measurement problem. The [phase follow-up](docs/critical-phase.md) balanced the hot loop, but one conflict run failed a frozen control. The offset effect remains unresolved. See the [R4300i data sheet review](docs/r4300i-review.md) for the relevant CPU behavior and missing RCP evidence.
 
 | What the audit counts | Earlier | Current | Still uncovered |
 |---|---:|---:|---:|
-| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 421 / 791 (53.2%) | 370 |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 426 / 791 (53.9%) | 365 |
 | Public dependency names under `strict` | 241 / 389 (62.0%) | 275 / 389 (70.7%) | 114 |
 | Called dependency names under `used_functional` | 17 / 28 (60.7%) | 28 / 28 (100%) | 0 |
 

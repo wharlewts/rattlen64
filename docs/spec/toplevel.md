@@ -72,7 +72,7 @@ The next section is the part that is proved.
 
 ## What is proved
 
-Fourteen `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/n64/src/lib.rt) are cases of
+Eighteen logical cases in 15 LW/SW `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/n64/src/lib.rt) are cases of
 `step_sound`, written with model fields in place of `r`. Their reference functions are in
 [`crates/n64/specs/Lib.antt`](../../crates/n64/specs/Lib.antt): `effective`, `word_at`, `store_word`, `sign_word`,
 `line_index`, `fetch_index` and `gpr_is`.
@@ -95,14 +95,26 @@ Each of the four data cases in the first table is proved for three ways to fetch
 With a KSEG0 fetch, "whole cache unchanged" means the whole D-cache. The table above gives the I-cache. The cache event
 counters are not stated for a KSEG0 fetch.
 
-### Clean D-cache replacements
+### D-cache replacements
 
-Two additional cases have **KSEG1 instruction fetch only**. The aligned KSEG0 data
-access selects an existing valid, clean line with a different tag. Both cases
-use a complete 16-byte refill from the old RDRAM, using the model's zero
-fallback outside installed memory. The new tag is `pa / 4096`. RDRAM, I-cache,
-other D-cache lines, invalidation count and writeback metadata are unchanged.
-The fill counter increments once modulo 2^64.
+Six more cases combine **KSEG1 instruction fetch only** with aligned KSEG0
+data. Three clauses pair the two no-writeback LW cases, the two no-writeback
+SW cases and the two dirty cases respectively. The virtual index must be in
+the D-cache array. All six install a valid 16-byte line with tag `pa / 4096`,
+increment the fill counter once modulo 2^64 and preserve the I-cache, other
+D-cache lines and invalidation count.
+
+| Old indexed line | Effect before refill in the model |
+|---|---|
+| Valid, clean, tag mismatch | RDRAM and writeback metadata unchanged |
+| Invalid, any stale tag and dirty flag | RDRAM and writeback metadata unchanged |
+| Valid, dirty, tag mismatch | Write the victim bytes that fit, preserve the rest of RDRAM and its length, record the writeback address and increment the writeback counter modulo 2^64 |
+
+For a dirty line the writeback base is
+`(victim.tag % 1048576) * 4096 + (index % 256) * 16`.
+The instruction word comes from the pre-step memory. The replacement line
+comes from the memory **after** writeback. These can overlap for synthetic
+states. The model reads zero for bytes outside installed memory.
 
 * LW places the sign-extended word in a nonzero destination. The new line
   stays clean with a zero written mask. A load to register zero still fills.
@@ -114,7 +126,7 @@ These statements concern the final state. The order in which the system bus
 returns a critical doubleword remains a [timing question](../r4300i-review.md).
 The step contracts leave final MI mode unspecified.
 
-All fourteen also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
+All eighteen also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
 by 4 modulo 2^64, and the next instruction is not in a delay slot. `hi`, `lo`, the FPU registers, `fcsr` and the LL bit are unchanged. An older clause states that register 0 is 0.
 The TLB, the RSP, `Status` and `Config` are unchanged.
 No clause states the final value of any other COP0 register or of the other devices. Those are open parts of `Rel`.
@@ -132,16 +144,18 @@ No clause states the final value of any other COP0 register or of the other devi
 | The data is in KSEG1 (uncached cases) or KSEG0 (cached cases) | TLB-mapped and XKPHYS addresses are not covered |
 | KSEG0 fetch: `Config.K0` is not 2 | The fetch goes through the I-cache |
 | Uncached SW: all four bytes are inside installed RDRAM, and MI Repeat is off | |
-| Cached data: `Config.K0` is not 2, MI Repeat is off, and the indexed line is valid | Hits require matching tags. Clean replacements require a tag mismatch and uncached fetch. Invalid victims and dirty evictions remain open |
+| Cached data: `Config.K0` is not 2, MI Repeat is off, and the indexed line exists | Hits require a valid matching tag. Replacements require uncached instruction fetch. MI Repeat and simultaneous I-cache and D-cache misses remain open |
 
 The conditions can be met. [`tools/lw_sw_witness`](../../tools/lw_sw_witness/src/main.rt) builds one
 or more concrete states for each original case, checks the conditions and compares the result with literal values. That is a test of
-sixteen states. Additional synthetic checks cover a [clean LW miss](../../tools/lw_sw_witness/clean-miss.md)
-and [SW allocation at all four aligned offsets](../../tools/lw_sw_witness/clean-store.md).
+sixteen states. Additional synthetic checks cover a [clean LW miss](../../tools/lw_sw_witness/clean-miss.md), [SW allocation at all four aligned offsets](../../tools/lw_sw_witness/clean-store.md),
+[invalid lines](../../tools/lw_sw_witness/invalid.md), [dirty LW](../../tools/lw_sw_witness/dirty-load.md)
+and [dirty SW](../../tools/lw_sw_witness/dirty-store.md).
 
 ### Checks
 
 The [current audit](../validation/console-audit.json) identifies the console source by digest.
+Both kernels checked 8,912 modules on this tree. See the [18-case replay and control results](../../tools/proof_mutation/release.md).
 The earlier replay below covers the original twelve cases only.
 
 The crates of commit `e8f461c` were rebuilt with an empty proof cache. Both `antt-core` kernels accept all 8,896 modules
@@ -159,9 +173,9 @@ a wrong result on at least one state that meets the conditions ([list](../../too
 
 ## Next cases, in order
 
-1. Extend D-cache misses to dirty evictions, invalid victims and cached instruction fetch.
+1. Combine D-cache misses with cached instruction fetch, then cover MI Repeat during eviction.
 2. The unstated fields in the table above, so that each case gives all of `Rel`.
-3. `Reference`, `Rel` and `Next` as AnTT definitions, with these fourteen clauses as lemmas.
+3. `Reference`, `Rel` and `Next` as AnTT definitions, with these eighteen cases as lemmas.
 4. The other loads and stores, then ALU and branch instructions, then exceptions.
 5. Two or more steps in a row, so that a short program is covered and not only one instruction.
 6. The timed mode, with intervals for bus completion measured on consoles.

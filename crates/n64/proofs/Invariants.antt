@@ -1,0 +1,18 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattlen64_n64.crate.given use load_ipl3_image-given
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+from native.List use get_elem?, length
+from std.Path use ◌≡◌
+
+abbrev pub load_ipl3_image {𝓁} : load_ipl3_image-given {𝓁, _}
+load_ipl3_image = record {
+  loop-i = λ now. now.bus.old.rdram ≡ now.args.bus.old.rdram;
+  loop-j = λ now. now.copy_len ≤ now.args.max_copy
+      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram
+      × ((i : ℕ) → now.phys_base + now.args.max_copy ≤ i →
+          get_elem? now.bus.old.rdram i ≡ get_elem? now.args.bus.old.rdram i)
+      × ((i : ℕ) → now.phys_base + now.args.max_copy ≤ 18446744073709551616 → i < now.phys_base →
+          get_elem? now.bus.old.rdram i ≡ get_elem? now.args.bus.old.rdram i);
+}

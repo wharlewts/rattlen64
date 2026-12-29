@@ -7,12 +7,14 @@
 //! - https://n64brew.dev/wiki/Memory_map
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/PI.vhd
 #![dialect(Rust)]
-ghost { from Rattle.rattlen64_n64.specs use clean_allocation, execute_sw_clean_miss };
-ghost { from Rattle.rattlen64_n64.specs use clean_fill, aligned_lw_clean_miss, execute_lw_clean_miss };
+ghost { from Rattle.rattlen64_n64.specs use write_dirty_miss, execute_sw_dirty_miss };
+ghost { from Rattle.rattlen64_n64.specs use dirty_fill, aligned_lw_dirty_miss, execute_lw_dirty_miss };
+ghost { from Rattle.rattlen64_n64.specs use clean_allocation, execute_sw_no_writeback };
+ghost { from Rattle.rattlen64_n64.specs use clean_fill, aligned_lw_no_writeback, execute_lw_no_writeback };
 ghost { from Rattle.rattlen64_n64.specs use aligned_lw_uncached, aligned_lw_hit };
 ghost { from Rattle.rattlen64_n64.specs use execute_sw_uncached, execute_sw_hit };
 ghost { from native.List use get_elem?, get_or, length };
-ghost { from Prim.Native.Nat use bit_and };
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word, line_index };
 
 use crate::cycle;
@@ -122,6 +124,7 @@ fn ai_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
 /// https://n64brew.dev/wiki/Reality_Signal_Processor/Interface
 fn sync_after_sp_dma(n64: &mut N64)
     ensures { n64.new.rsp.pc ≡ n64.old.rsp.pc × n64.new.rsp.next_pc ≡ n64.old.rsp.next_pc }
+    ensures { n64.old.rsp.halted ≡ true → n64.new ≡ n64.old }
 {
     if !n64.rsp.halted {
         let pc = n64.rsp.pc;
@@ -257,11 +260,15 @@ fn is_cart_rom(phys: u32) -> bool
 
 fn is_sp_mem(phys: u32) -> bool
     ensures { phys < 0x0400_0000 → result ≡ false }
+    ensures { 0x0400_0000 ≤ phys → phys < 0x0404_0000 → result ≡ true }
 {
     phys >= 0x0400_0000 && phys < 0x0404_0000
 }
 
-fn read_sp_live_u8(n64: &N64, phys: u32) -> u8 {
+fn read_sp_live_u8(n64: &N64, phys: u32) -> u8
+    ensures { (phys / 4096) % 2 ≡ 0 → get_elem? n64.now.rsp.dmem (phys % 4096) ≡ Some result }
+    ensures { (phys / 4096) % 2 ≡ 1 → get_elem? n64.now.rsp.imem (phys % 4096) ≡ Some result }
+{
     let off = (phys & 0x0FFF) as usize;
     if (phys & 0x1000) == 0 {
         n64.rsp.dmem[off]
@@ -363,7 +370,20 @@ fn vi_read_u8(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u8 {
     }
 }
 
-fn vi_read_u16(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u16 {
+fn vi_read_u16(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u16
+    ensures {
+        n64.old.rsp.halted ≡ false → 0x0400_0000 ≤ phys → phys < 0x0404_0000 → phys % 2 ≡ 0 →
+        n64.new ≡ n64.old ×
+        let off = phys % 4096 in
+        ((phys / 4096) % 2 ≡ 0 → result ≡ bit_or (get_or n64.old.rsp.dmem off 0 * 256) (get_or n64.old.rsp.dmem (off + 1) 0)) ×
+        ((phys / 4096) % 2 ≡ 1 → result ≡ bit_or (get_or n64.old.rsp.imem off 0 * 256) (get_or n64.old.rsp.imem (off + 1) 0))
+    }
+    ensures {
+        cached ≡ false → phys + 2 ≤ 0x03F0_0000 →
+        n64.new ≡ n64.old ×
+        result ≡ get_or n64.old.bus.rdram phys 0 * 256 + get_or n64.old.bus.rdram (phys + 1) 0
+    }
+{
     if cached && phys < RDRAM_REGION_END {
         prepare_dcache_access(n64, vaddr, phys);
         dcache_read_u16_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr, phys)
@@ -406,11 +426,22 @@ fn vi_read_u32(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u32
         n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
         vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
         (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
-        line.valid ≡ true → line.dirty ≡ false → line.tag ≢ phys / 4096 →
+        ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ phys / 4096) →
         n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 ×
         n64.new.rsp ≡ n64.old.rsp × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb ×
         clean_fill n64.old.cache n64.new.cache n64.old.bus.rdram vaddr phys line ×
         result ≡ word_at n64.old.bus.rdram phys
+    }
+    ensures {
+        cached ≡ true → phys + 4 ≤ 0x03F0_0000 →
+        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
+        line.valid ≡ true → line.dirty ≡ true → line.tag ≢ phys / 4096 →
+        n64.new.cpu ≡ n64.old.cpu × n64.new.bus.mi ≡ n64.old.bus.mi × n64.new.cop0 ≡ n64.old.cop0 ×
+        n64.new.rsp ≡ n64.old.rsp × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb ×
+        dirty_fill n64.old.cache n64.new.cache n64.old.bus.rdram n64.new.bus.rdram vaddr phys line ×
+        result ≡ word_at n64.new.bus.rdram phys
     }
 {
     if cached && phys < RDRAM_REGION_END {
@@ -502,11 +533,12 @@ fn vi_write_u32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool)
         n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
         vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length n64.old.cache.dcache →
         (line : _) → get_elem? n64.old.cache.dcache (line_index vaddr) ≡ Some line →
-        line.valid ≡ true → line.dirty ≡ false → line.tag ≢ phys / 4096 →
+        ¬ (line.valid ≡ true × line.dirty ≡ true) → ¬ (line.valid ≡ true × line.tag ≡ phys / 4096) →
         n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 ×
         n64.new.rsp ≡ n64.old.rsp × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb ×
         clean_allocation n64.old.cache n64.new.cache n64.old.bus.rdram vaddr phys val line
     }
+    ensures { write_dirty_miss n64.old n64.new vaddr phys val cached }
 {
     if cached && phys < RDRAM_REGION_END {
         prepare_dcache_access(n64, vaddr, phys);
@@ -682,7 +714,8 @@ fn exec_ldl_ldr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
 fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cached: bool)
     ensures { aligned_lw_uncached n64.old n64.new op rt vaddr phys cached }
     ensures { aligned_lw_hit n64.old n64.new op rt vaddr phys cached }
-    ensures { aligned_lw_clean_miss n64.old n64.new op rt vaddr phys cached }
+    ensures { aligned_lw_no_writeback n64.old n64.new op rt vaddr phys cached }
+    ensures { aligned_lw_dirty_miss n64.old n64.new op rt vaddr phys cached }
 {
     let re = n64.cop0.is_reverse_endian();
     match op {
@@ -771,7 +804,8 @@ pub fn exec_load_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
             × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
-    ensures { execute_lw_clean_miss n64.old n64.new word }
+    ensures { execute_lw_no_writeback n64.old n64.new word }
+    ensures { execute_lw_dirty_miss n64.old n64.new word }
 {
     let op = mips_opcode(word);
     let base = n64.cpu.read_gpr(mips_rs(word));
@@ -998,7 +1032,8 @@ fn exec_uncached_special_store(n64: &mut N64, op: u32, p: u32, val: u64) -> bool
 pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
     ensures { execute_sw_uncached n64.old n64.new word }
     ensures { execute_sw_hit n64.old n64.new word }
-    ensures { execute_sw_clean_miss n64.old n64.new word }
+    ensures { execute_sw_no_writeback n64.old n64.new word }
+    ensures { execute_sw_dirty_miss n64.old n64.new word }
 {
     let op = mips_opcode(word);
     let base = n64.cpu.read_gpr(mips_rs(word));

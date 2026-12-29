@@ -1,0 +1,149 @@
+{
+  "tree": "57bacfa8b2041a0f3c5e16bab39414250b1448277d760404180ee6bec7fb5914",
+  "witness_sha256": "b79b832cf06b9d41297c91ceb6d47fd5cc2336aad46dba61629be09ff4050cb9",
+  "cases": [
+    {
+      "case": "baseline",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 1 pre true regs true pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 2 pre true regs true pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 3 pre true regs true pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 4 pre true regs true pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 5 pre true regs true pc true tag true bytes true others true memory true counters true last true"
+      ]
+    },
+    {
+      "case": "repeat-byte",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 1 pre true regs false pc true tag true bytes false others true memory false counters true last true",
+        "dirty_lw 2 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 3 pre true regs true pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 4 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 5 pre true regs true pc true tag true bytes true others true memory true counters true last true"
+      ]
+    },
+    {
+      "case": "first-lane-only",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 1 pre true regs false pc true tag true bytes false others true memory false counters true last true",
+        "dirty_lw 2 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 3 pre true regs true pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 4 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 5 pre true regs true pc true tag true bytes true others true memory true counters true last true"
+      ]
+    },
+    {
+      "case": "next-address",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 1 pre true regs false pc true tag true bytes false others true memory false counters true last true",
+        "dirty_lw 2 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 3 pre true regs true pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 4 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 5 pre true regs true pc true tag true bytes true others true memory true counters true last true"
+      ]
+    },
+    {
+      "case": "wb-count",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes true others true memory true counters false last true",
+        "dirty_lw 1 pre true regs true pc true tag true bytes true others true memory true counters false last true",
+        "dirty_lw 2 pre true regs true pc true tag true bytes true others true memory true counters false last true",
+        "dirty_lw 3 pre true regs true pc true tag true bytes true others true memory true counters false last true",
+        "dirty_lw 4 pre true regs true pc true tag true bytes true others true memory true counters false last true",
+        "dirty_lw 5 pre true regs true pc true tag true bytes true others true memory true counters false last true"
+      ]
+    },
+    {
+      "case": "wb-valid",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 1 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 2 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 3 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 4 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 5 pre true regs true pc true tag true bytes true others true memory true counters true last false"
+      ]
+    },
+    {
+      "case": "wb-address",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 1 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 2 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 3 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 4 pre true regs true pc true tag true bytes true others true memory true counters true last false",
+        "dirty_lw 5 pre true regs true pc true tag true bytes true others true memory true counters true last false"
+      ]
+    },
+    {
+      "case": "zero-extend",
+      "output": [
+        "dirty_lw 0 pre true regs false pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 1 pre true regs false pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 2 pre true regs false pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 3 pre true regs false pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 4 pre true regs false pc true tag true bytes true others true memory true counters true last true",
+        "dirty_lw 5 pre true regs false pc true tag true bytes true others true memory true counters true last true"
+      ]
+    },
+    {
+      "case": "pc",
+      "output": [
+        "dirty_lw 0 pre true regs true pc false tag true bytes true others true memory true counters true last true",
+        "dirty_lw 1 pre true regs true pc false tag true bytes true others true memory true counters true last true",
+        "dirty_lw 2 pre true regs true pc false tag true bytes true others true memory true counters true last true",
+        "dirty_lw 3 pre true regs true pc false tag true bytes true others true memory true counters true last true",
+        "dirty_lw 4 pre true regs true pc false tag true bytes true others true memory true counters true last true",
+        "dirty_lw 5 pre true regs true pc false tag true bytes true others true memory true counters true last true"
+      ]
+    },
+    {
+      "case": "dirty",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag false bytes true others true memory true counters true last true",
+        "dirty_lw 1 pre true regs true pc true tag false bytes true others true memory true counters true last true",
+        "dirty_lw 2 pre true regs true pc true tag false bytes true others true memory true counters true last true",
+        "dirty_lw 3 pre true regs true pc true tag false bytes true others true memory true counters true last true",
+        "dirty_lw 4 pre true regs true pc true tag false bytes true others true memory true counters true last true",
+        "dirty_lw 5 pre true regs true pc true tag false bytes true others true memory true counters true last true"
+      ]
+    },
+    {
+      "case": "refill",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes false others true memory true counters true last true",
+        "dirty_lw 1 pre true regs true pc true tag true bytes false others true memory true counters true last true",
+        "dirty_lw 2 pre true regs true pc true tag true bytes false others true memory true counters true last true",
+        "dirty_lw 3 pre true regs true pc true tag true bytes false others true memory true counters true last true",
+        "dirty_lw 4 pre true regs true pc true tag true bytes false others true memory true counters true last true",
+        "dirty_lw 5 pre true regs true pc true tag true bytes false others true memory true counters true last true"
+      ]
+    },
+    {
+      "case": "neighbor",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes true others false memory true counters true last true",
+        "dirty_lw 1 pre true regs true pc true tag true bytes true others false memory true counters true last true",
+        "dirty_lw 2 pre true regs true pc true tag true bytes true others false memory true counters true last true",
+        "dirty_lw 3 pre true regs true pc true tag true bytes true others false memory true counters true last true",
+        "dirty_lw 4 pre true regs true pc true tag true bytes true others false memory true counters true last true",
+        "dirty_lw 5 pre true regs true pc true tag true bytes true others false memory true counters true last true"
+      ]
+    },
+    {
+      "case": "ram",
+      "output": [
+        "dirty_lw 0 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 1 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 2 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 3 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 4 pre true regs true pc true tag true bytes true others true memory false counters true last true",
+        "dirty_lw 5 pre true regs true pc true tag true bytes true others true memory false counters true last true"
+      ]
+    }
+  ]
+}

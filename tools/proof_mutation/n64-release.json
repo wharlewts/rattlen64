@@ -1,0 +1,65 @@
+{
+  "crates_sha256": "8f1ddd27b64dfda5d2129c2e10ce00649e918b4902cb81c5d7a545d4a071ef67",
+  "witnesses": {
+    "n64-E1": {
+      "function": "step",
+      "line": 592,
+      "mutated": 0,
+      "original": 7
+    },
+    "n64-E2": {
+      "function": "sync_after_sp_dma",
+      "line": 129,
+      "mutated": 0,
+      "original": 42
+    },
+    "n64-E3": {
+      "function": "power_on",
+      "line": 540,
+      "mutated": 1,
+      "original": 0
+    },
+    "n64-E4": {
+      "function": "check_pad_trace",
+      "line": 643,
+      "mutated": 0,
+      "original": 1
+    },
+    "n64-E5": {
+      "function": "tick_timers",
+      "line": 271,
+      "mutated": 31,
+      "original": 30
+    },
+    "n64-N1": {
+      "function": "cached",
+      "line": 113,
+      "mutated": 41,
+      "original": 1
+    },
+    "n64-N2": {
+      "function": "vi_read_u16",
+      "line": 390,
+      "mutated": 0,
+      "original": 4660
+    },
+    "n64-N3": {
+      "function": "float_cycles",
+      "line": 74,
+      "mutated": 2,
+      "original": 5
+    },
+    "n64-N4": {
+      "function": "load_ipl3_image",
+      "line": 218,
+      "mutated": 99,
+      "original": 0
+    },
+    "n64-N5": {
+      "function": "issue",
+      "line": 39,
+      "mutated": 1,
+      "original": 2
+    }
+  }
+}

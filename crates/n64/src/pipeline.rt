@@ -1,6 +1,8 @@
 //! Experimental VR4300 pipeline timing. All latencies are UNPINNED.
 //! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
 #![dialect(Rust)]
+ghost { from native.List use get_elem?, length };
+ghost { from Rattle.rattlen64_n64.specs use line_index, fetch_index };
 use rattlen64_vr4300::cop0::COP0_STATUS;
 use rattlen64_cache::{dcache_index, dcache_tag, icache_index, icache_tag};
 use crate::{tick_timers, N64};
@@ -82,7 +84,13 @@ pub fn cache_op(n64: &mut N64, op: u8) {
 /// A cold instruction line is eight SysAD words rather than four. Allow
 /// four additional RCP beats over the data-fill cost (UNPINNED).
 /// https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=282
-pub fn fetch(n64: &mut N64, vaddr: u64, phys: u32) {
+pub fn fetch(n64: &mut N64, vaddr: u64, phys: u32)
+    ensures {
+        let i = fetch_index vaddr in i < length n64.old.cache.icache →
+        (line : _) → get_elem? n64.old.cache.icache i ≡ Some line →
+        line.valid ≡ true → line.tag ≡ phys / 4096 → n64.new ≡ n64.old
+    }
+{
     let idx = icache_index(vaddr as u32);
     if idx < n64.cache.icache.len() {
         let line = n64.cache.icache[idx];
@@ -92,7 +100,13 @@ pub fn fetch(n64: &mut N64, vaddr: u64, phys: u32) {
     }
 }
 
-pub fn cached(n64: &mut N64, vaddr: u64, phys: u32) {
+pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
+    ensures {
+        let i = line_index vaddr in i < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache i ≡ Some line →
+        line.valid ≡ true → line.tag ≡ phys / 4096 → n64.new ≡ n64.old
+    }
+{
     let idx = dcache_index(vaddr as u32);
     if idx < n64.cache.dcache.len() {
         let line = n64.cache.dcache[idx];

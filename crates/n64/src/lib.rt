@@ -45,8 +45,10 @@ use rattlen64_vi_ai::{Ai, Vi, VI_NTSC_CYCLES_PER_HALFLINE};
 use rattlen64_vr4300::cop0::COP0_STATUS;
 use rattlen64_vr4300::{exec_pure, Cpu};
 
-ghost { from Rattle.rattlen64_n64.specs use execute_sw_clean_miss, step_sw_fetch_uncached_data_clean_miss };
-ghost { from Rattle.rattlen64_n64.specs use execute_lw_clean_miss, step_lw_fetch_uncached_data_clean_miss };
+ghost { from Rattle.rattlen64_n64.specs use execute_sw_dirty_miss };
+ghost { from Rattle.rattlen64_n64.specs use execute_lw_dirty_miss, step_fetch_uncached_data_dirty_miss };
+ghost { from Rattle.rattlen64_n64.specs use execute_sw_no_writeback, step_sw_fetch_uncached_data_no_writeback };
+ghost { from Rattle.rattlen64_n64.specs use execute_lw_no_writeback, step_lw_fetch_uncached_data_no_writeback };
 ghost { from Rattle.rattlen64_n64.specs use execute_lw_uncached, execute_sw_uncached };
 ghost { from Rattle.rattlen64_n64.specs use execute_lw_hit, execute_sw_hit };
 ghost { from Rattle.rattlen64_n64.specs use step_lw_fetch_uncached_data_uncached, step_sw_fetch_uncached_data_uncached };
@@ -178,7 +180,25 @@ fn code_to_exc(code: u32) -> ExcCode {
 }
 
 /// Emulate IPL3 CIC-6102 copy of 4 KiB header+bootcode into SP DMEM and ROM code into RDRAM.
-fn load_ipl3_image(bus: &mut Bus, boot_pc: u64, max_copy: usize) {
+// https://n64brew.dev/wiki/IPL3
+// The header goes to SP DMEM. The RDRAM copy respects the configured
+// byte limit, even when the ROM contains additional payload.
+fn load_ipl3_image(bus: &mut Bus, boot_pc: u64, max_copy: usize)
+    ensures { length bus.new.rdram ≡ length bus.old.rdram }
+    ensures {
+        (base i : ℕ) →
+        ((boot_pc % 4294967296) / 1073741824 ≡ 2 → base ≡ boot_pc % 536870912) →
+        (¬ ((boot_pc % 4294967296) / 1073741824 ≡ 2) → base ≡ boot_pc % 4294967296) →
+        base + max_copy ≤ i → get_elem? bus.new.rdram i ≡ get_elem? bus.old.rdram i
+    }
+    ensures {
+        (base i : ℕ) →
+        ((boot_pc % 4294967296) / 1073741824 ≡ 2 → base ≡ boot_pc % 536870912) →
+        (¬ ((boot_pc % 4294967296) / 1073741824 ≡ 2) → base ≡ boot_pc % 4294967296) →
+        base + max_copy ≤ 18446744073709551616 → i < base →
+        get_elem? bus.new.rdram i ≡ get_elem? bus.old.rdram i
+    }
+{
     let hdr_len = if bus.rom.len() < 4096 { bus.rom.len() } else { 4096 };
     for i in 0usize..hdr_len {
         if i < bus.sp_dmem.len() && i < bus.rom.len() {
@@ -364,8 +384,10 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
     ensures { execute_sw_uncached n64.old n64.new word }
     ensures { execute_lw_hit n64.old n64.new word }
     ensures { execute_sw_hit n64.old n64.new word }
-    ensures { execute_lw_clean_miss n64.old n64.new word }
-    ensures { execute_sw_clean_miss n64.old n64.new word }
+    ensures { execute_lw_no_writeback n64.old n64.new word }
+    ensures { execute_sw_no_writeback n64.old n64.new word }
+    ensures { execute_lw_dirty_miss n64.old n64.new word }
+    ensures { execute_sw_dirty_miss n64.old n64.new word }
 {
     if n64.cop0.effective_mode() != MODE_KERNEL
         && !n64.cop0.is_64bit_mode()
@@ -394,8 +416,10 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
     ensures { execute_sw_uncached n64.old n64.new word }
     ensures { execute_lw_hit n64.old n64.new word }
     ensures { execute_sw_hit n64.old n64.new word }
-    ensures { execute_lw_clean_miss n64.old n64.new word }
-    ensures { execute_sw_clean_miss n64.old n64.new word }
+    ensures { execute_lw_no_writeback n64.old n64.new word }
+    ensures { execute_sw_no_writeback n64.old n64.new word }
+    ensures { execute_lw_dirty_miss n64.old n64.new word }
+    ensures { execute_sw_dirty_miss n64.old n64.new word }
 {
     let op = mips_opcode(word);
     match op {
@@ -561,8 +585,9 @@ impl N64 {
         ensures { step_sw_fetch_miss_data_uncached self.old self.new }
         ensures { step_lw_fetch_miss_data_hit self.old self.new }
         ensures { step_sw_fetch_miss_data_hit self.old self.new }
-        ensures { step_lw_fetch_uncached_data_clean_miss self.old self.new }
-        ensures { step_sw_fetch_uncached_data_clean_miss self.old self.new }
+        ensures { step_lw_fetch_uncached_data_no_writeback self.old self.new }
+        ensures { step_sw_fetch_uncached_data_no_writeback self.old self.new }
+        ensures { step_fetch_uncached_data_dirty_miss self.old self.new }
     {
         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
         self.decoded_valid = false;

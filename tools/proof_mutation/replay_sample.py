@@ -8,8 +8,8 @@ from mutate import HERE, candidates, digest, scan_functions, strip_rust_comments
 
 
 @lru_cache(maxsize=None)
-def bodies(root, file):
-    source = strip_rust_comments_and_strings((root / file).read_text())
+def bodies(raw):
+    source = strip_rust_comments_and_strings(raw)
     lines = source.splitlines(True)
     for_fn = {}
     for fn in scan_functions(source):
@@ -24,7 +24,7 @@ def bodies(root, file):
 
 
 def site(root, row):
-    return bodies(root, row['file']).get(row['line'])
+    return bodies((root / row['file']).read_text()).get(row['line'])
 
 
 def relocate(original, current):

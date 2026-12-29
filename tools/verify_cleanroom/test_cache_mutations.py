@@ -21,6 +21,23 @@ def executable(src):
 
 
 class CacheMutationTests(unittest.TestCase):
+    def test_equality_display(self):
+        pairs = {
+            'write-index': ('true ≡ x3.element-value.value.dirty', 'Path Bool true x3.element-value.value.dirty'),
+            'dirty-write-word': ('x16 ≡ known.args.val % 2 ^ 8', 'Path ℕ x16 (known.args.val % 2 ^ 8)'),
+            'write-offset': ('known.args.val ≡ get_or known.args.rdram.new (known.args.paddr / 16 * 16 + j) 0',
+                             'Path ℕ known.args.val (get_or known.args.rdram.new (known.args.paddr / 16 * 16 + j) 0)'),
+        }
+        for name, terms in pairs.items():
+            for term in terms:
+                self.assertTrue(cm.field_matches(name, cm.MISS, term))
+                self.assertFalse(cm.field_matches(name, cm.MISS, term + ' + 1'))
+            self.assertFalse(cm.field_matches(name, cm.MISS, ' ≡ '.join(reversed(terms[0].split(' ≡ ')))))
+        fill = ('get_or known.after-if-valid-2.rdram known.wrapping_add.result 0 ≡ '
+                'get_or known.after-if-valid-2.rdram ((known.line_base.result + j) % 4294967296) 0')
+        self.assertTrue(cm.field_matches('fill-byte', 'loop-off-preserved', fill))
+        self.assertFalse(cm.field_matches('fill-byte', 'loop-off-preserved', fill.replace('+ j', '+ i')))
+
     def test_unique_sites(self):
         mutants = {cm.mutate(SOURCE, name) for name in cm.ALL}
         self.assertEqual(len(mutants), len(cm.ALL))

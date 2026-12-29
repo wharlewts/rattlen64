@@ -1,0 +1,162 @@
+{
+  "tree": "57bacfa8b2041a0f3c5e16bab39414250b1448277d760404180ee6bec7fb5914",
+  "witness_sha256": "9cb76c9f07922795133697aa9a4fe2e9788e4c75df0af6abc747294142ef15c7",
+  "cases": [
+    {
+      "case": "baseline",
+      "output": [
+        "invalid 0 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 2 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 3 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 4 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 5 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 6 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 7 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true"
+      ]
+    },
+    {
+      "case": "accept-invalid",
+      "output": [
+        "invalid 0 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 2 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 3 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 4 pre true regs false pc true tag false mask false bytes false others true memory true fill false wb true",
+        "invalid 5 pre true regs true pc true tag false mask false bytes false others true memory true fill false wb true",
+        "invalid 6 pre true regs false pc true tag false mask false bytes false others true memory true fill false wb true",
+        "invalid 7 pre true regs true pc true tag false mask false bytes false others true memory true fill false wb true"
+      ]
+    },
+    {
+      "case": "evict-invalid",
+      "output": [
+        "invalid 0 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 2 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb false",
+        "invalid 3 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb false",
+        "invalid 4 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 5 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 6 pre true regs false pc true tag true mask true bytes false others true memory false fill true wb false",
+        "invalid 7 pre true regs true pc true tag true mask true bytes false others true memory false fill true wb false"
+      ]
+    },
+    {
+      "case": "zero-extend",
+      "output": [
+        "invalid 0 pre true regs false pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 2 pre true regs false pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 3 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 4 pre true regs false pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 5 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 6 pre true regs false pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 7 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true"
+      ]
+    },
+    {
+      "case": "high-half",
+      "output": [
+        "invalid 0 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 2 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 3 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 4 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 5 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 6 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 7 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true"
+      ]
+    },
+    {
+      "case": "drop-mask",
+      "output": [
+        "invalid 0 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask false bytes true others true memory true fill true wb true",
+        "invalid 2 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 3 pre true regs true pc true tag true mask false bytes true others true memory true fill true wb true",
+        "invalid 4 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 5 pre true regs true pc true tag true mask false bytes true others true memory true fill true wb true",
+        "invalid 6 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 7 pre true regs true pc true tag true mask false bytes true others true memory true fill true wb true"
+      ]
+    },
+    {
+      "case": "fill-dirty",
+      "output": [
+        "invalid 0 pre true regs true pc true tag false mask true bytes true others true memory true fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 2 pre true regs true pc true tag false mask true bytes true others true memory true fill true wb true",
+        "invalid 3 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 4 pre true regs true pc true tag false mask true bytes true others true memory true fill true wb true",
+        "invalid 5 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 6 pre true regs true pc true tag false mask true bytes true others true memory true fill true wb true",
+        "invalid 7 pre true regs true pc true tag true mask true bytes true others true memory true fill true wb true"
+      ]
+    },
+    {
+      "case": "skip-pc",
+      "output": [
+        "invalid 0 pre true regs true pc false tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 1 pre true regs true pc false tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 2 pre true regs true pc false tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 3 pre true regs true pc false tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 4 pre true regs true pc false tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 5 pre true regs true pc false tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 6 pre true regs true pc false tag true mask true bytes true others true memory true fill true wb true",
+        "invalid 7 pre true regs true pc false tag true mask true bytes true others true memory true fill true wb true"
+      ]
+    },
+    {
+      "case": "tail-byte",
+      "output": [
+        "invalid 0 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 2 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 3 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 4 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 5 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 6 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true",
+        "invalid 7 pre true regs true pc true tag true mask true bytes false others true memory true fill true wb true"
+      ]
+    },
+    {
+      "case": "neighbor",
+      "output": [
+        "invalid 0 pre true regs true pc true tag true mask true bytes true others false memory true fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes true others false memory true fill true wb true",
+        "invalid 2 pre true regs true pc true tag true mask true bytes true others false memory true fill true wb true",
+        "invalid 3 pre true regs true pc true tag true mask true bytes true others false memory true fill true wb true",
+        "invalid 4 pre true regs true pc true tag true mask true bytes true others false memory true fill true wb true",
+        "invalid 5 pre true regs true pc true tag true mask true bytes true others false memory true fill true wb true",
+        "invalid 6 pre true regs true pc true tag true mask true bytes true others false memory true fill true wb true",
+        "invalid 7 pre true regs true pc true tag true mask true bytes true others false memory true fill true wb true"
+      ]
+    },
+    {
+      "case": "ram",
+      "output": [
+        "invalid 0 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb true",
+        "invalid 2 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb true",
+        "invalid 3 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb true",
+        "invalid 4 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb true",
+        "invalid 5 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb true",
+        "invalid 6 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb true",
+        "invalid 7 pre true regs true pc true tag true mask true bytes true others true memory false fill true wb true"
+      ]
+    },
+    {
+      "case": "double-fill",
+      "output": [
+        "invalid 0 pre true regs true pc true tag true mask true bytes true others true memory true fill false wb true",
+        "invalid 1 pre true regs true pc true tag true mask true bytes true others true memory true fill false wb true",
+        "invalid 2 pre true regs true pc true tag true mask true bytes true others true memory true fill false wb true",
+        "invalid 3 pre true regs true pc true tag true mask true bytes true others true memory true fill false wb true",
+        "invalid 4 pre true regs true pc true tag true mask true bytes true others true memory true fill false wb true",
+        "invalid 5 pre true regs true pc true tag true mask true bytes true others true memory true fill false wb true",
+        "invalid 6 pre true regs true pc true tag true mask true bytes true others true memory true fill false wb true",
+        "invalid 7 pre true regs true pc true tag true mask true bytes true others true memory true fill false wb true"
+      ]
+    }
+  ]
+}

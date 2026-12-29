@@ -1,0 +1,231 @@
+{
+  "tree": "57bacfa8b2041a0f3c5e16bab39414250b1448277d760404180ee6bec7fb5914",
+  "cases": [
+    {
+      "name": "read-index",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "read-offset",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "read-half",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "read-word",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "read-double",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-index",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-offset",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-dirty",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-mask",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-neighbor",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-half",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-word",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "write-double",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "fill-tag",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "fill-dirty",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "fill-mask",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "fill-count",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "fill-byte",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "evict-clean",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "evict-byte",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "evict-address",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "repeat-source",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "repeat-window",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "repeat-length",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "repeat-consume",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "dirty-read-byte",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "dirty-read-half",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "dirty-read-word",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "dirty-read-double",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "dirty-write-byte",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "dirty-write-half",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "dirty-write-word",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "dirty-write-double",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-read-u8",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-read-u16",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-read-u32",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-read-u64",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-write-u8",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-write-u16",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-write-u32",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-write-u64",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "cross-read-u16",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "cross-read-u32",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "cross-read-u64",
+      "exit": 101,
+      "rejected": true
+    }
+  ],
+  "baseline": {
+    "crate": "cache",
+    "status": "candidate",
+    "exit": 0,
+    "diagnostics": []
+  }
+}

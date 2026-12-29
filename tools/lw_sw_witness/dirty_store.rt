@@ -1,0 +1,90 @@
+//! One aligned SW per dirty victim, including aliasing and bounded writeback.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{PowerOn, N64};
+
+const SLOT: usize = 511;
+const OLD: [u8; 16] = [
+    0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
+    0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F,
+];
+const TAGS: [u32; 4] = [0, 0x0010_0001, 2, 0x400];
+const WB: [usize; 4] = [0xFF0, 0x1FF0, 0x2FF0, 0x400FF0];
+
+fn initial(k: usize) -> N64 {
+    let mut m = N64::power_on(vec![0u8; 4096], PowerOn::ntsc_4mb(0x8000_1000));
+    if k == 2 { m.bus.rdram = vec![0u8; 0x2FF7]; }
+    m.cpu.pc = 0xFFFF_FFFF_A000_1000;
+    m.cpu.next_pc = 0xFFFF_FFFF_A000_1004;
+    m.cpu.gpr[8] = 0x1122_3344_5566_7788;
+    m.cpu.gpr[9] = 0xFFFF_FFFF_8000_1FFC;
+    m.cop0.status = 0x3400_0000;
+    m.cop0.config = 3;
+    // sw $8, -4($9) writes lanes 8 through 11 of the replacement line.
+    m.bus.rdram[0x1000] = 0xAD;
+    m.bus.rdram[0x1001] = 0x28;
+    m.bus.rdram[0x1002] = 0xFF;
+    m.bus.rdram[0x1003] = 0xFC;
+    for j in 0usize..16 { m.bus.rdram[0x1FF0 + j] = 0x20u8.wrapping_add(j as u8); }
+    m.cache.dcache[SLOT].valid = true;
+    m.cache.dcache[SLOT].dirty = true;
+    m.cache.dcache[SLOT].tag = TAGS[k];
+    m.cache.dcache[SLOT].written_mask = 1;
+    m.cache.dcache[SLOT].data = OLD;
+    m.cache.dcache[510].dirty = true;
+    m.cache.dcache[510].valid = true;
+    m.cache.fill_count = 0xFFFF_FFFF_FFFF_FFFF;
+    m.cache.wb_count = 0xFFFF_FFFF_FFFF_FFFF;
+    m.cache.last_wb_valid = false;
+    m
+}
+
+fn ready(m: &N64, k: usize) -> bool {
+    let victim = m.cache.dcache[SLOT];
+    let sizes = [0x400000usize, 0x400000, 0x2FF7, 0x400000];
+    !m.power_on.pipeline_timing && m.rsp.halted && m.cop0.status == 0x3400_0000
+        && m.cop0.config == 3 && (m.bus.mi.mode & 128) == 0 && !m.cpu.in_delay_slot
+        && m.cpu.pc == 0xFFFF_FFFF_A000_1000 && m.cpu.next_pc == 0xFFFF_FFFF_A000_1004
+        && m.cpu.gpr[9] == 0xFFFF_FFFF_8000_1FFC && m.cpu.gpr[8] == 0x1122_3344_5566_7788
+        && m.bus.rdram.len() == sizes[k] && m.bus.rdram[0x1000] == 0xAD && m.bus.rdram[0x1001] == 0x28
+        && m.bus.rdram[0x1002] == 0xFF && m.bus.rdram[0x1003] == 0xFC
+        && m.cache.dcache.len() == 512 && m.cache.icache.len() == 512
+        && victim.valid && victim.dirty && victim.tag == TAGS[k] && victim.tag != 1
+        && victim.data == OLD && victim.written_mask == 1
+}
+
+#[unconfined]
+fn main() {
+    for k in 0usize..4 {
+        let mut m = initial(k);
+        let pre = ready(&m, k);
+        let mut ram = m.bus.rdram.clone();
+        let icache = m.cache.icache.clone();
+        let mut dcache = m.cache.dcache.clone();
+        let gpr = m.cpu.gpr;
+        let mode = m.bus.mi.mode;
+        for j in 0usize..16 {
+            if WB[k] + j < ram.len() { ram[WB[k] + j] = OLD[j]; }
+        }
+        m.step();
+        let line = m.cache.dcache[SLOT];
+        let regs = m.cpu.gpr == gpr;
+        let pc = m.cpu.pc == 0xFFFF_FFFF_A000_1004 && m.cpu.next_pc == 0xFFFF_FFFF_A000_1008
+            && !m.cpu.in_delay_slot && m.cpu.exc_raised == 0;
+        let tag = line.valid && line.dirty && line.tag == 1;
+        let mask = line.written_mask == 0x0F00;
+        let payload = line.data[8] == 0x55 && line.data[9] == 0x66 && line.data[10] == 0x77 && line.data[11] == 0x88;
+        let mut refill = true;
+        for j in 0usize..16 {
+            if j < 8 || j > 11 { refill = refill && line.data[j] == ram[0x1FF0 + j]; }
+        }
+        dcache[SLOT] = line;
+        let others = m.cache.dcache == dcache && m.cache.icache == icache;
+        let memory = m.bus.rdram == ram && m.bus.mi.mode == mode;
+        let counters = m.cache.wb_count == 0 && m.cache.fill_count == 0 && m.cache.inval_count == 0;
+        let last = m.cache.last_wb_valid && m.cache.last_wb_addr == WB[k] as u32;
+        println!("dirty_sw {} pre {} payload {} refill {} regs {} pc {} tag {} mask {} others {} memory {} counters {} last {}",
+            k, pre, payload, refill, regs, pc, tag, mask, others, memory, counters, last);
+    }
+}

@@ -1,7 +1,11 @@
 # Proof mutation score
 
-This tool puts one small bug at a time into the body of a console function and runs the proof. A killed mutant
-is a bug that the contracts reject. A surviving mutant is a bug that they allow.
+The [18-case release](release.md) replays the fixed sample and reports
+concrete N64 observations separately from compiler diagnostics.
+
+This tool changes one console function at a time and reruns the proof.
+A rejection can reflect a failed obligation, a tactic limitation or a
+reference to a generated proof field that changed with the program.
 
 ```
 python3 mutate.py gen   --crates ../../crates --out mutants.json

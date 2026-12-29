@@ -188,6 +188,25 @@ def missed_field(name, term):
     return False
 
 
+def field_matches(name, goal, term):
+    # AnTT also pretty-prints Path as infix equality. Keep operand order,
+    # constants, generated names and the complete equation fixed.
+    if name == 'fill-byte' and ' ≡ ' in term:
+        return term == ('get_or known.after-if-valid-2.rdram known.wrapping_add.result 0 ≡ '
+                        'get_or known.after-if-valid-2.rdram ((known.line_base.result + j) % 4294967296) 0')
+    if goal != MISS:
+        return term.startswith(expected_field(name))
+    if name == 'write-half' and ' ≡ ' in term:
+        return term == 'bit_and (known.args.val / 2 ^ 0) 255 % 2 ^ 8 ≡ known.args.val / 256 % 2 ^ 8'
+    if term.count(' ≡ ') == 1 and 'write-' in name:
+        left, right = term.split(' ≡ ')
+        if name == 'write-index':
+            term = f'Path Bool {left} {right}'
+        elif name != 'write-half' and name not in ('write-mask', 'write-dirty'):
+            term = f'Path ℕ {left} {right}' if name == 'dirty-write-byte' else f'Path ℕ {left} ({right})'
+    return missed_field(name, term)
+
+
 def explicit(snapshot, name, goal, block):
     obligation = f'dcache-{target(name)}-{goal}'
     proof = (snapshot / 'cache/proofs/Lib.antt').read_text().splitlines()
@@ -206,7 +225,7 @@ def explicit(snapshot, name, goal, block):
     terms = re.findall(r'the goal fails, where it asks for `([^`]+)`', ' '.join(block.split()))
     if len(terms) != 1:
         return False
-    return missed_field(name, terms[0]) if goal == MISS else terms[0].startswith(expected_field(name))
+    return field_matches(name, goal, terms[0])
 
 
 def resident_double(snapshot, name, block):
