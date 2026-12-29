@@ -11,7 +11,15 @@ import subprocess
 import tempfile
 import zlib
 
+import ip
+import regs
+import cpu
+import ai
+import pi
+import edge
 import fp
+import join
+import si
 import sp
 import vi
 
@@ -19,10 +27,18 @@ BUILD = Path(__file__).resolve().parent / "build"
 LIMIT = 50_000_000
 # Preflight ID, first discovery ID, records per ID including the preflight.
 GROUPS = {
+    "next_pi": pi.GROUP,
+    "next_ai": ai.GROUP,
+    "next_cpu": cpu.GROUP,
+    "next_regs": regs.GROUP,
+    "next_ip": ip.GROUP,
     "next_tc": (1000, 1001, [2, 15, 6, 6, 4, 7, 10, 6]),
     "next_ch": (1080, 1008, [1, 3, 16, 4, 9]),
     "next_tm": (1081, 1012, [1, 5, 12, 5, 4, 14, 3]),
     "next_cf": (1082, 1018, [2, 8, 24, 26]),
+    "next_si": si.GROUP,
+    "next_edge": edge.GROUP,
+    "next_join": join.GROUP,
     "next_fp": fp.GROUP,
     "next_sp": sp.GROUP,
     "next_vi": vi.GROUP,
@@ -50,8 +66,8 @@ REGRESSION = {
 EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in enumerate(words)})
 
 
-PLATFORM = ("next_rg", "next_fp", "next_sp", "next_vi")
-for profile in (fp, sp, vi):
+PLATFORM = ("next_pi", "next_ai", "next_cpu", "next_regs", "next_ip", "next_rg", "next_fp", "next_sp", "next_vi", "next_edge", "next_join", "next_si")
+for profile in (pi, ai, cpu, regs, ip, fp, sp, vi, edge, join, si):
     EXPECTED.update(profile.EXPECTED)
 
 
@@ -85,9 +101,48 @@ def check_repeat(index, crc, detail):
         raise ValueError(f"T19[{index}] unexpected window CRC {crc:#x}")
 
 
-def decode(group, nonce, log):
+CHECKPOINTS = {
+    "next_pi": (19,),
+    "next_ai": (7,),
+    "next_cpu": (1,5,9,16,20,23,27,31,35,41,),
+    "next_regs": (35,67,),
+    "next_ip": (53,),
+    "next_rg": (1, 5, 13), "next_fp": (1, 7, 13, 17, 22, 34),
+    "next_sp": (18, 30), "next_vi": (11, 23), "next_join": (61,),
+    "next_edge": (17, 33, 57, 81, 97), "next_si": (32,),
+}
+
+
+def check_prefixes(group, lines, first, blob, silent):
+    """Each checkpoint must exactly reproduce a prefix of the final observations."""
+    found = bytearray()
+    for idx, line in enumerate(lines):
+        if not line.startswith(b"N64C"):
+            continue
+        if idx >= first or not re.fullmatch(rb"N64C (?:[a-fA-F0-9]{2}){1,32}", line):
+            raise ValueError("misordered or malformed checkpoint")
+        found.extend(bytes.fromhex(line[5:].decode()))
+    required = bytearray()
+    for count in (() if silent else CHECKPOINTS[group]):
+        prefix = bytearray(blob[:48 + count*40])
+        struct.pack_into(">I", prefix, 8, len(prefix)+8)
+        struct.pack_into(">4I", prefix, 28, count, 0, count+1, 1)
+        prefix.extend(b"END!")
+        required.extend(prefix + struct.pack(">I", zlib.crc32(prefix)))
+    if found != required:
+        raise ValueError(f"{group} checkpoint stream differs from required final prefixes")
+
+
+def decode(group, nonce, log, warm=False, silent=None, discovery=False):
     """Require one complete final block and a clean emulator exit."""
     lines = log.splitlines()
+    primers = [line for line in lines if line.startswith(b"RATTLEN64_WARM_PRIMER")]
+    if len(primers) != int(warm):
+        raise ValueError("unexpected reset path")
+    if warm:
+        primer = re.fullmatch(rb"RATTLEN64_WARM_PRIMER steps=(\d+)", primers[0])
+        if not primer or not 0 < int(primer[1]) <= LIMIT:
+            raise ValueError("invalid warm primer")
     done = [i for i, line in enumerate(lines) if line.startswith(b"NEMU64_DONE")]
     parts = [i for i, line in enumerate(lines) if line.startswith(b"N64P ")]
     if len(done) != 1 or not parts or done[0] <= parts[-1] or b"NEMU64_ERROR" in log:
@@ -98,10 +153,17 @@ def decode(group, nonce, log):
     if parts != list(range(parts[0], parts[-1] + 1)):
         raise ValueError("fragmented final block")
     blob = bytes.fromhex(b"".join(lines[i][5:] for i in parts).decode("ascii"))
-    return int(end[1]), decode_block(group, nonce, blob, 0)
+    rows = decode_block(group, nonce, blob, int(warm), discovery)
+    if silent is not None and group in PLATFORM:
+        check_prefixes(group, lines, parts[0], blob, silent)
+    if discovery:
+        for row in rows:
+            if row[6] != row[7]:
+                raise ValueError(f"model disagrees with prediction at {row[1:3]}: {row[6:8]}")
+    return int(end[1]), rows
 
 
-def decode_block(group, nonce, blob, reset):
+def decode_block(group, nonce, blob, reset, discovery=False):
     """Check the complete final block, independently of transport framing."""
     if reset not in (0, 1):
         raise ValueError("unknown reset class")
@@ -122,9 +184,12 @@ def decode_block(group, nonce, blob, reset):
         if row[:3] != (seq, *key) or row[-1] != nonce:
             raise ValueError(f"invalid sequence, ID or nonce at record {seq}")
         expected = EXPECTED[key] if group in PLATFORM else EXPECTED.get(key, 0)
-        if row[3:6] != (0, expected, expected):
+        if discovery:
+            if group not in PLATFORM or row[3:6] != (0, 0, 0) or row[7] != expected:
+                raise ValueError(f"wrong discovery schema or model prediction at {key}")
+        elif row[3:6] != (0, expected, expected):
             raise ValueError(f"case {key} failed, expected {expected:#x}, got {row[3:6]}")
-        if group in PLATFORM and row[6:8] != (0, 0):
+        elif group in PLATFORM and row[6:8] != (0, 0):
             raise ValueError(f"unexpected regression metadata at record {seq}")
         if key[0] == 1019:
             check_repeat(key[1], row[6], row[7])
@@ -132,9 +197,9 @@ def decode_block(group, nonce, blob, reset):
     return rows
 
 
-def run(runner, group, suffix, out, nonce, pipeline=False):
+def run(runner, group, suffix, out, nonce, pipeline=False, images=BUILD, warm=False, discovery=False):
     name = group + suffix
-    rom = (BUILD / (name + ".z64")).read_bytes()
+    rom = (images / (name + ".z64")).read_bytes()
     if rom[:4] != bytes.fromhex("80371240") or len(rom) != 0x101000:
         raise ValueError(f"invalid probe image {name}")
     with tempfile.TemporaryDirectory() as tmp:
@@ -143,8 +208,9 @@ def run(runner, group, suffix, out, nonce, pipeline=False):
             f.write(rom)
             f.seek(0x03F00FC0)
             f.write(nonce.to_bytes(8, "big"))
-        meta = dict(profile=name, pipeline=pipeline, nonce=f"{nonce:016x}", domain="I_boot", reset="cold",
-                    memory_bytes=8 << 20, controllers="none", max_steps=LIMIT,
+        meta = dict(profile=name, pipeline=pipeline, nonce=f"{nonce:016x}", domain="I_boot", reset="warm" if warm else "cold",
+                    memory_bytes=8 << 20, controllers="neutral channel 0, no Pak" if group == "next_si" else "none",
+                    discovery=discovery, max_steps=LIMIT,
                     runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
                     rom_sha256=hashlib.sha256(rom).hexdigest())
         (out / (name + ".json")).write_text(json.dumps(meta, indent=2) + "\n")
@@ -156,7 +222,7 @@ def run(runner, group, suffix, out, nonce, pipeline=False):
         proc.check_returncode()
         if proc.stdout.startswith(b"RATTLEN64_PIPELINE enabled\n") != pipeline:
             raise ValueError(f"{name} runner timing mode mismatch")
-        steps, rows = decode(group, nonce, proc.stdout)
+        steps, rows = decode(group, nonce, proc.stdout, warm, bool(suffix), discovery)
     meta.update(steps=steps, records=rows)
     (out / (name + ".json")).write_text(json.dumps(meta, indent=2) + "\n")
     return rows
@@ -166,10 +232,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner", type=Path, required=True)
     parser.add_argument("--pipeline", action="store_true", help="Use experimental PClock timing")
+    parser.add_argument("--discovery", action="store_true", help="Require observed and predicted words in aux/detail")
+    parser.add_argument("--warm", action="store_true", help="Require the experimental same-image primer runner")
+    parser.add_argument("--images", type=Path, default=BUILD, help="Directory containing the requested image pairs")
     selected = parser.add_mutually_exclusive_group()
     selected.add_argument("--platform", action="store_true", help="Run all fully asserted platform pairs")
     selected.add_argument("--group", choices=GROUPS, help="Run one pair (default: all pairs)")
     args = parser.parse_args()
+    BUILD.mkdir(exist_ok=True)
     out = Path(tempfile.mkdtemp(dir=BUILD, prefix="runs-"))
     print(f"Evidence directory {out}", flush=True)
     used = {0}
@@ -182,7 +252,7 @@ def main():
             while nonce in used:
                 nonce = secrets.randbits(64)
             used.add(nonce)
-            variants.append(run(args.runner.resolve(), group, suffix, out, nonce, args.pipeline))
+            variants.append(run(args.runner.resolve(), group, suffix, out, nonce, args.pipeline, args.images, args.warm, args.discovery))
         drift = [(a, b) for a, b in zip(*variants, strict=True) if a != b]
         for normal, silent in drift:
             mismatches.append(f"{group} observer drift {normal} vs {silent}")

@@ -7,33 +7,44 @@ import subprocess
 import sys
 import tempfile
 
+import check_ai
+import check_pi
+import check_edge
+import check_cpu
+import check_regs
+import check_ip
+import check_join
 import check_fp
 import check_rg
 import check_sp
 import check_vi
-from run import EXPECTED, PLATFORM, GROUPS, decode_block
+from run import EXPECTED, GROUPS, decode_block
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "console_loader"))
 import boot_image as boot
 
-CHECKS = {"next_rg": check_rg, "next_fp": check_fp, "next_sp": check_sp, "next_vi": check_vi}
+CHECKS = {"next_ai": check_ai, "next_pi": check_pi,
+          "next_regs": check_regs, "next_cpu": check_cpu,
+          "next_ip": check_ip, "next_edge": check_edge, "next_join": check_join,
+          "next_rg": check_rg, "next_fp": check_fp, "next_sp": check_sp, "next_vi": check_vi}
 STAGE1 = "29ffcd7b324acc744137796a26014931d746baac48400e2102bb0a4f95fce429"
 STAGE2 = "b5802637d2b955a634e15ba1eb77a798f74953553032b245f4bb1c5f640a2d7b"
 
 
-def cases(group):
+def cases(group, discovery=False):
     control, first, counts = GROUPS[group]
     ids = [control, *range(first, first + len(counts) - 1)]
     masks = {"mask_" + k: "0xffffffff" for k in ("expected", "observed", "aux", "detail")}
     return [dict(id=cid, index=i, name=f"{group}::{cid}.{i}", seed=cid * 100 + i,
-                 inputs={"row": i}, mode="expected", expected_spec=f"word == {EXPECTED[cid, i]:#010x}",
-                 aux_field="reserved (zero)", detail_field="reserved (zero)",
+                 inputs={"row": i}, mode="discovery" if discovery else "expected", expected_spec=f"word == {EXPECTED[cid, i]:#010x}",
+                 aux_field="observed" if discovery else "reserved (zero)",
+                 detail_field="model prediction" if discovery else "reserved (zero)",
                  replay_cmd=f"python3 tests/hw_probes/run.py --group {group} --runner \"$RUNNER\"",
                  **masks) for cid, count in zip(ids, counts) for i in range(count)]
 
 
-def package(group, name, build, out, source):
+def package(group, name, build, out, source, discovery):
     payload = (build / (name + ".bin")).read_bytes()
     dis = (build / (name + ".dis")).read_text()
     # The word checker expects a 4 KiB header. Never copy the emulator stub.
@@ -47,16 +58,18 @@ def package(group, name, build, out, source):
     data = rom.read_bytes()
     if sha256(data[64:4096]).hexdigest() != STAGE1 or sha256(data[4096:0x1900]).hexdigest() != STAGE2:
         raise ValueError("unrecognized physical boot stages")
+    if group == "next_pi":
+        check_pi.check_sentinel(data)
     offset = int(report["payload_rom_offset"], 16) + start - boot.ENTRY_POINT
     kernel = CHECKS[group].KERNEL
     if data[offset:offset + len(kernel)] != kernel:
         raise ValueError("physical kernel mismatch")
     report.update(address=start, words=len(kernel)//4, kernel_sha256=sha256(kernel).hexdigest())
-    (out / (name + ".json")).write_text(json.dumps(cases(group), indent=2) + "\n")
+    (out / (name + ".json")).write_text(json.dumps(cases(group, discovery), indent=2) + "\n")
     return report
 
 
-def build_pair(group, reference, license_file, out):
+def build_pair(group, reference, license_file, out, discovery=False):
     source = boot.verify_libdragon_source(reference, license_file)
     if source["ipl3_stage1_sha256"] != STAGE1 or source["stage2_prefix_sha256"] != STAGE2:
         raise ValueError("unexpected libdragon version")
@@ -65,31 +78,33 @@ def build_pair(group, reference, license_file, out):
     with tempfile.TemporaryDirectory() as tmp:
         build = Path(tmp)
         targets = [build / (n + ext) for n in names for ext in (".dis", ".bin")]
-        subprocess.run(["make", "-C", HERE, "BUILD_DIR=" + tmp, *targets], check=True)
-        profiles = {n: package(group, n, build, out, source) for n in names}
+        observe = "OBSERVE=-DN64P_OBSERVE" if discovery else "OBSERVE="
+        subprocess.run(["make", observe, "-C", HERE, "BUILD_DIR=" + tmp, *targets], check=True)
+        profiles = {n: package(group, n, build, out, source, discovery) for n in names}
     if len({p["address"] for p in profiles.values()}) != 1:
         raise ValueError("different kernel addresses")
-    report = dict(schema=1, stage1=STAGE1, stage2=STAGE2, profiles=profiles,
+    report = dict(schema=1, discovery=discovery, stage1=STAGE1, stage2=STAGE2, profiles=profiles,
                   license_sha256=source["license_sha256"])
     (out / "bundle_manifest.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
-def check_capture(group, manifest, rom, a, b):
+def check_capture(group, manifest, rom, a, b, discovery=False):
     if (manifest["domain"] != "console" or manifest["profile"].removesuffix("-silent") != group
             or manifest["memory_bytes"] != 8 << 20 or manifest["controller_inputs"] != "none"
-            or manifest["rom_sha256"] != sha256(rom).hexdigest() or manifest["cases"] != cases(group)):
+            or manifest["rom_sha256"] != sha256(rom).hexdigest() or manifest["cases"] != cases(group, discovery)):
         raise ValueError("unexpected run identity")
     if len(a) != 24576 or a != b:
         raise ValueError("require two identical 24 KiB reads")
     reset = {"warm": 1, "cold": 0}[manifest["reset"]]
-    return decode_block(group, int(manifest["nonce"], 16), a[:int.from_bytes(a[8:12], "big")], reset)
+    return decode_block(group, int(manifest["nonce"], 16), a[:int.from_bytes(a[8:12], "big")], reset, discovery)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=PLATFORM)
+    parser.add_argument("group", choices=CHECKS)
+    parser.add_argument("--discovery", action="store_true", help="Record all observed and predicted words without guest assertions")
     parser.add_argument("reference", type=Path)
     parser.add_argument("license", type=Path)
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
-    build_pair(args.group, args.reference.resolve(), args.license, args.out.resolve())
+    build_pair(args.group, args.reference.resolve(), args.license, args.out.resolve(), args.discovery)

@@ -240,6 +240,14 @@ int n64p_record_expected(N64PRecorder *rec,
                          uint32_t detail) {
     uint32_t exp_m = expected & mask;
     uint32_t obs_m = observed & mask;
+#ifdef N64P_OBSERVE
+    /* Lab-only full observation. Host compares each aux word to its own
+     * prediction and checks the guest prediction independently in detail. */
+    (void)aux;
+    (void)detail;
+    n64p_record_discovery(rec, case_id, param_idx, obs_m, exp_m);
+    return 0;
+#else
     uint32_t failed = (obs_m != exp_m) ? 1u : 0u;
 
     append_record(rec, case_id, param_idx, failed, exp_m, obs_m, aux, detail);
@@ -251,6 +259,7 @@ int n64p_record_expected(N64PRecorder *rec,
         return 1;
     }
     return 0;
+#endif
 }
 
 void n64p_record_discovery(N64PRecorder *rec,
