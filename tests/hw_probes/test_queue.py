@@ -28,12 +28,12 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(TRIALS[0], (0, 0))
         self.assertEqual(set(TRIALS[1:]), {(64, 0), (64, 64), (64, 1024),
                                           (1024, 0), (1024, 64), (1024, 1024)})
-        for cid, (second, _) in enumerate(TRIALS, 1321):
+        for cid, (second, third) in enumerate(TRIALS, 1321):
             status = 0xc0000001 if second else 0x40000000
             words = [r[5] for r in rows if r[1] == cid]
             self.assertEqual(words[:6], [0x40000000, 4, status, status, 0, 0x40000000])
-            self.assertEqual(words[6:10], [int(second != 64), 1, 4 if second else 0, 0])
-            self.assertEqual(words[10:], [0, 4, 4, 0, 0, 0])
+            self.assertEqual(words[6:10], [int((third or second) != 64), 1, 4 if second else 0, 0])
+            self.assertEqual(words[10:], [0]*6)
 
     def test_failed_stages_and_bad_data(self):
         for stage in range(1, 16):

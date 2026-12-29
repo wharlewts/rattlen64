@@ -5,15 +5,15 @@ extern void probe_queue(uint32_t out[115]);
 #define BUSY 0x40000000u
 #define BOTH 0xc0000001u
 #define TRIAL(status, large, irq) \
-    BUSY, 4, status, status, 0, BUSY, large, 1, irq, 0, 0, 4, 4, 0, 0, 0
+    BUSY, 4, status, status, 0, BUSY, large, 1, irq, 0, 0, 0, 0, 0, 0, 0
 
 void probe_main(uint32_t boot_status, uint32_t reset_type, uint32_t ram_bytes) {
     (void)boot_status;
     static const uint32_t expected[] = {
         0x51553031, 0, 0,
         TRIAL(BUSY, 1, 0),
-        TRIAL(BOTH, 0, 4), TRIAL(BOTH, 0, 4), TRIAL(BOTH, 0, 4),
-        TRIAL(BOTH, 1, 4), TRIAL(BOTH, 1, 4), TRIAL(BOTH, 1, 4),
+        TRIAL(BOTH, 0, 4), TRIAL(BOTH, 0, 4), TRIAL(BOTH, 1, 4),
+        TRIAL(BOTH, 1, 4), TRIAL(BOTH, 0, 4), TRIAL(BOTH, 1, 4),
     };
     _Static_assert(sizeof(expected) == 115 * sizeof(uint32_t), "queue record count");
     N64PRecorder rec;

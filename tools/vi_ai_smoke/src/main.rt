@@ -172,16 +172,15 @@ fn test_ai_2entry_fifo_enqueue_full() -> bool {
         && ai.fifo_len[1] == 0x0000_0400
         && ai.read_mmio(AI_LEN_OFF) == 0x0000_0800;
 
-    // Attempt 3rd enqueue while full -> must drop cleanly, leaving count == 2 and slots intact.
+    // At capacity the last length replaces the queued length without a third slot.
     ai.write_mmio(AI_DRAM_ADDR_OFF, 0x0020_0000);
     ai.write_mmio(AI_LEN_OFF, 0x0000_0200);
-    let drop_ok = ai.fifo_count == 2
+    let replace_ok = !ai.ai_irq && ai.fifo_count == 2
         && ai.fifo_addr[0] == 0x0010_0000
         && ai.fifo_len[0] == 0x0000_0800
-        && ai.fifo_addr[1] == 0x0010_1000
-        && ai.fifo_len[1] == 0x0000_0400;
+        && ai.fifo_len[1] == 0x0000_0200;
 
-    init_ok && slot1_ok && slot2_ok && drop_ok
+    init_ok && slot1_ok && slot2_ok && replace_ok
 }
 
 /// T05: AI dacrate-driven DMA drain, slot 1->0 shift + IRQ, and AI_STATUS write clear.
@@ -222,10 +221,10 @@ fn test_ai_dma_drain_and_irq_clear() -> bool {
     ai.write_mmio(AI_STATUS_OFF, 0xCAFE_BABE);
     let clear_ok = !ai.ai_irq && ai.fifo_count == 1;
 
-    // Step 4 more samples (16 bytes): buf2 completes (1 -> 0), IRQ raised!
+    // Step 4 more samples (16 bytes): buf2 finishes with no next buffer to start.
     let r3 = ai.step_ai(period * 4);
-    let done_ok = r3
-        && ai.ai_irq
+    let done_ok = !r3
+        && !ai.ai_irq
         && ai.fifo_count == 0
         && ai.read_mmio(AI_LEN_OFF) == 0
         && (ai.read_mmio(AI_STATUS_OFF) & AI_STATUS_DMA_BUSY) == 0

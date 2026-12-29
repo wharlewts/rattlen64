@@ -1,6 +1,6 @@
 //! Formally verified N64 Audio Interface (AI, MMIO `0x0450_0000..=0x0450_0017`).
 //!
-//! Implements the complete 6-register AI bank, exact 2-entry hardware DMA FIFO
+//! Models the 6-register AI bank and a 2-entry hardware DMA FIFO
 //! (`fifo_count <= 2` formally proved across all operations), `AI_STATUS` bit
 //! layout (bits 31, 30, 25, 0), write-to-clear `AI_STATUS` IRQ semantics, and
 //! deterministic `dacrate`-driven sample consumption (`step_ai`).
@@ -136,8 +136,10 @@ fn ai_drain_active_slot(ai: &mut Ai, bytes_avail: u64) -> (u64, bool)
             ai.fifo_len[0] = 0;
             ai.fifo_count = 0;
             ai.cycle_accum = 0;
-            ai.ai_irq = true;
-            (left, true)
+            // next_queue 1321–1327, https://n64brew.dev/wiki/Audio_Interface
+            // Starting a buffer raises MI.AI. Emptying the last one leaves
+            // an unacknowledged interrupt alone and generates no new edge.
+            (left, false)
         }
     } else {
         let take = bytes_avail as u32;
@@ -284,6 +286,8 @@ impl Ai {
     ///
     /// Returns `true` if enqueued. When FIFO transitions `0 -> 1`, begins active
     /// transfer and latches `ai_irq = true` (`MI_INTR_AI`). Preserves `fifo_count <= 2`.
+    /// The result indicates an increase in queue depth. A nonzero length
+    /// written at capacity updates the pending length without adding a slot.
     pub fn enqueue(&mut self, raw_len: u32) -> bool
         ensures { self.old.fifo_count < 2 → (raw_len / 8) % 0x8000 > 0 → result ≡ true }
         ensures { (raw_len / 8) % 0x8000 ≡ 0 → result ≡ false }
@@ -300,7 +304,14 @@ impl Ai {
             self.fifo_count = 2;
         }
         let len = ai_align_len(raw_len);
-        if len == 0 || self.fifo_count >= 2 {
+        if len == 0 {
+            return false;
+        }
+        if self.fifo_count == 2 {
+            // next_queue 1324 and 1326, https://n64brew.dev/wiki/Audio_Interface
+            // The pending length follows the latest write. Its source address
+            // is UNPINNED. Preserve the existing address until measured.
+            self.fifo_len[1] = len;
             return false;
         }
         let addr = ai_align_addr(self.next_addr);
@@ -349,7 +360,7 @@ impl Ai {
     ///
     /// Drains the active FIFO head in 4-byte stereo samples at the rate configured by
     /// `dacrate`. On active buffer completion, shifts slot 1 -> slot 0, decrements
-    /// `fifo_count`, and latches `ai_irq = true` (`MI_INTR_AI`).
+    /// `fifo_count` and raises MI.AI only if another buffer starts.
     /// Returns `true` iff `ai_irq` was raised during this step.
     pub fn step_ai(&mut self, cycles: u32) -> bool
         ensures { self.new.fifo_count ≤ 2 }

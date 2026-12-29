@@ -6,7 +6,7 @@ void probe_main(uint32_t boot_status, uint32_t reset_type, uint32_t ram_bytes) {
     (void)boot_status;
     static const uint32_t expected[] = {
         0, 0, 0, 0x40000000, 0x40000000, 0xc0000001, 0xc0000001, 0,
-        0x40000000, 0, 4, 0, 0, 4, 0, 0
+        0x40000000, 1, 4, 0, 0, 0, 0, 0
     };
     N64PRecorder rec;
 #ifdef SILENT_BUILD
