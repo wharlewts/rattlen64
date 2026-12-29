@@ -59,3 +59,18 @@ python3 -B "$s/critical_expansion.py" replay "$WARM" "$IMAGES" --pipeline
 python3 -B "$s/critical_expansion_score.py" reduce "$RUNS" >upper.csv
 python3 -B "$s/critical_expansion_score.py" score upper.csv
 ```
+
+## Supplemental prediction for absolute sums
+
+Before starting the upper-memory runs, use the observed lower-memory
+bank trials to make a separate numerical prediction. This is an
+exploratory transfer check alongside the frozen comparisons above.
+Using 2,048 iterations and the hot reference of 18,432, predict an
+additional 41 clocks per iteration in same and 33.5 in both split
+and remote. That gives 102,400 and 87,040 respectively. Require the
+observed sum to lie within ±1,024 of its prediction for **every**
+conflict visit, with all primary controls passing. Score the 36
+residuals separately by state and visit. One failure leaves the
+numerical transfer unresolved. Compare to the normal pipeline value
+103,652. These rounded empirical guesses apply only to these loops.
+They are UNPINNED and do not change the model or the primary score.
