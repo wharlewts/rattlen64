@@ -74,7 +74,8 @@ Source: the crates of commit `88ccf7a`. The same 110 mutants, moved to the same 
 
 Five survivors are now killed and no verdict went the other way. `cop0_tlb-N2` and `cop0_tlb-N3` fall to the new address
 translation contracts. `cache-N1`, `cache-N4` and `cache-N5` fall to the cache contracts in `c5199b6`. The score of `n64` did not change:
-none of its ten random mutants is on the LW or SW path that the new contracts describe.
+two of its survivors, `n64-E1` in `step` and `n64-E5` in `tick_timers`, run on every LW and SW. `n64-E1` changes only the timed mode,
+and `n64-E5` changes COP0 Random, which no clause describes.
 
 ## Survivors of the baseline
 
