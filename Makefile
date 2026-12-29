@@ -117,5 +117,6 @@ evidence-check:
 	python3 -B tools/verify_cleanroom/check_recorded.py
 	python3 -B tools/timing_candidate/check_evidence.py
 	python3 -B -m unittest discover -s tools/proof_mutation
+	python3 -B -m unittest discover -s tools/lw_sw_witness
 	python3 -B -m unittest discover -s tools/timing_candidate
 	cd tools/timing_candidate/slot_trace && python3 -B -m unittest test_slot_trace

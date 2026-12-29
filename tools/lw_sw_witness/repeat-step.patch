@@ -1,0 +1,288 @@
+--- a/crates/n64/specs/Lib.antt
++++ b/crates/n64/specs/Lib.antt
+@@ -995,3 +995,110 @@
+     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+     ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
+     cached_replacements pre post word (after_ifill pre.cache post.cache) (filled_instruction pre post code)
++
++-- MI Repeat on dirty LW replacement. Specify the writeback directly, using
++-- pre-eviction bytes for the pattern and post-writeback RAM for the fill.
++-- https://github.com/thelemmy/nemu64-test/pull/33
++unfoldable pub repeat_fill : ⦃this_target : ThisTarget⦄ →
++    (old new : Cache) (before after : List ℕ) (mode next va pa : ℕ) (victim : DCacheLine) → Type 0
++repeat_fill old new before after mode next va pa victim =
++    let idx = line_index va in let line = get_or new.dcache idx victim in
++    let base = (victim.tag % 1048576) * 4096 + (idx % 256) * 16 in
++    let block = base / 2048 * 2048 in let count = mode % 128 + 1 in
++    new.icache ≡ old.icache × new.inval_count ≡ old.inval_count ×
++    new.fill_count ≡ (old.fill_count + 1) % 18446744073709551616 ×
++    new.wb_count ≡ (old.wb_count + 1) % 18446744073709551616 ×
++    new.last_wb_valid ≡ true × new.last_wb_addr ≡ base ×
++    length new.dcache ≡ length old.dcache ×
++    ((i : ℕ) → i ≢ idx → get_elem? new.dcache i ≡ get_elem? old.dcache i) ×
++    get_elem? new.dcache idx ≡ Some line × line.valid ≡ true × line.tag ≡ pa / 4096 ×
++    line.dirty ≡ false × line.written_mask ≡ 0 ×
++    ((j : ℕ) → j < 16 → get_elem? line.data j ≡ Some (get_or after (pa / 16 * 16 + j) 0)) ×
++    (base < 0x03F0_0000 → next ≡ bit_and mode 0xFFFF_FF7F × length after ≡ length before ×
++        ((i : ℕ) → i < block → get_elem? after i ≡ get_elem? before i) ×
++        ((i : ℕ) → block + 2048 ≤ i → get_elem? after i ≡ get_elem? before i) ×
++        ((j : ℕ) → count ≤ j → j < 2048 →
++            let dst = block + (base + j) % 2048 in get_elem? after dst ≡ get_elem? before dst) ×
++        ((j : ℕ) → j < count → let dst = block + (base + j) % 2048 in
++            dst < length before → get_elem? after dst ≡ get_elem? victim.data (8 + j % 8)))
++
++abbrev pub prepare_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) (va pa : ℕ) → Type 0
++prepare_repeat pre post va pa =
++    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≢ 0 →
++    line_index va < length pre.cache.dcache →
++    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
++    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
++    post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp ×
++    post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb ×
++    repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa line
++
++abbrev pub read_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) (va pa : ℕ) (cached : Bool) (value : ℕ) → Type 0
++read_repeat pre post va pa cached value =
++    cached ≡ true → pa + 4 ≤ 0x03F0_0000 →
++    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≢ 0 →
++    va % 16 + 4 ≤ 16 → pa % 16 + 4 ≤ 16 → line_index va < length pre.cache.dcache →
++    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
++    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
++    post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp ×
++    post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb ×
++    repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa line ×
++    value ≡ word_at post.bus.rdram pa
++
++abbrev pub aligned_lw_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) (op rt vaddr phys : ℕ) (cached : Bool) → Type 0
++aligned_lw_repeat pre post op rt vaddr phys cached =
++    op ≡ 0x23 → cached ≡ true → phys + 4 ≤ 0x03F0_0000 → (pre.cop0.status / 8) % 4 ≡ 0 →
++    pre.power_on.pipeline_timing ≡ false → bit_and pre.bus.mi.mode 128 ≢ 0 →
++    vaddr % 16 + 4 ≤ 16 → phys % 16 + 4 ≤ 16 → line_index vaddr < length pre.cache.dcache →
++    (line : _) → get_elem? pre.cache.dcache (line_index vaddr) ≡ Some line →
++    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ phys / 4096 →
++    (0 < rt % 32 → get_elem? post.cpu.gpr (rt % 32) ≡ Some (sign_word (word_at post.bus.rdram phys)))
++        × ((i : ℕ) → i ≢ rt % 32 → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
++        × post.cpu.pc ≡ pre.cpu.pc × post.cpu.next_pc ≡ pre.cpu.next_pc
++        × post.cpu.in_delay_slot ≡ pre.cpu.in_delay_slot
++        × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
++        × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
++        × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb × repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode vaddr phys line
++
++abbrev pub execute_lw_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) (word : ℕ) → Type 0
++execute_lw_repeat pre post word =
++    (base : ℕ) → word / 67108864 ≡ 0x23 →
++    pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
++    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≢ 0 →
++    gpr_is pre.cpu.gpr (base_field word) base →
++    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
++    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
++    line_index va < length pre.cache.dcache →
++    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
++    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
++    (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at post.bus.rdram pa)))
++        × ((i : ℕ) → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
++        × post.cpu.pc ≡ pre.cpu.pc × post.cpu.next_pc ≡ pre.cpu.next_pc
++        × post.cpu.in_delay_slot ≡ pre.cpu.in_delay_slot
++        × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
++        × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
++        × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb × repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa line
++
++abbrev pub step_lw_fetch_uncached_data_repeat : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
++step_lw_fetch_uncached_data_repeat pre post =
++    (word base : ℕ) →
++    pre.power_on.pipeline_timing ≡ false → pre.rsp.halted ≡ true →
++    (pre.cop0.status / 8) % 4 ≡ 0 → pre.cop0.status % 8 ≢ 1 →
++    let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
++    0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
++    word ≡ word_at pre.bus.rdram pp → word / 67108864 ≡ 0x23 →
++    pre.cop0.config % 8 ≢ 2 → bit_and pre.bus.mi.mode 128 ≢ 0 →
++    gpr_is pre.cpu.gpr (base_field word) base →
++    let va = effective base word in let pa = va - 0xFFFF_FFFF_8000_0000 in
++    va % 4 ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ va → pa + 4 ≤ 0x03F0_0000 →
++    line_index va < length pre.cache.dcache →
++    (line : _) → get_elem? pre.cache.dcache (line_index va) ≡ Some line →
++    line.valid ≡ true → line.dirty ≡ true → line.tag ≢ pa / 4096 →
++    (0 < rt_field word → get_elem? post.cpu.gpr (rt_field word) ≡ Some (sign_word (word_at post.bus.rdram pa)))
++        × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
++        × repeat_fill pre.cache post.cache pre.bus.rdram post.bus.rdram pre.bus.mi.mode post.bus.mi.mode va pa line
++        × post.cpu.pc ≡ pre.cpu.next_pc
++        × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
++        × post.cpu.in_delay_slot ≡ false
++        × post.tlb ≡ pre.tlb × post.rsp ≡ pre.rsp
++        × post.cop0.status ≡ pre.cop0.status × post.cop0.config ≡ pre.cop0.config
++        × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -7,6 +7,7 @@
+ //! - https://n64brew.dev/wiki/Memory_map
+ //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/PI.vhd
+ #![dialect(Rust)]
++ghost { from Rattle.rattlen64_n64.specs use prepare_repeat, read_repeat, aligned_lw_repeat, execute_lw_repeat };
+ ghost { from Rattle.rattlen64_n64.specs use write_dirty_miss, execute_sw_dirty_miss };
+ ghost { from Rattle.rattlen64_n64.specs use dirty_fill, aligned_lw_dirty_miss, execute_lw_dirty_miss };
+ ghost { from Rattle.rattlen64_n64.specs use clean_allocation, execute_sw_no_writeback };
+@@ -326,6 +327,7 @@
+         n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+         n64.new ≡ n64.old
+     }
++    ensures { prepare_repeat n64.old n64.new vaddr phys }
+ {
+     if n64.power_on.pipeline_timing {
+         crate::pipeline::cached(n64, vaddr, phys);
+@@ -443,6 +445,7 @@
+         dirty_fill n64.old.cache n64.new.cache n64.old.bus.rdram n64.new.bus.rdram vaddr phys line ×
+         result ≡ word_at n64.new.bus.rdram phys
+     }
++    ensures { read_repeat n64.old n64.new vaddr phys cached result }
+ {
+     if cached && phys < RDRAM_REGION_END {
+         prepare_dcache_access(n64, vaddr, phys);
+@@ -716,6 +719,7 @@
+     ensures { aligned_lw_hit n64.old n64.new op rt vaddr phys cached }
+     ensures { aligned_lw_no_writeback n64.old n64.new op rt vaddr phys cached }
+     ensures { aligned_lw_dirty_miss n64.old n64.new op rt vaddr phys cached }
++    ensures { aligned_lw_repeat n64.old n64.new op rt vaddr phys cached }
+ {
+     let re = n64.cop0.is_reverse_endian();
+     match op {
+@@ -806,6 +810,7 @@
+     }
+     ensures { execute_lw_no_writeback n64.old n64.new word }
+     ensures { execute_lw_dirty_miss n64.old n64.new word }
++    ensures { execute_lw_repeat n64.old n64.new word }
+ {
+     let op = mips_opcode(word);
+     let base = n64.cpu.read_gpr(mips_rs(word));
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -48,6 +48,7 @@
+ ghost { from Rattle.rattlen64_n64.specs use step_fetch_hit_data_replacements };
+ ghost { from Rattle.rattlen64_n64.specs use step_fetch_miss_data_replacements };
+ ghost { from Rattle.rattlen64_n64.specs use execute_sw_dirty_miss };
++ghost { from Rattle.rattlen64_n64.specs use execute_lw_repeat, step_lw_fetch_uncached_data_repeat };
+ ghost { from Rattle.rattlen64_n64.specs use execute_lw_dirty_miss, step_fetch_uncached_data_dirty_miss };
+ ghost { from Rattle.rattlen64_n64.specs use execute_sw_no_writeback, step_sw_fetch_uncached_data_no_writeback };
+ ghost { from Rattle.rattlen64_n64.specs use execute_lw_no_writeback, step_lw_fetch_uncached_data_no_writeback };
+@@ -265,6 +266,7 @@
+     ensures { untimed_device_frame n64.old n64.new }
+     ensures { random_wrap n64.old n64.new }
+     ensures { random_decrement n64.old n64.new }
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.bus.mi.mode ≡ n64.old.bus.mi.mode }
+ {
+     n64.cycles = n64.cycles.wrapping_add(1);
+     if n64.power_on.pipeline_timing {
+@@ -390,6 +392,7 @@
+     ensures { execute_sw_no_writeback n64.old n64.new word }
+     ensures { execute_lw_dirty_miss n64.old n64.new word }
+     ensures { execute_sw_dirty_miss n64.old n64.new word }
++    ensures { execute_lw_repeat n64.old n64.new word }
+ {
+     if n64.cop0.effective_mode() != MODE_KERNEL
+         && !n64.cop0.is_64bit_mode()
+@@ -422,6 +425,7 @@
+     ensures { execute_sw_no_writeback n64.old n64.new word }
+     ensures { execute_lw_dirty_miss n64.old n64.new word }
+     ensures { execute_sw_dirty_miss n64.old n64.new word }
++    ensures { execute_lw_repeat n64.old n64.new word }
+ {
+     let op = mips_opcode(word);
+     match op {
+@@ -589,7 +593,7 @@
+         ensures { step_sw_fetch_uncached_data_no_writeback self.old self.new }
+         ensures { step_fetch_uncached_data_dirty_miss self.old self.new }
+         ensures { step_fetch_hit_data_replacements self.old self.new }
+-        ensures { step_fetch_miss_data_replacements self.old self.new }
++        ensures { step_fetch_miss_data_replacements self.old self.new } ensures { step_lw_fetch_uncached_data_repeat self.old self.new }
+     {
+         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
+         self.decoded_valid = false;
+--- a/crates/n64/proofs/Lib.antt
++++ b/crates/n64/proofs/Lib.antt
+@@ -14,6 +14,7 @@
+ from Rattle.rattlen64_n64.specs use step_sw_fetch_uncached_data_clean_miss, step_sw_fetch_uncached_data_invalid
+ from Rattle.rattlen64_n64.specs use cached_lw_no_writeback, cached_sw_no_writeback, cached_lw_dirty, cached_sw_dirty
+ from Rattle.rattlen64_n64.specs use after_ifill, filled_instruction
++from Rattle.rattlen64_n64.specs use repeat_fill
+ use Rattle.rattlen64_n64.crate.needs as needs
+
+
+@@ -1615,3 +1616,79 @@
+             grind only (idle, done, on0, untimed, got) in
+         grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
+     (load-clean-or-invalid, store-clean-or-invalid, load-dirty, store-dirty)
++
++pub mem-prepare_dcache_access-returns-clause-unnamed-2 {𝓁} : needs.mem-prepare_dcache_access-returns-clause-unnamed-2-goal {𝓁}
++unfolding repeat_fill
++mem-prepare_dcache_access-returns-clause-unnamed-2 known =
++    grind (default_tactic)
++
++pub mem-vi_read_u32-returns-clause-unnamed-5 {𝓁} : needs.mem-vi_read_u32-returns-clause-unnamed-5-goal {𝓁}
++unfolding repeat_fill
++mem-vi_read_u32-returns-clause-unnamed-5 known =
++    λ cached in_ram untimed armed va_fits pa_fits present line there valid dirty tag.
++    let ram = known.args.n64.new.bus.rdram in
++    let pa = known.args.phys in
++    grind (default_tactic, get_elem?-eq-get_or,
++        word_or (get_or ram pa 0) (get_or ram (pa + 1) 0) (get_or ram (pa + 2) 0) (get_or ram (pa + 3) 0))
++
++pub mem-exec_load_n64-returns-then-not-ok-clause-unnamed-5 {𝓁} : needs.mem-exec_load_n64-returns-then-not-ok-clause-unnamed-5-goal {𝓁}
++mem-exec_load_n64-returns-then-not-ok-clause-unnamed-5 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 2)
++
++pub mem-exec_load_n64-returns-clause-unnamed-5 {𝓁} : needs.mem-exec_load_n64-returns-clause-unnamed-5-goal {𝓁}
++mem-exec_load_n64-returns-clause-unnamed-5 known =
++    λ base opcode untimed kernel cacheable armed based waligned wkseg0 wram present line there valid dirty tag.
++    let op : known.mips_opcode-op.result ≡ 35 = grind only (known.mips_opcode-op.ensures.value, opcode) in
++    let va : known.wrapping_add-vaddr.result ≡ effective base known.args.word = grind (default_tactic, based) in
++    let translated = known.translate_access-ok.ensures.unnamed-2 untimed kernel
++        (grind (default_tactic, bit_and-two-pow-sub-one 2, op, va, waligned)) cacheable
++        (grind only (va, wkseg0)) (grind only (va, wram)) in
++    let done = known.exec_aligned_load.ensures.unnamed-5 op (grind only (translated)) (grind only (translated, va, wram))
++        (grind only (translated, kernel)) (grind only (translated, untimed)) (grind only (translated, armed))
++        (grind only (va, waligned)) (grind only (translated, va, waligned, wkseg0))
++        (grind only (translated, va, present)) line (grind only (translated, va, there)) valid dirty (grind only (translated, va, tag)) in
++    grind (done, translated, va, known.mips_rt-rt.ensures.value)
++
++
++pub impl-N64-step-returns-clause-unnamed-19 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-19-goal {𝓁}
++impl-N64-step-returns-clause-unnamed-19 known =
++        λ word base untimed halted kernel masked in_kseg1 aligned in_ram fetched opcode cacheable armed based waligned wkseg0 wram present line there valid dirty tag.
++        let go = known.if-try_interrupt.is in
++        let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu =
++            grind only (known.try_interrupt.ensures.unnamed-5, go) in
++        let frame = known.try_interrupt.ensures.unnamed-6 go in
++        let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
++        let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
++        let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
++        let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
++        let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFFA0000000; cached = false } =
++            grind only (known.translate_vaddr.ensures.unnamed-2, known.in-Mapped.is, cpu0, status0, kernel, in_kseg1, aligned, in_ram) in
++        let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFFA0000000 =
++            grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
++        let same : known.after-if-decoded.self ≡ known.borrow-try_interrupt.new =
++            grind only (known.after-if-decoded, on0, untimed, direct) in
++        let read : known.after-if-decoded.word ≡ word =
++            grind only (known.after-if-decoded, on0, untimed, direct, big, bus0, in_ram, fetched) in
++        let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
++        let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
++        let done = known.exec_word.ensures.unnamed-9 base
++            (grind only (read, opcode)) (grind only (same, on0, untimed)) (grind only (same, status0, kernel))
++            (grind only (same, config0, cacheable)) (grind only (same, bus0, armed)) (grind only (read, same, cpu0, based))
++            (grind only (read, waligned)) (grind only (read, wkseg0)) (grind only (read, wram))
++            (grind only (read, same, cache0, present)) line (grind only (read, same, cache0, there)) valid dirty
++            (grind only (read, tag)) in
++        let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
++            grind only (known.step_rsp_n64.ensures.value, done, same, on0, untimed, rsp0, halted) in
++        let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
++            grind only (known.tick_timers-2.ensures.value, idle, done, same, on0, untimed) in
++        let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
++            grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, same, on0, untimed) in
++        let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
++            grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, same, on0, untimed) in
++        let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
++        let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
++        let rest1 = known.tick_timers-2.ensures.unnamed-12 in
++        let status1 = known.tick_timers-2.ensures.unnamed-6 in
++        let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
++            grind only (idle, done, on0, untimed, same) in
++        grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)

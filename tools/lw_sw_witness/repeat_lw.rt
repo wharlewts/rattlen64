@@ -1,0 +1,124 @@
+//! Reach MI Repeat with ordinary guest instructions, then evict through LW.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{PowerOn, N64};
+
+const SLOT: usize = 127;
+const OLD: [u8; 16] = [
+    0xDE, 0xAD, 0xBE, 0xEF, 0x18, 0x29, 0x3A, 0x4B,
+    0xCC, 0xDD, 0xEE, 0xFF, 0x16, 0x27, 0x38, 0x49,
+];
+const DIRTY: [u8; 16] = [
+    0, 0, 0, 0, 0x18, 0x29, 0x3A, 0x4B,
+    0x42, 0x01, 0x98, 0xFA, 0x16, 0x27, 0x38, 0x49,
+];
+const FILL: [u8; 16] = [
+    0x01, 0x23, 0x45, 0x67, 0x81, 0xAB, 0xCD, 0xFE,
+    0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC, 0xFE,
+];
+
+// Five dirty misses followed by disarmed dirty miss, armed clean miss and dirty hit.
+// Case 1 also sets EBus to distinguish consuming Repeat from clearing all high bits.
+// Case 8 repeats case 2 with changed backing byte 15 and the same dirty data.
+const COMMAND: [u32; 9] = [0x100, 0x504, 0x10F, 0x110, 0x17F, 0x080, 0x110, 0x110, 0x10F];
+const BEFORE: [u32; 9] = [0x80, 0x184, 0x8F, 0x90, 0xFF, 0, 0x90, 0x90, 0x8F];
+const AFTER: [u32; 9] = [0, 0x104, 0x0F, 0x10, 0x7F, 0, 0x90, 0x90, 0x0F];
+
+fn initial(k: usize) -> N64 {
+    let mut rom = vec![0u8; 0x4800];
+    // Physical 0x1000 is both the ROM copy offset and KSEG1 boot address.
+    let program = [
+        0x3C09_8000u32, // $9=KSEG0
+        if k == 8 { 0x3C0A_1627 } else { 0x3C0A_4201 },
+        if k == 8 { 0x354A_3849 } else { 0x354A_98FA },
+        if k == 6 { 0x8D20_47F0 } else { 0xAD20_47F0 }, // LW or SW $0
+        if k == 6 { 0 } else if k == 8 { 0xAD2A_47FC } else { 0xAD2A_47F8 }, // nop or SW $10
+        0x3C0C_A430, 0x340D_0000 | COMMAND[k], 0xAD8D_0000, // SW MI_MODE
+        if k == 7 { 0x8D28_47F8 } else { 0x8D28_27F4 }, // observed LW
+        0x8D8E_0000, // read back MI_MODE
+    ];
+    for i in 0usize..10 {
+        let w = program[i];
+        let a = 0x1000 + 4 * i;
+        rom[a] = (w >> 24) as u8;
+        rom[a+1] = (w >> 16) as u8;
+        rom[a+2] = (w >> 8) as u8;
+        rom[a+3] = w as u8;
+    }
+    for j in 0usize..16 {
+        rom[0x27F0+j] = FILL[j];
+        rom[0x47F0+j] = OLD[j];
+    }
+    if k == 8 {
+        for j in 8usize..12 { rom[0x47F0+j] = DIRTY[j]; }
+        rom[0x47FF] = 0xE7;
+    }
+    N64::power_on(rom, PowerOn::ntsc_4mb(0xA000_1000))
+}
+
+fn ready(m: &N64, k: usize) -> bool {
+    let v = m.cache.dcache[SLOT];
+    let line = if k == 6 { OLD } else { DIRTY };
+    let mask = if k == 6 { 0u16 } else if k == 8 { 0xF00F } else { 0xF0F };
+    !m.power_on.pipeline_timing && m.rsp.halted && m.cop0.status == 0x2410_00E0
+        && m.cop0.config == 0x7006_E463 && m.bus.mi.mode == BEFORE[k]
+        && !m.cpu.in_delay_slot && m.cpu.exc_raised == 0 && m.cycles == 8
+        && m.cpu.pc == 0xFFFF_FFFF_A000_1020 && m.cpu.next_pc == 0xFFFF_FFFF_A000_1024
+        && m.cpu.gpr[9] == 0xFFFF_FFFF_8000_0000 && m.cpu.gpr[8] == 0
+        && m.bus.rdram[0x47FF] == (if k == 8 { 0xE7u8 } else { 0x49u8 })
+        && m.bus.rdram.len() == 0x400000 && m.cache.dcache.len() == 512 && m.cache.icache.len() == 512
+        && m.cache.fill_count == 1 && m.cache.wb_count == 0 && !m.cache.last_wb_valid
+        && v.valid && v.dirty == (k != 6) && v.tag == 4 && v.data == line && v.written_mask == mask
+}
+
+// Explicit destinations, including the wrap to 0x4000. No model helpers.
+// https://github.com/thelemmy/nemu64-test/pull/33
+fn expected_memory(ram: &mut [u8], k: usize) {
+    let pattern = [0x42u8, 0x01, 0x98, 0xFA, 0x16, 0x27, 0x38, 0x49];
+    let first = [1usize, 5, 16, 16, 16, 0, 0, 0, 16];
+    let wrapped = [0usize, 0, 0, 1, 112, 0, 0, 0, 0];
+    for j in 0usize..first[k] { ram[0x47F0+j] = pattern[j % 8]; }
+    for j in 0usize..wrapped[k] { ram[0x4000+j] = pattern[j % 8]; }
+    if k == 5 {
+        for j in 0usize..16 { ram[0x47F0+j] = DIRTY[j]; }
+    }
+}
+
+#[unconfined]
+fn main() {
+    for k in 0usize..9 {
+        let mut m = initial(k);
+        let mut ram = m.bus.rdram.clone();
+        let cold = !m.cache.dcache[SLOT].valid && m.bus.mi.mode == 0 && m.cache.fill_count == 0;
+        for _step in 0usize..8 { m.step(); }
+        let pre = cold && ready(&m, k) && m.bus.rdram == ram;
+        let mut gpr = m.cpu.gpr;
+        gpr[8] = if k == 7 { 0x4201_98FA } else { 0xFFFF_FFFF_81AB_CDFE };
+        let icache = m.cache.icache.clone();
+        let mut dcache = m.cache.dcache.clone();
+        if k != 7 {
+            dcache[SLOT].data = FILL;
+            dcache[SLOT].tag = 2;
+            dcache[SLOT].dirty = false;
+            dcache[SLOT].written_mask = 0;
+        }
+        expected_memory(&mut ram, k);
+        m.step();
+        let regs = m.cpu.gpr == gpr;
+        let pc = m.cpu.pc == 0xFFFF_FFFF_A000_1024 && m.cpu.next_pc == 0xFFFF_FFFF_A000_1028
+            && !m.cpu.in_delay_slot && m.cpu.exc_raised == 0 && m.cycles == 9;
+        let cache = m.cache.icache == icache && m.cache.dcache == dcache;
+        let counters = m.cache.fill_count == (if k == 7 { 1u64 } else { 2u64 })
+            && m.cache.wb_count == (if k < 6 || k == 8 { 1u64 } else { 0u64 }) && m.cache.inval_count == 0;
+        let wb = m.cache.last_wb_valid == (k < 6 || k == 8)
+            && m.cache.last_wb_addr == (if k < 6 || k == 8 { 0x47F0u32 } else { 0u32 });
+        let memory = m.bus.rdram == ram;
+        let mode = m.bus.mi.mode == AFTER[k];
+        m.step();
+        let readback = m.cpu.gpr[14] == AFTER[k] as u64 && m.cpu.exc_raised == 0
+            && m.cpu.pc == 0xFFFF_FFFF_A000_1028 && m.cycles == 10;
+        println!("repeat_lw {} pre {} regs {} pc {} cache {} counters {} wb {} memory {} mode {} readback {}",
+            k, pre, regs, pc, cache, counters, wb, memory, mode, readback);
+    }
+}

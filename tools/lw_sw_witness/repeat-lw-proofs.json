@@ -1,0 +1,76 @@
+{
+  "base": "bf20ceca6ba64ddfcae62a6e7902a94bec0dbf6de4fd700cf2c3dd3cf9da74c9",
+  "overlay": "fc559d69917062d1634eedde36b77864ba329bcd6c1d112c2eea5a9f0bb95284",
+  "tree": "252d6fb6be72bcb399c0e72b5d85d6d4b941984d17a5dccf7d5ecb152a429b5a",
+  "baseline": {
+    "before-n64": "proved",
+    "cache": "proved",
+    "n64": "proved"
+  },
+  "faults": {
+    "before-bypass-mi": "proved",
+    "bypass-mi": {
+      "owner": "n64",
+      "failed": [
+        1623
+      ],
+      "limits": []
+    },
+    "first-half": {
+      "owner": "cache",
+      "failed": [
+        199
+      ],
+      "limits": []
+    },
+    "count-as-length": {
+      "owner": "cache",
+      "failed": [
+        209
+      ],
+      "limits": []
+    },
+    "no-row-wrap": {
+      "owner": "cache",
+      "failed": [
+        199
+      ],
+      "limits": []
+    },
+    "sticky-arm": {
+      "owner": "cache",
+      "failed": [
+        209
+      ],
+      "limits": []
+    },
+    "erase-count": {
+      "owner": "cache",
+      "failed": [
+        209
+      ],
+      "limits": []
+    },
+    "erase-ebus": {
+      "owner": "cache",
+      "failed": [
+        209
+      ],
+      "limits": []
+    },
+    "consume-hit": {
+      "owner": "cache",
+      "failed": [
+        "dcache-dcache_ensure_line_vi_mi"
+      ],
+      "limits": []
+    },
+    "consume-clean": {
+      "owner": "cache",
+      "failed": [
+        184
+      ],
+      "limits": []
+    }
+  }
+}

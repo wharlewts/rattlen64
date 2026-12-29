@@ -1,0 +1,146 @@
+{
+  "tree": "bf20ceca6ba64ddfcae62a6e7902a94bec0dbf6de4fd700cf2c3dd3cf9da74c9",
+  "witness_sha256": "0f6a47671ff5696252201a90737d8abb984fef297f86911bb249982ed01eecfd",
+  "cases": [
+    {
+      "case": "baseline",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory true mode true readback true"
+      ]
+    },
+    {
+      "case": "bypass-mi",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory false mode false readback false",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory false mode false readback false",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory false mode false readback false",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory false mode false readback false",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory false mode false readback false",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory false mode false readback false"
+      ]
+    },
+    {
+      "case": "first-half",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory false mode true readback true"
+      ]
+    },
+    {
+      "case": "count-as-length",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory false mode true readback true"
+      ]
+    },
+    {
+      "case": "no-row-wrap",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory false mode true readback true",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory true mode true readback true"
+      ]
+    },
+    {
+      "case": "sticky-arm",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory true mode false readback false"
+      ]
+    },
+    {
+      "case": "erase-count",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory true mode false readback false"
+      ]
+    },
+    {
+      "case": "erase-ebus",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory true mode true readback true"
+      ]
+    },
+    {
+      "case": "consume-hit",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory true mode true readback true"
+      ]
+    },
+    {
+      "case": "consume-clean",
+      "output": [
+        "repeat_lw 0 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 1 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 2 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 3 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 4 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 5 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 6 pre true regs true pc true cache true counters true wb true memory true mode false readback false",
+        "repeat_lw 7 pre true regs true pc true cache true counters true wb true memory true mode true readback true",
+        "repeat_lw 8 pre true regs true pc true cache true counters true wb true memory true mode true readback true"
+      ]
+    }
+  ]
+}

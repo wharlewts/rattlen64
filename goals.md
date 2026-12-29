@@ -1,7 +1,52 @@
-# Next eight hours of N64 validation
+# N64 validation work plan
+
+## Results of this run
+
+**Keep the release timing unchanged.** The group of parallel experiments
+identified gaps in the model, including a DP state that the experimental
+runner cannot represent. No new console captures were taken. The
+[future visit plan](docs/validation/next-visit.md) keeps SP and SI offline.
+
+| Decision | Evidence | Remaining scope |
+|---|---|---|
+| Reject early refresh | [2,160 replays](docs/validation/refresh-placement.md) lost all nine interval overlaps across two historical visits. The position prediction score fell from 479/480 (99.8%) to 355/480 (74.0%). | The 576 position cells lack physical validation. Do not tune the deadline on these results. |
+| Isolate boot history | [96 timing switches and controls](docs/validation/refresh-placement.md#follow-up-with-identical-history-through-the-phase-wait) reproduced the silent +158 contribution with a late switch. | Four totals can differ while the combined effect agrees. Compare individual reads before proposing a timing change. |
+| Keep the SP reference offline | [Four profiles](tests/hw_probes/sp_window.md) account for 141 warm word changes. The [pre-loop reference](tests/hw_probes/spref.md) added no correct held predictions. | All 38 historical misses and three physical collisions remain. |
+| Preserve the Count holdout | [Matched windows](tests/hw_probes/count_drift.md) took 41 CPU clocks at both trial indices. Entry phase explains the 20/21 split. | 260/264 interactions still match (98.5%). All four misses retained. |
+| Keep release expectations | [All 80 discrepant jobs per build](tools/timing_candidate/triage.md) classified. At least 16 overlap and 17 wait-first warm jobs differ from every archived vector for that image. | All 40 cold stops and 40 warm differences remain open per build. |
+| Extend the proof separately | [MI Repeat](tools/lw_sw_witness/repeat-lw.md) caught a routing edit the previous proof accepted. Nine of nine directed defects rejected, including eight cache-layer controls. | Untimed, uncached fetch and dirty LW only. Nine hardware comparisons remain open. |
+
+The [overlay certificate](tools/lw_sw_witness/repeat-lw.md#independent-replay-and-regression)
+records 8,966 modules per kernel, all 25 standard mutations rejected,
+336/336 unchanged logs and both 4,432-check modes passing. Function
+coverage stays at 428/791 (54.1%). Public dependency coverage of the
+release stays at 275/389 (70.7%). No combined completion percentage
+or physical improvement can be inferred from these checks.
+
+### Recommended order for the next run
+
+1. **DP command fetch and pipeline retirement.** Specify the state
+   CURRENT = END with the pipe still busy and MI.DP low. Preserve the
+   [70-command observation](tools/timing_candidate/dp-window.md) as
+   development evidence. Check both FLUSH settings, 78-command lists
+   and early acknowledgement without fitting an interrupt delay per
+   case. Keep historical comparisons distinct from a new held visit.
+2. **MI Repeat proof integration.** Extend the one-case overlay to SW
+   and cached instruction fetch. Prove which bytes a partial store
+   changes after the fill. Include a victim overlapping the instruction
+   and preserve the original fetched word. Recheck all affected proof
+   variants before changing the release tree.
+3. **AI prefetch timing.** Bound the [eight-byte LEN difference](tools/timing_candidate/ai-window.md)
+   with independent enable and submit offsets. Use the paired controls
+   before considering a global latency change.
+4. **VI and SP readiness.** Require per-image prediction improvements
+   and a new SP observable that separates the colliding trajectories.
+   Keep the physical approval and stop criteria below.
+
+## Original eight-hour plan
 
 **The proofs caught more defects. Hardware accuracy is still open.**
-The next decision is whether moving memory refresh relative to video
+The original question was whether moving memory refresh relative to video
 requests explains the bank conflict without making other tests worse.
 Keep the release behavior at the [reviewed checkpoint](https://github.com/wharlewts/rattlen64/tree/4f7b1bc)
 while testing that hypothesis.
@@ -42,7 +87,7 @@ during eviction. These percentages cannot be averaged into project completion.
 | RDP | [45 distinct added postconditions](tools/proof_mutation/rdp_transfer.md). The prior executable panel improved from 49/68 to 68/68. The new panel went from 10/21 to 15/21 blinded and 21/21 after review. | Three invalid prior edits stay visible. Exact readiness by opcode remains open. |
 | Integration | [Both kernels](docs/validation/console-audit.json) checked 8,965 modules. All 25 standard edits rejected. [Release logs](tools/timing_candidate/proofs.md#replay-after-strengthening-the-rdp-contracts) unchanged on 336 jobs. | Each experimental timing variant still has 80 differences against the release expectations. No timing changes promoted. |
 
-## Next eight hours
+## Planned checkpoints
 
 Time ranges are coordinator checkpoints. Start independent proof and
 device work in parallel after the baseline check. Use the authorized

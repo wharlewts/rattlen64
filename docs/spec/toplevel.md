@@ -169,7 +169,7 @@ These exercise the read order without assuming those tags arise at boot.
 ### Checks
 
 The [current audit](../validation/console-audit.json) identifies the console source by digest.
-Both kernels checked 8,912 modules on this tree. See the [30-case replay and control results](../../tools/proof_mutation/release.md).
+Both kernels checked 8,965 modules in the current release audit. See the [30-case replay and control results](../../tools/proof_mutation/release.md).
 The earlier replay below covers the original twelve cases only.
 
 The crates of commit `e8f461c` were rebuilt with an empty proof cache. Both `antt-core` kernels accept all 8,896 modules
@@ -187,7 +187,10 @@ a wrong result on at least one state that meets the conditions ([list](../../too
 
 ## Next cases, in order
 
-1. Cover MI Repeat during eviction and state final MI mode.
+1. Extend the [MI Repeat overlay](../../tools/lw_sw_witness/repeat-lw.md)
+   beyond dirty LW with an uncached fetch. That case specifies writeback,
+   refill and final MI mode. SW and cached instruction fetch are still open.
+   The 30 cases above refer to the unmodified release.
 2. The unstated fields in the table above, so that each case gives all of `Rel`.
 3. `Reference`, `Rel` and `Next` as AnTT definitions, with these thirty cases as lemmas.
 4. The other loads and stores, then ALU and branch instructions, then exceptions.

@@ -16,6 +16,24 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Current checkpoint
 
+**The timing experiments remain offline.** Moving refresh earlier
+[reduced the total gap](docs/validation/refresh-placement.md) but lost
+all nine interval overlaps across two historical visits. A new
+[SP clock reference](tests/hw_probes/spref.md) added no correct held
+predictions. The [Count trace](tests/hw_probes/count_drift.md)
+explains why two 41-clock windows can report 20 or 21 Count ticks.
+All four held discrepancies remain in the score.
+
+The [review of 80 differences per experimental build](tools/timing_candidate/triage.md)
+identified a specific DP limitation. The [model](tools/timing_candidate/dp-window.md)
+raises MI.DP on the step that CURRENT reaches END. Six historical warm
+runs recorded CURRENT at END before MI.DP appeared. In the
+[AI comparison](tools/timing_candidate/ai-window.md), the ten remaining
+differences on matching images all reported eight more bytes in
+hardware LEN. These observations guide the [next tests](goals.md).
+
+### Release proofs
+
 We added **45 distinct RDP postconditions** without changing executable
 code. The source contains 46 added clauses because one repeats a
 partial-command condition already on `step_one_cmd`.
@@ -213,7 +231,12 @@ after writeback. [Synthetic checks](tools/lw_sw_witness/cached.md) exercise
 both overlaps, loads to register zero and 18 deliberate faults.
 
 These cases assume kernel mode, aligned accesses, a halted RSP and no
-interrupt. Cached data requires MI Repeat off. Timed execution, exceptions
+interrupt. The 30 release cases exclude MI Repeat during cached
+replacement. A separate [MI Repeat proof](tools/lw_sw_witness/repeat-lw.md)
+covers one dirty LW miss with uncached instruction fetch. Its directed
+checks rejected a routing fault that the previous proof accepted and
+eight lower-level cache faults. The nine synthetic setups have no
+physical comparisons yet. Timed execution, exceptions
 and sequences of steps remain open. The earlier contract update extended
 `N64::step` from 16 to 18 postconditions and raised the console total from
 1,529 to 1,531. The subsequent audio update changed two function bodies.
