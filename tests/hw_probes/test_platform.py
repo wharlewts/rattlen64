@@ -1,10 +1,11 @@
 """Transport, oracle and documentation controls using synthetic words."""
 import struct
 import unittest
+from unittest.mock import MagicMock, patch
 import zlib
 
 import ai
-from audit_pair import summarize, verify_identity
+from audit_pair import audit, summarize, verify_frame, verify_identity
 from check_ai import KERNEL, check_image
 from physical import cases, check_capture, CHECKS
 from run import CHECKPOINTS, EXPECTED, GROUPS, PLATFORM, decode, decode_block
@@ -74,6 +75,25 @@ class PlatformTests(unittest.TestCase):
         for raw in (primer + checkpoint + final, primer + primer + final, final, primer + final[:-60]):
             with self.assertRaises(ValueError):
                 decode("next_ai", 42, raw, True, True)
+
+    def test_mixed_capture_sources(self):
+        bundle = MagicMock()
+        (bundle / "next_ai.z64").read_bytes.return_value = b"test"
+        info = {"profiles": {"next_ai": {}}}
+        captures = [MagicMock() for _ in range(6)]
+        for changed in [("different", "diff"), ("commit", "different")]:
+            replay = [([], "720x480", ("commit", "diff")), ([], "720x480", changed)]
+            with patch("audit_pair.read", return_value=info), patch("audit_pair.validate_rom"), \
+                    patch("audit_pair.check_one", side_effect=replay):
+                with self.assertRaisesRegex(ValueError, "mixed capture sources"):
+                    audit(bundle, "next_ai", "warm", captures, set())
+
+    def test_frame_dimensions(self):
+        header = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 720, 480) + bytes(9)
+        verify_frame(header, "720x480")
+        for data, size in [(header, "720x240"), (header[:16], "720x480")]:
+            with self.assertRaises(ValueError):
+                verify_frame(data, size)
 
     def test_staging_identity(self):
         nonce = "000000000000002a"

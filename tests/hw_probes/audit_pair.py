@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import struct
 
 from physical import CHECKS, STAGE1, STAGE2, check_capture
 
@@ -53,6 +54,13 @@ def verify_identity(manifest, stage, report, name, reset, used):
     used.add(nonce)
 
 
+def verify_frame(screen, dimensions):
+    require(len(screen) >= 33 and screen[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR",
+            "missing PNG header")
+    width, height = struct.unpack_from(">II", screen, 16)
+    require(dimensions == f"{width}x{height}", "frame dimensions disagree with PNG")
+
+
 def check_one(path, name, rom, reset, used, discovery):
     manifest = read(path / "manifest.json")
     report = read(path / "run_report.json")
@@ -61,9 +69,9 @@ def check_one(path, name, rom, reset, used, discovery):
     a, b, screen = [(path / item).read_bytes() for item in ("window-a.bin", "window-b.bin", "screen.png")]
     for item, blob in zip(("window-a.bin", "window-b.bin", "screen.png"), (a, b, screen)):
         require(capture["sha256"][item] == digest(blob), f"changed {item}")
-    require(screen.startswith(b"\x89PNG\r\n\x1a\n"), "missing PNG")
+    verify_frame(screen, capture["frame_dimensions"])
     rows = check_capture(name.removesuffix("-silent"), manifest, rom, a, b, discovery)
-    return rows, capture["frame_dimensions"]
+    return rows, capture["frame_dimensions"], (manifest["commit"], manifest["diff_sha256"])
 
 
 def summarize(rows, discovery):
@@ -81,6 +89,7 @@ def audit(bundle, group, reset, captures, used):
     discovery = info.get("discovery", False)
     require(type(discovery) is bool, "missing capture mode")
     baseline = None
+    source = None
     frames = []
     hashes = []
     for variant, name in enumerate((group, group + "-silent")):
@@ -88,9 +97,11 @@ def audit(bundle, group, reset, captures, used):
         validate_rom(rom, info["profiles"][name], group)
         hashes.append(digest(rom))
         for path in captures[3*variant:3*variant+3]:
-            rows, frame = check_one(path, name, rom, reset, used, discovery)
+            rows, frame, identity = check_one(path, name, rom, reset, used, discovery)
             if baseline is None:
                 baseline = rows
+                source = identity
+            require(source == identity, f"mixed capture sources in {path.name}")
             require(baseline == rows, f"observer or repeat drift in {path.name}")
             frames.append(frame)
     require(len(set(hashes)) == 2, "duplicate profiles")

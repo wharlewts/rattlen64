@@ -1,9 +1,11 @@
 # Platform regression on one N64
 
-At `cb671507be25eccf6a940f397eace788bff82ef8`, **641 of 646** distinct
+For probe source `cb671507be25eccf6a940f397eace788bff82ef8`, **641 of 646** distinct
 warm-reset observations agreed with both model modes. Five unresolved
 observations involve the same interrupt path. Keep dependent timing claims
 on hold. The results do not establish a general delay or a proof.
+
+See the [coverage review and prioritized tests](platform-review.md).
 
 ## Where the console diverged
 
