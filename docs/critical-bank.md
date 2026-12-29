@@ -81,3 +81,38 @@ python3 -B "$s/critical_bank_score.py" score bank.csv
 ```
 
 For calibration add `--calibration-only` to both scorer commands.
+
+## Warm hardware result
+
+All [36 warm trials](validation/critical-bank-observations.csv) on
+December 29, 2026 UTC passed the controls frozen in `066a670`. Both
+visits returned 18,432 on every hot trial. All 72 visit observations
+had zero marker and data errors. Both the calibration and the reversed
+held-out placements gave **split faster**. No unresolved contrast
+among these eight tests.
+
+| Request and offset | 2011 split minus same | 2015 split minus same |
+|---|---:|---:|
+| a + 0 | −16,021 to −15,835 | −16,021 to −15,115 |
+| a + 8 | −16,001 to −14,321 | −15,990 to −14,844 |
+| b + 0 | −16,342 to −14,111 | −16,047 to −15,708 |
+| b + 8 | −16,428 to −15,625 | −16,471 to −16,044 |
+
+These are conservative differences of sums, including the widest
+separation between any two repeats in each comparison. The observed
+reduction is about **6.89 to 8.04 clocks per iteration** under the
+paired-sample assumptions. All 48 conflict observations differ from
+the timed software prediction of 103,652. Same-bank sums were 101,401
+to 102,826. Split-bank sums were 86,308 to 87,435.
+
+This is a reproducible discrepancy for the two tested lines and
+their priming lines. It motivates tracking the previous access to each
+bank. It does not determine a universal page miss penalty, the ordering
+of bus beats or the cause of each fluctuation. The hardware comparison
+for absolute refill timing remains open. Keep the cycle constants
+UNPINNED. The [upper-memory transfer](critical-expansion.md) uses new
+addresses and separate trials.
+
+```sh
+python3 -B tools/external_suites/critical_bank_score.py score docs/validation/critical-bank-observations.csv
+```
