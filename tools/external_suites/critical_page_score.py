@@ -1,5 +1,7 @@
 """Score warm clean replacements and fit only the lower-address calibration group."""
 from statistics import median
+from hashlib import sha256
+import json
 
 from critical_page import LAYOUTS, inventory, plan
 from critical_phase_score import (VISITS, collect_trials, command, inside, reduce_trials,
@@ -13,6 +15,18 @@ def trials(calibration_only):
 
 
 def reduce_runs(root, calibration_only=False):
+    previous = 0
+    for group, rotations in plan()['rotation_left'].items():
+        if calibration_only and group == 'held':
+            continue
+        names = [k for k, layout in LAYOUTS.items() if layout.group == group]
+        for repeat, offset in enumerate(rotations, 1):
+            for name in names[offset:] + names[:offset]:
+                # Original lab filesystem only. Do not infer chronology from CSV order.
+                current = (root/f'{name}-{repeat}'/'manifest.json').stat().st_mtime_ns
+                if current <= previous:
+                    raise ValueError(f'unexpected capture order at {name}-{repeat}')
+                previous = current
     yield from reduce_trials(root, trials(calibration_only))
 
 
@@ -88,9 +102,33 @@ def report(stream, calibration_only=False):
             if errors:
                 scores[model] = dict(residuals=residuals, conflicts=len(errors), median=median(errors),
                                      maximum=max(errors), misses=sum(x > limits['tolerance'] for x in errors))
-        visits[case] = dict(controls=gate, predictions=fit_result, scores=scores)
+        fixed = {name: [values[name, str(i)][f'sum_{case}'] -
+                        limits['split_bank' if x.bit in (20, 22) else 'same_bank']
+                        for i in range(1, limits['repeats'] + 1)]
+                 for name, x in LAYOUTS.items() if x.group == 'calibration' and x.conflict}
+        visits[case] = dict(controls=gate, predictions=fit_result, scores=scores,
+                            fixed_residuals=fixed, diagnostic_only=bool(gate['errors']))
     return dict(trials=len(values), visits=visits)
 
 
+def locked_report(stream, calibration_only=False):
+    from critical_page import restore
+    import csv
+    raw = list(stream)
+    result = report(iter(raw), calibration_only)
+    calibration = [r for r in csv.DictReader(raw) if LAYOUTS[r['layout']].group != 'held']
+    identity = json.dumps(sorted(calibration, key=lambda r: (r['layout'], r['repeat'])),
+                          sort_keys=True).encode()
+    result['calibration_sha256'] = sha256(identity).hexdigest()
+    if not calibration_only:
+        lock = json.loads((restore.TABLES/'critical-page-lock.json').read_text())
+        if lock['calibration_sha256'] != result['calibration_sha256']:
+            raise ValueError('calibration data changed')
+        for case, visit in result['visits'].items():
+            if lock['visits'][str(case)]['predictions'] != visit['predictions']:
+                raise ValueError('held predictions changed')
+    return result
+
+
 if __name__ == '__main__':
-    command(__doc__, reduce_runs, report)
+    command(__doc__, reduce_runs, locked_report)

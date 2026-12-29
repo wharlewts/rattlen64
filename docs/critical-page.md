@@ -42,3 +42,34 @@ freezes dependent interpretation, including inference of page geometry.
   2020 on all 18 held conflict layouts. Preserve this discrepancy. Model
   comparisons are diagnostic only. No inference relies on observer
   equivalence, or on a cold boot.
+
+## Software checks before validation
+
+Rebuild using the [paired primer](critical-pair.md) and the private
+Window 20 controls. The executable SHA-256 is
+`6478c662263ca20b70180808b806ee7ff33676d22c3f025872d2e25a65c46353`.
+The 40 [default](validation/critical-page-default.jsonl) and 40
+[pipeline](validation/critical-page-pipeline.jsonl) rows each contain
+normal 2011 and 2015, then silent 2011 and 2015. Each sample contains
+the sum, tally, marker and load mask. Both passes of a separate replay
+agreed on those samples. All default negative controls flagged marker 3.
+All pipeline masks were zero. In 35 conflict layouts, the normal 2011
+sum exceeds silent by 60. No 2015 sums differ. In 18 upper-address
+conflict layouts, the **later** record 2020 index 0 also differs.
+Its detail is 16,414 normal and 16,444 silent. These 18 comparisons
+remain unresolved. Strict replay stops at the first unexpected record.
+Diagnostic mode retains those disagreements and still checks every mask.
+
+```sh
+s=tools/external_suites
+python3 -B "$s/critical_page.py" build "$K4" "$IMAGES"
+python3 -B "$s/critical_page.py" replay "$WARM" "$IMAGES" --diagnostic
+python3 -B "$s/critical_page.py" replay "$WARM" "$IMAGES" --pipeline --diagnostic
+python3 -B "$s/critical_page_score.py" reduce "$RUNS" --calibration-only >cal.csv
+python3 -B "$s/critical_page_score.py" score cal.csv --calibration-only
+```
+
+Use the original capture volume for reduction. The reducer checks the
+order of original manifest timestamps before checking the sealed records.
+The score command can run on the reduced CSV alone. The full score checks
+the calibration digest and held predictions against the published lock.

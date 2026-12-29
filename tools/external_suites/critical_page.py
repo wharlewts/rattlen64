@@ -13,7 +13,7 @@ from critical_pair import inspect
 import critical_word as cw
 import restore
 from restore_replay import pinned
-from timer_prefix import replay
+from timer_prefix import KEYS, replay
 
 
 @dataclass(frozen=True)
@@ -217,6 +217,22 @@ def images(k4, output, layouts=LAYOUTS, table=inventory):
             (output/name/(profile+'.z64')).write_bytes(rom)
 
 
+def diagnostic(layout, records, pipeline):
+    """Retain every unexpected observer delta. Both measured pairs still have to pass."""
+    samples = []
+    for sequence in records:
+        samples.extend(inspect(layout, [sequence, sequence], pipeline)['samples'][:2])
+    measured, unexpected = [], []
+    for key, first, second in zip(KEYS, *records):
+        if first == second:
+            continue
+        if layout.conflict and key in ((2011, 0), (2015, 0)):
+            measured.append(key)
+        else:
+            unexpected.append([key, first, second])
+    return dict(samples=samples, observer_differences=measured, unresolved=unexpected)
+
+
 def main(layouts=LAYOUTS, table=inventory, description=__doc__):
     parser = argparse.ArgumentParser(description=description)
     sub = parser.add_subparsers(dest='command', required=True)
@@ -227,6 +243,8 @@ def main(layouts=LAYOUTS, table=inventory, description=__doc__):
     checker.add_argument('runner', type=Path)
     checker.add_argument('images', type=Path)
     checker.add_argument('--pipeline', action='store_true')
+    checker.add_argument('--diagnostic', action='store_true',
+                         help='retain out-of-window disagreements as unresolved')
     args = parser.parse_args()
     if args.command == 'build':
         images(args.k4, args.output, layouts, table)
@@ -237,7 +255,7 @@ def main(layouts=LAYOUTS, table=inventory, description=__doc__):
         records = [replay(runner, args.images/name/(profile+'.z64'), row[key],
                           args.pipeline, i == 1, warm=True)
                    for i, (profile, key) in enumerate(zip(restore.PROFILES, ('rom_sha256', 'silent_sha256')))]
-        result = inspect(layouts[name], records, args.pipeline)
+        result = (diagnostic if args.diagnostic else inspect)(layouts[name], records, args.pipeline)
         print(json.dumps(dict(result, layout=name, pipeline=args.pipeline, runner_sha256=digest)),
               flush=True)
 
