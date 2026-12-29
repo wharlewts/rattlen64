@@ -2,12 +2,13 @@
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths
-from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌-◌, false, inl, inr
+from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌-◌, false, inl, inr, true
 from Prim.Native.Nat use ℕ, ◌/◌, ◌%◌, ◌*◌, ◌+◌, ◌<◌, bit_or
 from native.Bits use
     bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
     bit_and-eq-zero, bit_or-eq-add
-from Rattle.rattlen64_n64.specs use effective
+from Rattle.rattlen64_n64.specs use effective, fetch_index
+from std.Option use some
 use Rattle.rattlen64_n64.crate.needs as needs
 
 
@@ -274,3 +275,495 @@ impl-N64-step-returns-clause-unnamed-5 known =
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, same, on0, untimed) in
     grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
+
+pub impl-N64-step-returns-clause-unnamed-6 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-6-goal {𝓁}
+impl-N64-step-returns-clause-unnamed-6 known =
+    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode plain based waligned wkseg wram.
+    let go = known.if-try_interrupt.is in
+    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+    let frame = known.try_interrupt.ensures.unnamed-6 go in
+    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
+    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
+    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
+    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
+    let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
+    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000; cached = true } =
+        grind only (known.translate_vaddr.ensures.unnamed-3, known.in-Mapped.is, cpu0, status0, config0, kernel, cacheable, in_kseg0, aligned, in_ram) in
+    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 =
+        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
+    let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+    let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.cache ≡ known.borrow-try_interrupt.new.cache) =
+        elim known.after-if-decoded.branch [
+          | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
+          | inr way ↦ elim way.after-if-cached.branch [
+            | inl c ↦
+            let mid : c.if-pipeline_timing-then-p-lt66060288.self ≡ known.borrow-try_interrupt.new =
+                grind only (c.if-pipeline_timing-then-p-lt66060288, on0, untimed) in
+            let result = c.icache_fetch_u32_vi-word.ensures.unnamed-6 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) fresh (grind only (big, owned)) in
+            grind only (result, way.self-is, way.word-is, c.self-is, c.word-is, mid, on0, untimed, big, fetched)
+            | inr c ↦ grind only (c.not-then-cached, direct, big, in_ram)
+          ]
+        ] in
+    let word_is : known.after-if-decoded.word ≡ word = grind only (got) in
+    let cpu2 : known.after-if-decoded.self.cpu ≡ known.args.self.old.cpu = grind only (got, cpu0) in
+    let bus2 : known.after-if-decoded.self.bus ≡ known.args.self.old.bus = grind only (got, bus0) in
+    let rsp2 : known.after-if-decoded.self.rsp ≡ known.args.self.old.rsp = grind only (got, rsp0) in
+    let on2 : known.after-if-decoded.self.power_on ≡ known.args.self.old.power_on = grind only (got, on0) in
+    let status2 : known.after-if-decoded.self.cop0.status ≡ known.args.self.old.cop0.status = grind only (got, status0) in
+    let config2 : known.after-if-decoded.self.cop0.config ≡ known.args.self.old.cop0.config = grind only (got, config0) in
+    let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+    let done = known.exec_word.ensures.value base
+        (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+        (grind only (word_is, cpu2, based))
+        (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram)) in
+    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
+        grind only (known.step_rsp_n64.ensures.value, done, on2, untimed, rsp2, halted) in
+    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
+        grind only (known.tick_timers-2.ensures.value, idle, done, on2, untimed) in
+    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
+        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
+    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
+        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
+    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+pub impl-N64-step-returns-clause-unnamed-7 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-7-goal {𝓁}
+impl-N64-step-returns-clause-unnamed-7 known =
+    λ word base value untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode plain based stored waligned wkseg wram wpresent.
+    let go = known.if-try_interrupt.is in
+    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+    let frame = known.try_interrupt.ensures.unnamed-6 go in
+    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
+    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
+    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
+    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
+    let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
+    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000; cached = true } =
+        grind only (known.translate_vaddr.ensures.unnamed-3, known.in-Mapped.is, cpu0, status0, config0, kernel, cacheable, in_kseg0, aligned, in_ram) in
+    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 =
+        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
+    let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+    let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.cache ≡ known.borrow-try_interrupt.new.cache) =
+        elim known.after-if-decoded.branch [
+          | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
+          | inr way ↦ elim way.after-if-cached.branch [
+            | inl c ↦
+            let mid : c.if-pipeline_timing-then-p-lt66060288.self ≡ known.borrow-try_interrupt.new =
+                grind only (c.if-pipeline_timing-then-p-lt66060288, on0, untimed) in
+            let result = c.icache_fetch_u32_vi-word.ensures.unnamed-6 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) fresh (grind only (big, owned)) in
+            grind only (result, way.self-is, way.word-is, c.self-is, c.word-is, mid, on0, untimed, big, fetched)
+            | inr c ↦ grind only (c.not-then-cached, direct, big, in_ram)
+          ]
+        ] in
+    let word_is : known.after-if-decoded.word ≡ word = grind only (got) in
+    let cpu2 : known.after-if-decoded.self.cpu ≡ known.args.self.old.cpu = grind only (got, cpu0) in
+    let bus2 : known.after-if-decoded.self.bus ≡ known.args.self.old.bus = grind only (got, bus0) in
+    let rsp2 : known.after-if-decoded.self.rsp ≡ known.args.self.old.rsp = grind only (got, rsp0) in
+    let on2 : known.after-if-decoded.self.power_on ≡ known.args.self.old.power_on = grind only (got, on0) in
+    let status2 : known.after-if-decoded.self.cop0.status ≡ known.args.self.old.cop0.status = grind only (got, status0) in
+    let config2 : known.after-if-decoded.self.cop0.config ≡ known.args.self.old.cop0.config = grind only (got, config0) in
+    let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+    let done = known.exec_word.ensures.unnamed-2 base value
+        (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+        (grind only (bus2, plain))
+        (grind only (word_is, cpu2, based))
+        (grind only (word_is, cpu2, stored))
+        (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+        (grind only (word_is, bus2, wpresent)) in
+    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
+        grind only (known.step_rsp_n64.ensures.value, done, on2, untimed, rsp2, halted) in
+    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
+        grind only (known.tick_timers-2.ensures.value, idle, done, on2, untimed) in
+    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
+        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
+    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
+        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
+    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+pub impl-N64-step-returns-clause-unnamed-8 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-8-goal {𝓁}
+impl-N64-step-returns-clause-unnamed-8 known =
+    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode plain based waligned wkseg wram present line there valid tag.
+    let go = known.if-try_interrupt.is in
+    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+    let frame = known.try_interrupt.ensures.unnamed-6 go in
+    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
+    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
+    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
+    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
+    let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
+    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000; cached = true } =
+        grind only (known.translate_vaddr.ensures.unnamed-3, known.in-Mapped.is, cpu0, status0, config0, kernel, cacheable, in_kseg0, aligned, in_ram) in
+    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 =
+        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
+    let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+    let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.cache ≡ known.borrow-try_interrupt.new.cache) =
+        elim known.after-if-decoded.branch [
+          | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
+          | inr way ↦ elim way.after-if-cached.branch [
+            | inl c ↦
+            let mid : c.if-pipeline_timing-then-p-lt66060288.self ≡ known.borrow-try_interrupt.new =
+                grind only (c.if-pipeline_timing-then-p-lt66060288, on0, untimed) in
+            let result = c.icache_fetch_u32_vi-word.ensures.unnamed-6 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) fresh (grind only (big, owned)) in
+            grind only (result, way.self-is, way.word-is, c.self-is, c.word-is, mid, on0, untimed, big, fetched)
+            | inr c ↦ grind only (c.not-then-cached, direct, big, in_ram)
+          ]
+        ] in
+    let word_is : known.after-if-decoded.word ≡ word = grind only (got) in
+    let cpu2 : known.after-if-decoded.self.cpu ≡ known.args.self.old.cpu = grind only (got, cpu0) in
+    let bus2 : known.after-if-decoded.self.bus ≡ known.args.self.old.bus = grind only (got, bus0) in
+    let rsp2 : known.after-if-decoded.self.rsp ≡ known.args.self.old.rsp = grind only (got, rsp0) in
+    let on2 : known.after-if-decoded.self.power_on ≡ known.args.self.old.power_on = grind only (got, on0) in
+    let status2 : known.after-if-decoded.self.cop0.status ≡ known.args.self.old.cop0.status = grind only (got, status0) in
+    let config2 : known.after-if-decoded.self.cop0.config ≡ known.args.self.old.cop0.config = grind only (got, config0) in
+    let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+    let done = known.exec_word.ensures.unnamed-3 base
+        (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+        (grind only (config2, cacheable))
+        (grind only (bus2, plain))
+        (grind only (word_is, cpu2, based))
+        (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+        (grind only (word_is, data2, present)) line (grind only (word_is, data2, there)) valid (grind only (word_is, tag)) in
+    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
+        grind only (known.step_rsp_n64.ensures.value, done, on2, untimed, rsp2, halted) in
+    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
+        grind only (known.tick_timers-2.ensures.value, idle, done, on2, untimed) in
+    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
+        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
+    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
+        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
+    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+pub impl-N64-step-returns-clause-unnamed-9 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-9-goal {𝓁}
+impl-N64-step-returns-clause-unnamed-9 known =
+    λ word base value untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode plain based stored waligned wkseg wram present line there valid tag.
+    let go = known.if-try_interrupt.is in
+    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+    let frame = known.try_interrupt.ensures.unnamed-6 go in
+    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
+    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
+    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
+    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
+    let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
+    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000; cached = true } =
+        grind only (known.translate_vaddr.ensures.unnamed-3, known.in-Mapped.is, cpu0, status0, config0, kernel, cacheable, in_kseg0, aligned, in_ram) in
+    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 =
+        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
+    let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+    let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.cache ≡ known.borrow-try_interrupt.new.cache) =
+        elim known.after-if-decoded.branch [
+          | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
+          | inr way ↦ elim way.after-if-cached.branch [
+            | inl c ↦
+            let mid : c.if-pipeline_timing-then-p-lt66060288.self ≡ known.borrow-try_interrupt.new =
+                grind only (c.if-pipeline_timing-then-p-lt66060288, on0, untimed) in
+            let result = c.icache_fetch_u32_vi-word.ensures.unnamed-6 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) fresh (grind only (big, owned)) in
+            grind only (result, way.self-is, way.word-is, c.self-is, c.word-is, mid, on0, untimed, big, fetched)
+            | inr c ↦ grind only (c.not-then-cached, direct, big, in_ram)
+          ]
+        ] in
+    let word_is : known.after-if-decoded.word ≡ word = grind only (got) in
+    let cpu2 : known.after-if-decoded.self.cpu ≡ known.args.self.old.cpu = grind only (got, cpu0) in
+    let bus2 : known.after-if-decoded.self.bus ≡ known.args.self.old.bus = grind only (got, bus0) in
+    let rsp2 : known.after-if-decoded.self.rsp ≡ known.args.self.old.rsp = grind only (got, rsp0) in
+    let on2 : known.after-if-decoded.self.power_on ≡ known.args.self.old.power_on = grind only (got, on0) in
+    let status2 : known.after-if-decoded.self.cop0.status ≡ known.args.self.old.cop0.status = grind only (got, status0) in
+    let config2 : known.after-if-decoded.self.cop0.config ≡ known.args.self.old.cop0.config = grind only (got, config0) in
+    let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+    let done = known.exec_word.ensures.unnamed-4 base value
+        (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+        (grind only (config2, cacheable))
+        (grind only (bus2, plain))
+        (grind only (word_is, cpu2, based))
+        (grind only (word_is, cpu2, stored))
+        (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+        (grind only (word_is, data2, present)) line (grind only (word_is, data2, there)) valid (grind only (word_is, tag)) in
+    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
+        grind only (known.step_rsp_n64.ensures.value, done, on2, untimed, rsp2, halted) in
+    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
+        grind only (known.tick_timers-2.ensures.value, idle, done, on2, untimed) in
+    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
+        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
+    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
+        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
+    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+pub impl-N64-step-returns-clause-unnamed-10 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-10-goal {𝓁}
+impl-N64-step-returns-clause-unnamed-10 known =
+    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode plain based waligned wkseg wram.
+    let go = known.if-try_interrupt.is in
+    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+    let frame = known.try_interrupt.ensures.unnamed-6 go in
+    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
+    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
+    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
+    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
+    let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
+    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000; cached = true } =
+        grind only (known.translate_vaddr.ensures.unnamed-3, known.in-Mapped.is, cpu0, status0, config0, kernel, cacheable, in_kseg0, aligned, in_ram) in
+    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 =
+        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
+    let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+    let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
+            × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
+            × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
+            × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).tag ≡ code_word / 4096)
+            × ((j : ℕ) → j < 32 → get_elem? (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).data j
+                ≡ some (get_or known.args.self.old.bus.rdram ((code_word / 32) * 32 + j) 0)) =
+        elim known.after-if-decoded.branch [
+          | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
+          | inr way ↦ elim way.after-if-cached.branch [
+            | inl c ↦
+            let mid : c.if-pipeline_timing-then-p-lt66060288.self ≡ known.borrow-try_interrupt.new =
+                grind only (c.if-pipeline_timing-then-p-lt66060288, on0, untimed) in
+            let result = c.icache_fetch_u32_vi-word.ensures.unnamed-8 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) (grind only (big, missed)) in
+            let line = c.icache_fetch_u32_vi-word.ensures.unnamed-9 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) (grind only (big, missed)) in
+            let others = c.icache_fetch_u32_vi-word.ensures.unnamed-7 in
+            let kept = c.icache_fetch_u32_vi-word.ensures.unnamed-2 in
+            let memory = c.deref.ensures.value in
+            grind (default_tactic, result, line, others, kept, memory, way.self-is, way.word-is, c.self-is, c.word-is, mid, on0, untimed, bus0, cpu0, cache0, big, fetched)
+            | inr c ↦ grind only (c.not-then-cached, direct, big, in_ram)
+          ]
+        ] in
+    let word_is : known.after-if-decoded.word ≡ word = grind only (got) in
+    let cpu2 : known.after-if-decoded.self.cpu ≡ known.args.self.old.cpu = grind only (got, cpu0) in
+    let bus2 : known.after-if-decoded.self.bus ≡ known.args.self.old.bus = grind only (got, bus0) in
+    let rsp2 : known.after-if-decoded.self.rsp ≡ known.args.self.old.rsp = grind only (got, rsp0) in
+    let on2 : known.after-if-decoded.self.power_on ≡ known.args.self.old.power_on = grind only (got, on0) in
+    let status2 : known.after-if-decoded.self.cop0.status ≡ known.args.self.old.cop0.status = grind only (got, status0) in
+    let config2 : known.after-if-decoded.self.cop0.config ≡ known.args.self.old.cop0.config = grind only (got, config0) in
+    let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+    let done = known.exec_word.ensures.value base
+        (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+        (grind only (word_is, cpu2, based))
+        (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram)) in
+    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
+        grind only (known.step_rsp_n64.ensures.value, done, on2, untimed, rsp2, halted) in
+    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
+        grind only (known.tick_timers-2.ensures.value, idle, done, on2, untimed) in
+    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
+        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
+    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
+        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
+    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+pub impl-N64-step-returns-clause-unnamed-11 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-11-goal {𝓁}
+impl-N64-step-returns-clause-unnamed-11 known =
+    λ word base value untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode plain based stored waligned wkseg wram wpresent.
+    let go = known.if-try_interrupt.is in
+    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+    let frame = known.try_interrupt.ensures.unnamed-6 go in
+    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
+    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
+    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
+    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
+    let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
+    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000; cached = true } =
+        grind only (known.translate_vaddr.ensures.unnamed-3, known.in-Mapped.is, cpu0, status0, config0, kernel, cacheable, in_kseg0, aligned, in_ram) in
+    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 =
+        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
+    let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+    let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
+            × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
+            × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
+            × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).tag ≡ code_word / 4096)
+            × ((j : ℕ) → j < 32 → get_elem? (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).data j
+                ≡ some (get_or known.args.self.old.bus.rdram ((code_word / 32) * 32 + j) 0)) =
+        elim known.after-if-decoded.branch [
+          | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
+          | inr way ↦ elim way.after-if-cached.branch [
+            | inl c ↦
+            let mid : c.if-pipeline_timing-then-p-lt66060288.self ≡ known.borrow-try_interrupt.new =
+                grind only (c.if-pipeline_timing-then-p-lt66060288, on0, untimed) in
+            let result = c.icache_fetch_u32_vi-word.ensures.unnamed-8 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) (grind only (big, missed)) in
+            let line = c.icache_fetch_u32_vi-word.ensures.unnamed-9 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) (grind only (big, missed)) in
+            let others = c.icache_fetch_u32_vi-word.ensures.unnamed-7 in
+            let kept = c.icache_fetch_u32_vi-word.ensures.unnamed-2 in
+            let memory = c.deref.ensures.value in
+            grind (default_tactic, result, line, others, kept, memory, way.self-is, way.word-is, c.self-is, c.word-is, mid, on0, untimed, bus0, cpu0, cache0, big, fetched)
+            | inr c ↦ grind only (c.not-then-cached, direct, big, in_ram)
+          ]
+        ] in
+    let word_is : known.after-if-decoded.word ≡ word = grind only (got) in
+    let cpu2 : known.after-if-decoded.self.cpu ≡ known.args.self.old.cpu = grind only (got, cpu0) in
+    let bus2 : known.after-if-decoded.self.bus ≡ known.args.self.old.bus = grind only (got, bus0) in
+    let rsp2 : known.after-if-decoded.self.rsp ≡ known.args.self.old.rsp = grind only (got, rsp0) in
+    let on2 : known.after-if-decoded.self.power_on ≡ known.args.self.old.power_on = grind only (got, on0) in
+    let status2 : known.after-if-decoded.self.cop0.status ≡ known.args.self.old.cop0.status = grind only (got, status0) in
+    let config2 : known.after-if-decoded.self.cop0.config ≡ known.args.self.old.cop0.config = grind only (got, config0) in
+    let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+    let done = known.exec_word.ensures.unnamed-2 base value
+        (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+        (grind only (bus2, plain))
+        (grind only (word_is, cpu2, based))
+        (grind only (word_is, cpu2, stored))
+        (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+        (grind only (word_is, bus2, wpresent)) in
+    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
+        grind only (known.step_rsp_n64.ensures.value, done, on2, untimed, rsp2, halted) in
+    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
+        grind only (known.tick_timers-2.ensures.value, idle, done, on2, untimed) in
+    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
+        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
+    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
+        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
+    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+pub impl-N64-step-returns-clause-unnamed-12 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-12-goal {𝓁}
+impl-N64-step-returns-clause-unnamed-12 known =
+    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode plain based waligned wkseg wram present line there valid tag.
+    let go = known.if-try_interrupt.is in
+    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+    let frame = known.try_interrupt.ensures.unnamed-6 go in
+    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
+    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
+    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
+    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
+    let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
+    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000; cached = true } =
+        grind only (known.translate_vaddr.ensures.unnamed-3, known.in-Mapped.is, cpu0, status0, config0, kernel, cacheable, in_kseg0, aligned, in_ram) in
+    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 =
+        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
+    let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+    let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
+            × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
+            × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
+            × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).tag ≡ code_word / 4096)
+            × ((j : ℕ) → j < 32 → get_elem? (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).data j
+                ≡ some (get_or known.args.self.old.bus.rdram ((code_word / 32) * 32 + j) 0)) =
+        elim known.after-if-decoded.branch [
+          | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
+          | inr way ↦ elim way.after-if-cached.branch [
+            | inl c ↦
+            let mid : c.if-pipeline_timing-then-p-lt66060288.self ≡ known.borrow-try_interrupt.new =
+                grind only (c.if-pipeline_timing-then-p-lt66060288, on0, untimed) in
+            let result = c.icache_fetch_u32_vi-word.ensures.unnamed-8 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) (grind only (big, missed)) in
+            let line = c.icache_fetch_u32_vi-word.ensures.unnamed-9 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) (grind only (big, missed)) in
+            let others = c.icache_fetch_u32_vi-word.ensures.unnamed-7 in
+            let kept = c.icache_fetch_u32_vi-word.ensures.unnamed-2 in
+            let memory = c.deref.ensures.value in
+            grind (default_tactic, result, line, others, kept, memory, way.self-is, way.word-is, c.self-is, c.word-is, mid, on0, untimed, bus0, cpu0, cache0, big, fetched)
+            | inr c ↦ grind only (c.not-then-cached, direct, big, in_ram)
+          ]
+        ] in
+    let word_is : known.after-if-decoded.word ≡ word = grind only (got) in
+    let cpu2 : known.after-if-decoded.self.cpu ≡ known.args.self.old.cpu = grind only (got, cpu0) in
+    let bus2 : known.after-if-decoded.self.bus ≡ known.args.self.old.bus = grind only (got, bus0) in
+    let rsp2 : known.after-if-decoded.self.rsp ≡ known.args.self.old.rsp = grind only (got, rsp0) in
+    let on2 : known.after-if-decoded.self.power_on ≡ known.args.self.old.power_on = grind only (got, on0) in
+    let status2 : known.after-if-decoded.self.cop0.status ≡ known.args.self.old.cop0.status = grind only (got, status0) in
+    let config2 : known.after-if-decoded.self.cop0.config ≡ known.args.self.old.cop0.config = grind only (got, config0) in
+    let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+    let done = known.exec_word.ensures.unnamed-3 base
+        (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+        (grind only (config2, cacheable))
+        (grind only (bus2, plain))
+        (grind only (word_is, cpu2, based))
+        (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+        (grind only (word_is, data2, present)) line (grind only (word_is, data2, there)) valid (grind only (word_is, tag)) in
+    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
+        grind only (known.step_rsp_n64.ensures.value, done, on2, untimed, rsp2, halted) in
+    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
+        grind only (known.tick_timers-2.ensures.value, idle, done, on2, untimed) in
+    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
+        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
+    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
+        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
+    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+
+pub impl-N64-step-returns-clause-unnamed-13 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-13-goal {𝓁}
+impl-N64-step-returns-clause-unnamed-13 known =
+    λ word base value untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode plain based stored waligned wkseg wram present line there valid tag.
+    let go = known.if-try_interrupt.is in
+    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
+    let frame = known.try_interrupt.ensures.unnamed-6 go in
+    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
+    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
+    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
+    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
+    let config0 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
+    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000; cached = true } =
+        grind only (known.translate_vaddr.ensures.unnamed-3, known.in-Mapped.is, cpu0, status0, config0, kernel, cacheable, in_kseg0, aligned, in_ram) in
+    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 =
+        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
+    let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
+    let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
+            × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
+            × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
+            × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).tag ≡ code_word / 4096)
+            × ((j : ℕ) → j < 32 → get_elem? (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).data j
+                ≡ some (get_or known.args.self.old.bus.rdram ((code_word / 32) * 32 + j) 0)) =
+        elim known.after-if-decoded.branch [
+          | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
+          | inr way ↦ elim way.after-if-cached.branch [
+            | inl c ↦
+            let mid : c.if-pipeline_timing-then-p-lt66060288.self ≡ known.borrow-try_interrupt.new =
+                grind only (c.if-pipeline_timing-then-p-lt66060288, on0, untimed) in
+            let result = c.icache_fetch_u32_vi-word.ensures.unnamed-8 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) (grind only (big, missed)) in
+            let line = c.icache_fetch_u32_vi-word.ensures.unnamed-9 (grind only (big, in_kseg0, aligned)) (grind only (mid, cpu0, cache0, inside))
+              code (grind only (mid, cpu0, cache0, resident)) (grind only (big, missed)) in
+            let others = c.icache_fetch_u32_vi-word.ensures.unnamed-7 in
+            let kept = c.icache_fetch_u32_vi-word.ensures.unnamed-2 in
+            let memory = c.deref.ensures.value in
+            grind (default_tactic, result, line, others, kept, memory, way.self-is, way.word-is, c.self-is, c.word-is, mid, on0, untimed, bus0, cpu0, cache0, big, fetched)
+            | inr c ↦ grind only (c.not-then-cached, direct, big, in_ram)
+          ]
+        ] in
+    let word_is : known.after-if-decoded.word ≡ word = grind only (got) in
+    let cpu2 : known.after-if-decoded.self.cpu ≡ known.args.self.old.cpu = grind only (got, cpu0) in
+    let bus2 : known.after-if-decoded.self.bus ≡ known.args.self.old.bus = grind only (got, bus0) in
+    let rsp2 : known.after-if-decoded.self.rsp ≡ known.args.self.old.rsp = grind only (got, rsp0) in
+    let on2 : known.after-if-decoded.self.power_on ≡ known.args.self.old.power_on = grind only (got, on0) in
+    let status2 : known.after-if-decoded.self.cop0.status ≡ known.args.self.old.cop0.status = grind only (got, status0) in
+    let config2 : known.after-if-decoded.self.cop0.config ≡ known.args.self.old.cop0.config = grind only (got, config0) in
+    let data2 : known.after-if-decoded.self.cache.dcache ≡ known.args.self.old.cache.dcache = grind only (got, cache0) in
+    let done = known.exec_word.ensures.unnamed-4 base value
+        (grind only (word_is, opcode)) (grind only (on2, untimed)) (grind only (status2, kernel))
+        (grind only (config2, cacheable))
+        (grind only (bus2, plain))
+        (grind only (word_is, cpu2, based))
+        (grind only (word_is, cpu2, stored))
+        (grind only (word_is, waligned)) (grind only (word_is, wkseg)) (grind only (word_is, wram))
+        (grind only (word_is, data2, present)) line (grind only (word_is, data2, there)) valid (grind only (word_is, tag)) in
+    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
+        grind only (known.step_rsp_n64.ensures.value, done, on2, untimed, rsp2, halted) in
+    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
+        grind only (known.tick_timers-2.ensures.value, idle, done, on2, untimed) in
+    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
+        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
+    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
+        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
+    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
