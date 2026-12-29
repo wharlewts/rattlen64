@@ -17,7 +17,7 @@ TIMING = {"peterlemon/CP1TIMINGNTSC": 40, "peterlemon/CPUTIMINGNTSC": 42}
 def subset(inventory, kind):
     raw = inventory.read_bytes()
     if hashlib.sha256(raw).hexdigest() != PIN:
-        raise ValueError("use the pre-experiment inventory from b1ce5af")
+        raise ValueError("use the pre-experiment inventory from 7dc6906")
     lines = raw.decode().splitlines(keepends=True)
     selected = [lines[0]]
     for line in lines[1:]:

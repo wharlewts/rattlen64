@@ -71,7 +71,7 @@ the worker skips completed IDs. Four CPU workers ran the sample and four more ra
 set -eu
 d=$(mktemp -d)
 t=tools/proof_mutation
-git archive 8a05297 crates | tar xf - -C "$d"
+git archive 27a8c89 crates | tar xf - -C "$d"
 python3 -B "$t/replay_sample.py" "$d/crates" crates > "$d/pinned.json"
 python3 -B tools/lw_sw_witness/proof_plan.py > "$d/bugs.json"
 for run in pinned bugs; do

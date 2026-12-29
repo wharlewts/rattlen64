@@ -176,7 +176,7 @@ pins all four files. For the strict baseline, use the [local manifest](../tools/
 and fresh output paths. Each invocation exits 1 because failures remain.
 
 ```sh
-git show b1ce5af:docs/validation/external.csv | grep -E '^(id,|peterlemon(_extra)?/)' > subset.csv
+git show 7dc6906:docs/validation/external.csv | grep -E '^(id,|peterlemon(_extra)?/)' > subset.csv
 for mode in '' --pipeline; do
     python3 tools/external_suites/run_external_suites.py --manifest "$MANIFEST" \
       --suite peterlemon,peterlemon_extra --rom-runner "$RUNNER" --workers 3 \

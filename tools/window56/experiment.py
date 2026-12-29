@@ -37,7 +37,7 @@ FRACTION = """        let period = VI_NTSC_FRAME_CYCLES as u64;
 def stage(dest, kind, checkout):
     before = "rsp.pipeline_timing = power_on.pipeline_timing;"
     if (checkout / "crates/n64/src/lib.rt").read_text().count(before) != 1:
-        raise ValueError("expected pre-startup N64 initialization from b1ce5af")
+        raise ValueError("expected pre-startup N64 initialization from 7dc6906")
     ignore = shutil.ignore_patterns("target", ".git", "__pycache__")
     for tree in ("crates", "tools/rom_runner"):
         shutil.copytree(checkout / tree, dest / tree, ignore=ignore)

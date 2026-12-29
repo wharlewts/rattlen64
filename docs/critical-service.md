@@ -66,7 +66,7 @@ s=tools/external_suites
 v=docs/validation
 python3 -B "$s/critical_service.py" "$v/critical-pair-service.csv" --hardware "$v/critical-pair-observations.csv"
 d=$(mktemp -d)
-git archive 2e87a0d | tar xf - -C "$d"
+git archive 7730482 | tar xf - -C "$d"
 (cd "$d" && git apply tools/external_suites/warm-entry.patch && git apply "$OLDPWD/$s/critical-service.patch")
 (cd "$d/tools/nemu64_runner" && cargo-rattle build --release --offline -j 1)
 python3 -B "$s/observe_service.py" "$d/tools/nemu64_runner/target/release/nemu64_runner" \

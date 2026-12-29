@@ -29,8 +29,11 @@ def site(root, row):
 
 def relocate(original, current):
     sample = json.loads((HERE / 'fetch-rerun-mutants.json').read_text())
-    if digest(original) != sample['crates_sha256']:
-        raise ValueError('use the crates from 8a05297')
+    # The archived generator also hashed standalone soft-float tests.
+    # The published snapshot replaces those fixtures. Pin it separately.
+    synthetic = 'a9950738bddbcb44989f0e91170b32025ae9c145d722f9762b442a51df2b49c4'
+    if digest(original) not in (sample['crates_sha256'], synthetic):
+        raise ValueError('use the crates from 27a8c89')
     pools = {}
     for row in sample['mutants']:
         crate = row['crate']

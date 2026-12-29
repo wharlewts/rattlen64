@@ -91,7 +91,7 @@ set -eu
 s=tools/external_suites
 v=docs/validation
 d=$(mktemp -d)
-git archive 62de27f | tar xf - -C "$d"
+git archive 75afad6 | tar xf - -C "$d"
 (cd "$d" && git apply "$s/warm-entry.patch")
 (cd "$d/tools/nemu64_runner" && cargo-rattle build --release --offline -j 4)
 cp "$d/tools/nemu64_runner/target/release/nemu64_runner" "$d/ordinary"

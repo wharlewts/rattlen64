@@ -33,7 +33,7 @@ SMOKE_TOOLS := \
 .PHONY: help doctor check prove status recheck smoke audit runner-tests pipeline-test
 
 help:
-	@echo "Targets: doctor | check | prove | status | recheck | smoke | audit | runner-tests | pipeline-test"
+	@echo "Targets: doctor | check | prove | status | recheck | smoke | audit | runner-tests | pipeline-test | regression-images | regression | source-check"
 
 doctor:
 	@rattle --version
@@ -92,3 +92,18 @@ pipeline-test:
 	python3 tools/external_suites/systemtest_matrix.py --group "$(GROUP)" \
 		--roms "$(SYSTEMTEST_ROMS)" --out "$$report" \
 		--runner tools/nemu64_runner/target/release/nemu64_runner
+
+.PHONY: regression regression-images source-check
+source-check:
+	python3 -B tools/source_policy/check.py
+	python3 -B -m unittest discover -s tools/source_policy
+
+regression-images:
+	$(MAKE) -C tests/hw_probes build/next_rg.dis build/next_rg-silent.dis build/next_rg.z64 build/next_rg-silent.z64
+	python3 -B tests/hw_probes/check_rg.py
+	python3 -B -m unittest discover -s tests/hw_probes
+
+regression: regression-images
+	cd tools/nemu64_runner && cargo-rattle build --release
+	python3 -B tests/hw_probes/run.py --group next_rg --runner tools/nemu64_runner/target/release/nemu64_runner
+	python3 -B tests/hw_probes/run.py --group next_rg --runner tools/nemu64_runner/target/release/nemu64_runner --pipeline

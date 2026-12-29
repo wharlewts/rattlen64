@@ -96,7 +96,7 @@ fn test_8mb_page_diff() -> bool {
             }
         }
     }
-    let y_restored = if restored.len() >= TARGET_PHYS + 4 {
+    let word_restored = if restored.len() >= TARGET_PHYS + 4 {
         read_be_u32(&restored, TARGET_PHYS) == 0x9257_9BDF
     } else {
         false
@@ -115,7 +115,7 @@ fn test_8mb_page_diff() -> bool {
         && wire_len_ok
         && tamper_rejected
         && exact
-        && y_restored
+        && word_restored
         && decoded.header == snap.header
         && decoded.aux == aux
 }

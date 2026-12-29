@@ -30,3 +30,14 @@ bazel-*
 audit_report.json
 diff_fuzz_report.json
 suite_manifest.json
+
+# Generated cartridge images, controller recordings and save formats
+*.[zZnNvVmM]64
+*.[rR][oO][mM]
+*.sra
+*.fla
+*.eep
+*.mpk
+*.state
+*.st[0-9]*
+*.m64p.*

@@ -1,6 +1,7 @@
 """Exercise report validation against a published, immutable release fixture."""
 import json
 import unittest
+from pathlib import Path
 
 from check_dashboard import ROOT, validate
 
@@ -27,3 +28,19 @@ class DashboardTests(unittest.TestCase):
                 validate({**report, section: {**report[section], key: value}}, inventory)
         with self.assertRaises(ValueError):
             validate({**report, 'rejected': report['rejected'][:-1]}, inventory)
+
+    def test_fixture_only_change(self):
+        from check_dashboard import recorded_digest, RECORDED_TREE, SYNTHETIC_TREE
+        from replay_core import tree_digest
+        from tempfile import TemporaryDirectory
+        import shutil
+        if tree_digest(ROOT) != SYNTHETIC_TREE:
+            self.skipTest("requires the synthetic fixture release")
+        with TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "crates"
+            shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns("target"))
+            self.assertEqual(recorded_digest(copy), RECORDED_TREE)
+            (copy / "bits/tests/diff_softfloat.py").write_text("different")
+            self.assertNotEqual(tree_digest(copy), SYNTHETIC_TREE)
+            (copy / "bits/src/lib.rt").write_text("different")
+            self.assertNotEqual(recorded_digest(copy), RECORDED_TREE)

@@ -14,6 +14,24 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
   </a>
 </p>
 
+## Run the platform regression
+
+Run `make regression` to build two original test images and check branch
+delay slots, big-endian memory operations and cache visibility in both
+timing modes. Each image has 22 expected results. The first run matched
+all 22 in each mode. No external cartridge or recording is needed.
+
+Use `make regression-images` for the build and host checks without the
+Rattle kit. Use `make source-check` to screen staged files for binary
+artifacts. The [regression guide](tests/hw_probes/README.md#platform-regression-pair)
+lists the prerequisites, checks and run hashes. **These images are for
+the emulator only.**
+
+Earlier reports retain their original commit IDs as run metadata. The
+published history was rewritten to remove application-specific inputs.
+See the [archived proof check](tools/verify_cleanroom/README.md#fixture-change-and-archived-proof)
+for the two changed test files and the remaining host arithmetic discrepancy.
+
 ## Console update
 
 **December 29, 2026 UTC** · The [one-step proofs](docs/spec/toplevel.md)
@@ -185,7 +203,7 @@ The 12 core crates use `#![total]`, integer soft-float and explicit contracts. T
 
 The goal is a clean, self-contained N64 machine you can both prove properties about and actually run test ROMs on. Everything in `crates/` is pure plain data with no host I/O: VR4300i CPU, integer soft-float COP1, COP0 and 32-entry TLB, 16 KiB I-cache and 8 KiB writeback D-cache, RCP DMA engines, RSP scalar + 128-bit vector unit, RDP command/bounds tracking, PIF/Joybus/EEPROM, VI/AI timing, and a page-diff snapshot/rewind tape.
 
-No copyrighted ROMs, BIOS dumps, or game files are included in this repo. Bring your own legally obtained ROMs or open-source homebrew test ROMs.
+Keep cartridge images, firmware, recordings and save data outside Git. The platform tests build their own inputs from source.
 
 The [console loader](docs/console-loader-design.md) completed 1,000 consecutive empty jobs on one N64. See the [build and simulation guide](tests/console_loader/README.md) for the recovery fixtures and offline cleanup tests.
 

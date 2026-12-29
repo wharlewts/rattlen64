@@ -20,7 +20,7 @@ COMMON_ASM_OBJS := $(BUILD_DIR)/boot.o $(BUILD_DIR)/exc_handler.o
 COMMON_C_OBJS   := $(BUILD_DIR)/n64p.o $(BUILD_DIR)/vi_screen.o
 SILENT_C_OBJS   := $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen_silent.o
 
-NEXT := next_tc next_ch next_tm next_cf
+NEXT := next_tc next_ch next_tm next_cf next_rg
 PROFILES := $(NEXT) $(addsuffix -silent,$(NEXT))
 
 ROMS := $(addprefix $(BUILD_DIR)/,$(addsuffix .z64,$(PROFILES)))
@@ -76,6 +76,7 @@ $(BUILD_DIR)/%.z64: $(IPL3_FILE) $(BUILD_DIR)/%.bin mkz64.py
 	$(PYTHON) mkz64.py --ipl3 $(IPL3_FILE) --payload $(BUILD_DIR)/$*.bin --output $@ --title "RN64 $*"
 
 verify: all
+	$(PYTHON) check_rg.py
 	@set -e; for check in next_tc:40865800:e8890000:c8890000 next_ch:44c9f800:48084800 next_tm:518d0002:00031140 next_cf:b10a0000:b50a0000:a90a0000:b90a0000:46001186:46201186; do \
 		IFS=: read -ra fields <<< "$$check"; \
 		for word in "$${fields[@]:1}"; do \
