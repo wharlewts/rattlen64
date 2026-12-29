@@ -30,7 +30,7 @@ Matching pairs establish repeatability for the emitted fields under these two lo
 ## Platform regression pair
 
 Run `make regression` from the root with the Rattle preview kit, Python 3.10+
-and GNU big-endian MIPS tools. `make regression-images` builds all 24 images,
+and GNU big-endian MIPS tools. `make regression-images` builds all 42 images,
 checks the linked instructions in both variants and runs host tests without
 the Rattle kit. GitHub Actions runs the latter and the source policy check.
 Images and raw logs remain in the ignored `build/` directory.
@@ -49,6 +49,15 @@ Images and raw logs remain in the ignored `build/` directory.
 | next_cpu | 1140–1149 | 45 | Wired, Random, Index, PageMask, PErr, tags, Count/Compare, LL/SC and LLD/SCD |
 | next_pi | 1150–1159 | 37 | Read 16 synthetic cartridge bytes into both memory regions, check guards and acknowledge the PI interrupt |
 | next_ai | 1160–1161 | 11 | Audio address and length double buffering, busy and full bits, drain and interrupt acknowledgement |
+| next_fill | 1170–1179 | 123 | RGBA16 and RGBA32 writes, scissor and guard words, DP interrupt, RDRAM and XBUS sources |
+| next_gap | 1180–1187 | 65 | NOP and integer slots, two store offsets, first and repeated IP2 samples |
+| next_exc | 1201–1210 | 123 | SP delivery, IE, IM2 and MI gates, ordinary and delay-slot AdEL and SYSCALL, TLB refill and matched invalid |
+| next_burst | 1230–1239 | 121 | Odd PI lengths, destination offsets and transfers across a 2 KiB boundary |
+| next_fifo | 1250–1252 | 16 | Submit 64 bytes while AI already holds 256 and 1,024 bytes, inspect length class and two acknowledgements |
+| next_line | 1261–1264 | 23 | VI matches at half-lines 80 and 160, latch and CURRENT acknowledgement |
+| next_irq | 1281–1285 | 123 | PI, DP, AI and two VI interrupts, delivery controls, handler entry and ERET |
+| next_fine | 1300–1312 | 79 | Gaps 4–16 at two store offsets, invalidation followed by two repeats |
+| next_queue | 1321–1327 | 115 | One, two and three audio submissions with varied lengths and post-drain sampling |
 
 Each pair shares a handwritten assembly kernel. Normal builds emit checkpoints
 after the measurements. Silent builds emit only the final N64P block.
@@ -85,13 +94,25 @@ python3 -B tests/hw_probes/run.py --group next_ip \
 * [edge.py](edge.py) describes the empirical floating-point predictions.
   These include observed behavior outside the manual's arithmetic rules.
 
+* For the exception and IRQ probes use NEC sections 6.3.2, 6.3.5–7,
+  6.4.2, 6.4.7–8, 6.4.10 and 6.4.18. The IRQ probes check the handler EPC
+  against a 129-NOP window. Negative controls disable one gate at a time.
+* The SDK 5.2 header lines 337–361, 419, 448–451 and 520–544 describe DP
+  commands, MI interrupt and VI registers. The SDK entries for
+  `gDPSetScissor`, `gDPSetFillColor`, `gDPFillRectangle` and `gDPFullSync`
+  inform [the independent pixel predictions](fill.py). Inspect uncached
+  memory after completion. Video captures check the transport.
+* Treat PI misalignment, the AI third write and early IP2 samples as
+  discovery cases. The default model predictions are versioned with the
+  source. A polling bound is a timeout and establishes no hardware latency.
+
 ### Physical builds and offline comparison
 
 **Never flash the images under `tests/hw_probes/build/`.** The physical
 builder requires a local, licensed libdragon reference and verifies both
 boot stages, the ELF payload, CIC checksum and measured words. It creates
-a new directory outside the checkout. The SI synthetic-controller profile
-is excluded. The following commands do not operate a device.
+a new directory outside the checkout. The SI build requires discovery
+mode. Record the controller and accessory state for physical comparisons. The following commands do not operate a device.
 
 ```sh
 python3 -B tests/hw_probes/physical.py --discovery next_ip \
@@ -127,3 +148,20 @@ before making a model change. See the [model inventory](../../docs/validation/pl
 for image hashes, step counts and SHA-256 of concatenated big-endian output words.
 
 See the [warm console report](../../docs/validation/platform-regression.md) for the IP2 gap sweep and archived digests.
+
+
+### Reproduce the controller state comparison
+
+In an isolated warm runner checkout, apply the [warm entry patch](../../tools/external_suites/warm-entry.patch)
+then [si-fixture.patch](si-fixture.patch) from the repository root. Build
+the runner and supply the physical discovery pair for `next_si`.
+
+```sh
+python3 -B tests/hw_probes/si_study.py "$FIXTURE_RUNNER" "$SI_BUNDLE"
+```
+
+The 16 runs vary channel 0 accessory presence and retained SI status bit
+3 independently across both modes and both builds. The runner applies
+the initial state after the primer. The decoder checks the original
+guest prediction separately from the conditional host prediction.
+Matching an initial condition leaves its origin open.
