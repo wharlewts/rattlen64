@@ -101,13 +101,19 @@ def score(words):
                 unresolved=sum(not c["valid"] for c in contrasts))
 
 
-def build(directory):
+def build_linked(directory):
+    """Verify all measured instructions independently of compiler-generated logging code."""
     targets = [directory / (GROUP + suffix + ext) for suffix in ("", "-silent")
                for ext in (".dis", ".z64")]
     subprocess.run(["make", "-s", "OBSERVE=", "BUILD_DIR="+str(directory),
                     "IPL3_FILE="+str(directory / "ipl3_stub.bin"), *targets],
                    cwd=HERE, check=True, timeout=120, stdout=sys.stderr)
-    images = check_drain.verify(directory)
+    return check_drain.verify(directory)
+
+
+def build(directory):
+    """Only byte-identical observer images may enter a scored replay."""
+    images = build_linked(directory)
     require(list(map(digest, images)) == ROM_SHA256, "synthetic observer images changed")
     return images
 

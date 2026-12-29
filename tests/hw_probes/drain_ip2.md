@@ -130,3 +130,11 @@ differed on MI.VI in all 24 MI_INTR reads. The overlap phase-3 comparison
 also differed on 36 Count fields. The two observer programs have distinct
 screen and checkpoint activity. These results cannot attribute the drift
 to a unique mechanism or establish a universal service time.
+
+### Compiler version and image identity
+
+The logging driver can differ across cross-compiler versions. The
+portable link test verifies every measured assembly word, address,
+delay slot and pad in both variants. The build and replay commands
+also require the full image hashes used for the archive. A different
+logging image cannot be substituted for a recorded observer.

@@ -4,6 +4,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import check_drain
 import drain_ip2 as probe
@@ -43,7 +44,12 @@ class DrainTest(unittest.TestCase):
     def test_link_and_mutations(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            normal, silent = probe.build(folder)
+            normal, silent = probe.build_linked(folder)
+            changed = bytearray(normal)
+            changed[-1] ^= 1
+            with patch.object(probe, "build_linked", return_value=[changed, silent]):
+                with self.assertRaisesRegex(ValueError, "synthetic observer images changed"):
+                    probe.build(folder)
             dis = (folder / "next_drain.dis").read_text()
             start = 0x1290
             self.assertEqual(normal[start:start+len(check_drain.KERNEL)],
