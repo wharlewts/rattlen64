@@ -125,3 +125,4 @@ include Makefile.viwidth
 include Makefile.align
 include Makefile.viiso
 include Makefile.spref
+include Makefile.aioff

@@ -1,0 +1,30 @@
+# Standalone synthetic discovery panel. No hardware invocation.
+AIOFF_NAMES := $(addprefix next_aioff,0 1 2 3 4 5 6 7)
+AIOFF_IMAGES := $(addprefix $(BUILD_DIR)/,$(AIOFF_NAMES) $(addsuffix -silent,$(AIOFF_NAMES)))
+
+$(BUILD_DIR)/next_aioff%_asm.o: probes/next_aioff_asm.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -DAIOFF=$* -c -o $@ $<
+
+$(BUILD_DIR)/next_aioff%_main.o: probes/next_aioff_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DAIOFF=$* -c -o $@ $<
+
+$(BUILD_DIR)/next_aioff%_silent_main.o: probes/next_aioff_main.c common/probe_common.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DAIOFF=$* -DSILENT_BUILD=1 -c -o $@ $<
+
+.PHONY: aioff-images
+aioff-images: $(addsuffix .z64,$(AIOFF_IMAGES)) $(addsuffix .dis,$(AIOFF_IMAGES))
+	$(PYTHON) -B check_aioff.py "$(BUILD_DIR)"
+
+AIPHASE_NAMES := $(addprefix next_aioff,8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31)
+AIPHASE_IMAGES := $(addprefix $(BUILD_DIR)/,$(AIPHASE_NAMES) $(addsuffix -silent,$(AIPHASE_NAMES)))
+
+.PHONY: aioff-phase-images
+aioff-phase-images: $(addsuffix .z64,$(AIPHASE_IMAGES)) $(addsuffix .dis,$(AIPHASE_IMAGES))
+	$(PYTHON) -B check_aioff.py "$(BUILD_DIR)" --phase
+
+AITARGET_NAMES := $(addprefix next_aioff,32 33 34 35 36 37 38 39 40 41 42 43)
+AITARGET_IMAGES := $(addprefix $(BUILD_DIR)/,$(AITARGET_NAMES) $(addsuffix -silent,$(AITARGET_NAMES)))
+
+.PHONY: aioff-target-images
+aioff-target-images: $(addsuffix .z64,$(AITARGET_IMAGES)) $(addsuffix .dis,$(AITARGET_IMAGES))
+	$(PYTHON) -B check_aioff.py "$(BUILD_DIR)" --target

@@ -1,0 +1,23 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -103,5 +103,20 @@
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
++            let pc = n64.cpu.pc as u32;
++            let active = n64.cpu.gpr[8] as u32 == 0xA450_0000
++                && n64.cpu.gpr[3] as u32 == 0x4149;
++            let before = n64.cycles;
+             n64.step();
++            if active {
++                let g = &n64.cpu.gpr;
++                let ai = &n64.ai;
++                eprintln!("AO {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++                    steps, pc, before, n64.cycles, g[5] as u32, g[6] as u32,
++                    g[11] as u32, g[13] as u32, g[14] as u32, ai.dma_enabled as u32,
++                    ai.dacrate, ai.fifo_count, ai.fifo_len[0], ai.fifo_len[1],
++                    ai.prefetch_bytes, ai.prefetch_timer, ai.cycle_accum, ai.bytes_consumed,
++                    ai.buffers_completed, n64.bus.mi.intr & 4, n64.cop0.count,
++                    n64.cop0.count_half as u32, n64.rdram_timing.tick_562);
++            }
+         }
+         steps += 1;
