@@ -15,7 +15,7 @@ Use public `wharlewts/rattlen64` on `main`, one integration owner and
 isolated worker copies. Record the actual HEAD at dispatch. The reference
 is `ff25168`, console digest
 `57bacfa8b2041a0f3c5e16bab39414250b1448277d760404180ee6bec7fb5914`.
-The [prior window](../goals.md) and [earlier eight-hour plan](https://github.com/wharlewts/rattlen64/blob/ff25168/docs/eight-hour-plan.md)
+The [prior window](../goals-history.md) and [earlier eight-hour plan](https://github.com/wharlewts/rattlen64/blob/ff25168/docs/eight-hour-plan.md)
 remain available for comparison.
 
 | Measure | Baseline | End-of-window check |

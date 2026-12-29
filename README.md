@@ -6,7 +6,7 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes.** All 12 console crates proved, both kernels checked the result and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [next eight hours](docs/eight-hour-plan.md), [completed work](goals.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked the result and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [next eight hours](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
@@ -16,18 +16,57 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Run the platform regression
 
-Run `make regression` for **1,556 checks across 22 paired probes** in
-both timing modes. These cover the CPU, floating point, cache visibility,
-DMA, interrupts, RSP, DP, video, audio and controller communication. Each
-test builds from source without external cartridge data.
+Use `make regression` to run **1,556 checks across 22 paired probes** in
+both default and pipeline timing modes. The probes cover CPU and floating
+point operations, caches, DMA, interrupts, RSP, DP, video, audio and
+controllers. They build from source without external cartridge data.
 
-`make regression-images` checks the binaries and runs the host tests
-without Rattle. `make source-check` screens staged files for binary artifacts.
-The [regression guide](tests/hw_probes/README.md#platform-regression-pair)
-explains the manual references, separate physical builds and evidence checks.
-The [hardware results](docs/validation/platform-followup.md) cover the audio correction, controller state and remaining interrupt differences.
-The [coverage review](docs/validation/platform-review.md) lists the next hardware tests.
-**Never flash emulator builds.**
+On x86-64 Linux, install GNU big-endian MIPS cross tools, Python 3.10+
+and Make. The full model run also requires the Rattle preview kit.
+
+| Command | What it checks |
+|---|---|
+| `make source-check` | Screens files in the Git index for disallowed artifacts and tests the source policy. |
+| `make regression-images` | Builds 44 emulator images, checks linked instructions and runs host tests. |
+| `make regression` | Includes the image checks, builds the runner and executes both model modes. |
+
+[GitHub Actions](.github/workflows/regression.yml) runs the first two
+commands. We run the full regression on the builder. **Never flash the
+emulator images.** The console requires a [separate physical build](tests/hw_probes/README.md#physical-builds-and-offline-comparison).
+
+## How we test the console
+
+1. **Define the expected result.** We use the [hardware manuals](tests/hw_probes/README.md#manual-sources)
+   to specify register bits, memory contents and side effects. For uncertain
+   behavior, discovery mode records the prediction and the measured word
+   separately. A timeout stays visible as a failed or incomplete observation.
+2. **Run the same instructions twice.** Each pair shares a handwritten
+   MIPS kernel. The normal build emits intermediate checkpoints. The silent
+   build emits only the final records. We check the linked machine words,
+   verify each checkpoint against the final output and compare both builds
+   in each timing mode. This can expose interference from reporting.
+3. **Repeat on hardware.** One operator controls the console. Before each
+   run we record the image hash, source revision and local changes, memory,
+   controller state and reset type. The host writes a fresh random nonce
+   that the probe must echo. We check record order, CRC and two identical
+   cartridge reads. Warm resets can retain RCP state, so cold boots and
+   warm resets have separate results.
+4. **Investigate disagreements.** The [pair audit](tests/hw_probes/audit_pair.py)
+   compares three normal and three silent captures per configuration.
+   Missing evidence invalidates a run. A repeatable difference is a model
+   investigation. If repeats vary, `--diagnose-drift` identifies the varying
+   words and the audit still fails. We preserve the first failure and hold
+   affected claims open until we can explain it.
+5. **Verify a fix.** We add a control that distinguishes competing
+   explanations, rerun the full suite and repeat the affected hardware
+   probes. Formal checks separately verify that the code satisfies its
+   written contracts. A passing proof alone cannot establish hardware fidelity.
+
+For example, swapping the lengths of the second and third audio buffers
+showed that the last write changed the pending length. All 131 audio
+observations matched after the fix. The same tests could not identify
+the buffer address. The [hardware report](docs/validation/platform-followup.md)
+records that limit and the remaining interrupt and controller discrepancies.
 
 Earlier reports retain their original commit IDs as run metadata. The
 published history was rewritten to remove application-specific inputs.

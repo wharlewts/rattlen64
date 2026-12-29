@@ -1,87 +1,104 @@
-# Console goals and results
+# Next eight hours of N64 testing
 
-## December 29 · load/store and memory timing
+**Primary goal — predict when the CPU observes MI interrupt changes on
+previously untested instruction sequences.** Keep the current model if
+a candidate cannot explain the controls. A documented counterexample
+with a reproducible probe is a useful result.
 
-The [eight-hour work plan](docs/eight-hour-plan.md) reached **30/30**
-untimed LW/SW cases. [Results and next steps](docs/validation/step-and-timing.md)
-include the proof gates, 156 valid hardware captures and four excluded
-attempts. The same-bank video effect is missing from the timing model.
-Keep that discrepancy open.
+Use the [launch prompt](goal-prompt.md). The [previous goals](goals-history.md)
+and [completed load/store plan](docs/eight-hour-plan.md) are historical.
 
-Next, vary framebuffer placement independently of video mode. In parallel,
-test MI Repeat during writeback and specify the remaining device fields.
-The arithmetic and timing percentages refer to separate checks.
+## Starting evidence
 
-## Earlier window · [18-case snapshot](https://github.com/wharlewts/rattlen64/tree/62de27f)
+Use public `main` and record the actual commit at dispatch. The reference
+revision for this plan is `70db07c`. See the [testing process](README.md#how-we-test-the-console),
+[hardware report](docs/validation/platform-followup.md) and
+[per-run evidence](docs/validation/platform-followup.json).
 
-The starting point was public `main` at `496aab1`. The
-[combined review](docs/validation/combined-review.json) had six size
-violations. The [then-current audit](https://github.com/wharlewts/rattlen64/blob/62de27f/docs/validation/console-audit.json) on
-the console tree at `0a57f94` passed with zero violations. The earlier
-12 instruction cases still apply. Both W12 handoffs are integrated.
+| Evidence | Consequence for this run |
+|---|---|
+| 1,556 checks across 22 paired probes passed both model modes. | Keep every existing case as a control. |
+| Ten stable profiles initially differed on 103 of 849 words. Correcting 18 audio predictions left 75 IP2 and 10 SI differences. | Score IP2 and SI separately. The earlier five IP2 cases remain separate. |
+| Six additional placement runs each had 39 differences, but 1345.6 and 1345.7 traded values in one silent run. | Exclude this pair from stable totals. Compare individual words and preserve every run. |
+| All 131 audio observations matched after the fix. | Keep the two audio pairs green. Their length tests cannot establish the pending source address. |
+| All 12 crates passed, both kernels checked 8,907 modules and the prover rejected 25/25 standard mutations. | These are baseline proof results. Verify any changed console tree afresh. |
 
-| Work | Result | Remaining limit |
+## Schedule and ownership
+
+The coordinator owns the lab lock, shared build lists, integration, release
+evidence and public `main`. Up to three subagents work in disjoint files.
+Use the DGX swarm for independent model jobs and comparisons. Serialize
+physical captures. Record the start time, available equipment and useful
+capacity before dispatch.
+
+| Elapsed time | Coordinator and lab | Parallel work |
 |---|---|---|
-| Console contracts | Both kernels passed 8,912 modules each. 426 of 791 (53.9%) functions have explicit postconditions. 25/25 standard controls rejected. | 365 functions and 114 strict dependency names remain uncovered. |
-| [Step proofs](docs/spec/toplevel.md) | 18 untimed LW/SW cases. Clean, invalid and dirty replacements with KSEG1 instruction fetch. | MI Repeat, cached fetch plus replacement, exceptions and timed execution remain open. |
-| [Fixed mutation sample](tools/proof_mutation/release.md) | 52/107 (48.6%) rejected, including 7/10 (70.0%) N64. Ten native witnesses and all 25 deliberate LW/SW controls reproduced. | 55 survivors, one reviewed equivalent, two invalid, zero timeouts. E1, N3 and N5 survive in N64. |
-| [Executable comparison](docs/cache-pairs.md) | All 791 function bodies agree with the start after removing annotations and normalizing formatting. All 834 case comparisons agree with the prior executable baseline. | Matching prior failures supplies no new pass. Six timer stops remain unresolved. |
-| [Count and Cause](docs/count-restore-controls.md) | Per-field and full digest transfer scoring. The [new phase test](docs/count-phase.md) matched 23/24 (95.8%) selections. | Earlier g10-first readings 26, 27, 25 versus 21 remain unresolved. The new ph98-first repeat 3 missed its bound. |
-| Clean refill timing | The [first offset test](docs/critical-word.md), [phase marker](docs/critical-phase.md) and [paired endpoints](docs/critical-pair.md) exposed distinct failed controls. The [bank experiment](docs/critical-bank.md) showed a shorter interval after moving the prime to a second bank. | No fixed cycle cost, no first-beat order and no timing promotion. The [upper-memory transfer](docs/critical-expansion.md) reproduced the direction. Three of 36 conflict sums missed the absolute band. |
-| [Patent checks](docs/patent-checks.md) | 36 VI captures, 512 opaque depth observations and 128 channel replies matched synthetic expectations. | Restoration, range merging and real channel timing remain unvalidated. |
+| 0–30 min | Sync and pin HEAD. Run source, image and model baselines. Qualify the lab and reserve the final verification window. | Assign case IDs and file ownership. Write predictions and holdouts before examining new captures. |
+| 30–120 min | Repeat `next_phase` under the original warm 8 MiB configuration, then reverse the order of normal and silent runs. | A builds phase controls. B builds SI state controls. C verifies audio observability and prepares interrupt tests. |
+| 2–4 h | Capture A's controls first, then B's. Audit each set before moving to the next configuration. | Compare default and pipeline outputs, verify machine words and deliberately corrupt one instruction and one output per new profile. |
+| 4–6 h | Test held-out IP2 predictions and the highest-value ready device probe. Keep the first failures. | Evaluate candidate changes against controls. Freeze the model tree by hour six so slow proofs can finish. |
+| 6–8 h | Repeat affected hardware pairs. Audit captures, verify release checks, update the README and results, push and check CI. | Run independent clean builds and proof jobs, verify receipts and publish exact remaining gaps. |
 
-All 13 smoke suites passed on the DGX. The offline consistency check is
-`python3 -B tools/verify_cleanroom/check_recorded.py`. Its inputs are the
-published source and reports, including the failed timing controls.
+## A — IP2 visibility and interrupt delivery
 
-The DGX CPU builder ran the proof jobs, mutation workers, model
-regressions and host tests. Its first pod exhausted temporary storage.
-The replacement used persistent scratch for complete runs. An interrupted
-job contributed no pass. GPU count was zero. Serial console acquisition
-remained under the lab lock. Swarm accounting reconciled 425 receipts with no duplicates, omissions
-or unexpected IDs. These cover 112 seeded jobs, 27 deliberate jobs,
-25 audit controls, 45 cache jobs and 216 console trials. The totals
-include baselines and unsuccessful outcomes. All 216 warm captures
-used distinct nonces and matched the ordered 92-record protocol.
-The linked reports give the exact hashes,
-inputs, horizons, assumptions and unresolved outcomes per experiment.
+1. Reproduce the original SP mask-clear cases in `next_sp`, `next_ip`,
+   `next_gap`, `next_fine` and `next_phase`. Keep store and Cause sample
+   addresses fixed within each comparison. Preserve the pre-read, early
+   read, mask readback, pending source and late read.
+2. Vary pre-store work independently of which instruction line is
+   invalidated. Include matched no-op controls. Record instruction counts
+   and cache preparation. Treat clock phase as unknown unless measured.
+3. Test mask enable and disable separately from source assertion and
+   acknowledgement. Include an independent MI source. Hold back a placement,
+   a gap near 11 instructions and a source until predictions are recorded.
+4. Report each observation by case, index, variant and repeat. Accept a
+   timing change only if it predicts the stable holdouts, preserves negative
+   controls and explains the earlier cases within its declared scope.
+   No per-address delays or majority voting. Keep unresolved drift explicit.
 
-## Release verification
+## B — SI state across resets
 
-A fresh GitHub clone at `9cff74c` passed 31 clean-room tooling tests,
-190 external-suite tests, 15 LW/SW witness tests and 10 proof mutation
-tests. The offline consistency command also passed
-in a source archive without Git metadata. The DGX release runner passed
-13 additional capture tests.
+Repeat INFO and READ with documented channel 0 accessory state. Capture
+SI status before any transfer, after status acknowledgement, after each
+DMA and after a controlled warm reset. Compare the four combinations
+of retained bit 3 and accessory presence from [the SI study](tests/hw_probes/si_study.py).
+If cold power is available, collect a separate cold set. If it is
+unavailable, report that limit and continue with warm controls.
 
-## Completed 90-minute window · original schedule
+Success means identifying a reproducible transition that sets or clears
+bit 3, or narrowing the earliest point where it is already set. Keep the
+default initial state unchanged without evidence for its origin.
 
-| Minutes | Main proof work | Parallel work |
-|---|---|---|
-| 0–10 | Reproduce the six size violations and the inventory test failure. Save the current contract list and all 12 [step cases](docs/spec/toplevel.md). | Reproduce the [prefill and transfer scores](docs/count-restore-controls.md#review-of-the-warm-runs) using the published ROM hashes. |
-| 10–35 | Extract shared preconditions and frame conditions into named AnTT predicates under the cache and N64 specs. Start with the repeated clauses on `step`, then `execute`, `exec_word`, `exec_aligned_load`, `exec_store_n64` and `icache_fetch_u32_vi`. Update proofs without changing runtime behavior. | Add a transfer scorer that checks all five fields and the full digest separately. Test duplicate rows, missing repeats, wrong ROMs and swapped auxiliary fields. Preserve the predictions. |
-| 35–50 | Run the line check, inventory export and focused proofs. Check every original implication and frame against the extracted predicates. Freeze one source digest once all six fit. | Reproduce the nine surviving N64 mutations from the [seeded sample](tools/proof_mutation/README.md). Classify each as reachable, equivalent with evidence, outside the theorem or unresolved. |
-| 50–75 | Run the full audit and both kernels on the same frozen source with fresh caches. Run all 25 standard mutations and the LW/SW witness controls. | Draft one clean D-cache miss witness for an aligned untimed LW with KSEG1 fetch. Check returned word, sign extension, destination, PC, fill tag, bytes and unrelated lines. Keep it separate from the frozen source. |
-| 75–90 | Review logs and source hashes. Regenerate coverage, dashboard and README only on a clean pass. Commit reviewed changes to public main and verify the remote SHA. | Record unresolved cases and choose the next experiment. Keep the three first-visit Count misses visible. |
+## C — Audio source and simultaneous interrupts
 
-Use the existing authorized DGX CPU builder for independent proof and
-mutation jobs. Reserve capacity for the full replay. These jobs need no
-GPU. Keep one integration owner and one writer per source file. If the
-refactor takes longer, prioritize the audit over adding new theorems.
+First rerun `next_fifo` and `next_queue`. Determine whether the lab can
+independently observe the played sample source. If it can, use distinct
+synthetic signals with equal lengths and reverse buffer order. Include
+a two-buffer control and a blinded third-write trial. Length and IRQ
+fields alone cannot identify the address.
 
-### Starting checks
+If independent audio capture is unavailable, move directly to concurrent
+MI sources. Raise two sources, acknowledge one and verify IP2 remains
+asserted until both clear. Test reassertion during the handler and guard
+against duplicate delivery after ERET. Bound every wait. Keep nested EXL,
+active DP flush, competing DMA and same-bank VI timing in the
+[remaining backlog](docs/validation/platform-review.md#results-of-this-pass).
 
-```sh
-git fetch origin main
-git status --short --branch
-python3 -B -m unittest discover -s tools/verify_cleanroom
-python3 -B -m unittest discover -s tools/external_suites
-python3 -B tools/verify_cleanroom/proof_jobs.py "$(mktemp -d)/inventory"
-```
+## Release checks
 
-The review baseline was 29/30 clean-room tests and 135/135 external
-tooling tests. The inventory check blocked on the same six violations.
-Do not change the 60-line limit, suppress the failure or compress proof
-text to evade it. Require zero violations, all 12 step cases, fresh
-kernel results, all controls and a matching dashboard before declaring
-the audit restored. A timeout stays unresolved.
+- For each new probe, cite the manual or label the hypothesis, pin the
+  emitted instructions, run both model modes and audit three normal plus
+  three silent captures per hardware configuration. Use the
+  [physical build and audit guide](tests/hw_probes/README.md#physical-builds-and-offline-comparison).
+- Record ROM SHA-256, source and dirty-diff identity, initial-state domain,
+  controller inputs, memory, reset class, horizon, assumptions, axioms and
+  unresolved count. Separate invalid transports, timeouts, drift and stable
+  differences. Keep raw images, private traces and licensed material out of Git.
+- Run `make source-check`, `make regression`, `make smoke` and
+  `make runner-tests`. For console source changes, rerun the clean-room
+  audit and both kernels with fresh caches. Refresh affected inventories
+  and witnesses. Verify the dashboard and recorded release checks.
+- Publish the new report under `docs/validation/` with the baseline,
+  holdout predictions, actual outcomes, commands and unresolved cases.
+  Link it from the README. Verify GitHub CI and a clean synchronized
+  public branch. Release the lab lock and only this run's compute resources.
