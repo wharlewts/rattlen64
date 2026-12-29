@@ -1,0 +1,78 @@
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -9,6 +9,7 @@
+
+ ghost { from Prim.Native.Nat use bit_and, bit_or, ◌^◌ };
+ ghost { from native.List use get_or };
++ghost { from Rattle.rattlen64_n64.specs use dp_terminal_tick };
+ use crate::N64;
+ use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
+ use rattlen64_rdp::{
+@@ -334,6 +335,7 @@
+         n64.new.dp_sync_count ≡ (n64.old.dp_sync_count + 1) % 18446744073709551616 ×
+         n64.new.rdp.sync_full_count ≡ (n64.old.rdp.sync_full_count + 1) % 18446744073709551616
+     }
++    ensures { n64.old.dp_age < 41 → n64.new.rdp ≡ n64.old.rdp × n64.new.bus ≡ n64.old.bus × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div }
+ {
+     if n64.dp_depth == 0 { return; }
+     n64.dp_age = n64.dp_age.wrapping_add(1);
+@@ -380,6 +382,7 @@
+
+ fn is_sync(kind: u8) -> bool
+     ensures { result ≡ false → kind ≢ 41 }
++    ensures { result ≡ false → kind ≢ 39 }
+     ensures { result ≡ true → kind ≢ 41 → kind ≡ 39 }
+     ensures { result ≡ true → kind ≢ 39 → kind ≡ 41 }
+ {
+@@ -422,6 +425,15 @@
+         n64.old.dp_depth + 2 ≡ n64.new.dp_depth → n64.old.rdp.xbus_dmem_dma ≡ false →
+         (op ≡ 41 → mark ≡ 1) × (op ≢ 41 → op ≡ 39 × mark ≡ 0)
+     }
++    ensures {
++        cur + 8 ≡ end → prior < 26 → n64.old.rdp_tick_div ≡ 0 →
++        n64.new.rdp_tick_div ≡ 1 × n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.rdp ≡ n64.old.rdp
++    }
++    ensures {
++        cur + 8 ≡ end → n64.old.dp_depth ≤ prior → prior < 26 → n64.old.rdp_tick_div ≡ 1 →
++        n64.new.dp_depth ≡ n64.old.dp_depth + 1 × n64.new.rdp_tick_div ≡ 0 ×
++        n64.new.rdp.current ≡ end × n64.new.rdp.end ≡ n64.old.rdp.end × n64.new.rdp.dma_busy ≡ false
++    }
+ {
+     let next = cur.wrapping_add(8);
+     let second = if next < end { sync_kind(n64, next) } else { 0 };
+@@ -465,6 +477,7 @@
+         n64.old.rdp.freeze ≡ false → n64.old.dp_depth ≡ 26 → n64.old.dp_age ≡ 41 →
+         n64.new.dp_depth ≡ 25 × n64.new.dp_age ≡ 0 × n64.new.dp_bits ≡ n64.old.dp_bits / 2
+     }
++    ensures { dp_terminal_tick n64.old n64.new }
+ {
+     if n64.rdp.freeze { return; }
+     let prior = n64.dp_depth;
+--- a/crates/n64/specs/Lib.antt
++++ b/crates/n64/specs/Lib.antt
+@@ -995,3 +995,25 @@
+     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
+     ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
+     cached_replacements pre post word (after_ifill pre.cache post.cache) (filled_instruction pre post code)
++
++-- UNPINNED terminal sync transfer on a tick without head retirement.
++abbrev pub dp_terminal_tick : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
++dp_terminal_tick pre post =
++    (op : ℕ) → (op ≢ 39 → op ≡ 41) →
++    pre.rdp.freeze ≡ false → pre.rdp.dma_busy ≡ true → pre.rdp.cmd_busy ≡ true →
++    let a = pre.rdp.current in
++    a % 8 ≡ 0 → a + 8 ≡ pre.rdp.end → pre.rdp.end < 16777216 →
++    (pre.rdp.xbus_dmem_dma ≡ true → get_or pre.bus.sp_dmem (bit_and a 4095) 0 % 64 ≡ op) →
++    (pre.rdp.xbus_dmem_dma ≡ false → get_or pre.bus.rdram (bit_and a 16777215) 0 % 64 ≡ op) →
++    let d = pre.dp_depth in
++    d ≤ 26 → pre.dp_bits < 2 ^ d → pre.dp_age < 41 →
++    post.bus.mi ≡ pre.bus.mi × post.dp_sync_count ≡ pre.dp_sync_count
++    × (d ≡ 26 → post.rdp ≡ pre.rdp × post.rdp_tick_div ≡ pre.rdp_tick_div ×
++                 post.dp_depth ≡ d × post.dp_bits ≡ pre.dp_bits)
++    × (d < 26 → pre.rdp_tick_div ≡ 0 → post.rdp ≡ pre.rdp × post.rdp_tick_div ≡ 1 ×
++                 post.dp_depth ≡ d × post.dp_bits ≡ pre.dp_bits)
++    × (d < 26 → pre.rdp_tick_div ≡ 1 → post.rdp_tick_div ≡ 0 ×
++        post.rdp.current ≡ pre.rdp.end × post.rdp.end ≡ pre.rdp.end × post.rdp.dma_busy ≡ false ×
++        post.dp_depth ≡ d + 1 × post.dp_bits % (2 ^ d) ≡ pre.dp_bits ×
++        (op ≡ 41 → (post.dp_bits / (2 ^ d)) % 2 ≡ 1) ×
++        (op ≡ 39 → (post.dp_bits / (2 ^ d)) % 2 ≡ 0))

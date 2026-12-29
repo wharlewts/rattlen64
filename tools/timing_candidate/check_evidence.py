@@ -39,18 +39,29 @@ def check(tree, doc, lane):
 
 
 def retired_proof(name, base):
+    stages = [
+        ('', ['dp-retirement.patch']),
+        ('-queue', ['dp_device.patch', 'dp_device_boundaries.patch', 'dp_device_contracts.patch',
+                    'dp_queue.patch', 'dp_queue_mmio.patch']),
+        ('-bits', ['dp_queue_bits.patch']),
+        ('-combined', ['dp_queue_opcode.patch', 'dp_queue_terminal.patch', 'dp_queue_backpressure.patch']),
+    ]
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         shutil.copytree(base, root / 'crates', ignore=shutil.ignore_patterns('target'))
         patches = ['tandem.patch']
         if name == 'wait':
             patches.append('drain.patch')
-        for patch in (*patches, 'lane.patch', 'dp-retirement.patch'):
+        for patch in (*patches, 'lane.patch'):
             subprocess.run(['git', 'apply', '--no-index', '--include=crates/*', HERE / patch],
                            cwd=root, check=True)
-        path = HERE / 'dp-retirement' / (name + '-proof.json')
-        total = check(root / 'crates', json.loads(path.read_bytes()), True)
-        print('retirement', name, total, 'modules, source and directed verdicts consistent')
+        for suffix, extra in stages:
+            for patch in extra:
+                subprocess.run(['git', 'apply', '--no-index', '--include=crates/*', HERE / patch],
+                               cwd=root, check=True)
+            path = HERE / 'dp-retirement' / f'{name}{suffix}-proof.json'
+            total = check(root / 'crates', json.loads(path.read_bytes()), True)
+            print('retirement', name + suffix, total, 'modules, source and directed verdicts consistent')
 
 
 def main():

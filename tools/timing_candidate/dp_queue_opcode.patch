@@ -1,0 +1,149 @@
+--- a/crates/rdp/src/cmd.rt
++++ b/crates/rdp/src/cmd.rt
+@@ -70,6 +70,8 @@
+                 (get_or rdram.now (bit_and ((addr + 2) % 4294967296) 16777215) 0 * 256))
+                 (get_or rdram.now (bit_and ((addr + 3) % 4294967296) 16777215) 0)
+     }
++    ensures { xbus ≡ true → result / 16777216 ≡ get_or dmem.now (bit_and addr 4095) 0 }
++    ensures { xbus ≡ false → result / 16777216 ≡ get_or rdram.now (bit_and addr 16777215) 0 }
+ {
+     if xbus {
+         let b0 = fetch_dmem_u8(dmem, addr) as u32;
+@@ -116,6 +118,8 @@
+                 (get_or rdram.now (bit_and (base + 6) 16777215) 0 * 256))
+                 (get_or rdram.now (bit_and (base + 7) 16777215) 0))
+     }
++    ensures { xbus ≡ true → result / 72057594037927936 ≡ get_or dmem.now (bit_and (((addr / 8) % 2097152) * 8) 4095) 0 }
++    ensures { xbus ≡ false → result / 72057594037927936 ≡ get_or rdram.now (bit_and (((addr / 8) % 2097152) * 8) 16777215) 0 }
+ {
+     let base = align_dp_addr(addr);
+     let hi = fetch_be_u32(xbus, base, rdram, dmem) as u64;
+--- a/crates/rdp/proofs/Lib.antt
++++ b/crates/rdp/proofs/Lib.antt
+@@ -5,7 +5,7 @@
+ from native.List use get_elem?-eq-get_or, get_or-eq_default
+ from Prim.Native.Nat use ◌/◌, ◌%◌
+ from native.Bits use
+-    bit_and-two-pow-sub-one
++    bit_and-two-pow-sub-one, bit_or-div-two-pow, bit_or-zero
+ use Rattle.rattlen64_rdp.crate.needs as needs
+
+ mod proofs ⦃this_target : ThisTarget⦄ where
+@@ -91,3 +91,19 @@
+ pub cmd-fetch_dmem_u8-returns {𝓁} : needs.cmd-fetch_dmem_u8-returns-goal {𝓁}
+ cmd-fetch_dmem_u8-returns known =
+     grind (default_tactic, get_elem?-eq-get_or, get_or-eq_default)
++
++pub cmd-fetch_be_u32-returns-clause-unnamed-3 {𝓁} : needs.cmd-fetch_be_u32-returns-clause-unnamed-3-goal {𝓁}
++cmd-fetch_be_u32-returns-clause-unnamed-3 known =
++    grind (default_tactic, bit_or-div-two-pow 24, bit_or-zero)
++
++pub cmd-fetch_be_u32-returns-clause-unnamed-4 {𝓁} : needs.cmd-fetch_be_u32-returns-clause-unnamed-4-goal {𝓁}
++cmd-fetch_be_u32-returns-clause-unnamed-4 known =
++    grind (default_tactic, bit_or-div-two-pow 24, bit_or-zero)
++
++pub cmd-fetch_cmd_word-returns-clause-unnamed-3 {𝓁} : needs.cmd-fetch_cmd_word-returns-clause-unnamed-3-goal {𝓁}
++cmd-fetch_cmd_word-returns-clause-unnamed-3 known =
++    grind (default_tactic, bit_or-div-two-pow 56, bit_or-zero)
++
++pub cmd-fetch_cmd_word-returns-clause-unnamed-4 {𝓁} : needs.cmd-fetch_cmd_word-returns-clause-unnamed-4-goal {𝓁}
++cmd-fetch_cmd_word-returns-clause-unnamed-4 known =
++    grind (default_tactic, bit_or-div-two-pow 56, bit_or-zero)
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -8,6 +8,7 @@
+ #![dialect(Rust)]
+
+ ghost { from Prim.Native.Nat use bit_and, bit_or, ◌^◌ };
++ghost { from native.List use get_or };
+ use crate::N64;
+ use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
+ use rattlen64_rdp::{
+@@ -362,7 +363,16 @@
+     sync_rdp_mirrors(n64);
+ }
+
+-fn sync_kind(n64: &N64, addr: u32) -> u8 {
++fn sync_kind(n64: &N64, addr: u32) -> u8
++    ensures {
++        let base = ((addr / 8) % 2097152) * 8 in
++        n64.now.rdp.xbus_dmem_dma ≡ true → result ≡ get_or n64.now.bus.sp_dmem (bit_and base 4095) 0 % 64
++    }
++    ensures {
++        let base = ((addr / 8) % 2097152) * 8 in
++        n64.now.rdp.xbus_dmem_dma ≡ false → result ≡ get_or n64.now.bus.rdram (bit_and base 16777215) 0 % 64
++    }
++{
+     let xbus = n64.rdp.xbus_dmem_dma;
+     let word = fetch_cmd_word(xbus, addr, &n64.bus.rdram, &n64.bus.sp_dmem);
+     ((word >> 56) & 0x3F) as u8
+@@ -370,6 +380,8 @@
+
+ fn is_sync(kind: u8) -> bool
+     ensures { result ≡ false → kind ≢ 41 }
++    ensures { result ≡ true → kind ≢ 41 → kind ≡ 39 }
++    ensures { result ≡ true → kind ≢ 39 → kind ≡ 41 }
+ {
+     kind == 0x27 || kind == 0x29
+ }
+@@ -393,6 +405,23 @@
+         (first ≡ 41 → (n64.new.dp_bits / (2 ^ n64.old.dp_depth)) % 2 ≡ 1) ×
+         (first ≢ 41 → (n64.new.dp_bits / (2 ^ n64.old.dp_depth)) % 2 ≡ 0)
+     }
++    ensures { n64.old.dp_depth + 2 ≡ n64.new.dp_depth → (cur + 8) % 4294967296 < end }
++    ensures {
++        let base = ((((cur + 8) % 4294967296) / 8) % 2097152) * 8 in
++        let op = get_or n64.old.bus.sp_dmem (bit_and base 4095) 0 % 64 in
++        let mark = n64.new.dp_bits / (2 ^ (n64.old.dp_depth + 1)) in
++        n64.old.dp_depth ≤ prior → prior ≤ 26 → n64.old.dp_bits < 2 ^ n64.old.dp_depth →
++        n64.old.dp_depth + 2 ≡ n64.new.dp_depth → n64.old.rdp.xbus_dmem_dma ≡ true →
++        (op ≡ 41 → mark ≡ 1) × (op ≢ 41 → op ≡ 39 × mark ≡ 0)
++    }
++    ensures {
++        let base = ((((cur + 8) % 4294967296) / 8) % 2097152) * 8 in
++        let op = get_or n64.old.bus.rdram (bit_and base 16777215) 0 % 64 in
++        let mark = n64.new.dp_bits / (2 ^ (n64.old.dp_depth + 1)) in
++        n64.old.dp_depth ≤ prior → prior ≤ 26 → n64.old.dp_bits < 2 ^ n64.old.dp_depth →
++        n64.old.dp_depth + 2 ≡ n64.new.dp_depth → n64.old.rdp.xbus_dmem_dma ≡ false →
++        (op ≡ 41 → mark ≡ 1) × (op ≢ 41 → op ≡ 39 × mark ≡ 0)
++    }
+ {
+     let next = cur.wrapping_add(8);
+     let second = if next < end { sync_kind(n64, next) } else { 0 };
+--- a/crates/n64/proofs/Lib.antt
++++ b/crates/n64/proofs/Lib.antt
+@@ -5,7 +5,7 @@
+ from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌-◌, false, inl, inr, true, length, ◌≢◌
+ from Prim.Native.Nat use ℕ, ◌/◌, ◌%◌, ◌*◌, ◌+◌, ◌<◌, bit_or, ◌≤◌
+ from Prim.Native.Nat use ◌^◌
+-from native.Nat use mod-eq_of_lt, div-eq_of_lt, mul-div_cancel, mul-mod_left
++from native.Nat use pow-add, div-div-eq-div-mul, mod-eq_of_lt, div-eq_of_lt, mul-div_cancel, mul-mod_left
+ from native.Bits use
+     bit_or-lt-two-pow, bit_or-mod-two-pow, bit_or-div-two-pow, bit_or-zero, zero-bit_or,
+     two-pow-le-two-pow, two-pow-pos, mul-two-pow-lt-two-pow,
+@@ -1649,3 +1649,25 @@
+     let packed = dp-append known.args.n64.old.dp_bits known.args.n64.old.dp_depth
+                            known.if-is_sync.batch known.bits.result in
+     grind (default_tactic, packed) steps 8000000
++
++pub rdp_ops-sync_kind-returns {𝓁} : needs.rdp_ops-sync_kind-returns-goal {𝓁}
++rdp_ops-sync_kind-returns known =
++    grind (default_tactic, bit_and-two-pow-sub-one 6)
++
++pub rdp_ops-sync_kind-returns-clause-unnamed-2 {𝓁} : needs.rdp_ops-sync_kind-returns-clause-unnamed-2-goal {𝓁}
++rdp_ops-sync_kind-returns-clause-unnamed-2 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 6)
++
++pub rdp_ops-fetch_sync-returns-clause-unnamed-11 {𝓁} : needs.rdp_ops-fetch_sync-returns-clause-unnamed-11-goal {𝓁}
++rdp_ops-fetch_sync-returns-clause-unnamed-11 known =
++    let d = known.args.n64.old.dp_depth in
++    let packed = dp-append known.args.n64.old.dp_bits d known.if-is_sync.batch known.bits.result in
++    grind (default_tactic, packed, pow-add 2 d 1,
++           div-div-eq-div-mul known.args.n64.new.dp_bits (2 ^ d) 2) steps 8000000
++
++pub rdp_ops-fetch_sync-returns-clause-unnamed-12 {𝓁} : needs.rdp_ops-fetch_sync-returns-clause-unnamed-12-goal {𝓁}
++rdp_ops-fetch_sync-returns-clause-unnamed-12 known =
++    let d = known.args.n64.old.dp_depth in
++    let packed = dp-append known.args.n64.old.dp_bits d known.if-is_sync.batch known.bits.result in
++    grind (default_tactic, packed, pow-add 2 d 1,
++           div-div-eq-div-mul known.args.n64.new.dp_bits (2 ^ d) 2) steps 8000000

@@ -1,0 +1,20 @@
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -336,6 +336,8 @@
+         n64.new.rdp.sync_full_count ≡ (n64.old.rdp.sync_full_count + 1) % 18446744073709551616
+     }
+     ensures { n64.old.dp_age < 41 → n64.new.rdp ≡ n64.old.rdp × n64.new.bus ≡ n64.old.bus × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div }
++    ensures { n64.new.rdp.current ≡ n64.old.rdp.current × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div }
++    ensures { n64.old.dp_depth ≡ 26 → n64.old.dp_age ≡ 41 → n64.new.rdp.cmd_busy ≡ true }
+ {
+     if n64.dp_depth == 0 { return; }
+     n64.dp_age = n64.dp_age.wrapping_add(1);
+@@ -478,6 +480,8 @@
+         n64.new.dp_depth ≡ 25 × n64.new.dp_age ≡ 0 × n64.new.dp_bits ≡ n64.old.dp_bits / 2
+     }
+     ensures { dp_terminal_tick n64.old n64.new }
++    ensures { n64.old.dp_depth ≡ 26 → n64.old.dp_age ≡ 41 → n64.new.rdp.current ≡ n64.old.rdp.current }
++    ensures { n64.old.dp_depth ≡ 26 → n64.old.dp_age ≡ 41 → n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div }
+ {
+     if n64.rdp.freeze { return; }
+     let prior = n64.dp_depth;

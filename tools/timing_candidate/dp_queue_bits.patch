@@ -1,0 +1,105 @@
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -7,7 +7,7 @@
+ //! - `N64_MiSTer/rtl/{RDP.vhd, RDP_command.vhd}`
+ #![dialect(Rust)]
+
+-ghost { from Prim.Native.Nat use bit_and, bit_or };
++ghost { from Prim.Native.Nat use bit_and, bit_or, ◌^◌ };
+ use crate::N64;
+ use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
+ use rattlen64_rdp::{
+@@ -309,6 +309,7 @@
+     ensures { n64.new.dp_depth ≤ n64.old.dp_depth }
+     ensures { n64.old.dp_depth ≢ 0 → n64.new.dp_depth ≡ 0 → n64.new.dp_age ≡ 0 }
+     ensures { n64.old.dp_age < 42 → n64.new.dp_age < 42 }
++    ensures { n64.old.dp_depth ≤ 26 → n64.old.dp_bits < 2 ^ n64.old.dp_depth → n64.new.dp_bits < 2 ^ n64.new.dp_depth }
+     ensures {
+         n64.old.dp_depth ≢ 0 → n64.old.dp_age < 41 →
+         n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_bits ≡ n64.old.dp_bits ×
+@@ -367,7 +368,9 @@
+     ((word >> 56) & 0x3F) as u8
+ }
+
+-fn is_sync(kind: u8) -> bool {
++fn is_sync(kind: u8) -> bool
++    ensures { result ≡ false → kind ≢ 41 }
++{
+     kind == 0x27 || kind == 0x29
+ }
+
+@@ -378,6 +381,18 @@
+     ensures { n64.old.dp_depth ≤ prior → prior ≤ 26 → n64.old.dp_depth ≤ n64.new.dp_depth }
+     ensures { n64.new.dp_depth ≤ n64.old.dp_depth + 2 }
+     ensures { prior ≡ 26 → n64.new ≡ n64.old }
++    ensures { n64.new.dp_depth ≡ n64.old.dp_depth → n64.new.dp_bits ≡ n64.old.dp_bits }
++    ensures {
++        n64.old.dp_depth ≤ prior → prior ≤ 26 → n64.old.dp_bits < 2 ^ n64.old.dp_depth →
++        n64.new.dp_bits < 2 ^ n64.new.dp_depth ×
++        n64.new.dp_bits % (2 ^ n64.old.dp_depth) ≡ n64.old.dp_bits
++    }
++    ensures {
++        n64.old.dp_depth ≤ prior → prior ≤ 26 → n64.old.dp_bits < 2 ^ n64.old.dp_depth →
++        n64.old.dp_depth < n64.new.dp_depth →
++        (first ≡ 41 → (n64.new.dp_bits / (2 ^ n64.old.dp_depth)) % 2 ≡ 1) ×
++        (first ≢ 41 → (n64.new.dp_bits / (2 ^ n64.old.dp_depth)) % 2 ≡ 0)
++    }
+ {
+     let next = cur.wrapping_add(8);
+     let second = if next < end { sync_kind(n64, next) } else { 0 };
+@@ -401,6 +416,7 @@
+     ensures { n64.old.dp_depth ≡ 0 → n64.old.dp_age ≡ 0 → n64.new.dp_age ≡ 0 }
+     ensures { n64.old.dp_depth ≢ 0 → n64.old.dp_depth ≤ 26 → n64.new.dp_depth ≡ 0 → n64.new.dp_age ≡ 0 }
+     ensures { n64.old.dp_age < 42 → n64.new.dp_age < 42 }
++    ensures { n64.old.dp_depth ≤ 26 → n64.old.dp_bits < 2 ^ n64.old.dp_depth → n64.new.dp_bits < 2 ^ n64.new.dp_depth }
+     ensures {
+         n64.old.dp_depth ≢ 0 → n64.old.dp_age < 41 →
+         n64.new.bus.mi ≡ n64.old.bus.mi × n64.new.dp_sync_count ≡ n64.old.dp_sync_count
+--- a/crates/n64/proofs/Lib.antt
++++ b/crates/n64/proofs/Lib.antt
+@@ -4,7 +4,11 @@
+ from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths
+ from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌-◌, false, inl, inr, true, length, ◌≢◌
+ from Prim.Native.Nat use ℕ, ◌/◌, ◌%◌, ◌*◌, ◌+◌, ◌<◌, bit_or, ◌≤◌
++from Prim.Native.Nat use ◌^◌
++from native.Nat use mod-eq_of_lt, div-eq_of_lt, mul-div_cancel, mul-mod_left
+ from native.Bits use
++    bit_or-lt-two-pow, bit_or-mod-two-pow, bit_or-div-two-pow, bit_or-zero, zero-bit_or,
++    two-pow-le-two-pow, two-pow-pos, mul-two-pow-lt-two-pow,
+     bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
+     bit_and-eq-zero, bit_or-eq-add
+ from Rattle.rattlen64_n64.specs use word_at, effective, fetch_index, clean_fill, clean_allocation, dirty_fill, dirty_allocation
+@@ -1615,3 +1619,33 @@
+             grind only (idle, done, on0, untimed, got) in
+         grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0) in
+     (load-clean-or-invalid, store-clean-or-invalid, load-dirty, store-dirty)
++
++-- In the bounded queue the native u32 shift discards no bit.
++dp-append : (x d n packet : ℕ) → d + n ≤ 26 → x < 2 ^ d → packet < 2 ^ n →
++    (bit_or x ((packet * 2 ^ (d % 32)) % 4294967296) < 2 ^ (d + n)) ×
++    (bit_or x ((packet * 2 ^ (d % 32)) % 4294967296) % (2 ^ d) ≡ x) ×
++    (bit_or x ((packet * 2 ^ (d % 32)) % 4294967296) / (2 ^ d) ≡ packet)
++dp-append x d n packet fits clean valid =
++    let hi = packet * 2 ^ d in
++    let size = mul-two-pow-lt-two-pow n d (d + n) packet valid (omega) in
++    let width = two-pow-le-two-pow (d + n) 32 (omega) in
++    let small : packet * 2 ^ d < 4294967296 = omega (width, size) in
++    let large = two-pow-le-two-pow d (d + n) (omega) in
++    let bound = bit_or-lt-two-pow (d + n) x hi (omega (large)) size in
++    grind (bound, mod-eq_of_lt small, bit_or-mod-two-pow d x hi, bit_or-div-two-pow d x hi,
++           mod-eq_of_lt clean, mul-mod_left packet (2 ^ d), bit_or-zero x,
++           div-eq_of_lt clean, mul-div_cancel packet (two-pow-pos d), zero-bit_or packet)
++
++pub rdp_ops-fetch_sync-returns-clause-unnamed-8 {𝓁} :
++    needs.rdp_ops-fetch_sync-returns-clause-unnamed-8-goal {𝓁}
++rdp_ops-fetch_sync-returns-clause-unnamed-8 known =
++    let packed = dp-append known.args.n64.old.dp_bits known.args.n64.old.dp_depth
++                           known.if-is_sync.batch known.bits.result in
++    grind (default_tactic, packed) steps 8000000
++
++pub rdp_ops-fetch_sync-returns-clause-unnamed-9 {𝓁} :
++    needs.rdp_ops-fetch_sync-returns-clause-unnamed-9-goal {𝓁}
++rdp_ops-fetch_sync-returns-clause-unnamed-9 known =
++    let packed = dp-append known.args.n64.old.dp_bits known.args.n64.old.dp_depth
++                           known.if-is_sync.batch known.bits.result in
++    grind (default_tactic, packed) steps 8000000
