@@ -6,7 +6,7 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes.** All 12 console crates proved, both kernels checked the result and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [work plan](goals.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked the result and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [next eight hours](docs/eight-hour-plan.md), [completed work](goals.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
@@ -18,11 +18,23 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 **December 29, 2026 UTC** · [LW and SW through one untimed step](docs/spec/toplevel.md) now cover **18 cases**. Uncached data and D-cache hits each allow three instruction fetch paths. With KSEG1 fetch, both instructions also cover clean replacement, invalid lines and dirty writeback. These cases assume kernel mode, a halted RSP and no interrupt. Cached data requires MI Repeat off. Timed execution and D-cache misses with cached fetch remain open.
 
-The [D-cache checks](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) rejected 44 targeted changes. The [fixed sample](tools/proof_mutation/release.md) improved from 46 to 52 proof rejections out of 107 scored mutations, including 7 of 10 in the N64 crate. All ten changed a concrete model result. [Paired runs](docs/cache-pairs.md) matched the previous executables across 834 cases, including their existing failures.
+The [D-cache checks](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) rejected 44 targeted changes. The [fixed sample](tools/proof_mutation/release.md) improved from 46/107 (43.0%) to 52/107 (48.6%) proof rejections. The N64 crate rose from 1/10 (10.0%) to 7/10 (70.0%). All ten changed a concrete model result. [Paired runs](docs/cache-pairs.md) matched the previous executables across 834 cases, including their existing failures.
+
+### Progress on the current goals
+
+| Measure | Recorded result | Rate |
+|---|---:|---:|
+| [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 18 / 30 | 60.0% |
+| [Targeted D-cache rejections](docs/validation/cache-release-controls.json) | 44 / 44 | 100% |
+| [Lower-memory bank comparisons](docs/critical-bank.md) that showed a shorter split-bank interval | 8 / 8 | 100% |
+| [Upper-memory absolute predictions](docs/critical-expansion.md) within the declared tolerance | 33 / 36 | 91.7% |
+| [Paired conflict measurements](docs/critical-pair.md) consistent with any modeled initial service phase | 1 / 36 | 2.8% |
+
+Each percentage answers a separate question. The absolute timing tests remain unresolved. These rates cannot be combined into a percentage of console accuracy.
 
 ### A measured gap in clean cache fills
 
-Moving the priming load to a different RDRAM bank shortened the measured interval in all eight [lower-memory comparisons](docs/critical-bank.md). The [upper-memory trials](docs/critical-expansion.md) reproduced the direction with two different address bits. The model charges the same base cost for every fill. The rounded absolute prediction missed 3 of 36 upper-memory conflict visits, so the clock constants remain experimental.
+Moving the priming load to a different RDRAM bank shortened the measured interval in all eight [lower-memory comparisons](docs/critical-bank.md). The [upper-memory trials](docs/critical-expansion.md) reproduced the direction with two different address bits. The model charges the same base cost for every fill. The rounded absolute prediction matched 33/36 upper-memory conflict visits (91.7%). Three visits fell outside the predicted band, so the clock constants remain experimental.
 
 <p align="center">
   <a href="docs/critical-expansion.md">
@@ -57,20 +69,24 @@ python3 -B tools/verify_cleanroom/check_recorded.py
 The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28–29 contract patches, using [Maraca 0.1.17](docs/validation/dependency-coverage.json) with explicit sibling dependency paths. The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
 
 <details>
-<summary>Where the 114 remaining strict coverage gaps are</summary>
+<summary>Coverage by crate, ordered by missing function contracts</summary>
 
-| Dependency | Covered | Missing |
-|---|---:|---:|
-| `bits` | 68 / 103 | 35 |
-| `cache` | 42 / 54 | 12 |
-| `rsp` | 14 / 34 | 20 |
-| `rcp_dma` | 16 / 32 | 16 |
-| `pif` | 24 / 37 | 13 |
-| `cop0_tlb` | 28 / 38 | 10 |
-| `vr4300` | 16 / 24 | 8 |
-| `bus` | 19 / 19 | 0 |
-| `rdp` | 23 / 23 | 0 |
-| `vi_ai` | 25 / 25 | 0 |
+| Crate | Functions with postconditions | Missing | Strict dependency names covered | Missing |
+|---|---:|---:|---:|---:|
+| `n64` | 31 / 139 (22.3%) | 108 | — | — |
+| `rsp` | 19 / 74 (25.7%) | 55 | 14 / 34 (41.2%) | 20 |
+| `vr4300` | 21 / 72 (29.2%) | 51 | 16 / 24 (66.7%) | 8 |
+| `history` | 27 / 64 (42.2%) | 37 | — | — |
+| `bits` | 93 / 128 (72.7%) | 35 | 68 / 103 (66.0%) | 35 |
+| `pif` | 23 / 47 (48.9%) | 24 | 24 / 37 (64.9%) | 13 |
+| `rcp_dma` | 20 / 41 (48.8%) | 21 | 16 / 32 (50.0%) | 16 |
+| `cache` | 46 / 59 (78.0%) | 13 | 42 / 54 (77.8%) | 12 |
+| `cop0_tlb` | 32 / 45 (71.1%) | 13 | 28 / 38 (73.7%) | 10 |
+| `bus` | 45 / 52 (86.5%) | 7 | 19 / 19 (100.0%) | 0 |
+| `vi_ai` | 33 / 34 (97.1%) | 1 | 25 / 25 (100.0%) | 0 |
+| `rdp` | 36 / 36 (100.0%) | 0 | 23 / 23 (100.0%) | 0 |
+
+A dash means the crate is outside this dependency report. The counts use the [function inventory](docs/validation/console-functions.csv) and [dependency inventory](docs/validation/dependency-coverage.json) for the same console tree.
 
 </details>
 

@@ -1,5 +1,9 @@
 # Console goals and results
 
+## Active goal · next eight hours
+
+Follow [the eight-hour plan](docs/eight-hour-plan.md) from dispatch. Test whether recent RDRAM access history predicts clean refill latency at unseen addresses. In parallel, extend the untimed LW/SW matrix from **18/30 (60.0%)** toward **30/30**. Publish the measured outcomes and remaining failures on public `main`.
+
 ## Completed window · December 29, 2026 UTC
 
 The starting point was public `main` at `496aab1`. The
@@ -10,11 +14,11 @@ the console tree at `0a57f94` passed with zero violations. The earlier
 
 | Work | Result | Remaining limit |
 |---|---|---|
-| Console contracts | Both kernels passed 8,912 modules each. 426 of 791 functions have explicit postconditions. 25/25 standard controls rejected. | 365 functions and 114 strict dependency names remain uncovered. |
+| Console contracts | Both kernels passed 8,912 modules each. 426 of 791 (53.9%) functions have explicit postconditions. 25/25 standard controls rejected. | 365 functions and 114 strict dependency names remain uncovered. |
 | [Step proofs](docs/spec/toplevel.md) | 18 untimed LW/SW cases. Clean, invalid and dirty replacements with KSEG1 instruction fetch. | MI Repeat, cached fetch plus replacement, exceptions and timed execution remain open. |
-| [Fixed mutation sample](tools/proof_mutation/release.md) | 52/107 rejected, including 7/10 N64. Ten native witnesses and all 25 deliberate LW/SW controls reproduced. | 55 survivors, one reviewed equivalent, two invalid, zero timeouts. E1, N3 and N5 survive in N64. |
+| [Fixed mutation sample](tools/proof_mutation/release.md) | 52/107 (48.6%) rejected, including 7/10 (70.0%) N64. Ten native witnesses and all 25 deliberate LW/SW controls reproduced. | 55 survivors, one reviewed equivalent, two invalid, zero timeouts. E1, N3 and N5 survive in N64. |
 | [Executable comparison](docs/cache-pairs.md) | All 791 function bodies agree with the start after removing annotations and normalizing formatting. All 834 case comparisons agree with the prior executable baseline. | Matching prior failures supplies no new pass. Six timer stops remain unresolved. |
-| [Count and Cause](docs/count-restore-controls.md) | Per-field and full digest transfer scoring. The [new phase test](docs/count-phase.md) matched 23/24 selections. | Earlier g10-first readings 26, 27, 25 versus 21 remain unresolved. The new ph98-first repeat 3 missed its bound. |
+| [Count and Cause](docs/count-restore-controls.md) | Per-field and full digest transfer scoring. The [new phase test](docs/count-phase.md) matched 23/24 (95.8%) selections. | Earlier g10-first readings 26, 27, 25 versus 21 remain unresolved. The new ph98-first repeat 3 missed its bound. |
 | Clean refill timing | The [first offset test](docs/critical-word.md), [phase marker](docs/critical-phase.md) and [paired endpoints](docs/critical-pair.md) exposed distinct failed controls. The [bank experiment](docs/critical-bank.md) showed a shorter interval after moving the prime to a second bank. | No fixed cycle cost, no first-beat order and no timing promotion. The [upper-memory transfer](docs/critical-expansion.md) reproduced the direction. Three of 36 conflict sums missed the absolute band. |
 | [Patent checks](docs/patent-checks.md) | 36 VI captures, 512 opaque depth observations and 128 channel replies matched synthetic expectations. | Restoration, range merging and real channel timing remain unvalidated. |
 
@@ -42,27 +46,7 @@ tests. The offline consistency command also passed
 in a source archive without Git metadata. The DGX release runner passed
 13 additional capture tests.
 
-## Next 90 minutes
-
-Start from public `main`. Preserve the current audit until a new source
-digest passes both kernels. Keep one integration owner. Put speculative
-timing changes in disposable experiments.
-
-| Minutes | Hardware and timing | Parallel proof or test work |
-|---|---|---|
-| 0–15 | Recompute the paired, bank and upper-memory scores from published rows. Freeze a new address matrix before upload. | Cross KSEG0 I-cache hit with clean D-cache LW and SW misses. Add two concrete witnesses before extending the contract. |
-| 15–35 | Keep index 196, target and instruction addresses fixed. Change only the conflicting prime by XORing individual address bits 13 through 19. Check hot and bit-20 controls. | Check separate I-cache fills, including a dirty eviction overlapping instruction bytes. Capture the instruction before the victim writes back. |
-| 35–55 | Hold out an unmeasured index and a second target. Vary VI activity separately. Require all masks and controls, both visits and all repeats. | Test stale decoded entry E1 with invalid and valid state. Specify when a decoded word may replace the fetched word without assigning a clock cost. |
-| 55–75 | Compare the existing model against a per-bank open-page hypothesis using only calibration to set parameters. Keep remote placements separate. | Freeze a candidate. Run the line, inventory and full clean-room jobs. Reserve builder capacity for the independent kernel replay. |
-| 75–90 | Score the held-out intervals without refitting. Publish measured disagreements alongside predictions. | Run the fixed mutation sample and compare all step witnesses. Publish a refreshed dashboard only if the exact tree passes. Report pending jobs explicitly. |
-
-The highest-value document remains a retail RCP arbitration and memory
-controller timing specification. See the [research notes](docs/r4300i-review.md)
-and [patent checks](docs/patent-checks.md). After the cached-fetch
-cross product, tackle ordinary versus MI Repeat writeback. Keep the
-full-step theorem separate from timing hypotheses.
-
-## Original schedule
+## Completed 90-minute window · original schedule
 
 | Minutes | Main proof work | Parallel work |
 |---|---|---|
