@@ -6,13 +6,30 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes.** All 12 console crates proved, both kernels checked the result and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [next eight hours](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked 8,911 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [active eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
     <img src="assets/contract-coverage-67740346.svg" width="800" alt="Contract coverage rose to 53.9% of functions, 70.7% of dependency names and 100% of called dependency names.">
   </a>
 </p>
+
+## Latest hardware results
+
+The [December 29 study](docs/validation/architecture.md) found three
+behaviors that changed the model. Conflicting mask commands preserve the
+previous bit. SI address readback clears the low two bits. A new audio
+address can redirect the pending buffer while the queue is full.
+
+**Interrupt and memory timing remain open.** A prediction matched all
+24 new interrupt observations per run in the first six trials, yet the
+same program missed one or two shared controls at gap 18. With active
+video, sharing a presumed memory bank added 3,191–3,268 Count ticks over
+2,048 iterations. Pipeline mode predicted differences of at most 60
+ticks in either direction. These are warm 8 MiB measurements.
+
+[Replay the evidence](docs/validation/architecture.md#scope-and-replay)
+or read the [architecture references](docs/validation/architecture-sources.md).
 
 ## Run the platform regression
 
@@ -117,10 +134,13 @@ experiment](docs/critical-vi.md) measured slower same-bank loads with
 active output. The model predicts no difference. Split-bank timing
 remains unresolved.
 
-### Progress on the current goals
+### Progress by test
 
 | Measure | Recorded result | Rate |
 |---|---:|---:|
+| [Model runs](docs/validation/architecture-model.csv) across both timing modes | 296 / 296 | 100% |
+| [Usable blind audio recordings](docs/validation/architecture.md#three-register-and-queue-corrections) | 9 / 12 | 75.0% |
+| [Active video contrasts](docs/validation/architecture.md#active-video-and-clean-cache-conflicts) reproduced by pipeline mode | 0 / 16 | 0% |
 | [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 30 / 30 | 100% |
 | [Fixed mutation sample](tools/proof_mutation/release.md) | 53 / 107 | 49.5% |
 | [N64 mutations](tools/proof_mutation/n64-replay.md) | 8 / 10 | 80.0% |
@@ -165,6 +185,7 @@ uses no console or private files. Full proof replay is separate.
 
 ```sh
 python3 -B tools/verify_cleanroom/check_recorded.py
+python3 -B -m unittest discover -s tests/hw_probes -p test_campaign.py
 ```
 
 ### Contract coverage
