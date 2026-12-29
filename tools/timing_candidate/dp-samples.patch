@@ -1,0 +1,29 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -103,5 +103,26 @@
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
++            let pc = n64.cpu.pc as u32;
++            let watched = (n64.cpu.gpr[8] as u32) == 0xa410_0000
++                && (n64.cpu.gpr[9] as u32) == 0xa430_0000
++                && ((pc >= 0x8000_07e4 && pc <= 0x8000_07fc)
++                || (pc >= 0x8000_0824 && pc <= 0x8000_083c)
++                || (pc >= 0x8000_085c && pc <= 0x8000_0864)
++                || (pc >= 0x8000_086c && pc <= 0x8000_0874)
++                || (pc >= 0x8000_089c && pc <= 0x8000_08a4)
++                || (pc >= 0x8000_08cc && pc <= 0x8000_08e0)
++                || (pc >= 0x8000_0900 && pc <= 0x8000_0908)
++                || (pc >= 0x8000_0924 && pc <= 0x8000_092c)
++                || (pc >= 0x8000_0934 && pc <= 0x8000_093c));
++            let prior = n64.rdp.clock;
++            let cycle = n64.cycles;
+             n64.step();
++            if watched {
++                eprintln!("RD {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++                    steps, pc, cycle, n64.cycles, prior, n64.rdp.clock,
++                    n64.rdp.current, n64.rdp.end, n64.bus.dp.status, n64.bus.mi.intr & 32,
++                    n64.cpu.gpr[25] as u32, n64.cpu.gpr[14] as u32, n64.cpu.gpr[15] as u32,
++                    n64.cpu.gpr[24] as u32);
++            }
+         }
+         steps += 1;

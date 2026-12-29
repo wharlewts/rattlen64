@@ -1,0 +1,165 @@
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -106,6 +106,9 @@
+     pub rdram_timing: pipeline::RdramTiming,
+     pub write_buf: write_buf::WriteBuf,
+     pub rdp_tick_div: u8,
++    pub dp_depth: u8,
++    pub dp_age: u8,
++    pub dp_bits: u32,
+     pub interlocks: interlocks::Interlocks,
+     pub decoded_valid: bool,
+     pub decoded_pc: u64,
+@@ -541,6 +544,7 @@
+             pending_load: 0, ports: ports::Ports::new(),
+             rdram_service: 0, rdram_timing: pipeline::RdramTiming::new(),
+             write_buf: write_buf::WriteBuf::new(), rdp_tick_div: 0,
++            dp_depth: 0, dp_age: 0, dp_bits: 0,
+             interlocks: interlocks::Interlocks::new(),
+             decoded_valid: false, decoded_pc: 0, decoded_word: 0,
+         }
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -260,41 +260,104 @@
+     sync_rdp_mirrors(n64);
+ }
+
+-/// Advance one streaming RDP command on an RCP clock edge (`pipeline_timing` mode).
+-/// Keeps `DMA_BUSY | CMD_BUSY | PIPE_BUSY` live while RDRAM/XBUS commands drain and
+-/// honors `DPC_SET_FLUSH` as a non-aborting status latch (next_flush / Accu64 docs_rdp.md).
++// UNPINNED model for sync-only streams, calibrated in docs/validation/dp-retirement.md.
++// https://n64brew.dev/wiki/Reality_Display_Processor/Interface
++const STARTUP: u8 = 23;
++const CAPACITY: u8 = 26;
++const SERVICE: u8 = 42;
++
++fn retire_sync(n64: &mut N64) {
++    if n64.dp_depth == 0 { return; }
++    n64.dp_age = n64.dp_age.wrapping_add(1);
++    if n64.dp_age < SERVICE { return; }
++    n64.dp_age = 0;
++    let full = (n64.dp_bits & 1) != 0;
++    n64.dp_bits >>= 1;
++    n64.dp_depth = n64.dp_depth.wrapping_sub(1);
++    n64.rdp.commands_executed = n64.rdp.commands_executed.wrapping_add(1);
++    if full {
++        rattlen64_rdp::exec_sync_full(&mut n64.rdp);
++        if n64.rdp.take_sync_full_irq() {
++            mi_raise_intr(&mut n64.bus.mi, MI_INTR_DP);
++            n64.dp_sync_count = n64.dp_sync_count.wrapping_add(1);
++        }
++    } else {
++        n64.rdp.sync_pipe_count = n64.rdp.sync_pipe_count.wrapping_add(1);
++    }
++    let active = n64.dp_depth != 0 || n64.rdp.dma_busy;
++    n64.rdp.pipe_busy = active;
++    n64.rdp.cmd_busy = active;
++    n64.rdp.cbuf_ready = !active;
++    if !active {
++        n64.rdp.bufbusy = 0;
++        n64.rdp.pipebusy = 0;
++    }
++    sync_rdp_mirrors(n64);
++}
++
++fn sync_kind(n64: &N64, addr: u32) -> u8 {
++    let xbus = n64.rdp.xbus_dmem_dma;
++    let word = fetch_cmd_word(xbus, addr, &n64.bus.rdram, &n64.bus.sp_dmem);
++    ((word >> 56) & 0x3F) as u8
++}
++
++fn is_sync(kind: u8) -> bool {
++    kind == 0x27 || kind == 0x29
++}
++
++fn fetch_sync(n64: &mut N64, cur: u32, end: u32, prior: u8, first: u8) {
++    let next = cur.wrapping_add(8);
++    let second = if next < end { sync_kind(n64, next) } else { 0 };
++    let batch: u8 = if is_sync(second) { 2 } else { 1 };
++    if prior > CAPACITY.wrapping_sub(batch) { return; }
++    n64.rdp_tick_div = n64.rdp_tick_div.wrapping_add(1);
++    if n64.rdp_tick_div < batch.wrapping_mul(2) { return; }
++    n64.rdp_tick_div = 0;
++    let bits: u32 = (first == 0x29) as u32 | (((second == 0x29) as u32) << 1);
++    n64.dp_bits |= bits.wrapping_shl(n64.dp_depth as u32);
++    n64.dp_depth = n64.dp_depth.wrapping_add(batch);
++    n64.rdp.current = cur.wrapping_add((batch as u32).wrapping_mul(8));
++    n64.rdp.dma_busy = n64.rdp.current < end;
++    sync_rdp_mirrors(n64);
++}
++
++/// Advance one RCP clock. A slot freed this tick is available next tick.
+ pub fn tick_rdp(n64: &mut N64)
+     ensures { n64.old.rdp.freeze ≡ true → n64.new ≡ n64.old }
+ {
+-    // A partial command waits for DPC_END to rearm DMA, even with CURRENT < END.
+-    if n64.rdp.freeze || !n64.rdp.dma_busy {
+-        return;
+-    }
++    if n64.rdp.freeze { return; }
++    let prior = n64.dp_depth;
++    retire_sync(n64);
++    if !n64.rdp.dma_busy { return; }
+     let cur = align_dp_addr(n64.rdp.current);
+     let end = align_dp_addr(n64.rdp.end);
+     if cur >= end {
+-        if n64.rdp.dma_busy || n64.rdp.cmd_busy || n64.rdp.pipe_busy {
+-            n64.rdp.dma_busy = false;
+-            n64.rdp.cmd_busy = false;
+-            n64.rdp.pipe_busy = false;
+-            n64.rdp.cbuf_ready = true;
+-            sync_rdp_mirrors(n64);
+-        }
++        n64.rdp.dma_busy = false;
++        n64.rdp.cmd_busy = n64.dp_depth != 0;
++        n64.rdp.pipe_busy = n64.dp_depth != 0;
++        n64.rdp.cbuf_ready = n64.dp_depth == 0;
++        sync_rdp_mirrors(n64);
+         return;
+     }
+-    // UNPINNED streaming cadence: initial 20-RCP-clock RDRAM DMA startup before
+-    // CMD_BUSY asserts (0x120 -> 0x160/0x164; next_flush), then 1 command per 2 RCP clocks.
+-    n64.rdp_tick_div = n64.rdp_tick_div.wrapping_add(1);
+     if !n64.rdp.cmd_busy {
+-        if n64.rdp_tick_div < 20 {
+-            return;
+-        }
++        n64.rdp_tick_div = n64.rdp_tick_div.wrapping_add(1);
++        if n64.rdp_tick_div < STARTUP { return; }
+         n64.rdp.cmd_busy = true;
+         n64.rdp.bufbusy = 1;
+         n64.rdp_tick_div = 0;
+         sync_rdp_mirrors(n64);
+         return;
+     }
++    let first = sync_kind(n64, cur);
++    if is_sync(first) {
++        fetch_sync(n64, cur, end, prior, first);
++    } else if prior == 0 {
++        tick_other(n64);
++    }
++}
++
++fn tick_other(n64: &mut N64) {
++    n64.rdp_tick_div = n64.rdp_tick_div.wrapping_add(1);
+     if (n64.rdp_tick_div & 1) != 0 {
+         return;
+     }
+@@ -326,10 +389,16 @@
+
+ /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
+ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
++    let pending = n64.dp_depth != 0;
+     n64.rdp.write_mmio(offset, val);
+     let reg = (offset & 0x1F) >> 2;
+     if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !n64.rdp.freeze {
+-        if n64.power_on.pipeline_timing && align_dp_addr(n64.rdp.current) < align_dp_addr(n64.rdp.end) {
++        if pending {
++            n64.rdp.dma_busy = align_dp_addr(n64.rdp.current) < align_dp_addr(n64.rdp.end);
++            n64.rdp.cmd_busy = true;
++            n64.rdp.pipe_busy = true;
++            sync_rdp_mirrors(n64);
++        } else if n64.power_on.pipeline_timing && align_dp_addr(n64.rdp.current) < align_dp_addr(n64.rdp.end) {
+             // Async streaming in pipeline mode: DMA_BUSY | PIPE_BUSY immediately (0x120),
+             // CMD_BUSY asserts once streaming ticks begin (0x160/0x164; next_flush).
+             n64.rdp.dma_busy = true;

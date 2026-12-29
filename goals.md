@@ -1,6 +1,25 @@
 # N64 validation work plan
 
-## Results of this run
+## Three-hour follow-up
+
+### DP retirement checkpoint
+
+[The first candidate](docs/validation/dp-retirement.md) reached all 72
+delayed-interrupt observations in both read orders. It cut historical
+word errors from 481 to 50 per build. Eleven configurations fit the
+development panel. The retrospective eight-error fit is a discriminator
+target. Keep the frozen choice and all 50 residuals in the report.
+
+1. Compare all 336 jobs, check both kernels and the standard proof
+   controls. Preserve the original release and distinguish embedded
+   expectation failures from comparisons with hardware.
+2. Build a new matched terminal probe that distinguishes service
+   hypotheses without changing code or list length between models.
+   Check odd-length tails and the transition from fetch to retirement.
+3. Retain separate MI Repeat, audio, SP phase and VI contention work.
+   Reassess each after its independent checks. No device use.
+
+## Previous eight-hour plan results
 
 **Keep the release timing unchanged.** The group of parallel experiments
 identified gaps in the model, including a DP state that the experimental
