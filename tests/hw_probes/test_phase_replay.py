@@ -51,7 +51,7 @@ class PhaseReplay(unittest.TestCase):
 
     def test_shared_residuals(self):
         self.assertEqual(read_order.compare(), dict(
-            shared=38, wait_vs_original=[28, 0], overlap_vs_wait=[82, 28],
+            shared=38, affected_resets=19, wait_vs_original=[28, 0], overlap_vs_wait=[82, 28],
             overlap_vs_original=[83, 1],
             by_gap={"19 ack": 9, "19 assert": 8, "20 ack": 5, "20 assert": 6,
                     "21 ack": 2, "21 assert": 6, "22 assert": 2}))

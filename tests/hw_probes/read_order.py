@@ -62,7 +62,23 @@ def compare():
         panel = {"next_repeat": repeat_ip2, "next_margin": margin_ip2, "next_tail": tail_ip2}[group]
         gap, action = panel.trial(*k)
         by_gap[f"{gap} {repeat_ip2.ACTIONS_BY_NAME[action]}"] += 1
-    return dict(shared=len(shared), by_gap=by_gap,
+        # Four 10-trial rows repeat three times. Exclude the first trial
+        # of the reset from predecessor comparisons.
+        first = {"next_repeat": 2500, "next_margin": 2780, "next_tail": 2840}[group]
+        cid, col = k
+        slot = (cid - first) % 4
+        words = samples[label, i][3]
+        peers = [(first + slot + 4*j, col) for j in range(3)]
+        require(all(panel.trial(*peer) == (gap, action) for peer in peers), "schedule changed")
+        require(all(words[peer] ^ words[k] == repeat_ip2.IP2 for peer in peers if peer != k),
+                "shared miss is not isolated within its schedule slot")
+        previous = []
+        for row, index in peers:
+            if row != first or index:
+                previous.append(panel.trial(row, index-1) if index else panel.trial(row-1, 9))
+        require(k != (first, 0) and len(previous) >= 2 and len(set(previous)) == 1,
+                "different preceding trials")
+    return dict(shared=len(shared), affected_resets=len({(x, i) for x, i, _ in shared}), by_gap=by_gap,
                 wait_vs_original=[len(wait - original), len(original - wait)],
                 overlap_vs_wait=[len(overlap - wait), len(wait - overlap)],
                 overlap_vs_original=[len(overlap - original), len(original - overlap)])

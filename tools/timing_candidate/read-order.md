@@ -69,6 +69,16 @@ counts observations across resets, including repeats of a case.
 | [21](../../tests/hw_probes/tail_ip2.py) | 2 | 6 |
 | 22 | 0 | 2 |
 
+The 38 observations occur in 19 resets. For **each** one, the other
+two repetitions of the same slot in the same reset agree with one
+another and differ from the missed word only in early IP2. At least
+one of those two also has the same preceding trial direction and gap.
+For the first slot of the schedule this comparison excludes the first
+trial of the reset. A deterministic rule based only on reset, slot,
+action, gap and the preceding action and gap cannot explain those
+pairs. The cycle number, actual preceding result and intervening bus
+or cache activity can still differ.
+
 The panels used different schedules and sample counts. These counts
 cannot establish a gap-dependent probability or a fixed delay.
 Changing read order alone leaves all 38 unresolved. Timing remains
