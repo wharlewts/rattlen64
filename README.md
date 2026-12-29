@@ -18,7 +18,10 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 The [experimental timing patch](tools/timing_candidate/README.md)
 now passes the aligned-load proof. Both timing variants passed all
-12 crates and 8,983 modules per independent kernel. They remain
+12 crates and 8,983 modules per independent kernel. A
+[load-data guarantee](tools/timing_candidate/proofs.md) caught a
+one-bit COP2 error and raised directed rejections from 10/11 to
+11/11. Both variants remain
 separate from the release console. The [third-visit check](tests/hw_probes/phase_holdout.md#results-after-the-freeze)
 matched 2,414 of 2,544 words with one frozen phase, including all
 144 reserved sled words.

@@ -1,0 +1,15 @@
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index d0cf0f64b6265ef1de311a68eec109d846f4d0c9..910c9111d318e856e18c7168b2f02f492a2a8f59 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -734,6 +734,10 @@ fn record_cop2_load32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bo
+         n64.new.rsp ≡ n64.old.rsp × n64.new.power_on ≡ n64.old.power_on ×
+         n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+     }
++    ensures {
++        n64.old.power_on.pipeline_timing ≡ true → cached ≡ false →
++        get_or n64.new.read_lane (bit_and (phys / 4) 1) 0 ≡ val
++    }
+ {
+     if !n64.power_on.pipeline_timing { return; }
+     if cached && phys < RDRAM_REGION_END {

@@ -10,6 +10,12 @@ independent kernels checked 8,983 modules per version. The reported
 assumptions and limits are in each proof record. The extra contracts
 did not change any of 336 matched model logs.
 
+The additional [lane postcondition](proofs.md) rejects a one-bit
+COP2 recording error that the frame guarantees allowed. Both timing
+variants passed a second independent replay with that guarantee.
+All 11 directed mutations were then rejected, including the one
+used to develop the postcondition.
+
 The [read-order study](read-order.md) isolates the extra IP2 misses.
 Neither experimental build belongs in the release model yet. Timing
 is UNPINNED. The [third-visit score](../../tests/hw_probes/phase_holdout.md#results-after-the-freeze)
@@ -29,6 +35,7 @@ git apply --check tools/timing_candidate/tandem.patch
 git apply tools/timing_candidate/tandem.patch
 # Optional, only for the wait-first experiment
 # git apply tools/timing_candidate/drain.patch
+git apply tools/timing_candidate/lane.patch
 cp -R tools/timing_candidate/{tandem_checks,devchecks,devchecks2} tools/
 (cd tools/tandem_checks && cargo-rattle run) | grep -Fx 'TANDEM_CHECKS ALL 9/9 PASSED'
 (cd tools/devchecks && cargo-rattle run) | grep -Fx 'DEVCHECKS ALL 2/2 PASSED'
@@ -109,3 +116,11 @@ and register readbacks alone did not distinguish the two models.
 missed all eight interaction verdicts in each of two separate warm
 visits. See [the reconstructed comparison](geometry.json). No new
 silicon measurement was made in this round.
+
+## Proof and runtime boundaries
+
+Run `python3 -B tools/timing_candidate/check_evidence.py` before applying
+any patch. The [proof report](proofs.md) separates preservation of
+architectural state from the actual COP2 lane value. Every postcondition
+is about the model. Nothing in these four replays establishes the
+physical read-service order or the launch phase of the RCP.
