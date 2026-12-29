@@ -31,3 +31,46 @@ existing batches in each available corner by taking the outer bounds.
 Count differences excluding zero. These bounds describe the observed
 inputs, without assuming statistical independence or extrapolating
 to arbitrary inputs. No phase selection, retuning or physical transport.
+
+## Results
+
+**Only the combination of the packaged loader and observer payload
+missed the registered threshold.** For MB116 at 240 pixels, silent
+reporting, CPU bank 2, the interaction had to be strictly below −256
+Count. Each observed interval at this location was a single value.
+
+| Boot path | Plain payload | Observer payload | Observer minus plain |
+|---|---:|---:|---:|
+| Stub | −843 | −960 | −117 |
+| Packaged ELF | −934 | −228 | +706 |
+| ELF minus stub | −91 | +732 | +823 |
+
+The loader change gave opposite signs depending on the payload. A
+constant correction for the loader or observer alone cannot reproduce
+these four values. The comparison leaves instruction placement, boot
+history, memory traffic and clock phase coupled within each factor.
+It cannot identify a physical cause.
+
+Across all 144 cells the original stub, stub with observer and ELF with
+plain payload each matched 120/120 scored predictions. ELF with observer
+matched 119/120. Each corner retained 24 unscored cells. Both new panels
+passed all controls. Their 864 new model legs used distinct challenges.
+The independent comparisons below include both earlier batches for
+each of the original corners as specified above.
+
+| Interval difference | Above zero | Below zero | Contains zero |
+|---|---:|---:|---:|
+| Change boot with plain payload | 75 | 55 | 14 |
+| Change boot with observer payload | 70 | 64 | 10 |
+| Change payload with stub | 42 | 49 | 53 |
+| Change payload with ELF | 66 | 77 | 1 |
+| Difference of boot effects | 62 | 68 | 14 |
+
+The [image guide](../../tests/hw_probes/vipos_cross.md) records the
+complete hashes and rebuild procedure. The [reduced observations](../../tools/timing_candidate/position-cross.json)
+contain no executable images. From `tests/hw_probes`, run
+`python3 -B position_effects.py --cells` for every corner and signed
+difference, or omit `--cells` for the totals. To reconstruct the archive
+use `--build ROOT` with one directory per crossover kind and summaries
+named `BINARY-SPAN.json`. The primary protocol was committed at
+`cef3c31` before scoring. All 144 hardware cells remain unresolved.
