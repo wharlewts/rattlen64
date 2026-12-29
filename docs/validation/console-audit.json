@@ -11,11 +11,11 @@
     "antt_core_passed": true,
     "mutants_killed": 25,
     "mutants_total": 25,
-    "total_cleanroom_prove_sec": 266.162,
-    "total_mutation_sec": 495.712
+    "total_cleanroom_prove_sec": 266.104,
+    "total_mutation_sec": 490.9
   },
   "replay": {
-    "crates_sha256": "47188dd2b4e0dc3b6f7ef10c64620f389cc83bc3aa5b91a05d03b1e545490ab4",
+    "crates_sha256": "23ca793f3206840370dc8c0fb6d951bb62ea0142b80e8c3ef78d746c0bdd16f2",
     "crates": [
       "bits",
       "bus",
@@ -81,13 +81,13 @@
       "rattlen64_cache.theorem.cache": 195,
       "rattlen64_cache.typing.cache": 1,
       "rattlen64_rdp.contracts.cache": 7,
-      "rattlen64_rdp.theorem.cache": 147,
+      "rattlen64_rdp.theorem.cache": 155,
       "rattlen64_rdp.typing.cache": 1,
       "rattlen64_pif.contracts.cache": 7,
       "rattlen64_pif.theorem.cache": 170,
       "rattlen64_pif.typing.cache": 1,
       "rattlen64_vi_ai.contracts.cache": 21,
-      "rattlen64_vi_ai.theorem.cache": 171,
+      "rattlen64_vi_ai.theorem.cache": 172,
       "rattlen64_vi_ai.typing.cache": 1,
       "rattlen64_history.contracts.cache": 33,
       "rattlen64_history.theorem.cache": 228,
@@ -105,13 +105,13 @@
       "rattlen64_n64.theorem.cache": 313,
       "rattlen64_n64.typing.cache": 1
     },
-    "checked": 8939,
-    "elapsed_seconds": 947.99
+    "checked": 8948,
+    "elapsed_seconds": 927.54
   },
   "inventory": {
-    "tree": "47188dd2b4e0dc3b6f7ef10c64620f389cc83bc3aa5b91a05d03b1e545490ab4",
+    "tree": "23ca793f3206840370dc8c0fb6d951bb62ea0142b80e8c3ef78d746c0bdd16f2",
     "functions": 791,
-    "postconditions": 1595,
+    "postconditions": 1626,
     "annotated": 428
   },
   "rejected": [

@@ -6,7 +6,7 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes.** All 12 console crates proved, both kernels checked 8,939 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked 8,948 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
@@ -15,6 +15,11 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 </p>
 
 ## Latest hardware results
+
+The [post-cycle SI checks](docs/validation/hourly.md#si-status-differs-between-warm-series)
+found status bit 3 clear in all 30 warm captures. The prior series
+found it set. No instrumented cold boot or transition establishes
+what changed it. The controller still reported an accessory.
 
 Two hardware results constrain the next model changes. The display
 processor [reached the end address before its interrupt](docs/validation/hourly.md#terminal-synchronization)
@@ -168,7 +173,7 @@ remains unresolved.
 
 | Measure | Recorded result | Rate |
 |---|---:|---:|
-| [Model runs](docs/validation/architecture-model.csv) across both timing modes | 296 / 296 | 100% |
+| [Model runs](docs/validation/hourly-ack.csv) across both timing modes | 336 / 336 | 100% |
 | [Usable blind audio recordings](docs/validation/architecture.md#three-register-and-queue-corrections) | 9 / 12 | 75.0% |
 | [Active video contrasts](docs/validation/architecture.md#active-video-and-clean-cache-conflicts) reproduced by pipeline mode | 0 / 16 | 0% |
 | [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 30 / 30 | 100% |
@@ -251,7 +256,7 @@ A dash means the crate is outside this dependency report. The counts use the [fu
 
 </details>
 
-The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. The latest contracts cover AI promotion, conflicting MI commands, SI address readback, SI countdown and PI write gating. The audit records 1,595 postconditions. Each independent AnTT kernel checked **8,939 modules**, including 2,732 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. Contracts cover AI transfer accounting, MI mode and mask commands, SI address readback and countdown, PI write gating, DP command readiness and VI field arithmetic. The audit records 1,626 postconditions. Each independent AnTT kernel checked **8,948 modules**, including 2,741 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 

@@ -426,3 +426,16 @@ bit 3 after acknowledgement. The warm pipeline primer left bit 3 set
 and the measured payload refused a new transfer. In both default-mode
 runs the first request completed before the reissue check. The fixture
 has no physical registration. These are model transitions only.
+
+## Second proof replay
+
+At `6efac93` the [independent kernels](console-audit.json) each
+checked 8,948 modules including 2,741 console modules. All 12 crates
+proved with fresh caches. The standard audit again rejected 25 of
+25 mutations and reported zero size or hygiene violations. There
+are 1,626 ensures clauses on 428 of 791 functions. New contracts
+cover DP configuration writes and partial command readiness,
+primitive depth decoding, VI field changes and cycle arithmetic,
+and the full-coverage pixel path. These are properties of the
+model. The VI clock constants remain UNPINNED, and none of these
+theorems establishes equivalence to the measured hardware.
