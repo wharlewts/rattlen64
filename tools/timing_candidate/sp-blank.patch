@@ -1,0 +1,32 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -98,5 +98,6 @@
+     let mut config = PowerOn::ipl3_8mb();
+     let trace = args.len() == 5 && args[4].as_str() == "--timer-trace";
+-    if (args.len() > 4 && !trace) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
++    let blank = args.len() == 5 && args[4].as_str() == "--blank-window";
++    if (args.len() > 4 && !trace && !blank) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
+         println!("NEMU64_ERROR unknown option");
+         return;
+@@ -141,4 +142,5 @@
+
+     let mut rows = 0usize;
++    let mut saved_ctrl = 0u32;
+     while steps < max_cycles {
+         if trace {
+@@ -146,4 +148,15 @@
+         } else {
+             let pc = n64.cpu.pc as u32;
++            // Synthetic VI mode control. No VM time or guest writes.
++            if pc == 0x8000_0d00 {
++                saved_ctrl = n64.vi.ctrl;
++                if blank { n64.vi.ctrl &= 0xffff_fffc; }
++                eprintln!("SPVI {} {} {} {} {}", steps, pc, n64.cycles, saved_ctrl, n64.vi.ctrl);
++            }
++            if pc == 0x8000_0d54 {
++                let prior = n64.vi.ctrl;
++                if blank { n64.vi.ctrl = saved_ctrl; }
++                eprintln!("SPVI {} {} {} {} {}", steps, pc, n64.cycles, prior, n64.vi.ctrl);
++            }
+             if pc >= 0x8000_0d00 && pc <= 0x8000_0d58 {
+                 let t = &n64.rdram_timing;
