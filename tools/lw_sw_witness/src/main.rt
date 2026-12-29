@@ -61,20 +61,23 @@ fn moved_on(m: &N64) -> bool {
     m.cpu.pc == PC + 4 && m.cpu.next_pc == PC + 8 && !m.cpu.in_delay_slot
 }
 
-const CPC: u64 = 0xFFFF_FFFF_8000_1000;
-const SLOT: usize = 0x80; // (0x1000 >> 5) & 511
+const CPC: u64 = 0xFFFF_FFFF_8000_1004; // the odd word of a doubleword
+const SLOT: usize = 0x80; // (0x1004 >> 5) & 511
 
 /// Move the program to KSEG0. On a hit the line holds `insn` and RDRAM holds a NOP, so only
-/// a fetch from the line gives the expected result. On a miss the line is valid with another tag.
-fn cached_code(m: &mut N64, insn: u32, hit: bool) {
+/// a fetch from the line gives the expected result. On a miss the line is either valid with
+/// another tag, or invalid with the right tag.
+fn cached_code(m: &mut N64, insn: u32, hit: bool, invalid: bool) {
     let i = [(insn >> 24) as u8, (insn >> 16) as u8, (insn >> 8) as u8, insn as u8];
     m.cpu.pc = CPC;
     m.cpu.next_pc = CPC + 4;
-    m.cache.icache[SLOT].valid = true;
-    m.cache.icache[SLOT].tag = if hit { 1 } else { 7 };
+    m.cache.icache[SLOT].valid = hit || !invalid;
+    m.cache.icache[SLOT].tag = if hit || invalid { 1 } else { 7 };
+    put(&mut m.bus.rdram, PC_PHYS, [0u8; 4]);
     if hit {
-        put(&mut m.cache.icache[SLOT].data, 0, i);
-        put(&mut m.bus.rdram, PC_PHYS, [0u8; 4]);
+        put(&mut m.cache.icache[SLOT].data, 4, i);
+    } else {
+        put(&mut m.bus.rdram, PC_PHYS + 4, i);
     }
 }
 
@@ -86,12 +89,12 @@ fn fetch_ready(m: &N64, hit: bool) -> bool {
 }
 
 /// One KSEG0 fetch case: preconditions, instruction result, and the I-cache line afterwards.
-fn fetch_case(store: bool, dcache: bool, fetch_hit: bool) -> (bool, bool) {
+fn fetch_case(store: bool, dcache: bool, fetch_hit: bool, invalid: bool) -> (bool, bool) {
     let insn = if store { SW } else { LW };
     let base: u64 = if dcache { 0xFFFF_FFFF_8000_2348 } else { 0xFFFF_FFFF_A000_2348 };
     let mut m = state(insn, base, 0x1122_3344_5566_7788);
     if dcache { resident(&mut m); }
-    cached_code(&mut m, insn, fetch_hit);
+    cached_code(&mut m, insn, fetch_hit, invalid);
     let ready = fetch_ready(&m, fetch_hit) && (!dcache || hit(&m));
     m.step();
     let ram = word(&m.bus.rdram, DATA_PHYS);
@@ -107,7 +110,7 @@ fn fetch_case(store: bool, dcache: bool, fetch_hit: bool) -> (bool, bool) {
     };
     let i = [(insn >> 24) as u8, (insn >> 16) as u8, (insn >> 8) as u8, insn as u8];
     let code_ok = m.cache.icache[SLOT].valid && m.cache.icache[SLOT].tag == 1
-        && word(&m.cache.icache[SLOT].data, 0) == i;
+        && word(&m.cache.icache[SLOT].data, 4) == i;
     let moved = m.cpu.pc == CPC + 4 && m.cpu.next_pc == CPC + 8 && !m.cpu.in_delay_slot;
     (ready, data_ok && code_ok && moved)
 }
@@ -144,11 +147,11 @@ fn main() {
     println!("cached LW hit preconditions {} result {}", pc, rc);
     println!("cached SW hit preconditions {} result {}", pd, rd);
     let mut fetch_ok = true;
-    for k in 0u32..8 {
-        let (store, dcache, fetch_hit) = ((k & 1) != 0, (k & 2) != 0, (k & 4) != 0);
-        let (ready, right) = fetch_case(store, dcache, fetch_hit);
-        println!("KSEG0 fetch: I-cache hit {} store {} D-cache {} preconditions {} result {}",
-            fetch_hit, store, dcache, ready, right);
+    for k in 0u32..12 {
+        let (store, dcache, fetch_hit) = ((k & 1) != 0, (k & 2) != 0, k < 4);
+        let (ready, right) = fetch_case(store, dcache, fetch_hit, k >= 8);
+        println!("KSEG0 fetch: I-cache hit {} invalid line {} store {} D-cache {} preconditions {} result {}",
+            fetch_hit, k >= 8, store, dcache, ready, right);
         fetch_ok = fetch_ok && ready && right;
     }
     if fetch_ok && pa && ra && pb && rb && pc && rc && pd && rd {
