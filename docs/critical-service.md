@@ -64,7 +64,7 @@ traces use an empty working directory, Rattle preview.3 at
 set -eu
 s=tools/external_suites
 v=docs/validation
-python3 -B "$s/critical_service.py" "$v/critical-pair-service.csv"
+python3 -B "$s/critical_service.py" "$v/critical-pair-service.csv" --hardware "$v/critical-pair-observations.csv"
 d=$(mktemp -d)
 git archive 2e87a0d | tar xf - -C "$d"
 (cd "$d" && git apply tools/external_suites/warm-entry.patch && git apply "$OLDPWD/$s/critical-service.patch")

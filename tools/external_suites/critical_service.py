@@ -58,12 +58,38 @@ def check(stream):
     return dict(checked=checked, differences=differences)
 
 
+def compare_hardware(stream, costs):
+    from critical_pair_score import trials
+    from critical_phase_score import collect_trials
+    rows = collect_trials(stream, trials(False))
+    accepted = dict(hot=[], conflict=[])
+    outside = dict(hot=0, conflict=0)
+    for (name, repeat), row in rows.items():
+        layout = LAYOUTS[name]
+        key = 'conflict' if layout.conflict else 'hot'
+        base = 2048 * (10 if layout.kind == 'p' else 9)
+        possible = {base + 2048*FILL + k*REFRESH for k in costs} if layout.conflict else {base}
+        for case in VISITS:
+            if row[f'data_{case}'] or row[f'marker_{case}'] or row[f'ones_{case}'] > 2048:
+                raise ValueError('failed physical marker or data check')
+            total = row[f'sum_{case}']
+            if total in possible:
+                accepted[key].append([name, repeat, case, total])
+            else:
+                outside[key] += 1
+    return dict(outside=outside, inside=accepted)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('samples', type=Path)
+    parser.add_argument('--hardware', type=Path)
     args = parser.parse_args()
     with args.samples.open(newline='') as stream:
         report = check(stream)
     report['charges_by_initial_phase_count'] = dict(Counter(charges(i, 2048) for i in range(PERIOD)))
+    if args.hardware:
+        with args.hardware.open(newline='') as stream:
+            report['hardware'] = compare_hardware(stream, report['charges_by_initial_phase_count'])
     print(json.dumps(report, indent=2))
     raise SystemExit(bool(report['differences']))

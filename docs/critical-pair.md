@@ -80,3 +80,37 @@ python3 -B "$s/critical_pair_score.py" score paired.csv
 ```
 
 Use `--calibration-only` on both scoring commands for the first 24 runs.
+
+## Physical result
+
+The [36 warm trials](validation/critical-pair-observations.csv) completed
+under the plan in `2e87a0d` on December 29, 2026 UTC. The first capture
+stream startup stopped at preflight before upload. A fresh readiness
+check succeeded. Every scored trial passed the dual-capture, sequence,
+nonce, data and marker checks. The 72 visits cover 147,456 measured
+iterations. No trial was replaced. Each hot observation gave exactly
+the predicted total. Both visits failed the conflict padding control.
+
+| Visit | p minus a at 0, conflict | p minus a at 8, conflict | a contrast | p contrast | b contrast |
+|---|---|---|---|---|---|
+| 2011 | 590 to 2,575 | 1,055 to 2,125 | −36 to 478 | −1,042 to 1,499 | −546 to 61 |
+| 2015 | 519 to 1,802 | 1,960 to 2,101 | −103 to 84 | 242 to 1,479 | −1,019 to 88 |
+
+Units are summed paired differences over 2,048 iterations. Both
+offset-zero padding ranges extend below 1,024. Both padded contrasts
+extend outside the neutral band. The joint offset comparison remains
+**unresolved**. Hot padding gave exactly 2,048 at both offsets.
+
+A separate post-capture check compares absolute sums against the
+[software service model](critical-service.md). All 36 hot visits
+match its prediction. Of 36 conflict visits, **35 fall outside the
+entire set predicted across 1,500 possible initial service phases**.
+The exception is cq-p8-miss repeat 3, visit 2015 with 105,760. Even
+that observation differs from the timed normal replay of 105,700.
+Changing only the initial service phase cannot explain the discrepancies
+under the listed assumptions. Exact fill timing remains UNPINNED.
+The [bank experiment](critical-bank.md) changes a separate address bit.
+
+```sh
+python3 -B tools/external_suites/critical_pair_score.py score docs/validation/critical-pair-observations.csv
+```
