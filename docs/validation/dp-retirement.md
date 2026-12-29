@@ -157,3 +157,29 @@ The [device-only controls](../../tools/timing_candidate/dp_device.md)
 identify nine cases where freezing, reissuing or mixing work violates
 the candidate's proposed schedule. Keep the correction separate until
 the remaining redirect and counter-clear boundaries have been checked.
+
+## Proof and device follow-up
+
+The [overlap](../../tools/timing_candidate/dp-retirement/overlap-proof.json)
+and [wait](../../tools/timing_candidate/dp-retirement/wait-proof.json)
+builds passed both kernels on 9,000 modules apiece, 25 standard edits
+and 11 directed edits. Two intact controls per build passed. These
+records cover the original frozen retirement candidate before either
+device correction. The DP-specific directed edit removes the FREEZE
+guard. This checks the frame on a frozen tick. It does not specify
+the queue's timing. There is no ROM, boot state, controller or step
+horizon for these contract checks. The compiler, standard library
+contracts, proof kernels and existing logic assumptions still apply.
+
+The [second device correction](../../tools/timing_candidate/dp_device_boundaries.md)
+preserved the earlier 26 cases while resolving 17 additional discrepancies.
+All 336 [reruns per order](../../tools/timing_candidate/dp-retirement/device-matrix.json)
+matched the first candidate's logs byte for byte, including all 80
+embedded expectation failures. The existing matrix therefore cannot
+decide between these implementations. The next guest test must exercise
+a redirect or a counter clear during an active transfer.
+
+The [paired list experiment](../../tests/hw_probes/dpgrid.md) separately
+identifies the eleven timing choices and probes read ordering. It retains
+the disagreements on individual reads. Do not use that experiment to
+select a physical timing constant without independent observations.

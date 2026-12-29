@@ -38,7 +38,29 @@ def check(tree, doc, lane):
     return replay["checked"]
 
 
+def retired_proof(name, base):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        shutil.copytree(base, root / 'crates', ignore=shutil.ignore_patterns('target'))
+        patches = ['tandem.patch']
+        if name == 'wait':
+            patches.append('drain.patch')
+        for patch in (*patches, 'lane.patch', 'dp-retirement.patch'):
+            subprocess.run(['git', 'apply', '--no-index', '--include=crates/*', HERE / patch],
+                           cwd=root, check=True)
+        path = HERE / 'dp-retirement' / (name + '-proof.json')
+        total = check(root / 'crates', json.loads(path.read_bytes()), True)
+        print('retirement', name, total, 'modules, source and directed verdicts consistent')
+
+
 def main():
+    sys.path.insert(0, str(ROOT / 'tools/lw_sw_witness'))
+    from prove_repeat_lw import sources
+    with tempfile.TemporaryDirectory() as tmp:
+        base, _ = sources(Path(tmp))
+        for name in ('overlap', 'wait'):
+            retired_proof(name, base)
+
     for name in ("overlap", "wait"):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

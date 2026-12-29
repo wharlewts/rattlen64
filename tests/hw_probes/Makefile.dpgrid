@@ -1,0 +1,19 @@
+# Standalone matched DP discovery experiment.
+DPGRID_NAMES := $(addprefix next_dpgrid,7 8 9 10 11 12 13)
+DPGRID_IMAGES := $(addprefix $(BUILD_DIR)/,$(DPGRID_NAMES) $(addsuffix -silent,$(DPGRID_NAMES)))
+
+$(BUILD_DIR)/next_dpgrid%_asm.o: check_dpgrid.py check_dpedge.py probes/next_terminal_asm.S | $(BUILD_DIR)
+	$(PYTHON) -B $< $* asm > $(BUILD_DIR)/dpgrid$*.S
+	$(CC) $(ASFLAGS) -c -o $@ $(BUILD_DIR)/dpgrid$*.S
+
+$(BUILD_DIR)/next_dpgrid%_main.o: check_dpgrid.py check_dpedge.py probes/next_terminal_main.c common/probe_common.h | $(BUILD_DIR)
+	$(PYTHON) -B $< $* main > $@.c
+	$(CC) $(CFLAGS) -Iprobes -c -o $@ $@.c
+
+$(BUILD_DIR)/next_dpgrid%_silent_main.o: check_dpgrid.py check_dpedge.py probes/next_terminal_main.c common/probe_common.h | $(BUILD_DIR)
+	$(PYTHON) -B $< $* main > $@.c
+	$(CC) $(CFLAGS) -Iprobes -DSILENT_BUILD=1 -c -o $@ $@.c
+
+.PHONY: dpgrid-images
+dpgrid-images: $(addsuffix .z64,$(DPGRID_IMAGES)) $(addsuffix .dis,$(DPGRID_IMAGES))
+	$(PYTHON) -B check_dpgrid.py "$(BUILD_DIR)"

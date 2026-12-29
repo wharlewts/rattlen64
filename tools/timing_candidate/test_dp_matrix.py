@@ -7,6 +7,17 @@ from dp_score import ROOT, jobs, valid_hash
 
 
 class Matrix(unittest.TestCase):
+    def test_device_corrections(self):
+        doc = json.loads((ROOT / 'matrix.json').read_bytes())
+        device = json.loads((ROOT / 'device-matrix.json').read_bytes())
+        self.assertEqual(set(device), {'overlap', 'wait'})
+        for key, model in device.items():
+            self.assertEqual(model['changes'], doc[key]['changes'])
+            self.assertEqual(model['jobs'], 336)
+            self.assertEqual(model['passed'], 256)
+            self.assertEqual(len(set(model['runners'])), 2)
+            self.assertTrue(all(map(valid_hash, model['runners'])))
+
     def test_frozen_matrix(self):
         doc = json.loads((ROOT / 'matrix.json').read_bytes())
         self.assertEqual(set(doc), {'mi', 'overlap', 'wait'})

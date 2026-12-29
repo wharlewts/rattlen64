@@ -129,3 +129,4 @@ include Makefile.aioff
 
 include Makefile.dpedge
 include Makefile.dpprime
+include Makefile.dpgrid

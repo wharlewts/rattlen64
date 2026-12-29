@@ -2,6 +2,18 @@
 
 ## Three-hour follow-up
 
+### After the independent proof and order checks
+
+* Both [frozen builds](docs/validation/dp-retirement.md#proof-and-device-follow-up)
+  cleared the proof panels. The corrected builds reproduced every one
+  of their logs, including failures. Prioritize a guest-visible control
+  for in-flight redirects or status clears. Verify the new contracts separately.
+* [Pad 12](tests/hw_probes/dpgrid.md) distinguished eleven models.
+  Retain pad 8 as a separate order test with a measured observer effect.
+  Preserve all three reads, including those that disagree with a majority.
+* Investigate MI Repeat when no dirty victim is evicted. Begin with
+  the hit path. A hit must preserve the arm bit through the whole step.
+
 ### After the second device and position panels
 
 1. [Four selective I-cache fills](tests/hw_probes/dpprime.md) removed
