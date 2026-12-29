@@ -20,8 +20,7 @@ def model(group):
     return {key: EXPECTED[key] for key in ids}
 
 
-def restore(group, key, changes):
-    words = model(group)
+def apply_changes(words, changes):
     seen = set()
     for cid, index, before, after in changes:
         row = cid, index
@@ -31,6 +30,13 @@ def restore(group, key, changes):
                 "invalid difference")
         words[row] = after
         seen.add(row)
+
+
+def restore(group, key, changes, original_predictions=()):
+    """Apply the archived prediction delta before evaluating a historical run."""
+    words = model(group)
+    apply_changes(words, original_predictions)
+    apply_changes(words, changes)
     packed = b"".join(word.to_bytes(4, "big") for word in words.values())
     require(digest(packed) == key, "invalid measurement digest")
     return words

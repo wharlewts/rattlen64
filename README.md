@@ -16,7 +16,7 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Run the platform regression
 
-Use `make regression` to run **2,767 checks across 35 paired probes** in
+Use `make regression` to run **3,819 checks across 44 paired probes** in
 both default and pipeline timing modes. The probes cover CPU and floating
 point operations, caches, DMA, interrupts, RSP, DP, video, audio and
 controllers. They build from source without external cartridge data.
@@ -27,7 +27,7 @@ and Make. The full model run also requires the Rattle preview kit.
 | Command | What it checks |
 |---|---|
 | `make source-check` | Screens files in the Git index for disallowed artifacts and tests the source policy. |
-| `make regression-images` | Builds 70 emulator images, checks linked instructions and runs host tests. |
+| `make regression-images` | Builds 88 emulator images, checks linked instructions and runs host tests. |
 | `make regression` | Includes the image checks, builds the runner and executes both model modes. |
 
 [GitHub Actions](.github/workflows/regression.yml) runs the first two
@@ -67,11 +67,17 @@ showed that the last write changed the pending length. All 131 audio
 observations matched after the fix. The same tests could not identify
 the buffer address. The [hardware report](docs/validation/platform-followup.md)
 records that limit and the remaining interrupt and controller discrepancies.
+The [next hardware study](docs/validation/architecture.md) used blinded
+audio recordings to identify the pending buffer, tested simultaneous mask
+commands and measured a video-memory penalty missing from pipeline mode.
+It also found that a previously stable interrupt boundary can move.
 
 ### What other implementations tell us
 
 We compare pinned source revisions to choose tests that distinguish
-competing explanations. The reviews cover [interrupt delivery and store
+competing explanations. The [architecture notes](docs/validation/architecture-sources.md) connect
+processor manuals to interrupt sampling, memory arbitration and retained
+state. The implementation reviews cover [interrupt delivery and store
 ordering](docs/validation/github-interrupts.md), [SI reset state and DP
 flush](docs/validation/github-si-dp.md), [audio buffer selection and
 nested exceptions](docs/validation/github-ai-exl.md) and [video traffic

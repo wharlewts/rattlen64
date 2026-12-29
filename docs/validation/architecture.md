@@ -1,0 +1,148 @@
+# Interrupt visibility and device behavior on a warm N64
+
+The first finding is a limit on prediction. Elapsed time explains more
+than a rule that requires a device read. A fixed instruction gap still
+fails at a boundary on the same console. **IP2 timing remains UNPINNED.**
+The console changes in f1aa5ed and 4a48595 address register behavior
+and audio submissions. They introduce no fitted interrupt delay.
+
+## Scope and replay
+
+The run began on 29 December 2026 UTC. Public main was pinned at
+659c23a at 07:30 UTC. The [plan](../../goals.md) retained all 22
+original model pairs. At 4a48595 the DGX builder ran 44 emulator pairs
+and 30 physical-image pairs in both default and pipeline modes. The
+[model inventory](architecture-model.csv) records 148 image hashes,
+step counts and big-endian word hashes. All 296 model runs passed,
+including 3,819 checks per logging variant and mode in the fixed suite.
+The 30 additional pairs use the physical boot path. The emulator stub
+is never sent to the console.
+
+Physical observations cover one 8 MiB Expansion Pak console, warm
+I_boot, no controller input, original probes only. A capture uses a
+fresh nonce, increasing sequence numbers, a pre-run manifest, a final
+telemetry block and a separate video check. Each block has three normal
+and three silent captures. The run order is preserved. Model limits
+are 50 million steps and 120 seconds per image. The hardware horizon
+is one bounded probe per reset, through its final record. There is no
+cycle correspondence assumption. No cold hardware result or additional
+proof axiom is inferred.
+
+The [first measurements](architecture-initial.json) and
+[repeat measurements](architecture-repeat.json) record SHA-256 for
+both images, capture commit and dirty-diff hash, frame size, measurement
+digest, unresolved count and every varying field. Count one unresolved
+word for each difference from that run's own prediction. A varying
+field stays open even when a particular sample matches. Do not sum
+repeated discrepancies as independent bugs. Apply original_predictions
+to the current model table before applying the measurement differences.
+This keeps the original failed predictions recoverable after a fix.
+Only reduced observations are public.
+
+From the repository root, replay the evidence without any ROMs.
+
+```sh
+p=tests/hw_probes
+v=docs/validation
+python3 -B -m unittest discover -s "$p" -p test_campaign.py
+python3 -B "$p/post_study.py" "$v/architecture-initial.json" --frozen "$v/architecture-freeze.json"
+```
+
+## Interrupt visibility
+
+The [resident prediction](ip2-post-predictions.md) uses six discovery
+runs to freeze the first observed transition. The
+[frozen table](architecture-freeze.json) gives gap 11 for MI and gap
+18 for SP. The initial discovery did not sample gap 17. These are
+instruction spacings in specific programs. CPU exception acceptance
+is a separate question from the value read by MFC0.
+
+In the first six fixed-address sled runs the prediction matched all
+24 held-out words per run. Among 96 shared controls it missed 1, 2,
+2, 1, 2 and 2 words respectively. Every miss was at gap 18, in
+1852.2 or 1852.3. The discovery program itself subsequently varied.
+The frozen table remains unchanged.
+
+In the [ordering test](ip2-order-predictions.md) the elapsed-time
+candidate matched 36 controls and 84 held-out observations in each
+of six runs. The read-based alternative missed ten held-out words per
+run. The current console model missed 20 words per run. The controls
+distinguish those two candidates within the measured sequences.
+They do not identify a universal store buffer or interrupt latency.
+See the [source review](architecture-sources.md) for why the distinction
+matters.
+
+## Three register and queue corrections
+
+* **MI.** A simultaneous set and clear preserves the prior mask bit.
+  The original set rule missed 22 words per run. The revised rule
+  matched all 117 conflict records and all 128 mask summary records
+  per run. The latter sweep covers 64 starting masks and 4,096 paired
+  commands each with CPU IE disabled. It tests register readback.
+  Simultaneous SP source commands also preserved their prior level.
+* **SI.** Readback cleared the low two address bits. Keeping all bits
+  missed 60 alignment observations, and clearing three missed 40.
+  The revised rule matched the address observations, including all
+  102 readbacks per run in the independent full-word panel. Eight
+  status discrepancies per run remain in each of the two panels.
+  Bit 3 was already set. Its cause, power-on value and DMA address
+  alignment cannot be inferred from these register writes.
+* **AI.** Changing the address while the queue was full redirected the
+  pending audio. A length that masks to zero can still raise an IRQ
+  when idle or occupy the pending slot behind one buffer. The four
+  original register differences in the latch panel disappeared.
+  Short nonzero lengths still differed in 2–4 words per enabled run
+  and 16–18 words per paused run. The first length read can observe
+  progress. Timing and zero-length sample output remain open.
+
+The [audio results](architecture-audio.json) record the PCM digest and
+per-channel decisions. Each triple gives the onset in 2 ms windows,
+frequency in Hz and winning share of candidate energy in thousandths.
+The first strict decoder rejected all six calibration recordings.
+The replacement [classifier](../../tests/hw_probes/audio_bands.py) was
+calibrated on the unblinded four-tone sequence before decoding the
+shuffled trials. Nine of twelve blind recordings gave 2, 1, 1, 1, 2, 2
+kHz on both channels. The other three failed on marker strength,
+recording extent or payload ambiguity. They remain unresolved. In the
+separate latch panel, scoring individual trials produced 1, 2, 2, 1 kHz
+for the first four trials on both channels in twelve recordings. The
+last two trials had short or ambiguous payloads. No candidate address
+is assigned to them. One earlier transport failure during the silent
+latch collection was excluded and replaced with a fresh nonce.
+
+## Active video and clean cache conflicts
+
+The [prespecified study](../../tests/hw_probes/vibank.md) held the
+processor addresses fixed while moving the active display buffer.
+The second configuration changed both start half-line and display
+origin offset. Each had six hardware runs and twelve model runs.
+The [measurements](architecture-vi.json) include all 124 diagnostic
+fields per image separately from the fixed regression count.
+
+| Configuration | Hardware bounds | Pipeline bounds | Varying hardware fields |
+|---|---:|---:|---:|
+| Half-line 80, original origins | +3,191 to +3,249 | −60 to +60 | 16 |
+| Half-line 256, origins +0x10000 | +3,201 to +3,268 | −60 to +60 | 16 |
+
+Values are differences in Count over 2,048 iterations, presumed same
+bank minus different bank. Each range encloses the separate forward
+and reverse bounds for both processor placements and both logging
+variants. Every hardware lower bound exceeded the preregistered
++1,024 cutoff. All hot hardware totals were 18,432 and all guard
+checks passed. The default runner supplies a fixed-step control only.
+Both hardware audits returned nonzero on drift. All eight contrasts
+per configuration remain unexplained by pipeline mode. Row service,
+arbitration, refresh and phase are still confounded. No per-miss timing
+constant follows from dividing these totals by the iteration count.
+
+## Time-separated repetitions
+
+The initial 234 warm captures, 12 video captures and 24 captures at
+08:30 UTC used 270 distinct nonces. Visit 1 repeated phase, cross,
+post and sled in that order. The phase pair had 39 differences in
+each run. Cross varied at three fields including a previously unseen
+value at 1405.6. At gap 18 the post pair differed at both 1817.2 and
+1817.3 in all three normal runs and matched the frozen prediction in
+all three silent runs. This observation motivated the
+[spaced predictions](ip2-spaced-predictions.md). It cannot establish
+that logging caused the split.

@@ -30,7 +30,7 @@ Matching pairs establish repeatability for the emitted fields under these two lo
 ## Platform regression pair
 
 Run `make regression` from the root with the Rattle preview kit, Python 3.10+
-and GNU big-endian MIPS tools. `make regression-images` builds all 70 images,
+and GNU big-endian MIPS tools. `make regression-images` builds all 88 images,
 checks the linked instructions in both variants and runs host tests without
 the Rattle kit. GitHub Actions runs the latter and the source policy check.
 Images and raw logs remain in the ignored `build/` directory.
@@ -72,6 +72,18 @@ Images and raw logs remain in the ignored `build/` directory.
 | next_flush | 1751–1753 | 73 | Bracket DP flush with busy samples and recovery controls |
 | next_post | 1800–1829 | 121 | Straight-line sweep of SP and MI store delays |
 | next_sled | 1840–1869 | 121 | Test the frozen thresholds at fixed instruction addresses |
+| next_conflict | 1900–1911 | 117 | Simultaneous set and clear commands on MI masks and SP sources |
+| next_sibits | 1951–1956 | 119 | Read back low SI address bits immediately and after SYNC |
+| next_blind | 2001–2006 | 106 | Shuffled equal-length audio buffers with a separate decoding key |
+| next_siword | 2051–2056 | 119 | Check SI address alignment on additional word patterns |
+| next_latch | 2101–2106 | 106 | Change the pending audio address separately from the length |
+| next_order | 2150–2179 | 121 | Compare IP2 after device reads, arithmetic stalls and cache misses |
+| next_maskall | 2201–2212 | 128 | Sweep 4,096 mask commands from each of 64 initial states |
+| next_zero | 2251–2280 | 124 | Submit short and masked-zero audio lengths at three queue depths |
+| next_paused | 2401–2418 | 112 | Repeat short audio submissions while disabled, then enable playback |
+
+The [active VI timing study](vibank.md) uses separate diagnostic builds.
+Its Count differences are outside the fixed regression totals.
 
 Each pair shares a handwritten assembly kernel. Normal builds emit checkpoints
 after the measurements. Silent builds emit only the final N64P block.

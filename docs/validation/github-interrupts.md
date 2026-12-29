@@ -45,7 +45,7 @@ emulator or FPGA was executed in this review.
 | Ares | [Set](https://github.com/ares-emulator/ares/blob/e4500a5579214f1236e09016e2267b181cdbb859/ares/n64/mi/io.cpp#L69-L83) | [Preserve](https://github.com/ares-emulator/ares/blob/e4500a5579214f1236e09016e2267b181cdbb859/ares/n64/rsp/io.cpp#L121-L126) |
 | N64_MiSTer | [Set](https://github.com/MiSTer-devel/N64_MiSTer/blob/5725381706e0710c1eb6d38b46f6675fc05a12ce/rtl/MI.vhd#L99-L116) | [Preserve](https://github.com/MiSTer-devel/N64_MiSTer/blob/5725381706e0710c1eb6d38b46f6675fc05a12ce/rtl/RSP.vhd#L395-L420) |
 | CEN64 | [Clear](https://github.com/n64dev/cen64/blob/e0641c8452a3ae8edcd2bf4e46794bb4eaafc076/vr4300/interface.c#L143-L149) | [Clear](https://github.com/n64dev/cen64/blob/e0641c8452a3ae8edcd2bf4e46794bb4eaafc076/rsp/cp0.c#L118-L122) |
-| RattleN64 | [Set](../../crates/bus/src/regs.rt#L124-L125) | [Preserve](../../crates/n64/src/mem.rt#L157-L162) |
+| RattleN64 at 276d82a | [Set](https://github.com/wharlewts/rattlen64/blob/276d82a/crates/bus/src/regs.rt#L124-L125) | [Preserve](../../crates/n64/src/mem.rt#L157-L162) |
 
 The [nemu64-test SP test](https://github.com/thelemmy/nemu64-test/blob/2084333b19399632d9f33a734b3c053392d60b65/src/tests/rsp/registers.rs#L35-L83)
 expects the pending SP source to survive both commands unchanged from
@@ -66,5 +66,6 @@ and [resident](ip2-post-predictions.md) protocols to separate instruction
 counts from elapsed time.
 
 This source review adds zero captures and zero proof claims. ROM,
-initial state, controller, horizon and proof axioms do not apply. Both
-conflict rules on hardware and the timing mechanism remain open here.
+initial state, controller, horizon and proof axioms do not apply. This table records
+the pre-test predictions. The subsequent mask tests support preserving
+conflicting bits, implemented in f1aa5ed. Timing remains UNPINNED.
