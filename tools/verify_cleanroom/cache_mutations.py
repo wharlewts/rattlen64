@@ -71,11 +71,28 @@ def inject(body, name, old, new):
     return (body[:pos] + branch + body[pos:]).replace(old, new)
 
 
-ALL = {**HITS, **MISSES, **DIRTY}
+# Dispatch to an adjacent virtual index without altering the physical offset or tag.
+PHYSICAL = {
+    f'physical-{op}-u{bits}': (f'{op}_u{bits}', 'paddr as u64', '(paddr ^ 16) as u64')
+    for op in ('read', 'write') for bits in (8, 16, 32, 64)
+}
+# Corrupt only accesses crossing the line from its last byte.
+CROSS = {
+    f'cross-read-u{bits}': (f'read_u{bits}', text, f'if dcache_offset(paddr) == 15 {{ 0 }} else {{ {text} }}')
+    for bits, text in (
+        (16, '(b0 << 8) | b1'),
+        (32, '(b0 << 24) | (b1 << 16) | (b2 << 8) | b3'),
+        (64, '(hi << 32) | lo'),
+    )
+}
+ALL = {**HITS, **MISSES, **DIRTY, **PHYSICAL, **CROSS}
+LANES = {k: v for k, v in ALL.items() if v[0] in ('read_u16', 'read_u32', 'read_u64')}
 
 
 def target(name):
     access = ALL[name][0]
+    if name in PHYSICAL:
+        return f'dcache_{access}'
     return access if name in MISSES else f'dcache_{access}_vi'
 
 
@@ -93,10 +110,15 @@ def mutate(source, name):
 
 
 MISS = 'returns-clause-unnamed-2'
+RESIDENT = 'returns-clause-unnamed-3'
 
 
 def expected_goals(name):
-    if name in HITS:
+    if name in CROSS:
+        return [RESIDENT]
+    if name in LANES and name not in DIRTY:
+        return ['returns', MISS, RESIDENT]
+    if name in HITS or name in PHYSICAL:
         return ['returns', MISS]
     if name in DIRTY:
         return [MISS]
@@ -187,6 +209,24 @@ def explicit(snapshot, name, goal, block):
     return missed_field(name, terms[0]) if goal == MISS else terms[0].startswith(expected_field(name))
 
 
+def resident_double(snapshot, name, block):
+    proof = (snapshot / 'cache/proofs/Lib.antt').read_text().splitlines()
+    start = proof.index('dcache-dcache_read_u64_vi-' + RESIDENT + ' known =') + 1
+    stop = next((i for i in range(start, len(proof)) if not proof[i]), len(proof))
+    n, = (i + 1 for i in range(start, stop) if proof[i].startswith('    grind '))
+    if f'--> proofs/Lib.antt:{n}:5\n' not in block or f'{n} | {proof[n-1]}\n' not in block:
+        return False
+    if '`grind` found no proof.' not in block:
+        return False
+    terms = re.findall(r'the goal fails, where it asks for `([^`]+)`', ' '.join(block.split()))
+    if len(terms) != 1:
+        return False
+    if name == 'read-double':
+        return terms[0].startswith('bit_or (known.lo.result * 4294967296 % 18446744073709551616) '
+                                   'known.hi.result ≡ bit_or (bit_or (bit_or (bit_or (get_or (get_or ')
+    return terms[0].startswith('known.if-dcache_offset-eq15.value ≡ bit_or (bit_or (bit_or (bit_or (get_or (get_or ')
+
+
 def rejected(snapshot, name, code, log):
     errors = re.split(r'(?=^error:)', log, flags=re.M)[1:]
     verdict = 'error: the theorem of `rattlen64_cache` failed, so nothing is proved'
@@ -194,7 +234,13 @@ def rejected(snapshot, name, code, log):
         return False
     function = target(name)
     goals = expected_goals(name)
-    if function in ('dcache_read_u16_vi', 'dcache_read_u32_vi', 'dcache_read_u64_vi') or name in (
+    if name in ('read-double', 'cross-read-u64'):
+        if not errors or not resident_double(snapshot, name, errors.pop(0)):
+            return False
+        goals.remove(RESIDENT)
+        if not goals:
+            return not errors
+    if name in PHYSICAL or function in ('dcache_read_u16_vi', 'dcache_read_u32_vi', 'dcache_read_u64_vi') or name in (
             'evict-address', 'evict-byte'):
         source = (snapshot / 'cache/src/dcache.rt').read_text().splitlines()
         n, = (i for i, line in enumerate(source, 1) if line.startswith(f'pub fn {function}('))
@@ -221,7 +267,7 @@ def trial(snapshot, out, name, threads):
     return dict(name=name, exit=job.get('exit'), rejected=passed)
 
 
-def check(out, workers, threads):
+def check(out, workers, threads, suite=ALL):
     if min(workers, threads) < 1:
         raise ValueError('workers and threads must be positive')
     out.mkdir()
@@ -232,14 +278,14 @@ def check(out, workers, threads):
         report['baseline'] = run_job(snapshot, out, 'cache', 600, threads)
         if report['baseline']['status'] == 'candidate':
             with ThreadPoolExecutor(workers) as pool:
-                jobs = pool.map(lambda name: trial(snapshot, out, name, threads), ALL)
+                jobs = pool.map(lambda name: trial(snapshot, out, name, threads), suite)
                 for row in jobs:
                     print(json.dumps(row), flush=True)
                     report['cases'].append(row)
         if tree_digest(snapshot) != report['tree']:
             raise ValueError('source snapshot changed during checks')
     (out / 'results.json').write_text(json.dumps(report, indent=2) + '\n')
-    return len(report['cases']) == len(ALL) and all(row['rejected'] for row in report['cases'])
+    return len(report['cases']) == len(suite) and all(row['rejected'] for row in report['cases'])
 
 
 if __name__ == '__main__':
@@ -247,5 +293,9 @@ if __name__ == '__main__':
     parser.add_argument('out', type=Path)
     parser.add_argument('--workers', type=int, default=1)
     parser.add_argument('--threads', type=int, default=4)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--physical-only', action='store_true')
+    group.add_argument('--resident-only', action='store_true')
     args = parser.parse_args()
-    raise SystemExit(int(not check(args.out, args.workers, args.threads)))
+    suite = LANES if args.resident_only else PHYSICAL if args.physical_only else ALL
+    raise SystemExit(int(not check(args.out, args.workers, args.threads, suite)))

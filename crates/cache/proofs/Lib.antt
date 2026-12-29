@@ -270,3 +270,15 @@ icache-icache_fetch_u32_vi-returns-clause-unnamed-9 known =
     let place : known.off.result ≡ known.args.paddr % 32 =
         grind only (known.off.is, bit_and-bit_not-two-pow-sub-one 5 2 known.icache_offset.result (omega), low, word_aligned) in
     grind (default_tactic, get_elem?-eq-get_or, align, place)
+
+pub dcache-dcache_read_u64_vi-returns-clause-unnamed-3 {𝓁} : needs.dcache-dcache_read_u64_vi-returns-clause-unnamed-3-goal {𝓁}
+dcache-dcache_read_u64_vi-returns-clause-unnamed-3 known =
+    λ fallback h0 h1 h2 h3 h4 h5 h6 h7.
+    let high = known.dcache_read_u32_vi.ensures.unnamed-3 fallback h0 h1 h2 h3 in
+    let low = known.dcache_read_u32_vi-2.ensures.unnamed-3 fallback
+        (grind only (default_tactic, high, h4, known.wrapping_add, known.wrapping_add-2))
+        (grind only (default_tactic, high, h5, known.wrapping_add, known.wrapping_add-2))
+        (grind only (default_tactic, high, h6, known.wrapping_add, known.wrapping_add-2))
+        (grind only (default_tactic, high, h7, known.wrapping_add, known.wrapping_add-2))
+    in
+    grind (default_tactic, high, low) steps 11500000

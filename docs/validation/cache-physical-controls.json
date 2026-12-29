@@ -1,0 +1,51 @@
+{
+  "tree": "84ea147346aab4aeafc36193769873e1c345fd0cf9471cb92a45f6538bc8d71c",
+  "cases": [
+    {
+      "name": "physical-read-u8",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-read-u16",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-read-u32",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-read-u64",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-write-u8",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-write-u16",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-write-u32",
+      "exit": 101,
+      "rejected": true
+    },
+    {
+      "name": "physical-write-u64",
+      "exit": 101,
+      "rejected": true
+    }
+  ],
+  "baseline": {
+    "crate": "cache",
+    "status": "candidate",
+    "exit": 0,
+    "diagnostics": []
+  }
+}

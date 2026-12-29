@@ -134,3 +134,65 @@ requires three repetitions per layout with layout, repeat (1 through
 are raw lowercase eight-digit hex aux/detail pairs from the two visits.
 Use `--grid-only` for the 16 calibration layouts. Score only validated
 captures with complete run manifests, nonce and sequence checks.
+
+## Controlling nonce effects in clock replays
+
+The emulator puts an eight-byte host nonce in the boot image. Running
+each model with an independent nonce can shift the observed DP or VI
+clock phase. [The paired comparison](../tools/external_suites/restore_pairs.py)
+checks the pinned image, samples one fresh nonce per image and runs
+the reference and candidate with that same input. It parses both
+protocols independently, then checks stdout byte for byte. This is
+an emulator comparison only. Physical runs still need separate
+nonces, manifests and strictly increasing sequence numbers.
+
+```sh
+p=tools/external_suites/restore_pairs.py
+python3 "$p" "$COLD" "$GATED_COLD" "$IMAGES"
+python3 "$p" "$WARM" "$GATED_WARM" "$IMAGES" --warm
+python3 "$p" "$SAMPLE_WARM" "$GATED_WARM" "$IMAGES" --warm --pipeline --fills "$FILLS"
+```
+
+The gated candidate at COP0 source SHA-256
+`b8f22c06abcbfeb6c08ceefb51e50a6118d61271f274c2ef6b4f23f6b213441a`
+matched the corresponding reference outputs in 122 of 122 comparisons.
+The default path covered 34 cold and 34 warm images against original.
+Warm pipeline covered 34 clock images and 20 Fill I DPC images against
+sample. Each total includes both observer profiles. There were zero
+unresolved output differences in this bounded software check.
+
+| Runner | SHA-256 |
+|---|---|
+| Original cold | `72b8fdc3207dc5895182123c7ab65bac1f4810bf22d2c82a948c5937a9663f64` |
+| Original warm | `6f7425296aaef5dd1e301375ae70b030bd6308f305fa3381ad67318f2273d8ed` |
+| Sample warm | `9826feff979e7f97f5df5aa7deb682aa855d8aa0e84570817975e8a1a32edd55` |
+| Gated cold | `cca4af71f0859bc693950196fd93dd1e19f0c3c811ffe9f99577113c3f2840f9` |
+| Gated warm | `e1273f560ec0ea9bc8b3e848ea6ea62b75b5458de9243247ae408180b290d512` |
+
+## Review of the warm runs
+
+The [66 prefill observations](validation/restore-filled-observations.csv)
+and [30 transfer observations](validation/restore-transfer-observations.csv)
+include per-image SHA-256 and repeat numbers. These are I_boot warm IPL3
+runs on one NTSC console with 8 MiB, no controller input and a horizon of
+92 ordered records within three seconds. The comparison assumes the
+observer and reset protocol described in [the capture report](count-restore-hardware.md).
+No cold observations enter these totals. All rows were reduced again
+from the recorded captures and compared byte for byte before publication.
+
+The [frozen prefill predictions](validation/restore-fill.csv) matched
+45/48 calibration and 18/18 held-out observations. All three unresolved
+rows are the first visit of `g10-first`. Count was 26, 27 and 25 against
+21. IP7 matched. This blocks a general line-fill timing claim.
+
+```sh
+python3 -B tools/external_suites/restore_fill.py score docs/validation/restore-filled-observations.csv
+```
+
+For [transfer predictions](validation/restore-transfer.csv), join by
+layout and ROM SHA-256. Compare the observed `before` with predicted
+`aux`, plus `cause`, `epc1`, `epc2` and `compare` exactly. The original
+matched 18/30, short 21/30, sample 30/30 and stall 30/30. Each of these
+four models missed all 30 complete record digests. Those observations
+cannot distinguish sample from stall on the selected fields. The
+production timing model is unchanged.

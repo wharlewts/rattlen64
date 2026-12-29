@@ -323,6 +323,17 @@ pub fn dcache_read_u16_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr
         ((j : ℕ) → j < 16 → get_elem? after.data j ≡ Some (get_or rdram.new (paddr / 16 * 16 + j) 0)) ×
         result ≡ bit_or (get_or after.data off 0 * 256) (get_or after.data (off + 1) 0)
     }
+    ensures {
+        (fallback : _) →
+        let idx = λ (j : ℕ). ((vaddr + j) % 4294967296 / 16) % 512 in
+        let lane = λ (j : ℕ). get_or cache.old.dcache (idx j) fallback in
+        let hit = λ (j : ℕ). idx j < length cache.old.dcache × get_elem? cache.old.dcache (idx j) ≡ Some (lane j) ×
+            (lane j).valid ≡ true × (lane j).tag ≡ (paddr + j) % 4294967296 / 4096 in
+        hit 0 → hit 1 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        let b = λ (j : ℕ). get_or (lane j).data ((paddr + j) % 16) 0 in
+        result ≡ bit_or (b 0 * 256) (b 1)
+    }
 {
     let b0 = dcache_read_u8_vi(cache, rdram, vaddr, paddr) as u16;
     let b1 = dcache_read_u8_vi(cache, rdram, vaddr.wrapping_add(1), paddr.wrapping_add(1)) as u16;
@@ -362,6 +373,17 @@ pub fn dcache_read_u32_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr
         let b0 = get_or after.data off 0 in let b1 = get_or after.data (off + 1) 0 in
         let b2 = get_or after.data (off + 2) 0 in let b3 = get_or after.data (off + 3) 0 in
         result ≡ bit_or (bit_or (bit_or (b0 * 16777216) (b1 * 65536)) (b2 * 256)) b3
+    }
+    ensures {
+        (fallback : _) →
+        let idx = λ (j : ℕ). ((vaddr + j) % 4294967296 / 16) % 512 in
+        let lane = λ (j : ℕ). get_or cache.old.dcache (idx j) fallback in
+        let hit = λ (j : ℕ). idx j < length cache.old.dcache × get_elem? cache.old.dcache (idx j) ≡ Some (lane j) ×
+            (lane j).valid ≡ true × (lane j).tag ≡ (paddr + j) % 4294967296 / 4096 in
+        hit 0 → hit 1 → hit 2 → hit 3 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        let b = λ (j : ℕ). get_or (lane j).data ((paddr + j) % 16) 0 in
+        result ≡ bit_or (bit_or (bit_or (b 0 * 16777216) (b 1 * 65536)) (b 2 * 256)) (b 3)
     }
 {
     let b0 = dcache_read_u8_vi(cache, rdram, vaddr, paddr) as u32;
@@ -411,6 +433,19 @@ pub fn dcache_read_u64_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr
         let b6 = get_or after.data (off + 6) 0 in let b7 = get_or after.data (off + 7) 0 in
         let hi = bit_or (bit_or (bit_or (b0 * 16777216) (b1 * 65536)) (b2 * 256)) b3 in
         let lo = bit_or (bit_or (bit_or (b4 * 16777216) (b5 * 65536)) (b6 * 256)) b7 in
+        result ≡ bit_or (hi * 4294967296) lo
+    }
+    ensures {
+        (fallback : _) →
+        let idx = λ (j : ℕ). ((vaddr + j) % 4294967296 / 16) % 512 in
+        let lane = λ (j : ℕ). get_or cache.old.dcache (idx j) fallback in
+        let hit = λ (j : ℕ). idx j < length cache.old.dcache × get_elem? cache.old.dcache (idx j) ≡ Some (lane j) ×
+            (lane j).valid ≡ true × (lane j).tag ≡ (paddr + j) % 4294967296 / 4096 in
+        hit 0 → hit 1 → hit 2 → hit 3 → hit 4 → hit 5 → hit 6 → hit 7 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        let b = λ (j : ℕ). get_or (lane j).data ((paddr + j) % 16) 0 in
+        let hi = bit_or (bit_or (bit_or (b 0 * 16777216) (b 1 * 65536)) (b 2 * 256)) (b 3) in
+        let lo = bit_or (bit_or (bit_or (b 4 * 16777216) (b 5 * 65536)) (b 6 * 256)) (b 7) in
         result ≡ bit_or (hi * 4294967296) lo
     }
 {
@@ -664,27 +699,369 @@ pub fn dcache_ensure_line(cache: &mut Cache, rdram: &mut [u8], paddr: u32)
 {
     dcache_ensure_line_vi(cache, rdram, paddr as u64, paddr);
 }
-pub fn dcache_read_u8(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u8 {
+pub fn dcache_read_u8(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u8
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        idx < length cache.old.dcache →
+        (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        result ≡ get_or line.data off 0
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        specs.eviction victim.valid victim.dirty victim.tag idx victim.data rdram.old rdram.new
+            cache.old.wb_count cache.new.wb_count cache.old.last_wb_valid cache.new.last_wb_valid
+            cache.old.last_wb_addr cache.new.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i) ×
+        let after = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some after × after.valid ≡ true × after.tag ≡ paddr / 4096 ×
+        after.dirty ≡ false × after.written_mask ≡ 0 ×
+        ((j : ℕ) → j < 16 → get_elem? after.data j ≡ Some (get_or rdram.new (paddr / 16 * 16 + j) 0)) ×
+        result ≡ get_or after.data off 0
+    }
+{
     dcache_read_u8_vi(cache, rdram, paddr as u64, paddr)
 }
-pub fn dcache_read_u16(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u16 {
+pub fn dcache_read_u16(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u16
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 2 ≤ 16 →
+        idx < length cache.old.dcache →
+        (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        result ≡ bit_or (get_or line.data off 0 * 256) (get_or line.data (off + 1) 0)
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 2 ≤ 16 →
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        specs.eviction victim.valid victim.dirty victim.tag idx victim.data rdram.old rdram.new
+            cache.old.wb_count cache.new.wb_count cache.old.last_wb_valid cache.new.last_wb_valid
+            cache.old.last_wb_addr cache.new.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i) ×
+        let after = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some after × after.valid ≡ true × after.tag ≡ paddr / 4096 ×
+        after.dirty ≡ false × after.written_mask ≡ 0 ×
+        ((j : ℕ) → j < 16 → get_elem? after.data j ≡ Some (get_or rdram.new (paddr / 16 * 16 + j) 0)) ×
+        result ≡ bit_or (get_or after.data off 0 * 256) (get_or after.data (off + 1) 0)
+    }
+    ensures {
+        (fallback : _) →
+        let idx = λ (j : ℕ). ((paddr + j) % 4294967296 / 16) % 512 in
+        let lane = λ (j : ℕ). get_or cache.old.dcache (idx j) fallback in
+        let hit = λ (j : ℕ). idx j < length cache.old.dcache × get_elem? cache.old.dcache (idx j) ≡ Some (lane j) ×
+            (lane j).valid ≡ true × (lane j).tag ≡ (paddr + j) % 4294967296 / 4096 in
+        hit 0 → hit 1 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        let b = λ (j : ℕ). get_or (lane j).data ((paddr + j) % 16) 0 in
+        result ≡ bit_or (b 0 * 256) (b 1)
+    }
+{
     dcache_read_u16_vi(cache, rdram, paddr as u64, paddr)
 }
-pub fn dcache_read_u32(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u32 {
+pub fn dcache_read_u32(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u32
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 →
+        idx < length cache.old.dcache →
+        (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        let b0 = get_or line.data off 0 in let b1 = get_or line.data (off + 1) 0 in
+        let b2 = get_or line.data (off + 2) 0 in let b3 = get_or line.data (off + 3) 0 in
+        result ≡ bit_or (bit_or (bit_or (b0 * 16777216) (b1 * 65536)) (b2 * 256)) b3
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 →
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        specs.eviction victim.valid victim.dirty victim.tag idx victim.data rdram.old rdram.new
+            cache.old.wb_count cache.new.wb_count cache.old.last_wb_valid cache.new.last_wb_valid
+            cache.old.last_wb_addr cache.new.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i) ×
+        let after = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some after × after.valid ≡ true × after.tag ≡ paddr / 4096 ×
+        after.dirty ≡ false × after.written_mask ≡ 0 ×
+        ((j : ℕ) → j < 16 → get_elem? after.data j ≡ Some (get_or rdram.new (paddr / 16 * 16 + j) 0)) ×
+        let b0 = get_or after.data off 0 in let b1 = get_or after.data (off + 1) 0 in
+        let b2 = get_or after.data (off + 2) 0 in let b3 = get_or after.data (off + 3) 0 in
+        result ≡ bit_or (bit_or (bit_or (b0 * 16777216) (b1 * 65536)) (b2 * 256)) b3
+    }
+    ensures {
+        (fallback : _) →
+        let idx = λ (j : ℕ). ((paddr + j) % 4294967296 / 16) % 512 in
+        let lane = λ (j : ℕ). get_or cache.old.dcache (idx j) fallback in
+        let hit = λ (j : ℕ). idx j < length cache.old.dcache × get_elem? cache.old.dcache (idx j) ≡ Some (lane j) ×
+            (lane j).valid ≡ true × (lane j).tag ≡ (paddr + j) % 4294967296 / 4096 in
+        hit 0 → hit 1 → hit 2 → hit 3 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        let b = λ (j : ℕ). get_or (lane j).data ((paddr + j) % 16) 0 in
+        result ≡ bit_or (bit_or (bit_or (b 0 * 16777216) (b 1 * 65536)) (b 2 * 256)) (b 3)
+    }
+{
     dcache_read_u32_vi(cache, rdram, paddr as u64, paddr)
 }
-pub fn dcache_read_u64(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u64 {
+pub fn dcache_read_u64(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u64
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 8 ≤ 16 →
+        idx < length cache.old.dcache →
+        (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        let b0 = get_or line.data off 0 in let b1 = get_or line.data (off + 1) 0 in
+        let b2 = get_or line.data (off + 2) 0 in let b3 = get_or line.data (off + 3) 0 in
+        let b4 = get_or line.data (off + 4) 0 in let b5 = get_or line.data (off + 5) 0 in
+        let b6 = get_or line.data (off + 6) 0 in let b7 = get_or line.data (off + 7) 0 in
+        let hi = bit_or (bit_or (bit_or (b0 * 16777216) (b1 * 65536)) (b2 * 256)) b3 in
+        let lo = bit_or (bit_or (bit_or (b4 * 16777216) (b5 * 65536)) (b6 * 256)) b7 in
+        result ≡ bit_or (hi * 4294967296) lo
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 8 ≤ 16 →
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        specs.eviction victim.valid victim.dirty victim.tag idx victim.data rdram.old rdram.new
+            cache.old.wb_count cache.new.wb_count cache.old.last_wb_valid cache.new.last_wb_valid
+            cache.old.last_wb_addr cache.new.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i) ×
+        let after = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some after × after.valid ≡ true × after.tag ≡ paddr / 4096 ×
+        after.dirty ≡ false × after.written_mask ≡ 0 ×
+        ((j : ℕ) → j < 16 → get_elem? after.data j ≡ Some (get_or rdram.new (paddr / 16 * 16 + j) 0)) ×
+        let b0 = get_or after.data off 0 in let b1 = get_or after.data (off + 1) 0 in
+        let b2 = get_or after.data (off + 2) 0 in let b3 = get_or after.data (off + 3) 0 in
+        let b4 = get_or after.data (off + 4) 0 in let b5 = get_or after.data (off + 5) 0 in
+        let b6 = get_or after.data (off + 6) 0 in let b7 = get_or after.data (off + 7) 0 in
+        let hi = bit_or (bit_or (bit_or (b0 * 16777216) (b1 * 65536)) (b2 * 256)) b3 in
+        let lo = bit_or (bit_or (bit_or (b4 * 16777216) (b5 * 65536)) (b6 * 256)) b7 in
+        result ≡ bit_or (hi * 4294967296) lo
+    }
+    ensures {
+        (fallback : _) →
+        let idx = λ (j : ℕ). ((paddr + j) % 4294967296 / 16) % 512 in
+        let lane = λ (j : ℕ). get_or cache.old.dcache (idx j) fallback in
+        let hit = λ (j : ℕ). idx j < length cache.old.dcache × get_elem? cache.old.dcache (idx j) ≡ Some (lane j) ×
+            (lane j).valid ≡ true × (lane j).tag ≡ (paddr + j) % 4294967296 / 4096 in
+        hit 0 → hit 1 → hit 2 → hit 3 → hit 4 → hit 5 → hit 6 → hit 7 →
+        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+        let b = λ (j : ℕ). get_or (lane j).data ((paddr + j) % 16) 0 in
+        let hi = bit_or (bit_or (bit_or (b 0 * 16777216) (b 1 * 65536)) (b 2 * 256)) (b 3) in
+        let lo = bit_or (bit_or (bit_or (b 4 * 16777216) (b 5 * 65536)) (b 6 * 256)) (b 7) in
+        result ≡ bit_or (hi * 4294967296) lo
+    }
+{
     dcache_read_u64_vi(cache, rdram, paddr as u64, paddr)
 }
-pub fn dcache_write_u8(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u8) {
+pub fn dcache_write_u8(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u8)
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        idx < length cache.old.dcache →
+        (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        let after = get_or cache.new.dcache idx line in
+        get_elem? cache.new.dcache idx ≡ Some after ×
+        after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true ×
+        after.data ≡ set line.data off val ×
+        after.written_mask ≡ bit_or line.written_mask ((2 ^ off) % 65536) ×
+        cache.new.icache ≡ cache.old.icache ×
+        cache.new.wb_count ≡ cache.old.wb_count × cache.new.fill_count ≡ cache.old.fill_count ×
+        cache.new.inval_count ≡ cache.old.inval_count × cache.new.last_wb_valid ≡ cache.old.last_wb_valid ×
+        cache.new.last_wb_addr ≡ cache.old.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache × rdram.new ≡ rdram.old ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i)
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        specs.eviction victim.valid victim.dirty victim.tag idx victim.data rdram.old rdram.new
+            cache.old.wb_count cache.new.wb_count cache.old.last_wb_valid cache.new.last_wb_valid
+            cache.old.last_wb_addr cache.new.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i) ×
+        let after = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some after × after.valid ≡ true × after.tag ≡ paddr / 4096 ×
+        after.dirty ≡ true ×
+        specs.refill paddr off 1 rdram.new after.data ×
+        get_elem? after.data off ≡ Some val ×
+        after.written_mask ≡ bit_or 0 ((2 ^ off) % 65536)
+    }
+{
     dcache_write_u8_vi(cache, rdram, paddr as u64, paddr, val);
 }
-pub fn dcache_write_u16(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u16) {
+pub fn dcache_write_u16(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u16)
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 2 ≤ 16 →
+        idx < length cache.old.dcache →
+        (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        let after = get_or cache.new.dcache idx line in
+        get_elem? cache.new.dcache idx ≡ Some after ×
+        after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true ×
+        after.data ≡ set (set line.data off ((val / 256) % 256)) (off + 1) (val % 256) ×
+        after.written_mask ≡ bit_or (bit_or line.written_mask ((2 ^ off) % 65536)) ((2 ^ (off + 1)) % 65536) ×
+        cache.new.icache ≡ cache.old.icache ×
+        cache.new.wb_count ≡ cache.old.wb_count × cache.new.fill_count ≡ cache.old.fill_count ×
+        cache.new.inval_count ≡ cache.old.inval_count × cache.new.last_wb_valid ≡ cache.old.last_wb_valid ×
+        cache.new.last_wb_addr ≡ cache.old.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache × rdram.new ≡ rdram.old ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i)
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 2 ≤ 16 →
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        specs.eviction victim.valid victim.dirty victim.tag idx victim.data rdram.old rdram.new
+            cache.old.wb_count cache.new.wb_count cache.old.last_wb_valid cache.new.last_wb_valid
+            cache.old.last_wb_addr cache.new.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i) ×
+        let after = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some after × after.valid ≡ true × after.tag ≡ paddr / 4096 ×
+        after.dirty ≡ true ×
+        specs.refill paddr off 2 rdram.new after.data ×
+        get_elem? after.data off ≡ Some ((val / 256) % 256) ×
+        get_elem? after.data (off + 1) ≡ Some (val % 256) ×
+        after.written_mask ≡ bit_or (bit_or 0 ((2 ^ off) % 65536)) ((2 ^ (off + 1)) % 65536)
+    }
+{
     dcache_write_u16_vi(cache, rdram, paddr as u64, paddr, val);
 }
-pub fn dcache_write_u32(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u32) {
+pub fn dcache_write_u32(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u32)
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 →
+        idx < length cache.old.dcache →
+        (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        let after = get_or cache.new.dcache idx line in
+        get_elem? cache.new.dcache idx ≡ Some after ×
+        after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true ×
+        let d2 = set (set line.data off ((val / 16777216) % 256)) (off + 1) ((val / 65536) % 256) in
+        let m2 = bit_or (bit_or line.written_mask ((2 ^ off) % 65536)) ((2 ^ (off + 1)) % 65536) in
+        after.data ≡ set (set d2 (off + 2) ((val / 256) % 256)) (off + 3) (val % 256) ×
+        after.written_mask ≡ bit_or (bit_or m2 ((2 ^ (off + 2)) % 65536)) ((2 ^ (off + 3)) % 65536) ×
+        cache.new.icache ≡ cache.old.icache ×
+        cache.new.wb_count ≡ cache.old.wb_count × cache.new.fill_count ≡ cache.old.fill_count ×
+        cache.new.inval_count ≡ cache.old.inval_count × cache.new.last_wb_valid ≡ cache.old.last_wb_valid ×
+        cache.new.last_wb_addr ≡ cache.old.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache × rdram.new ≡ rdram.old ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i)
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 →
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        specs.eviction victim.valid victim.dirty victim.tag idx victim.data rdram.old rdram.new
+            cache.old.wb_count cache.new.wb_count cache.old.last_wb_valid cache.new.last_wb_valid
+            cache.old.last_wb_addr cache.new.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i) ×
+        let after = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some after × after.valid ≡ true × after.tag ≡ paddr / 4096 ×
+        after.dirty ≡ true ×
+        specs.refill paddr off 4 rdram.new after.data ×
+        get_elem? after.data off ≡ Some ((val / 16777216) % 256) ×
+        get_elem? after.data (off + 1) ≡ Some ((val / 65536) % 256) ×
+        get_elem? after.data (off + 2) ≡ Some ((val / 256) % 256) ×
+        get_elem? after.data (off + 3) ≡ Some (val % 256) ×
+        let m2 = bit_or (bit_or 0 ((2 ^ off) % 65536)) ((2 ^ (off + 1)) % 65536) in
+        after.written_mask ≡ bit_or (bit_or m2 ((2 ^ (off + 2)) % 65536)) ((2 ^ (off + 3)) % 65536)
+    }
+{
     dcache_write_u32_vi(cache, rdram, paddr as u64, paddr, val);
 }
-pub fn dcache_write_u64(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u64) {
+pub fn dcache_write_u64(cache: &mut Cache, rdram: &mut [u8], paddr: u32, val: u64)
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 8 ≤ 16 →
+        idx < length cache.old.dcache →
+        (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        let after = get_or cache.new.dcache idx line in
+        get_elem? cache.new.dcache idx ≡ Some after ×
+        after.valid ≡ true × after.tag ≡ line.tag × after.dirty ≡ true ×
+        let d2 = set (set line.data off ((val / 72057594037927936) % 256)) (off + 1) ((val / 281474976710656) % 256) in
+        let m2 = bit_or (bit_or line.written_mask ((2 ^ off) % 65536)) ((2 ^ (off + 1)) % 65536) in
+        let d4 = set (set d2 (off + 2) ((val / 1099511627776) % 256)) (off + 3) ((val / 4294967296) % 256) in
+        let m4 = bit_or (bit_or m2 ((2 ^ (off + 2)) % 65536)) ((2 ^ (off + 3)) % 65536) in
+        let d6 = set (set d4 (off + 4) ((val / 16777216) % 256)) (off + 5) ((val / 65536) % 256) in
+        let m6 = bit_or (bit_or m4 ((2 ^ (off + 4)) % 65536)) ((2 ^ (off + 5)) % 65536) in
+        after.data ≡ set (set d6 (off + 6) ((val / 256) % 256)) (off + 7) (val % 256) ×
+        after.written_mask ≡ bit_or (bit_or m6 ((2 ^ (off + 6)) % 65536)) ((2 ^ (off + 7)) % 65536) ×
+        cache.new.icache ≡ cache.old.icache ×
+        cache.new.wb_count ≡ cache.old.wb_count × cache.new.fill_count ≡ cache.old.fill_count ×
+        cache.new.inval_count ≡ cache.old.inval_count × cache.new.last_wb_valid ≡ cache.old.last_wb_valid ×
+        cache.new.last_wb_addr ≡ cache.old.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache × rdram.new ≡ rdram.old ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i)
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 8 ≤ 16 →
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        specs.eviction victim.valid victim.dirty victim.tag idx victim.data rdram.old rdram.new
+            cache.old.wb_count cache.new.wb_count cache.old.last_wb_valid cache.new.last_wb_valid
+            cache.old.last_wb_addr cache.new.last_wb_addr ×
+        length cache.new.dcache ≡ length cache.old.dcache ×
+        ((i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i) ×
+        let after = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some after × after.valid ≡ true × after.tag ≡ paddr / 4096 ×
+        after.dirty ≡ true ×
+        specs.refill paddr off 8 rdram.new after.data ×
+        get_elem? after.data off ≡ Some ((val / 72057594037927936) % 256) ×
+        get_elem? after.data (off + 1) ≡ Some ((val / 281474976710656) % 256) ×
+        get_elem? after.data (off + 2) ≡ Some ((val / 1099511627776) % 256) ×
+        get_elem? after.data (off + 3) ≡ Some ((val / 4294967296) % 256) ×
+        get_elem? after.data (off + 4) ≡ Some ((val / 16777216) % 256) ×
+        get_elem? after.data (off + 5) ≡ Some ((val / 65536) % 256) ×
+        get_elem? after.data (off + 6) ≡ Some ((val / 256) % 256) ×
+        get_elem? after.data (off + 7) ≡ Some (val % 256) ×
+        let m2 = bit_or (bit_or 0 ((2 ^ off) % 65536)) ((2 ^ (off + 1)) % 65536) in
+        let m4 = bit_or (bit_or m2 ((2 ^ (off + 2)) % 65536)) ((2 ^ (off + 3)) % 65536) in
+        let m6 = bit_or (bit_or m4 ((2 ^ (off + 4)) % 65536)) ((2 ^ (off + 5)) % 65536) in
+        after.written_mask ≡ bit_or (bit_or m6 ((2 ^ (off + 6)) % 65536)) ((2 ^ (off + 7)) % 65536)
+    }
+{
     dcache_write_u64_vi(cache, rdram, paddr as u64, paddr, val);
 }

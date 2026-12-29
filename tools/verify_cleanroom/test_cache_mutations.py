@@ -55,6 +55,9 @@ class CacheMutationTests(unittest.TestCase):
             'vi-returns ...', 'vi-returns-clause-unnamed-2 ...')
         self.assertTrue(cm.rejected(cm.ROOT, 'dirty-read-half', 101, dirty_only))
         self.assertFalse(cm.rejected(cm.ROOT, 'read-half', 101, dirty_only))
+        self.assertFalse(cm.rejected(cm.ROOT, 'read-half', 101, auto))
+        auto = auto.replace('pub dcache-', '    goal returns-clause-unnamed-3, line 200 : ...\npub dcache-')
+        self.assertFalse(cm.rejected(cm.ROOT, 'cross-read-u16', 101, auto))
         for name, text in [('write-dirty', explicit), ('read-half', auto)]:
             self.assertTrue(cm.rejected(cm.ROOT, name, 101, text))
             for code in (None, 0, 1, 124):
@@ -89,6 +92,20 @@ class CacheMutationTests(unittest.TestCase):
         self.assertFalse(cm.rejected(cm.ROOT, 'repeat-length', 101, failure))
         self.assertFalse(cm.rejected(cm.ROOT, 'repeat-consume', 101, failure.replace('mode.new', 'mode.old')))
 
+    def test_resident_read_refusal(self):
+        proof = (cm.ROOT / 'cache/proofs/Lib.antt').read_text().splitlines()
+        start = proof.index('dcache-dcache_read_u64_vi-returns-clause-unnamed-3 known =')
+        n = next(i + 1 for i in range(start, len(proof)) if proof[i].startswith('    grind '))
+        failure = (f'error: list a lemma — `grind` found no proof.\n   --> proofs/Lib.antt:{n}:5\n'
+                   f'{n} | {proof[n-1]}\nthe goal fails, where it asks for\n'
+                   '`known.if-dcache_offset-eq15.value ≡ bit_or (bit_or (bit_or (bit_or (get_or (get_or ...`\n'
+                   'error: the theorem of `rattlen64_cache` failed, so nothing is proved\n')
+        self.assertTrue(cm.rejected(cm.ROOT, 'cross-read-u64', 101, failure))
+        self.assertFalse(cm.rejected(cm.ROOT, 'read-double', 101, failure))
+        for bad in (failure.replace('eq15', 'eq14'), failure.replace('get_or', 'set'),
+                    failure.replace('Lib.antt', 'other.antt'), failure + 'error: unrelated'):
+            self.assertFalse(cm.rejected(cm.ROOT, 'cross-read-u64', 101, bad))
+
     def test_baseline_required(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.object(cm, 'run_job', return_value={'status': 'failed'}) as proof:
@@ -109,9 +126,13 @@ class CacheMutationTests(unittest.TestCase):
             misses = {None: 'ok 13158',
                       **{k: v[0] + ' dirty=false' for k, v in cm.HITS.items()},
                       **{k: v[0] + ' dirty=true' for k, v in cm.DIRTY.items()}}
+            physical = {None: 'ok 512', **{k: v[0] + ' offset=0 misses=0' for k, v in cm.PHYSICAL.items()}}
+            physical.update({k: v[0] + ' offset=15 misses=0' for k, v in cm.CROSS.items()})
+            resident = {None: 'ok 576', **{k: v[0] + ' offset=15' for k, v in cm.CROSS.items()}}
             helpers = {None: 'ok 2048', **{k: None for k in cm.MISSES}}
             for fixture, cases in [('cache_witness.rs', hits), ('cache_access_witness.rs', misses),
-                                   ('cache_miss_witness.rs', helpers)]:
+                                   ('cache_miss_witness.rs', helpers), ('cache_physical_witness.rs', physical),
+                                   ('cache_resident_witness.rs', resident)]:
                 (out / 'lib.rs').write_text(src + Path(__file__).with_name(fixture).read_text())
                 for name, expected in cases.items():
                     with self.subTest(fixture=fixture, name=name):

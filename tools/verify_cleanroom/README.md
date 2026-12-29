@@ -164,6 +164,61 @@ a hit, invalid and clean victims, a threshold address, truncated memory
 and a dirty line at the end of a repeat block. All 33 controls were resolved
 on the access report's tree.
 
+## Identity-indexed D-cache controls
+
+The eight physical-address wrappers pass the same address for indexing and
+tag lookup. Their contracts cover hits and misses at an in-range index
+when all accessed bytes fit in one line. MI Repeat preparation in the
+console caller is separate. Run only these eight controls with
+
+```sh
+python3 -B tools/verify_cleanroom/cache_mutations.py /tmp/cache-physical --physical-only --workers 2 --threads 4
+```
+
+The [physical report](../../docs/validation/cache-physical-controls.json)
+records a fresh baseline and eight rejections, zero unresolved on that
+source digest. Each fault flips address bit 4 for virtual indexing only
+and must fail both the hit and miss goals of the intended wrapper.
+These are compiler proof checks. Release evidence requires core replay.
+
+The host fixture runs one read or write per case in I_synthetic, with
+no ROM (SHA-256 inapplicable), no controller, k = 0 CPU steps, no hardware
+or timing assumptions and no added axioms. Its 512 cases combine four
+widths, 16 offsets at base 0x1ff0, two operations and four combinations
+of dirty hits and dirty victims at indices 511 and 0. It checks both
+line contents, byte masks, writeback order, memory and cache metadata.
+The physical report's 88 spanning cases were bounded tests on that tree. Each injected
+fault must also change the expected operation and width in the host test.
+
+## Resident reads spanning D-cache lines
+
+The 16-, 32- and 64-bit reads now have a third clause in both interfaces.
+Every lane must select an in-range valid line with the required tag in the
+original cache. The byte offset, index and tag are computed separately
+for each lane, including address wrap. The result is big-endian and the
+entire cache and RDRAM are unchanged. There is no assumption that virtual
+and physical offsets agree. The lookup fallback is immaterial because
+each lane requires a successful lookup. This claim excludes misses and
+does not establish spanning writes, CPU alignment behavior or MI preparation.
+
+```sh
+python3 -B tools/verify_cleanroom/cache_mutations.py /tmp/cache-resident --resident-only --workers 2 --threads 4
+```
+
+The [resident report](../../docs/validation/cache-resident-controls.json)
+covers a fresh baseline and 12 rejections, zero unresolved on its source
+digest. Three byte-order faults and three shifted wrapper indices must
+break all three clauses. Three dirty-eviction faults must break only the
+miss clause. Three faults that zero the return value at physical offset
+15 must break only the new clause. Full kernel replay remains separate.
+
+The virtual-index host witness adds 576 one-read cases in I_synthetic.
+It combines three widths, 16 common offsets, four virtual and three
+physical line bases, including 32- and 64-bit address rollover. Each
+offset-15 fault must first diverge there in both host interfaces. There
+is no ROM (SHA-256 inapplicable), no controller, k = 0 CPU steps, no
+timing or hardware assumptions and no added axioms.
+
 ## Dependency coverage
 
 Run the same Maraca 0.1.17 inventory with a local binary. The script
