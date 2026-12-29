@@ -278,3 +278,23 @@ class TestBusy(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuardedCapture(unittest.TestCase):
+    def test_stopped_on_address_readback(self):
+        import json
+        from pathlib import Path
+        archive = Path(__file__).resolve().parents[2] / "docs/validation/hourly-busy.json"
+        record = json.loads(archive.read_bytes())
+        self.assertTrue(record["mailbox_consumed"])
+        self.assertEqual(record["unique_nonces"], 2)
+        self.assertEqual(record["marker"]["status"], [0] * 12)
+        trial = record["trial"]
+        self.assertEqual(trial["rom_sha256"], busy.IMAGE_SHA256)
+        for k, v in busy.diagnose(trial["words"]).items():
+            self.assertEqual(trial[k], v)
+        self.assertFalse(trial["valid"])
+        self.assertEqual((trial["stage"], trial["unresolved"]), (18, 17))
+        self.assertEqual(trial["words"][14], busy.ADDR + 56)
+        self.assertEqual(trial["words"][17:29], [0xdeadbeef] * 12)
+        self.assertEqual(trial["words"][29:], [0, 0, 0])

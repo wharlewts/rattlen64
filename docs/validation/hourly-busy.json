@@ -1,0 +1,229 @@
+{
+ "unique_nonces": 2,
+ "mailbox_consumed": true,
+ "marker": {
+  "entry": [
+   2577536,
+   2577536
+  ],
+  "entry_status": 0,
+  "changes": [],
+  "controls": [
+   2560064,
+   2601600
+  ],
+  "final": [
+   2577536,
+   2577536
+  ],
+  "observed_marker": 2577536,
+  "prior": null,
+  "outcome": "unprimed",
+  "timeout_at": null,
+  "status": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "words": [
+   1397312817,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   2560064,
+   0,
+   0,
+   2601600,
+   0,
+   0,
+   0,
+   0,
+   2577536,
+   0,
+   0,
+   2577536,
+   0,
+   0
+  ],
+  "rom_sha256": "0ea78bb3bd9c2c34fca6f10bee9b2b455120555389592c293a84a5f28ee42c83",
+  "diff_sha256": "3cd0e0e6a3b3f22c43529719089a7e53ff93428b3d249753765232fb72c12ce2",
+  "commit": "e8d65f507f0efbf2c8fc591611327fbed5394c0d",
+  "frames": "720x480",
+  "domain": "I_boot:ipl3_warm_8mb"
+ },
+ "trial": {
+  "profile": "next_busy-silent",
+  "domain": "I_boot:ipl3_warm_8mb",
+  "controllers": "none",
+  "rom_sha256": "3a2062110a41391f9f294eebe5dcd68ee3794834177afb72d215dfc815883a1a",
+  "commit": "e8d65f507f0efbf2c8fc591611327fbed5394c0d",
+  "diff_sha256": "3cd0e0e6a3b3f22c43529719089a7e53ff93428b3d249753765232fb72c12ce2",
+  "frames": "720x480",
+  "stage": 18,
+  "words": [
+   18,
+   0,
+   0,
+   0,
+   0,
+   2818304,
+   1,
+   0,
+   1,
+   4096,
+   2,
+   4951,
+   9320,
+   0,
+   2818360,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   3735928559,
+   0,
+   0,
+   0
+  ],
+  "cleanup": true,
+  "control": false,
+  "issued": false,
+  "reissue_observed": null,
+  "valid": false,
+  "differences": [
+   {
+    "id": 2820,
+    "index": 0,
+    "predicted": 1112888113,
+    "observed": 18
+   },
+   {
+    "id": 2821,
+    "index": 9,
+    "predicted": 2818304,
+    "observed": 2818360
+   },
+   {
+    "id": 2821,
+    "index": 10,
+    "predicted": 0,
+    "observed": 3735928559
+   },
+   {
+    "id": 2821,
+    "index": 11,
+    "predicted": 0,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 0,
+    "predicted": 2818304,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 1,
+    "predicted": 1,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 2,
+    "predicted": 1,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 3,
+    "predicted": 9,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 4,
+    "predicted": 4104,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 5,
+    "predicted": 2,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 6,
+    "predicted": 4951,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 7,
+    "predicted": 9320,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 8,
+    "predicted": 0,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 9,
+    "predicted": 2818304,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 10,
+    "predicted": 8,
+    "observed": 3735928559
+   },
+   {
+    "id": 2822,
+    "index": 11,
+    "predicted": 0,
+    "observed": 3735928559
+   },
+   {
+    "id": 2823,
+    "index": 1,
+    "predicted": 8,
+    "observed": 0
+   }
+  ],
+  "unresolved": 17
+ }
+}

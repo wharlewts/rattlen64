@@ -1,0 +1,128 @@
+//! Candidate-only regressions for tandem 8075b8c. I_synthetic, no ROM,
+//! no controllers, 4 MiB NTSC, at most 64 steps per instance, no axioms.
+//! Four UNPINNED model consistency hypotheses, no silicon claims.
+//! Instruction encodings: https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const DATA: u64 = 0xFFFF_FFFF_A000_2000;
+const TEST: u64 = 0x1234_5678_2345_6789;
+const SEED: u64 = 0x0102_0304_0506_0708;
+
+// KSEG1 instruction stream avoids incidental I-cache stalls. Seed a
+// long-idle bus so no pacing deadline overlaps reset initialization.
+fn setup() -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.pipeline_timing = true;
+    p.count_step = 0;
+    p.status_init = 0x6410_00E0; // CU2 on, IE off
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    n.cycles = 100;
+    n.rdram_timing.tick_562 = 600;
+    n.cpu.gpr[1] = DATA;
+    n.cpu.gpr[2] = 0x1122_3344;
+    n.bus.write_u64(0x2000, TEST);
+    n
+}
+
+fn mixed_fifo() -> bool {
+    let mut n = setup();
+    n.cpu.gpr[3] = 0xFFFF_FFFF_A430_0000;
+    n.cpu.gpr[4] = 2;
+    for i in 0u32..4 {
+        n.bus.write_u32(0x1000u32.wrapping_add(i << 2), 0xAC22_0000 | (i << 2)); // sw v0,i*4(at)
+    }
+    n.bus.write_u32(0x1010, 0xAC64_000C); // sw a0,MI_INTR_MASK(v1)
+    for _i in 0u32..4 { n.step(); }
+    let before = n.write_buf.last_accept_562;
+    let idle = n.write_buf.len == 0 && n.bus.read_u32(0x200C) == 0x1122_3344;
+    n.step();
+    let after = n.write_buf.last_accept_562;
+    println!("FIFO before={} after={} queued={} cycles={}", before, after, n.write_buf.len, n.cycles);
+    idle && n.write_buf.len == 1 && after >= before && n.cop0.cause & 0x7C == 0
+}
+
+fn failed_conditional(op: u32) -> bool {
+    let mut n = setup();
+    n.cpu.ll_bit = false;
+    n.cop2_bus = SEED;
+    let mut failed = true;
+    for i in 0u32..6 {
+        n.bus.write_u32(0x1000u32.wrapping_add(i << 2), op);
+        n.cpu.gpr[2] = 0x1122_3344;
+        n.step();
+        if n.cpu.gpr[2] != 0 { failed = false; }
+    }
+    let intact = failed && n.bus.read_u64(0x2000) == TEST && n.cop0.cause & 0x7C == 0;
+    println!("SC op={} memory={} cycles={} accept={} wr={} bus_preserved={}",
+             op, intact, n.cycles, n.write_buf.last_accept_562, n.write_buf.last_rdram_wr_562,
+             n.cop2_bus == SEED);
+    intact && n.cycles == 106 && n.write_buf.last_accept_562 == 0
+        && n.write_buf.last_rdram_wr_562 == 0 && n.cop2_bus == SEED
+}
+
+fn load_then_read_bus(addr: u64, word: u32) -> u64 {
+    let mut n = setup();
+    n.cpu.gpr[1] = addr;
+    n.bus.write_u32(0x1000, word);
+    n.bus.write_u32(0x1004, 0x482C_0000); // dmfc2 t4,$0
+    n.step();
+    n.step();
+    if n.cop0.cause & 0x7C != 0 || n.cpu.gpr[0] != 0 { return 0; }
+    n.cpu.gpr[12]
+}
+
+fn zero_load(addr: u64, op: u32, expected: u64) -> bool {
+    let discarded = load_then_read_bus(addr, op);
+    let retained = load_then_read_bus(addr, op | 0x0009_0000);
+    println!("ZERO op={} base={} zero={} t1={} expected={}", op, addr, discarded, retained, expected);
+    discarded == expected && retained == expected
+}
+
+// Both paths have the same elapsed time. VI reaches line 2 five PClocks
+// after issue, earlier than the posted clear. Only the second opcode varies.
+// https://n64brew.dev/wiki/Video_Interface
+fn vi_clear(second: u32) -> bool {
+    let mut n = setup();
+    n.vi.v_sync = 525;
+    n.vi.v_intr = 2;
+    n.vi.half_line = 1;
+    n.vi.tick_562_accum = 17_845;
+    n.vi.vi_irq = true;
+    n.bus.mi.intr = 8;
+    n.bus.mi.mask = 8;
+    n.cpu.gpr[1] = 0xFFFF_FFFF_A440_0000;
+    n.bus.write_u32(0x1000, 0xAC20_0010); // sw zero,VI_CURRENT(at)
+    n.bus.write_u32(0x1004, second);
+    n.step();
+    let armed = n.write_buf.len == 1 && n.write_buf.due_562[0] > 630;
+    for _i in 0u32..63 {
+        if n.cycles < 164 { n.step(); }
+    }
+    let context = armed && n.cycles == 164 && n.vi_intr_count == 1
+        && n.vi.v_current == 2 && n.write_buf.len == 0 && n.cop0.cause & 0x7C == 0;
+    println!("VI second={} context={} clocks={} edges={} mi={} ip2={}",
+             second, context, n.cycles, n.vi_intr_count, n.bus.mi.intr & 8, n.cop0.cause & 0x400);
+    context && !n.vi.vi_irq && n.bus.mi.intr & 8 == 0 && n.cop0.cause & 0x400 == 0
+}
+
+fn main() {
+    let fifo = mixed_fifo();
+    let sc = failed_conditional(0xE022_0000);
+    let scd = failed_conditional(0xF022_0000);
+    let uc_lw = zero_load(DATA, 0x8C20_0000, 0x1234_5678_0000_0000);
+    let uc_ld = zero_load(DATA, 0xDC20_0000, TEST);
+    let c_lw = zero_load(0xFFFF_FFFF_8000_2000, 0x8C20_0000, TEST);
+    let c_ld = zero_load(0xFFFF_FFFF_8000_2000, 0xDC20_0000, TEST);
+    let nop = vi_clear(0);
+    let read = vi_clear(0x8C22_0010); // lw v0,VI_CURRENT(at)
+    println!("TANDEM fifo={} sc={} scd={} uc_lw={} uc_ld={} c_lw={} c_ld={} nop={} read={}",
+             fifo, sc, scd, uc_lw, uc_ld, c_lw, c_ld, nop, read);
+    if fifo && sc && scd && uc_lw && uc_ld && c_lw && c_ld && nop && read {
+        println!("TANDEM_CHECKS ALL 9/9 PASSED");
+    } else {
+        println!("TANDEM_CHECKS FAILED");
+    }
+}

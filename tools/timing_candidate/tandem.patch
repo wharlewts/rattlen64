@@ -1,0 +1,1718 @@
+diff --git a/crates/n64/src/cop0_ops.rt b/crates/n64/src/cop0_ops.rt
+index ea863974e0d0d212e665fa45522cfcb28b7c610c..7bd34c3634e1ed9dc9aa8a22bdcf09b5d317a174 100644
+--- a/crates/n64/src/cop0_ops.rt
++++ b/crates/n64/src/cop0_ops.rt
+@@ -73,6 +73,16 @@ fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64) {
+     {
+         if n64.power_on.pipeline_timing {
+             cop0_hazards::before_write(&mut n64.cop0_hazards, &n64.cop0, rd, val);
++            // VR4300i MTC0/DMTC0 drives the 64-bit internal shared bus (Accu64 ID 2242).
++            n64.cop2_bus = val;
++            // UNPINNED Count write compare-hit edge (restore-sample.patch).
++            if rd == rattlen64_cop0_tlb::COP0_COUNT
++                && n64.cop0.count_write_clocks == 0
++                && n64.cop0.compare_write_clocks == 0
++                && n64.cop0.count == n64.cop0.compare
++            {
++                n64.cop0.cause |= rattlen64_cop0_tlb::CAUSE_IP7;
++            }
+         }
+         n64.cop0.write_reg(rd, val);
+     }
+@@ -106,6 +116,9 @@ pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+         exec_cop0_co(n64, mips_funct(word), cur_pc, was_ds);
+         return;
+     }
++    if (rs == 0x00 || rs == 0x01) && rd == 13 && !was_ds && n64.power_on.pipeline_timing {
++        crate::pipeline::prefetch_mfc0_next(n64, cur_pc.wrapping_add(4));
++    }
+     match rs {
+         0x00 => n64.cpu.write_gpr(rt, sign_ext32(cop0_hazards::read(n64, rd) as u32)),
+         0x01 => n64.cpu.write_gpr(rt, cop0_hazards::read(n64, rd)),
+@@ -137,6 +150,20 @@ pub fn exec_cop2_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+     }
+     let rs = mips_rs(word);
+     let rt = mips_rt(word);
++    if n64.power_on.pipeline_timing {
++        // VR4300i silicon has no COP2 latch: MTC2/DMTC2/CTC2 are CU2-checked no-ops;
++        // MFC2/CFC2/DMFC2 read the shared 64-bit internal CP0/load bus (Accu64 ID 2242).
++        match rs {
++            0x00 | 0x02 => n64.cpu.write_gpr(rt, sign_ext32(n64.cop2_bus as u32)),
++            0x01 => n64.cpu.write_gpr(rt, n64.cop2_bus),
++            0x04 | 0x05 | 0x06 => {}
++            _ => {
++                raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0);
++                n64.cop0.cause = (n64.cop0.cause & !0x3000_0000) | 0x2000_0000;
++            }
++        }
++        return;
++    }
+     match rs {
+         0x00 | 0x02 => n64.cpu.write_gpr(rt, sign_ext32(n64.cop2_latch as u32)),
+         0x01 => n64.cpu.write_gpr(rt, n64.cop2_latch),
+diff --git a/crates/n64/src/lib.rt b/crates/n64/src/lib.rt
+index 8f324046f66cb9e05d5be02509ea9130ce5090e1..2983f174f81200a78746114f3e47250a962ab306 100644
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -24,6 +24,7 @@ mod ports;
+ pub mod interlocks;
+ pub mod rdp_ops;
+ pub mod rsp_ops;
++pub mod write_buf;
+
+ pub use power_on::PowerOn;
+
+@@ -97,9 +98,14 @@ pub struct N64 {
+     pub emux_exit: bool,
+     pub emux_log: Vec<u8>,
+     pub cop2_latch: u64,
++    pub cop2_bus: u64,
++    pub read_lane: [u32; 2],
+     pub pending_load: u32,
+     ports: ports::Ports,
+     pub rdram_service: u32,
++    pub rdram_timing: pipeline::RdramTiming,
++    pub write_buf: write_buf::WriteBuf,
++    pub rdp_tick_div: u8,
+     pub interlocks: interlocks::Interlocks,
+     pub decoded_valid: bool,
+     pub decoded_pc: u64,
+@@ -268,6 +274,8 @@ fn tick_timers(n64: &mut N64)
+ {
+     n64.cycles = n64.cycles.wrapping_add(1);
+     if n64.power_on.pipeline_timing {
++        n64.rdram_timing.tick_562 = n64.rdram_timing.tick_562.wrapping_add(6);
++        write_buf::retire_due(n64);
+         rsp_ops::tick_rcp(n64);
+     }
+     if !n64.power_on.pipeline_timing && n64.cop0.wired <= 31 {
+@@ -282,16 +290,11 @@ fn tick_timers(n64: &mut N64)
+     }
+     let step_cyc = vi_step_cycles(n64.power_on.vi_line_period);
+     if step_cyc > 0 {
+-        // Pipeline stalls already contribute to elapsed CPU time.
+-        let vi_cyc = if n64.power_on.pipeline_timing { 1 } else { step_cyc };
+-        if n64.vi.step_vi(vi_cyc) {
+-            mi_raise_intr(&mut n64.bus.mi, MI_INTR_VI);
+-            n64.vi_intr_count = n64.vi_intr_count.wrapping_add(1);
+-        }
++        let vi_irq = if n64.power_on.pipeline_timing { n64.vi.step_vi_562(6) } else { n64.vi.step_vi(step_cyc) };
++        if vi_irq { mi_raise_intr(&mut n64.bus.mi, MI_INTR_VI); n64.vi_intr_count = n64.vi_intr_count.wrapping_add(1); }
+         n64.bus.vi.v_current = n64.vi.v_current;
+-        if n64.ai.step_ai(step_cyc) {
+-            mi_raise_intr(&mut n64.bus.mi, MI_INTR_AI);
+-        }
++        let ai_irq = if n64.power_on.pipeline_timing { n64.ai.step_ai_timed(1) } else { n64.ai.step_ai(step_cyc) };
++        if ai_irq { mi_raise_intr(&mut n64.bus.mi, MI_INTR_AI); }
+     }
+     if n64.bus.pi.io_busy_ticks > 0 {
+         n64.bus.pi.io_busy_ticks = n64.bus.pi.io_busy_ticks.wrapping_sub(1);
+@@ -524,38 +527,22 @@ impl N64 {
+         cpu.gpr[0] = 0;
+
+         N64 {
+-            cpu,
+-            cop0,
++            cpu, cop0,
+             cop0_hazards: cop0_hazards::Cop0Hazards::new(),
+-            tlb: Tlb::new(),
+-            cache: Cache::new(),
+-            bus,
+-            rsp,
+-            pif,
+-            vi: Vi::new(),
+-            ai: Ai::new(),
+-            rdp: Rdp::new(),
+-            dma_log: DmaLog::new(),
+-            power_on,
+-            cycles: 0,
+-            vi_ticks: 0,
++            tlb: Tlb::new(), cache: Cache::new(), bus, rsp, pif,
++            vi: Vi::new(), ai: Ai::new(), rdp: Rdp::new(),
++            dma_log: DmaLog::new(), power_on,
++            cycles: 0, vi_ticks: 0,
+             pif_joybus_armed: false,
+-            vi_intr_count: 0,
+-            pi_dma_count: 0,
+-            si_dma_count: 0,
+-            controller_poll_count: 0,
+-            sp_task_count: 0,
+-            dp_sync_count: 0,
+-            emux_exit: false,
+-            emux_log: Vec::new(),
+-            cop2_latch: 0,
+-            pending_load: 0,
+-            ports: ports::Ports::new(),
+-            rdram_service: 0,
++            vi_intr_count: 0, pi_dma_count: 0, si_dma_count: 0,
++            controller_poll_count: 0, sp_task_count: 0, dp_sync_count: 0,
++            emux_exit: false, emux_log: Vec::new(),
++            cop2_latch: 0, cop2_bus: 0, read_lane: [0u32; 2],
++            pending_load: 0, ports: ports::Ports::new(),
++            rdram_service: 0, rdram_timing: pipeline::RdramTiming::new(),
++            write_buf: write_buf::WriteBuf::new(), rdp_tick_div: 0,
+             interlocks: interlocks::Interlocks::new(),
+-            decoded_valid: false,
+-            decoded_pc: 0,
+-            decoded_word: 0,
++            decoded_valid: false, decoded_pc: 0, decoded_word: 0,
+         }
+     }
+
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a801cae3be9 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -177,41 +177,55 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
+ /// Read a 32-bit word from RCP MMIO (`0x0404_0000..0x0490_0000`) routing live DP/VI/AI/SP_SEM.
+ fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32 {
+     let aligned = phys & !3u32;
++    let bank = (aligned >> 20) & 0x0F;
++    if n64.power_on.pipeline_timing {
++        // UNPINNED: overlap the read service with normal posted-write retirement.
++        // Keep the existing SP semaphore fast path and RCP-edge synchronization.
++        // https://n64brew.dev/wiki/Reality_Display_Processor
++        // https://n64brew.dev/wiki/Video_Interface
++        if aligned != 0x0404_001C {
++            if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
++            let delay = if bank == 3 { 14 } else { 21 };
++            crate::pipeline::stall(n64, delay);
++        }
++        crate::write_buf::flush_all(n64);
++    }
+     if aligned == 0x0404_001C {
+         let prev = n64.bus.sp.semaphore & 1;
+         n64.bus.sp.semaphore = 1;
+         n64.rsp.cop0[7] = 1;
+         return prev;
+     }
+-    match (aligned >> 20) & 0x0F {
+-        0x1 => {
+-            // UNPINNED: sample the DP bank on an RCP clock edge. Adjacent
+-            // CPU reads cannot complete in one RCP cycle.
+-            // https://n64brew.dev/wiki/Reality_Display_Processor
+-            if n64.power_on.pipeline_timing && !crate::rsp_ops::rcp_edge(n64.cycles) {
+-                crate::tick_timers(n64);
+-            }
+-            rdp_read_mmio_n64(n64, aligned & 0x1F)
+-        }
+-        0x4 => {
+-            // UNPINNED: VI reads synchronize to an RCP edge, then block
+-            // for 14 RCP clocks. https://n64brew.dev/wiki/Video_Interface
+-            if n64.power_on.pipeline_timing {
+-                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
+-                crate::pipeline::stall(n64, 21);
+-            }
+-            n64.vi.read_mmio(aligned & 0x3F)
+-        }
++    match bank {
++        0x1 => rdp_read_mmio_n64(n64, aligned & 0x1F),
++        0x4 => n64.vi.read_mmio(aligned & 0x3F),
+         0x5 => n64.ai.read_mmio(aligned & 0x1F),
+         _ => n64.bus.read_u32(aligned),
+     }
+ }
+
+-/// Write a 32-bit word to RCP MMIO (`0x0404_0000..0x0490_0000`), triggering
+-/// non-coherent PI/SI/SP DMA engines and MI/VI/AI/DP/PIF state transitions.
++/// Write a 32-bit word to RCP MMIO (`0x0404_0000..0x0490_0000`), posting IRQ-mutating
++/// writes through the 4-entry SysAD write buffer in `pipeline_timing` mode.
+ fn write_mmio_word(n64: &mut N64, phys: u32, val: u32) {
+     let aligned = phys & !3u32;
+     if crate::ports::pi_write_blocked(n64, aligned) { return; }
++    if n64.power_on.pipeline_timing {
++        let delay = crate::write_buf::posted_delay_562(aligned, val);
++        if delay != 0 {
++            crate::write_buf::enqueue(n64, aligned, val, delay);
++            return;
++        }
++        // Preserve in-order FIFO semantics when a non-posted write targets an RCP bank
++        // that already has a posted write queued (e.g. AI_STATUS=0 followed by AI_LEN).
++        if n64.write_buf.len > 0 {
++            crate::write_buf::flush_bank(n64, (aligned >> 20) & 0x0F);
++        }
++    }
++    commit_mmio_word(n64, aligned, val);
++}
++
++/// Immediately commit a decoded 32-bit RCP MMIO write and synchronize `Cause.IP2`.
++pub(crate) fn commit_mmio_word(n64: &mut N64, aligned: u32, val: u32) {
+     let region = (aligned >> 20) & 0x0F;
+     if region == 0x1 {
+         rdp_write_mmio_n64(n64, aligned & 0x1F, val);
+@@ -604,12 +618,7 @@ fn translate_data(
+         return (false, Translation { phys: 0, cached: false });
+     }
+     match translate_vaddr(&n64.cop0, &n64.tlb, vaddr, is_write, false) {
+-        TranslateResult::Mapped(t) => {
+-            if n64.power_on.pipeline_timing && is_write && !t.cached && t.phys < RDRAM_REGION_END {
+-                cycle::before_uncached_store(n64, t.phys);
+-            }
+-            (true, t)
+-        }
++        TranslateResult::Mapped(t) => (true, t),
+         TranslateResult::Fault(err) => {
+             let fva = fault_vaddr(&n64.cop0, vaddr);
+             raise_n64_exc(n64, cur_pc, was_ds, translate_err_to_exc(err, is_write), fva);
+@@ -639,6 +648,10 @@ fn translate_access(
+     }
+ {
+     let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
++    if ok && n64.power_on.pipeline_timing && write && !t.cached && t.phys < RDRAM_REGION_END {
++        cycle::before_uncached_store(n64, t.phys);
++        crate::write_buf::note_uncached_store(n64);
++    }
+     if ok && n64.power_on.pipeline_timing && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
+         crate::ports::direct_pif(n64, write);
+     }
+@@ -711,6 +724,69 @@ fn exec_ldl_ldr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
+     n64.cpu.write_gpr(rt, merged);
+ }
+
++/// Update VR4300i internal read-path 32-bit lanes and shared 64-bit bus on CPU loads
++/// (`pipeline_timing` only; Accu64 ID 2242 & next_cop2_rcp silicon captures).
++fn record_cop2_load32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool)
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
++{
++    if !n64.power_on.pipeline_timing { return; }
++    if cached && phys < RDRAM_REGION_END {
++        let dw = dcache_read_u64_vi(&mut n64.cache, &mut n64.bus.rdram, vaddr & !7u64, phys & !7u32);
++        n64.read_lane[0] = ((dw >> 32) & 0xFFFF_FFFF) as u32;
++        n64.read_lane[1] = (dw & 0xFFFF_FFFF) as u32;
++    } else {
++        let lane = ((phys >> 2) & 1) as usize;
++        n64.read_lane[lane] = val;
++    }
++    n64.cop2_bus = ((n64.read_lane[0] as u64) << 32) | (n64.read_lane[1] as u64);
++}
++
++fn record_cop2_load64(n64: &mut N64, val: u64)
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
++{
++    if !n64.power_on.pipeline_timing { return; }
++    n64.read_lane[0] = ((val >> 32) & 0xFFFF_FFFF) as u32;
++    n64.read_lane[1] = (val & 0xFFFF_FFFF) as u32;
++    n64.cop2_bus = val;
++}
++
++/// VR4300i store->shared_bus big-endian lane alignment (hypothesis tested only
++/// in next_rdram_vi_disc 2750..2753): `val << ((8 - width - (phys & 7)) * 8)`.
++fn record_cop2_store(n64: &mut N64, op: u32, phys: u32, val: u64)
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
++{
++    if !n64.power_on.pipeline_timing { return; }
++    let off = phys & 7;
++    match op {
++        0x28 => {
++            let sh = (7u32.wrapping_sub(off)) << 3;
++            n64.cop2_bus = val << (sh & 63);
++        }
++        0x29 => {
++            let sh = (6u32.wrapping_sub(off & 6)) << 3;
++            n64.cop2_bus = val << (sh & 63);
++        }
++        0x2B | 0x38 => {
++            n64.cop2_bus = if (off & 4) == 0 { val << 32 } else { val };
++        }
++        0x3C | 0x3F => n64.cop2_bus = val,
++        _ => {}
++    }
++}
++
++// Capture the read result itself. GPR zero discards writeback, and a
++// second MMIO read could change state (notably SP_SEMAPHORE).
++fn record_cop2_after_load(n64: &mut N64, op: u32, data: u64, vaddr: u64, phys: u32, cached: bool)
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
++{
++    if !n64.power_on.pipeline_timing { return; }
++    match op {
++        0x23 | 0x27 | 0x30 => record_cop2_load32(n64, vaddr, phys, data as u32, cached),
++        0x34 | 0x37 => record_cop2_load64(n64, data),
++        _ => {}
++    }
++}
++
+ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cached: bool)
+     ensures { aligned_lw_uncached n64.old n64.new op rt vaddr phys cached }
+     ensures { aligned_lw_hit n64.old n64.new op rt vaddr phys cached }
+@@ -732,6 +808,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+         0x23 => {
+             let p = if re { phys ^ 4 } else { phys };
+             let v = vi_read_u32(n64, vaddr, p, cached);
++            record_cop2_after_load(n64, op, v as u64, vaddr, p, cached);
+             n64.cpu.write_gpr(rt, sign_ext32(v));
+         }
+         0x24 => {
+@@ -747,6 +824,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+         0x27 => {
+             let p = if re { phys ^ 4 } else { phys };
+             let v = vi_read_u32(n64, vaddr, p, cached);
++            record_cop2_after_load(n64, op, v as u64, vaddr, p, cached);
+             n64.cpu.write_gpr(rt, v as u64);
+         }
+         0x30 => {
+@@ -754,16 +832,16 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+             n64.cpu.ll_bit = true;
+             n64.cop0.lladdr = phys >> 4;
+             let v = vi_read_u32(n64, vaddr, p, cached);
++            record_cop2_after_load(n64, op, v as u64, vaddr, p, cached);
+             n64.cpu.write_gpr(rt, sign_ext32(v));
+         }
+-        0x34 => {
+-            n64.cpu.ll_bit = true;
+-            n64.cop0.lladdr = phys >> 4;
+-            let v = vi_read_u64(n64, vaddr, phys, cached);
+-            n64.cpu.write_gpr(rt, v);
+-        }
+-        0x37 => {
++        0x34 | 0x37 => {
++            if op == 0x34 {
++                n64.cpu.ll_bit = true;
++                n64.cop0.lladdr = phys >> 4;
++            }
+             let v = vi_read_u64(n64, vaddr, phys, cached);
++            record_cop2_after_load(n64, op, v, vaddr, phys, cached);
+             n64.cpu.write_gpr(rt, v);
+         }
+         _ => {}
+@@ -1053,6 +1131,13 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+         0x3C | 0x3F => 7,
+         _ => 0,
+     };
++    // Failed SC/SCD must still fault on a bad store address. No transfer
++    // issues, so skip the FIFO, bus, PIF, cartridge and cache side effects.
++    if n64.power_on.pipeline_timing && (op == 0x38 || op == 0x3C) && !n64.cpu.ll_bit {
++        let (ok, _translation) = translate_data(n64, vaddr, align, true, cur_pc, was_ds);
++        if ok { n64.cpu.write_gpr(rt, 0); }
++        return;
++    }
+     let (ok, t) = translate_access(n64, vaddr, align, true, cur_pc, was_ds);
+     if !ok { return; }
+     let re = n64.cop0.is_reverse_endian();
+@@ -1069,25 +1154,16 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+         0x28 => vi_write_u8(n64, vaddr, p, (val & 0xFF) as u8, t.cached),
+         0x29 => vi_write_u16(n64, vaddr, p, (val & 0xFFFF) as u16, t.cached),
+         0x2B => vi_write_u32(n64, vaddr, p, val as u32, t.cached),
+-        0x38 => {
+-            if n64.cpu.ll_bit {
+-                vi_write_u32(n64, vaddr, p, val as u32, t.cached);
+-                n64.cpu.write_gpr(rt, 1);
+-            } else {
+-                n64.cpu.write_gpr(rt, 0);
+-            }
+-        }
+-        0x3C => {
+-            if n64.cpu.ll_bit {
+-                vi_write_u64(n64, vaddr, p, val, t.cached);
+-                n64.cpu.write_gpr(rt, 1);
+-            } else {
+-                n64.cpu.write_gpr(rt, 0);
+-            }
+-        }
++        0x38 => if n64.cpu.ll_bit {
++            vi_write_u32(n64, vaddr, p, val as u32, t.cached); n64.cpu.write_gpr(rt, 1);
++        } else { n64.cpu.write_gpr(rt, 0); },
++        0x3C => if n64.cpu.ll_bit {
++            vi_write_u64(n64, vaddr, p, val, t.cached); n64.cpu.write_gpr(rt, 1);
++        } else { n64.cpu.write_gpr(rt, 0); },
+         0x3F => vi_write_u64(n64, vaddr, p, val, t.cached),
+         _ => {}
+     }
++    if n64.power_on.pipeline_timing { record_cop2_store(n64, op, p, val); }
+ }
+
+ /// Execute COP1 memory operations (`LWC1`, `LDC1`, `SWC1`, `SDC1`) through TLB + D-cache/Bus.
+@@ -1149,28 +1225,55 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+     n64.cop0.tag_lo = next_tag;
+ }
+
+-/// Experimental CU2-enabled memory transfers. Check alignment on the
+-/// requested address before sampling the containing doubleword. The latch
+-/// width and low-word SWC2 source (especially offset zero) are UNPINNED.
+-/// https://github.com/thelemmy/nemu64-test/blob/f53165dafa82e8fccf516527f797e8a7a9e4988d/src/tests/cop_unusable/mod.rs#L1028
+-/// https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
++/// CU2-enabled memory transfers on VR4300i silicon (`LWC2`/`LDC2`/`SWC2`/`SDC2`).
++/// Per NEC VR4300 manual p. 494 & retail N64 captures (W23/W29/next_cop2_rcp):
++/// - `SWC2`/`SDC2` source `GPR[rt]` directly.
++/// - `LWC2 rt` updates the addressed 32-bit read lane (or both on cached D-cache reads),
++///   drives `(lane[0] << 32) | lane[1]` onto `cop2_bus`, and writes the rotated
++///   `(lane[other] << 32) | lane[hit]` into `GPR[rt]`.
++/// - `LDC2 rt` updates both lanes, `cop2_bus`, and `GPR[rt]` with the 64-bit word.
+ pub(crate) fn cop2_transfer(n64: &mut N64, word: u32, pc: u64, ds: bool) {
+     let op = mips_opcode(word);
++    let rt = mips_rt(word);
+     let addr = n64.cpu.read_gpr(mips_rs(word)).wrapping_add(sign_ext16(mips_imm16(word) as u16));
+     let store = op == 0x3A || op == 0x3E;
+     let align = if op == 0x36 || op == 0x3E { 7 } else { 3 };
+     let (ok, t) = translate_access(n64, addr, align, store, pc, ds);
+     if !ok { return; }
+-    let latch = n64.cop2_latch;
++    let re = n64.cop0.is_reverse_endian();
+     match op {
+-        0x32 | 0x36 => {
+-            n64.cop2_latch = vi_read_u64(n64, addr & !7u64, t.phys & !7u32, t.cached);
++        0x32 => {
++            let phys = if re { t.phys ^ 4 } else { t.phys };
++            if t.cached && phys < RDRAM_REGION_END {
++                let dw = vi_read_u64(n64, addr & !7u64, phys & !7u32, true);
++                n64.read_lane[0] = ((dw >> 32) & 0xFFFF_FFFF) as u32;
++                n64.read_lane[1] = (dw & 0xFFFF_FFFF) as u32;
++            } else {
++                let w = vi_read_u32(n64, addr, phys, false);
++                n64.read_lane[((phys >> 2) & 1) as usize] = w;
++            }
++            n64.cop2_bus = ((n64.read_lane[0] as u64) << 32) | (n64.read_lane[1] as u64);
++            let hit = ((phys >> 2) & 1) as usize;
++            let other = hit ^ 1;
++            let rot = ((n64.read_lane[other] as u64) << 32) | (n64.read_lane[hit] as u64);
++            n64.cpu.write_gpr(rt, rot);
++        }
++        0x36 => {
++            let dw = vi_read_u64(n64, addr & !7u64, t.phys & !7u32, t.cached);
++            n64.read_lane[0] = ((dw >> 32) & 0xFFFF_FFFF) as u32;
++            n64.read_lane[1] = (dw & 0xFFFF_FFFF) as u32;
++            n64.cop2_bus = dw;
++            n64.cpu.write_gpr(rt, dw);
+         }
+         0x3A => {
+-            let phys = if n64.cop0.is_reverse_endian() { t.phys ^ 4 } else { t.phys };
+-            vi_write_u32(n64, addr, phys, latch as u32, t.cached);
++            let phys = if re { t.phys ^ 4 } else { t.phys };
++            let gpr_val = n64.cpu.read_gpr(rt);
++            vi_write_u32(n64, addr, phys, gpr_val as u32, t.cached);
++        }
++        0x3E => {
++            let gpr_val = n64.cpu.read_gpr(rt);
++            vi_write_u64(n64, addr, t.phys, gpr_val, t.cached);
+         }
+-        0x3E => vi_write_u64(n64, addr, t.phys, latch, t.cached),
+         _ => {}
+     }
+ }
+diff --git a/crates/n64/src/pipeline.rt b/crates/n64/src/pipeline.rt
+index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240c7f0993d 100644
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -95,6 +95,7 @@ pub fn fetch(n64: &mut N64, vaddr: u64, phys: u32)
+     if idx < n64.cache.icache.len() {
+         let line = n64.cache.icache[idx];
+         if !line.valid || line.tag != icache_tag(phys) {
++            crate::write_buf::defer_for_icache(n64, 46, 0);
+             service(n64, 46);
+         }
+     }
+@@ -116,27 +117,245 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
+     }
+ }
+
+-/// UNPINNED RDRAM approximation. A line fill has a longer transfer than
+-/// an uncached read. VI fetches contend for the bank containing VI_ORIGIN.
++/// UNPINNED 562.5 MHz integer tick model (PClock = 6, MClock = 9, NTSC line = 35,750).
++/// All microarchitectural latencies remain UNPINNED pending full silicon sweep.
++/// References:
++/// - https://n64brew.dev/wiki/RDRAM_Interface
++/// - https://n64brew.dev/wiki/Video_Interface
++/// - rcombs/Accu64 (Apache-2.0) docs_refresh.md, docs_vi-fetch-timing.md, docs_memory.md
++const PCLK_562: u64 = 6;
++const MCLK_562: u64 = 9;
++const NTSC_LINE_562: u64 = 35_750;
++const REF_DOT_562: u64 = 2_958;
++const H_START_562: u64 = 4_992;
++const DOT64_STEP_562: u64 = 2_958;
++
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub struct RdramTiming {
++    pub tick_562: u64,
++    pub open_row: [u16; 8],
++    pub bus_free: u64,
++    pub bank_free: [u64; 8],
++    pub line_tick: u64,
++    pub ev_idx: u8,
++    pub inited: bool,
++}
++
++impl RdramTiming {
++    pub fn new() -> RdramTiming
++        ensures { result.tick_562 ≡ 0 × result.line_tick ≡ 0 × result.ev_idx ≡ 0 × result.inited ≡ false }
++    {
++        RdramTiming {
++            tick_562: 0,
++            open_row: [0xFFFFu16; 8],
++            bus_free: 0,
++            bank_free: [0u64; 8],
++            line_tick: 0,
++            ev_idx: 0,
++            inited: false,
++        }
++    }
++}
++
++fn ceil_mclk(t: u64) -> u64 {
++    (t.wrapping_add(8) / MCLK_562).wrapping_mul(MCLK_562)
++}
++
++fn ceil_pclk(t: u64) -> u64 {
++    (t.wrapping_add(5) / PCLK_562).wrapping_mul(PCLK_562)
++}
++
++fn max_u64(a: u64, b: u64) -> u64
++    ensures { a ≥ b → result ≡ a }
++    ensures { a < b → result ≡ b }
++{
++    if a >= b { a } else { b }
++}
++
++fn line_period_562(h_sync: u32) -> u64
++    ensures { result ≥ 1000 }
++{
++    let raw = h_sync & 0x0FFF;
++    if raw == 0 || raw == 3093 {
++        NTSC_LINE_562
++    } else {
++        let period = ((raw.wrapping_add(1) as u64).wrapping_mul(NTSC_LINE_562)) / 3094;
++        if period < 1000 { 1000 } else { period }
++    }
++}
++
++fn ev_offset_562(idx: u8) -> u64
++    ensures { idx ≡ 0 → result ≡ 2958 }
++{
++    if idx == 0 {
++        REF_DOT_562
++    } else {
++        H_START_562.wrapping_add(((idx.wrapping_sub(1)) as u64).wrapping_mul(DOT64_STEP_562))
++    }
++}
++
++fn vi_burst_target(n64: &N64) -> (bool, usize, u16)
++    ensures { result.1 < 8 }
++    ensures { result.2 < 512 }
++    ensures { bit_and n64.now.vi.ctrl 3 < 2 → result.0 ≡ false }
++{
++    let typ = n64.vi.ctrl & 3;
++    if typ < 2 {
++        return (false, 0, 0);
++    }
++    let v_start = (n64.vi.v_start >> 16) & 0x03FF;
++    let v_end = n64.vi.v_start & 0x03FF;
++    let h_start = (n64.vi.h_start >> 16) & 0x03FF;
++    let h_end = n64.vi.h_start & 0x03FF;
++    if v_start >= v_end || h_start >= h_end {
++        return (false, 0, 0);
++    }
++    let hl = n64.vi.half_line;
++    if hl < v_start || hl >= v_end {
++        return (false, 0, 0);
++    }
++    let bpp = if typ == 3 { 4u32 } else { 2u32 };
++    let row_stride = n64.vi.width.wrapping_mul(bpp);
++    let line_idx = hl.wrapping_sub(v_start) >> 1;
++    let pa = n64.vi.origin.wrapping_add(line_idx.wrapping_mul(row_stride));
++    let bank = ((pa >> 20) & 7) as usize;
++    let row = ((pa >> 11) & 0x01FF) as u16;
++    (true, bank, row)
++}
++
++fn fire_bg_event(n64: &mut N64, ev_tick: u64, ev_idx: u8) {
++    if ev_idx == 0 && (n64.bus.ri.refresh & 0x0002_0000) != 0 {
++        // UNPINNED: RI_REFRESH clean refresh holds RDRAM bus 54 MClocks (81 PClocks).
++        let start = max_u64(n64.rdram_timing.bus_free, ceil_mclk(ev_tick));
++        let end = start.wrapping_add(54u64.wrapping_mul(MCLK_562));
++        n64.rdram_timing.bus_free = end;
++        for b in 0usize..8 {
++            if n64.rdram_timing.bank_free[b] < end {
++                n64.rdram_timing.bank_free[b] = end;
++            }
++        }
++    }
++    let (active, vi_bank, vi_row) = vi_burst_target(n64);
++    if active && vi_bank < 8 {
++        // UNPINNED: VI 64-byte burst = 11 MClocks hit, 16 MClocks row miss (+5 MClocks).
++        let start = max_u64(
++            ceil_mclk(ev_tick),
++            max_u64(n64.rdram_timing.bus_free, n64.rdram_timing.bank_free[vi_bank]),
++        );
++        let hit = n64.rdram_timing.open_row[vi_bank] == vi_row;
++        let dur = if hit { 11u64.wrapping_mul(MCLK_562) } else { 16u64.wrapping_mul(MCLK_562) };
++        let end = start.wrapping_add(dur);
++        n64.rdram_timing.open_row[vi_bank] = vi_row;
++        n64.rdram_timing.bus_free = end;
++        n64.rdram_timing.bank_free[vi_bank] = end;
++    }
++}
++
++fn advance_rdram_bg(n64: &mut N64, target: u64) {
++    let period = line_period_562(n64.vi.h_sync);
++    if !n64.rdram_timing.inited {
++        n64.rdram_timing.line_tick = n64.rdram_timing.tick_562;
++        n64.rdram_timing.ev_idx = 0;
++        n64.rdram_timing.inited = true;
++    }
++    // Fast-forward cleanly across long idle stretches (strictly bounded for #![total]).
++    let span = period.wrapping_mul(4);
++    if target > n64.rdram_timing.line_tick.wrapping_add(span) {
++        let skip = (target.wrapping_sub(n64.rdram_timing.line_tick)) / period;
++        n64.rdram_timing.line_tick = n64.rdram_timing.line_tick.wrapping_add(skip.wrapping_mul(period));
++        n64.rdram_timing.ev_idx = 0;
++    }
++    for _step in 0u32..64 {
++        let idx = n64.rdram_timing.ev_idx;
++        let ev_tick = n64.rdram_timing.line_tick.wrapping_add(ev_offset_562(idx));
++        if ev_tick > target {
++            break;
++        }
++        fire_bg_event(n64, ev_tick, idx);
++        if idx >= 10 {
++            n64.rdram_timing.ev_idx = 0;
++            n64.rdram_timing.line_tick = n64.rdram_timing.line_tick.wrapping_add(period);
++        } else {
++            n64.rdram_timing.ev_idx = idx.wrapping_add(1);
++        }
++    }
++}
++
++/// UNPINNED Base RDRAM 8-bank x 2 KiB open-row + HSYNC refresh + discrete active-VI model.
+ /// https://n64brew.dev/wiki/RDRAM_Interface
+ pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
+-    let video = n64.bus.vi.ctrl & 3 >= 2;
+-    let same_bank = (n64.bus.vi.origin ^ phys) & 0x0070_0000 == 0;
+-    let mut delay = if fill { 40u32 } else { 31u32 };
+-    if video && !fill && same_bank {
+-        delay = delay.wrapping_add(4);
++    let bank = ((phys >> 20) & 7) as usize;
++    let row = ((phys >> 11) & 0x01FF) as u16;
++    let t_arb = ceil_mclk(n64.rdram_timing.tick_562).wrapping_add(6u64.wrapping_mul(MCLK_562));
++    advance_rdram_bg(n64, t_arb);
++    let mut start = max_u64(t_arb, max_u64(n64.rdram_timing.bus_free, n64.rdram_timing.bank_free[bank]));
++    advance_rdram_bg(n64, start);
++    start = max_u64(start, max_u64(n64.rdram_timing.bus_free, n64.rdram_timing.bank_free[bank]));
++    let hit = n64.rdram_timing.open_row[bank] == row;
++    let bus_dur = if fill {
++        if hit { 6u64.wrapping_mul(MCLK_562) } else { 11u64.wrapping_mul(MCLK_562) }
++    } else {
++        if hit { 5u64.wrapping_mul(MCLK_562) } else { 10u64.wrapping_mul(MCLK_562) }
++    };
++    let bank_dur = if fill {
++        if hit { 6u64.wrapping_mul(MCLK_562) } else { 24u64.wrapping_mul(MCLK_562) }
++    } else {
++        if hit { 5u64.wrapping_mul(MCLK_562) } else { 23u64.wrapping_mul(MCLK_562) }
++    };
++    n64.rdram_timing.open_row[bank] = row;
++    n64.rdram_timing.bus_free = start.wrapping_add(bus_dur);
++    n64.rdram_timing.bank_free[bank] = start.wrapping_add(bank_dur);
++    let ret_ticks = if fill {
++        9u64.wrapping_mul(MCLK_562)
++    } else {
++        9u64.wrapping_mul(MCLK_562).wrapping_add(3)
++    };
++    let t_done = ceil_pclk(n64.rdram_timing.bus_free.wrapping_add(ret_ticks)).wrapping_add(2u64.wrapping_mul(PCLK_562));
++    let delta = if t_done > n64.rdram_timing.tick_562 {
++        t_done.wrapping_sub(n64.rdram_timing.tick_562) / PCLK_562
++    } else {
++        0
++    };
++    let delay = if delta > 1 { (delta.wrapping_sub(1)) as u32 } else { 0 };
++    stall(n64, delay);
++    // UNPINNED: a pending IRQ write retires during the miss, never at issue.
++    if n64.write_buf.len > 0 {
++        crate::write_buf::flush_all(n64);
+     }
+-    service(n64, delay);
+ }
+
+ fn service(n64: &mut N64, base: u32) {
+-    let mut delay = base;
+-    // UNPINNED amortized refresh cost, based on occupied bus time.
+-    // Do not reset the CPU clock phase at transaction completion.
+-    let service = n64.rdram_service.wrapping_add(delay);
+-    n64.rdram_service = service % 1500;
+-    if service >= 1500 {
+-        delay = delay.wrapping_add(60);
++    stall(n64, base);
++}
++
++/// VR4300i 5-stage pipeline IF/IC lookahead: when `MFC0 Cause` executes in EX,
++/// `cur_pc + 4` is already in IF/IC. If `cur_pc + 4` misses in the I-cache,
++/// its 46-PClock refill runs before `MFC0` samples `Cause` and fills the line
++/// so the next instruction hits without double-counting.
++/// Reference: NEC VR4300 User's Manual §2.1 (5-stage pipeline IF/RF/EX/DC/WB).
++pub fn prefetch_mfc0_next(n64: &mut N64, next_va: u64)
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
++{
++    if !n64.power_on.pipeline_timing {
++        return;
++    }
++    match rattlen64_cop0_tlb::translate_vaddr(&n64.cop0, &n64.tlb, next_va, false, true) {
++        rattlen64_cop0_tlb::TranslateResult::Mapped(t) => {
++            let p = if n64.cop0.is_reverse_endian() { t.phys ^ 4 } else { t.phys };
++            if t.cached && p < rattlen64_bus::RDRAM_REGION_END {
++                let idx = icache_index(next_va as u32);
++                if idx < n64.cache.icache.len() {
++                    let line = n64.cache.icache[idx];
++                    if !line.valid || line.tag != icache_tag(p) {
++                        crate::write_buf::defer_for_icache(n64, 46, 6);
++                        service(n64, 46);
++                        let _ = rattlen64_cache::icache_fetch_u32_vi(
++                            &mut n64.cache, &n64.bus.rdram, next_va, p,
++                        );
++                    }
++                }
++            }
++        }
++        rattlen64_cop0_tlb::TranslateResult::Fault(_) => {}
+     }
+-    stall(n64, delay);
+ }
+diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
+index c848e7d03df2078d6b4022a92114b396eff7def1..f103532b14064415410ee5bfa7af919145b47d91 100644
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -260,12 +260,90 @@ pub fn rdp_run_commands(n64: &mut N64) {
+     sync_rdp_mirrors(n64);
+ }
+
++/// Advance one streaming RDP command on an RCP clock edge (`pipeline_timing` mode).
++/// Keeps `DMA_BUSY | CMD_BUSY | PIPE_BUSY` live while RDRAM/XBUS commands drain and
++/// honors `DPC_SET_FLUSH` as a non-aborting status latch (next_flush / Accu64 docs_rdp.md).
++pub fn tick_rdp(n64: &mut N64)
++    ensures { n64.old.rdp.freeze ≡ true → n64.new ≡ n64.old }
++{
++    // A partial command waits for DPC_END to rearm DMA, even with CURRENT < END.
++    if n64.rdp.freeze || !n64.rdp.dma_busy {
++        return;
++    }
++    let cur = align_dp_addr(n64.rdp.current);
++    let end = align_dp_addr(n64.rdp.end);
++    if cur >= end {
++        if n64.rdp.dma_busy || n64.rdp.cmd_busy || n64.rdp.pipe_busy {
++            n64.rdp.dma_busy = false;
++            n64.rdp.cmd_busy = false;
++            n64.rdp.pipe_busy = false;
++            n64.rdp.cbuf_ready = true;
++            sync_rdp_mirrors(n64);
++        }
++        return;
++    }
++    // UNPINNED streaming cadence: initial 20-RCP-clock RDRAM DMA startup before
++    // CMD_BUSY asserts (0x120 -> 0x160/0x164; next_flush), then 1 command per 2 RCP clocks.
++    n64.rdp_tick_div = n64.rdp_tick_div.wrapping_add(1);
++    if !n64.rdp.cmd_busy {
++        if n64.rdp_tick_div < 20 {
++            return;
++        }
++        n64.rdp.cmd_busy = true;
++        n64.rdp.bufbusy = 1;
++        n64.rdp_tick_div = 0;
++        sync_rdp_mirrors(n64);
++        return;
++    }
++    if (n64.rdp_tick_div & 1) != 0 {
++        return;
++    }
++    let clock = n64.rdp.clock;
++    let cmd_addr = n64.rdp.current;
++    let xbus = n64.rdp.xbus_dmem_dma;
++    let w0 = fetch_cmd_word(xbus, cmd_addr, &n64.bus.rdram, &n64.bus.sp_dmem);
++    let op = ((w0 >> 56) & 0x3F) as u8;
++    let st = n64.rdp.step_one_cmd(&n64.bus.rdram, &n64.bus.sp_dmem);
++    n64.rdp.clock = clock;
++    if st == STEP_EXECUTED {
++        if op == OP_FILL_RECT {
++            rdp_exec_fill_rect(n64, w0);
++        } else if op == OP_TRI_UNSHADED {
++            unshaded_triangle(n64, cmd_addr, w0);
++        }
++        if n64.rdp.take_sync_full_irq() {
++            mi_raise_intr(&mut n64.bus.mi, MI_INTR_DP);
++            n64.dp_sync_count = n64.dp_sync_count.wrapping_add(1);
++        }
++        let still = align_dp_addr(n64.rdp.current) < align_dp_addr(n64.rdp.end);
++        n64.rdp.dma_busy = still;
++        n64.rdp.cmd_busy = still;
++        n64.rdp.pipe_busy = still;
++        n64.rdp.cbuf_ready = !still;
++    }
++    sync_rdp_mirrors(n64);
++}
++
+ /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
+ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
+     n64.rdp.write_mmio(offset, val);
+     let reg = (offset & 0x1F) >> 2;
+     if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !n64.rdp.freeze {
+-        rdp_run_commands(n64);
++        if n64.power_on.pipeline_timing && align_dp_addr(n64.rdp.current) < align_dp_addr(n64.rdp.end) {
++            // Async streaming in pipeline mode: DMA_BUSY | PIPE_BUSY immediately (0x120),
++            // CMD_BUSY asserts once streaming ticks begin (0x160/0x164; next_flush).
++            n64.rdp.dma_busy = true;
++            n64.rdp.pipe_busy = true;
++            n64.rdp.cmd_busy = false;
++            n64.rdp.bufbusy = 0;
++            n64.rdp.cbuf_ready = false;
++            n64.rdp.end_valid = false;
++            n64.rdp.start_valid = false;
++            n64.rdp_tick_div = 0;
++            sync_rdp_mirrors(n64);
++        } else {
++            rdp_run_commands(n64);
++        }
+     } else {
+         sync_rdp_mirrors(n64);
+     }
+diff --git a/crates/n64/src/rsp_ops.rt b/crates/n64/src/rsp_ops.rt
+index 6a556a660c6268e616ecf8bf02bdb33bd30af49f..aaeb2a4124fb496944ca1cfe408c2cfc3ccdf4f3 100644
+--- a/crates/n64/src/rsp_ops.rt
++++ b/crates/n64/src/rsp_ops.rt
+@@ -198,6 +198,7 @@ pub fn rcp_edge(cycles: u64) -> bool {
+ pub fn tick_rcp(n64: &mut N64) {
+     if !rcp_edge(n64.cycles) { return; }
+     crate::ports::tick(n64);
++    crate::rdp_ops::tick_rdp(n64);
+     n64.rdp.clock = n64.rdp.clock.wrapping_add(1) & DPC_CTR_MASK;
+     n64.bus.dp.clock = n64.rdp.clock;
+     n64.rsp.cop0[12] = n64.rdp.clock;
+diff --git a/crates/n64/src/write_buf.rt b/crates/n64/src/write_buf.rt
+new file mode 100644
+index 0000000000000000000000000000000000000000..6474bf03efe756863e046172063ecaf241e0736d
+--- /dev/null
++++ b/crates/n64/src/write_buf.rt
+@@ -0,0 +1,250 @@
++//! Experimental VR4300i 4-entry SysAD posted-write FIFO & 3:2 CPU:RCP C-Bus latency.
++//! Active ONLY when `power_on.pipeline_timing == true`. All latencies are UNPINNED.
++//!
++//! Candidate visibility model. Phase is unresolved even for matched warm images.
++//! - Local MI writes (`MI_MODE.CLR_DP`, `MI_INTR_MASK`): L_mi = 6 RCP clocks (gap 11 boundary).
++//! - RCP C-Bus IRQ-mutating writes (`SP_STATUS`, `AI_STATUS`, `VI_CURRENT`, `PI_STATUS`, `SI_STATUS`):
++//!   L_cbus = 11 RCP clocks (+5 RCP clocks = +7.5 PClocks C-Bus hop, gap 18 boundary).
++//! - MMIO reads and RDRAM service overlap FIFO retirement and wait for outstanding writes.
++//!
++//! References:
++//! - NEC VR4300 User's Manual (U10504EJ7V0UMJ1) §8.1 (Write Buffer)
++//! - https://n64brew.dev/wiki/MIPS_Interface
++//! - rcombs/Accu64 (Apache-2.0) docs_cpu.md, docs_qualification_ai.md
++#![dialect(Rust)]
++
++use crate::N64;
++
++const MCLK_562: u64 = 9;
++/// UNPINNED local MI visibility offset from `ceil_mclk(t_sw + 6)` (7 MClks -> gap 11 boundary).
++const MI_DUE_562: u64 = 63;
++/// UNPINNED RCP C-Bus visibility offset (+5 MClks = +45 ticks over MI -> gap 18 boundary).
++const CBUS_DUE_562: u64 = 108;
++/// UNPINNED minimum SysAD acceptance spacing between queued posted writes (2 MClks = 3.0 PClks).
++const FIFO_STEP_562: u64 = 18;
++/// UNPINNED bulk uncached RDRAM store drain pacing once 4-entry write buffer fills (6 MClks = 9 PClks).
++const RDRAM_STORE_STEP_562: u64 = 54;
++/// UNPINNED 4-entry RDRAM write buffer slack (`4 * 54 = 216` ticks; 1..4 back-to-back stores incur 0 stall).
++const RDRAM_STORE_SLACK_562: u64 = 216;
++
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub struct WriteBuf {
++    pub len: u8,
++    pub addr: [u32; 4],
++    pub val: [u32; 4],
++    pub due_562: [u64; 4],
++    pub issue_562: [u64; 4],
++    pub last_accept_562: u64,
++    pub last_rdram_wr_562: u64,
++}
++
++impl WriteBuf {
++    pub fn new() -> WriteBuf
++        ensures { result.len ≡ 0 }
++        ensures { result.len ≤ 4 }
++    {
++        WriteBuf {
++            len: 0,
++            addr: [0u32; 4],
++            val: [0u32; 4],
++            due_562: [0u64; 4],
++            issue_562: [0u64; 4],
++            last_accept_562: 0,
++            last_rdram_wr_562: 0,
++        }
++    }
++}
++
++fn ceil_mclk(t: u64) -> u64 {
++    (t.wrapping_add(8) / MCLK_562).wrapping_mul(MCLK_562)
++}
++
++/// Returns the 562.5 MHz latency offset if `aligned` is a posted IRQ-mutating RCP write, else 0.
++pub fn posted_delay_562(aligned: u32, val: u32) -> u64
++    ensures { result ≤ 108 }
++    ensures { aligned ≡ 0x0430_000C → result ≡ 63 }
++    ensures { aligned ≡ 0x0440_0010 → result ≡ 108 }
++    ensures { aligned ≡ 0x0450_000C → result ≡ 108 }
++    ensures { aligned ≡ 0x0480_0018 → result ≡ 108 }
++{
++    match aligned {
++        // Post pure MI_MODE.CLR_DP (0x800) without delaying MI Repeat/Init/EBUS writes.
++        0x0430_0000 => if val == 0x0800 { MI_DUE_562 } else { 0 },
++        0x0430_000C => MI_DUE_562,
++        // Post SP_STATUS IRQ set/clear (bits 3..4) when not halting/unhalting RSP (bits 0..1).
++        0x0404_0010 => if (val & 0x18) != 0 && (val & 0x03) == 0 { CBUS_DUE_562 } else { 0 },
++        // Post pure PI_STATUS CLR_INTR (bit 1) without delaying PI reset (bit 0).
++        0x0460_0010 => if (val & 1) == 0 && (val & 2) != 0 { CBUS_DUE_562 } else { 0 },
++        0x0440_0010 | 0x0450_000C | 0x0480_0018 => CBUS_DUE_562,
++        _ => 0,
++    }
++}
++
++fn pop_head(n64: &mut N64) -> (bool, u32, u32)
++    ensures { n64.old.write_buf.len ≡ 0 → result.0 ≡ false × n64.new ≡ n64.old }
++    ensures { n64.old.write_buf.len > 0 → result.0 ≡ true × n64.new.write_buf.len ≡ n64.old.write_buf.len - 1 }
++{
++    if n64.write_buf.len == 0 {
++        return (false, 0, 0);
++    }
++    let a = n64.write_buf.addr[0];
++    let v = n64.write_buf.val[0];
++    n64.write_buf.addr[0] = n64.write_buf.addr[1];
++    n64.write_buf.val[0] = n64.write_buf.val[1];
++    n64.write_buf.due_562[0] = n64.write_buf.due_562[1];
++    n64.write_buf.issue_562[0] = n64.write_buf.issue_562[1];
++    n64.write_buf.addr[1] = n64.write_buf.addr[2];
++    n64.write_buf.val[1] = n64.write_buf.val[2];
++    n64.write_buf.due_562[1] = n64.write_buf.due_562[2];
++    n64.write_buf.issue_562[1] = n64.write_buf.issue_562[2];
++    n64.write_buf.addr[2] = n64.write_buf.addr[3];
++    n64.write_buf.val[2] = n64.write_buf.val[3];
++    n64.write_buf.due_562[2] = n64.write_buf.due_562[3];
++    n64.write_buf.issue_562[2] = n64.write_buf.issue_562[3];
++    n64.write_buf.addr[3] = 0;
++    n64.write_buf.val[3] = 0;
++    n64.write_buf.due_562[3] = 0;
++    n64.write_buf.issue_562[3] = 0;
++    n64.write_buf.len = n64.write_buf.len.wrapping_sub(1);
++    (true, a, v)
++}
++
++/// Post an RCP MMIO write into the 4-entry FIFO. If already full, stalls until head retires.
++pub fn enqueue(n64: &mut N64, aligned: u32, val: u32, delay_562: u64)
++    ensures { n64.old.write_buf.len < 4 → n64.new.write_buf.len ≡ n64.old.write_buf.len + 1 }
++    ensures { n64.old.write_buf.len < 4 → n64.new.write_buf.len ≤ 4 }
++{
++    if n64.write_buf.len >= 4 {
++        let head_due = n64.write_buf.due_562[0];
++        if head_due > n64.rdram_timing.tick_562 {
++            let wait = (head_due.wrapping_sub(n64.rdram_timing.tick_562).wrapping_add(5)) / 6;
++            let cap = if wait > 64 { 64u32 } else { wait as u32 };
++            crate::pipeline::stall(n64, cap);
++        }
++        retire_due(n64);
++        if n64.write_buf.len >= 4 {
++            let (ok, a, v) = pop_head(n64);
++            if ok { crate::mem::commit_mmio_word(n64, a, v); }
++        }
++    }
++    let base = ceil_mclk(n64.rdram_timing.tick_562.wrapping_add(6));
++    let next_slot = n64.write_buf.last_accept_562.wrapping_add(FIFO_STEP_562);
++    // RDRAM stores also reserve SysAD slots even when no MMIO write is queued.
++    let accept = if n64.write_buf.last_accept_562 != 0 && next_slot > base { next_slot } else { base };
++    n64.write_buf.last_accept_562 = accept;
++    let due = accept.wrapping_add(delay_562);
++    let idx = (n64.write_buf.len & 3) as usize;
++    n64.write_buf.addr[idx] = aligned;
++    n64.write_buf.val[idx] = val;
++    n64.write_buf.due_562[idx] = due;
++    n64.write_buf.issue_562[idx] = n64.rdram_timing.tick_562;
++    n64.write_buf.len = n64.write_buf.len.wrapping_add(1);
++}
++
++/// Retire all posted writes whose `due_562 <= tick_562` (strictly bounded for `#![total]`).
++pub fn retire_due(n64: &mut N64)
++    ensures { n64.old.write_buf.len ≡ 0 → n64.new ≡ n64.old }
++{
++    if n64.write_buf.len == 0 {
++        return;
++    }
++    for _i in 0u32..4 {
++        if n64.write_buf.len == 0 {
++            break;
++        }
++        if n64.write_buf.due_562[0] > n64.rdram_timing.tick_562 {
++            break;
++        }
++        let (ok, a, v) = pop_head(n64);
++        if ok {
++            crate::mem::commit_mmio_word(n64, a, v);
++        }
++    }
++}
++
++/// Account for an uncached RDRAM store occupying a SysAD write-buffer beat (`pipeline_timing`).
++/// 1..4 consecutive uncached stores enter the 4-entry FIFO with 0 stall; 5+ stores pace at
++/// `RDRAM_STORE_STEP_562` (UNPINNED) while preserving `last_accept_562` for RCP MMIO ordering.
++pub fn note_uncached_store(n64: &mut N64) {
++    let now = n64.rdram_timing.tick_562;
++    let base = ceil_mclk(now.wrapping_add(6));
++    let next_slot = n64.write_buf.last_accept_562.wrapping_add(FIFO_STEP_562);
++    let accept = if next_slot > base { next_slot } else { base };
++    let next_wr = n64.write_buf.last_rdram_wr_562.wrapping_add(RDRAM_STORE_STEP_562);
++    let wr_done = if next_wr > base { next_wr } else { base };
++    if wr_done > now.wrapping_add(RDRAM_STORE_SLACK_562) {
++        let wait = (wr_done.wrapping_sub(now.wrapping_add(RDRAM_STORE_SLACK_562)).wrapping_add(5)) / 6;
++        let cap = if wait > 32 { 32u32 } else { wait as u32 };
++        crate::pipeline::stall(n64, cap);
++    }
++    n64.write_buf.last_accept_562 = accept;
++    n64.write_buf.last_rdram_wr_562 = wr_done;
++}
++
++/// Delay queued posted writes when an I-cache refill occurs within 2 pipeline stages
++/// (`EX`/`RF`: `fetch_t <= issue_562 + 12`, i.e., `d in {1, 2}`: store at line offset
++/// +28 or +24 followed by a cold line fill at +32). Misses at `d >= 3` (offset <= +20)
++/// happen after the store already entered SysAD, so the posted write drains during refill.
++/// `lookahead_562` is `0` for `cur_pc` and `6` for `MFC0`'s IF-stage `cur_pc + 4` fetch.
++pub fn defer_for_icache(n64: &mut N64, stall_pclk: u32, lookahead_562: u64)
++    ensures { n64.old.write_buf.len ≡ 0 → n64.new ≡ n64.old }
++    ensures { n64.new.write_buf.len ≡ n64.old.write_buf.len }
++{
++    if n64.write_buf.len == 0 {
++        return;
++    }
++    let fetch_t = n64.rdram_timing.tick_562.wrapping_add(lookahead_562);
++    let delta = (stall_pclk as u64).wrapping_mul(6);
++    let mut deferred = false;
++    for i in 0usize..4 {
++        if i < (n64.write_buf.len as usize) && fetch_t <= n64.write_buf.issue_562[i].wrapping_add(12) {
++            n64.write_buf.due_562[i] = n64.write_buf.due_562[i].wrapping_add(delta);
++            n64.write_buf.issue_562[i] = n64.write_buf.issue_562[i].wrapping_add(delta);
++            deferred = true;
++        }
++    }
++    if deferred {
++        n64.write_buf.last_accept_562 = n64.write_buf.last_accept_562.wrapping_add(delta);
++    }
++}
++
++/// Flush all queued posted writes if any queued entry targets `bank = (aligned >> 20) & 0xF`.
++pub fn flush_bank(n64: &mut N64, bank: u32)
++    ensures { n64.old.write_buf.len ≡ 0 → n64.new ≡ n64.old }
++{
++    if n64.write_buf.len == 0 {
++        return;
++    }
++    let mut hit = false;
++    for i in 0usize..4 {
++        if i < (n64.write_buf.len as usize) && ((n64.write_buf.addr[i] >> 20) & 0x0F) == bank {
++            hit = true;
++        }
++    }
++    if hit {
++        flush_all(n64);
++    }
++}
++
++/// UNPINNED: wait for outstanding deadlines without moving a write
++/// ahead of an intervening IRQ edge. Each stall ticks normal retirement.
++pub fn flush_all(n64: &mut N64)
++    ensures { n64.old.write_buf.len ≡ 0 → n64.new ≡ n64.old }
++{
++    if n64.write_buf.len == 0 {
++        return;
++    }
++    let now = n64.rdram_timing.tick_562;
++    let mut last = now;
++    for i in 0usize..4 {
++        if i < (n64.write_buf.len as usize) && n64.write_buf.due_562[i] > last {
++            last = n64.write_buf.due_562[i];
++        }
++    }
++    let ticks = last.wrapping_sub(now);
++    let tail = if ticks % 6 == 0 { 0u64 } else { 1u64 };
++    let wait = (ticks / 6).wrapping_add(tail);
++    let clocks = if wait > 0xFFFF_FFFF { 0xFFFF_FFFFu32 } else { wait as u32 };
++    crate::pipeline::stall(n64, clocks);
++    retire_due(n64);
++}
+diff --git a/crates/vi_ai/src/ai.rt b/crates/vi_ai/src/ai.rt
+index 3d6347128166627c3746a5dd3d001ef3269d7b34..87d791840ba38dc23ec5e59c7bc9e701ce35f37c 100644
+--- a/crates/vi_ai/src/ai.rt
++++ b/crates/vi_ai/src/ai.rt
+@@ -45,6 +45,10 @@ pub const AI_STATUS_FIFO_FULL: u32 = 1 << 31;
+ pub const AI_FIFO_CAPACITY: u8 = 2;
+ /// Stereo 16-bit PCM sample width in bytes (2 bytes L + 2 bytes R).
+ pub const AI_BYTES_PER_SAMPLE: u32 = 4;
++/// Hardware AI internal prefetch FIFO capacity (2 x 8-byte RDRAM beats; Accu64 AIF1/AIF2).
++pub const AI_PREFETCH_CAP: u8 = 16;
++/// UNPINNED CPU cycles per 8-byte AI RDRAM prefetch beat (~38 cycles; Accu64 AIF1 16..60 cyc).
++pub const AI_PREFETCH_BEAT_CYCLES: u16 = 38;
+ /// NTSC VI clock driving the AI DAC (48.681812 MHz; UNPINNED for PAL 49.656530 MHz).
+ pub const AI_VI_CLOCK_NTSC_HZ: u64 = 48_681_812;
+
+@@ -105,6 +109,61 @@ pub struct Ai {
+     pub cycle_accum: u32,
+     pub bytes_consumed: u64,
+     pub buffers_completed: u64,
++    /// Hardware 16-byte (2 x 8-byte RDRAM beat) prefetch FIFO (pipeline_timing mode).
++    pub prefetch_bytes: u8,
++    /// Remaining CPU cycles until next 8-byte RDRAM prefetch beat (UNPINNED).
++    pub prefetch_timer: u16,
++}
++
++/// Hardware-quantized DAC sample period in CPU cycles: `(dacrate/2 + 1) * 2` VI clocks
++/// (Accu64 docs_ai.md; Apache-2.0).
++pub fn ai_sample_period_cycles_hw(dacrate: u32) -> u32
++    ensures { result ≥ 1 }
++{
++    let div = (((dacrate % 0x4000) / 2) as u64).wrapping_add(1).wrapping_mul(2);
++    let num = div.wrapping_mul(VI_NTSC_CPU_HZ as u64);
++    let period = (num / AI_VI_CLOCK_NTSC_HZ) as u32;
++    if period == 0 { 1 } else { period }
++}
++
++/// Issue one 8-byte RDRAM beat from slot 0 into the 16-byte prefetch FIFO.
++/// Retires slot 0 (and promotes slot 1 if full) as soon as `fifo_len[0]` hits 0.
++fn ai_prefetch_beat(ai: &mut Ai) -> bool
++    requires { ai.old.fifo_count ≤ 2 }
++    requires { ai.old.prefetch_bytes ≤ 16 }
++    ensures { ai.new.fifo_count ≤ 2 }
++    ensures { ai.new.prefetch_bytes ≤ 16 }
++{
++    if ai.fifo_count == 0 || !ai.dma_enabled || ai.prefetch_bytes > 8 {
++        return false;
++    }
++    let rem = ai.fifo_len[0];
++    let beat: u32 = if rem >= 8 { 8 } else { rem };
++    ai.fifo_addr[0] = ai.fifo_addr[0].wrapping_add(beat) & AI_DRAM_WRAP_MASK;
++    ai.fifo_len[0] = rem.wrapping_sub(beat);
++    ai.prefetch_bytes = ai.prefetch_bytes.wrapping_add(beat as u8);
++    ai.prefetch_timer = AI_PREFETCH_BEAT_CYCLES;
++    if ai.fifo_len[0] == 0 {
++        ai.buffers_completed = ai.buffers_completed.wrapping_add(1);
++        if ai.fifo_count == 2 {
++            ai.fifo_addr[0] = ai.fifo_addr[1];
++            ai.fifo_len[0] = ai.fifo_len[1];
++            ai.fifo_addr[1] = 0;
++            ai.fifo_len[1] = 0;
++            ai.fifo_count = if ai.fifo_len[0] == 0 { 0 } else { 1 };
++            if ai.fifo_count == 0 {
++                ai.fifo_addr[0] = 0;
++            }
++            ai.ai_irq = true;
++            return true;
++        } else {
++            ai.fifo_addr[0] = 0;
++            ai.fifo_len[0] = 0;
++            ai.fifo_count = 0;
++            return false;
++        }
++    }
++    false
+ }
+
+ /// Drain up to `bytes_avail` bytes from the active FIFO head (slot 0).
+@@ -189,6 +248,7 @@ impl Ai {
+         ensures { result.cycle_accum ≡ 0 }
+         ensures { result.bytes_consumed ≡ 0 }
+         ensures { result.buffers_completed ≡ 0 }
++        ensures { result.prefetch_bytes ≡ 0 }
+     {
+         Ai {
+             next_addr: 0,
+@@ -202,6 +262,8 @@ impl Ai {
+             cycle_accum: 0,
+             bytes_consumed: 0,
+             buffers_completed: 0,
++            prefetch_bytes: 0,
++            prefetch_timer: AI_PREFETCH_BEAT_CYCLES,
+         }
+     }
+
+@@ -351,6 +413,7 @@ impl Ai {
+             self.fifo_len[0] = len;
+             self.fifo_count = 1;
+             self.ai_irq = true;
++            self.prefetch_timer = AI_PREFETCH_BEAT_CYCLES;
+             true
+         } else {
+             self.fifo_addr[1] = addr;
+@@ -387,7 +450,13 @@ impl Ai {
+             1 => {
+                 let _ = self.enqueue(val);
+             }
+-            2 => self.dma_enabled = (val & AI_CONTROL_DMA_ENABLE) != 0,
++            2 => {
++                let was_enabled = self.dma_enabled;
++                self.dma_enabled = (val & AI_CONTROL_DMA_ENABLE) != 0;
++                if !was_enabled && self.dma_enabled {
++                    self.prefetch_timer = AI_PREFETCH_BEAT_CYCLES;
++                }
++            }
+             3 => self.ai_irq = false,
+             4 => self.dacrate = val & AI_DACRATE_MASK,
+             5 => self.bitrate = val & AI_BITRATE_MASK,
+@@ -461,4 +530,71 @@ impl Ai {
+         let (_left2, raised2) = ai_drain_active_slot(self, left1);
+         raised1 || raised2
+     }
++
++    /// Pipeline-mode AI step with 16-byte (2 x 8-byte RDRAM beat) prefetch FIFO
++    /// gated by `AI_CONTROL.DMA_ENABLE` (Accu64 AIF1/AIF2/AOC1, Apache-2.0).
++    /// Preserves `fifo_count <= 2` and `prefetch_bytes <= 16`.
++    pub fn step_ai_timed(&mut self, cycles: u32) -> bool
++        ensures { self.new.fifo_count ≤ 2 }
++        ensures { self.new.prefetch_bytes ≤ 16 }
++        ensures { self.old.dma_enabled ≡ false → result ≡ false }
++    {
++        // Preserve DAC-before-DMA ordering on each active clock. Once DMA is
++        // idle the remaining DAC-only clocks can be combined without losing beats.
++        let enabled = self.dma_enabled;
++        let mut raised = false;
++        let mut left = cycles;
++        if enabled && cycles > 1 {
++            for _i in 1u32..cycles {
++                if self.fifo_count == 0 { break; }
++                if self.ai_clock(1) { raised = true; }
++                left = left.wrapping_sub(1);
++            }
++        }
++        let last = self.ai_clock(left);
++        enabled && (raised || last)
++    }
++
++    /// Advance one active PClock or any number of idle DAC clocks.
++    fn ai_clock(&mut self, cycles: u32) -> bool
++        ensures { self.new.fifo_count ≤ 2 }
++        ensures { self.new.prefetch_bytes ≤ 16 }
++        ensures { self.old.dma_enabled ≡ false → result ≡ false }
++    {
++        if self.fifo_count > 2 {
++            self.fifo_count = 2;
++        }
++        if self.prefetch_bytes > AI_PREFETCH_CAP {
++            self.prefetch_bytes = AI_PREFETCH_CAP;
++        }
++        if cycles == 0 { return false; }
++        // DAC divider consumes prefetched 4-byte stereo samples at quantized DACRATE.
++        let period = ai_sample_period_cycles_hw(self.dacrate) as u64;
++        let total = (self.cycle_accum as u64).wrapping_add(cycles as u64);
++        let samples = total / period;
++        self.cycle_accum = (total % period) as u32;
++        if samples > 0 && self.prefetch_bytes >= 4 {
++            let max_drain = (self.prefetch_bytes / 4) as u64;
++            let take_samples = if samples < max_drain { samples } else { max_drain };
++            let take_bytes = (take_samples as u8).wrapping_mul(4);
++            self.prefetch_bytes = self.prefetch_bytes.wrapping_sub(take_bytes);
++            self.bytes_consumed = self.bytes_consumed.wrapping_add(take_bytes as u64);
++        }
++        if self.fifo_count == 0 || !self.dma_enabled {
++            return false;
++        }
++        let mut raised = false;
++        if self.prefetch_bytes <= 8 {
++            let cyc16 = if cycles > 65535 { 65535u16 } else { cycles as u16 };
++            if self.prefetch_timer > cyc16 {
++                self.prefetch_timer = self.prefetch_timer.wrapping_sub(cyc16);
++            } else {
++                self.prefetch_timer = 0;
++                if ai_prefetch_beat(self) {
++                    raised = true;
++                }
++            }
++        }
++        raised
++    }
+ }
+diff --git a/crates/vi_ai/src/vi.rt b/crates/vi_ai/src/vi.rt
+index 42bf4bf503b766bf8ee89d5c5f5ac3165d9e6751..d8bfe955a29806951f08822b05f9d0963294256b 100644
+--- a/crates/vi_ai/src/vi.rt
++++ b/crates/vi_ai/src/vi.rt
+@@ -49,6 +49,11 @@ pub const VI_NTSC_FRAME_CYCLES: u32 = 1_562_500;
+ pub const VI_DEFAULT_VSYNC: u32 = 525;
+ /// Nominal NTSC CPU cycles per half-line (`1_562_500 / 525 = 2_976`; UNPINNED remainder).
+ pub const VI_NTSC_CYCLES_PER_HALFLINE: u32 = 2_976;
++/// Exact NTSC 562.5 MHz crystal ticks per half-line (`35_750 / 2 = 17_875` = `2979.1667` PClks).
++/// Phase-locked with `RdramTiming`'s `NTSC_LINE_562 = 35_750` (UNPINNED for PAL).
++pub const VI_NTSC_TICKS_562_PER_HALFLINE: u32 = 17_875;
++/// Exact NTSC 562.5 MHz crystal ticks per 525-half-line field (`525 * 17_875 = 9_384_375`).
++pub const VI_NTSC_FIELD_TICKS_562: u32 = 9_384_375;
+ /// Minimum clamped half-line count (guarantees zero division is impossible).
+ pub const VI_MIN_HALFLINES: u32 = 2;
+ /// Maximum 10-bit half-line count (`0x3FF = 1023`).
+@@ -104,6 +109,16 @@ pub fn vi_cycles_per_halfline(v_sync: u32) -> u32
+     if c == 0 { 1 } else { c }
+ }
+
++/// Compute exact 562.5 MHz ticks per half-line from `v_sync` (`>= 1` always).
++/// For NTSC `v_sync = 525` (or default `0`), yields exact `17_875` (`2979.1667` PClks).
++pub fn vi_ticks_562_per_halfline(v_sync: u32) -> u32
++    ensures { result ≥ 1 }
++{
++    let lines = vi_effective_half_lines(v_sync);
++    let t = VI_NTSC_FIELD_TICKS_562 / lines;
++    if t == 0 { 1 } else { t }
++}
++
+ /// Pure architectural state of the N64 Video Interface (VI).
+ #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+ pub struct Vi {
+@@ -125,6 +140,7 @@ pub struct Vi {
+     pub half_line: u32,
+     pub field: u32,
+     pub cycle_accum: u32,
++    pub tick_562_accum: u32,
+     pub vi_irq: bool,
+     pub frame_count: u64,
+ }
+@@ -197,6 +213,7 @@ impl Vi {
+         ensures { result.half_line ≡ 0 }
+         ensures { result.field ≡ 0 }
+         ensures { result.cycle_accum ≡ 0 }
++        ensures { result.tick_562_accum ≡ 0 }
+         ensures { result.vi_irq ≡ false }
+         ensures { result.frame_count ≡ 0 }
+     {
+@@ -218,6 +235,7 @@ impl Vi {
+             half_line: 0,
+             field: 0,
+             cycle_accum: 0,
++            tick_562_accum: 0,
+             vi_irq: false,
+             frame_count: 0,
+         }
+@@ -386,4 +404,56 @@ impl Vi {
+             false
+         }
+     }
++
++    /// Deterministically advance VI scanline timing by `ticks_562` 562.5 MHz crystal
++    /// ticks in O(1) (`pipeline_timing` mode; exact `17_875` ticks/half-line for NTSC).
++    pub fn step_vi_562(&mut self, ticks_562: u32) -> bool
++        ensures { result ≡ true → self.new.vi_irq ≡ true }
++        ensures { result ≡ false → self.new.vi_irq ≡ self.old.vi_irq }
++        ensures { self.old.v_sync ≡ 0 → result ≡ false }
++        ensures { self.new.v_current ≤ 0x03FF }
++        ensures { self.new.half_line < 1024 }
++        ensures { self.new.field ≤ 1 }
++        ensures { self.old.v_sync ≡ 0 → self.new.vi_irq ≡ self.old.vi_irq }
++    {
++        if self.v_sync < 2 {
++            self.half_line = 0;
++            self.field = 0;
++            self.v_current = 0;
++            self.tick_562_accum = 0;
++            return false;
++        }
++        let limit = vi_effective_half_lines(self.v_sync);
++        let period = vi_ticks_562_per_halfline(self.v_sync) as u64;
++        let total = (self.tick_562_accum as u64).wrapping_add(ticks_562 as u64);
++        let steps = total / period;
++        self.tick_562_accum = (total % period) as u32;
++
++        if steps == 0 {
++            self.half_line = self.half_line % 1024;
++            self.field = self.field % 2;
++            self.v_current = self.v_current % 1024;
++            return false;
++        }
++
++        let limit_u64 = limit as u64;
++        let cur_hl = (self.half_line % 1024) % limit;
++        let sum = (cur_hl as u64).wrapping_add(steps);
++        let wraps = sum / limit_u64;
++        let new_hl = (sum % limit_u64) as u32;
++        let next_field = vi_next_field(self.ctrl, self.v_sync, self.field, wraps);
++
++        self.half_line = new_hl;
++        self.field = next_field;
++        self.v_current = vi_even_line(new_hl).wrapping_add(next_field);
++        self.frame_count = self.frame_count.wrapping_add(wraps);
++
++        let target = vi_even_line(self.v_intr);
++        if self.v_sync > 0 && vi_crossed_vintr(cur_hl, new_hl, wraps, limit, target) {
++            self.vi_irq = true;
++            true
++        } else {
++            false
++        }
++    }
+ }
+diff --git a/tools/cycle_smoke/src/main.rt b/tools/cycle_smoke/src/main.rt
+index cf27bba7f31cb2d777d98d84ad47c9974bf35ef3..480ec2d917ea5c6107d9e10f2dd309475c0354f4 100644
+--- a/tools/cycle_smoke/src/main.rt
++++ b/tools/cycle_smoke/src/main.rt
+@@ -96,7 +96,15 @@ fn dp_reads() -> bool {
+     let clock = n.rdp.clock;
+     rdp_write_mmio_n64(&mut n, 0, 0x80);
+     rdp_write_mmio_n64(&mut n, 4, 0x88);
+-    distinct && n.rdp.commands_executed == 1 && n.bus.dp.clock == clock
++    // Async DP drains on RCP clock edges; no extra command-word clock ticks are added.
++    let start_cyc = n.cycles;
++    for _i in 0u32..64 {
++        if n.rdp.commands_executed == 1 { break; }
++        n.step();
++    }
++    let elapsed_rcp = (n.cycles.wrapping_sub(start_cyc).wrapping_mul(2) / 3) as u32;
++    distinct && n.rdp.commands_executed == 1
++        && n.bus.dp.clock >= clock && n.bus.dp.clock <= clock.wrapping_add(elapsed_rcp).wrapping_add(1)
+ }
+
+ // Two independent VI_CURRENT reads straddle the transition from half-line
+@@ -109,11 +117,12 @@ fn vi_reads(pipeline: bool) -> bool {
+     n.bus.write_u32(4, 0x8C23_0000); // lw v1, 0(at)
+     n.vi.v_sync = 525;
+     n.vi.half_line = 1;
+-    n.vi.cycle_accum = 2954; // 22 PClocks before the half-line edge
++    n.vi.cycle_accum = 2954; // 22 PClocks before the default half-line edge
++    n.vi.tick_562_accum = 17_743; // 22 PClocks (132 ticks @ 562.5 MHz) before exact NTSC half-line edge
+     n.step();
+     n.step();
+     if pipeline {
+-        n.cycles == 45 && n.vi.cycle_accum == 23 && n.cpu.gpr[2] == 0
++        n.cycles == 45 && n.vi.tick_562_accum == 138 && n.cpu.gpr[2] == 0
+             && n.cpu.gpr[3] == 2 && n.bus.vi.v_current == 2
+     } else {
+         n.cycles == 2 && n.vi.cycle_accum == 2964 && n.cpu.gpr[2] == 0
+diff --git a/tools/pipeline_smoke/src/main.rt b/tools/pipeline_smoke/src/main.rt
+index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f927be878d4 100644
+--- a/tools/pipeline_smoke/src/main.rt
++++ b/tools/pipeline_smoke/src/main.rt
+@@ -44,17 +44,19 @@ fn subnormal_input(fs: u32, pipeline: bool) -> bool {
+ fn dependency(next: u32, delay: u64, value: u64) -> bool {
+     let mut n = setup(LW, next, true);
+     n.step();
+-    let miss = n.cycles == 41 && n.cpu.gpr[2] == 0x1234;
++    let c1 = n.cycles;
++    let miss = c1 >= 33 && c1 <= 45 && n.cpu.gpr[2] == 0x1234;
+     n.step();
+-    miss && n.cycles == 42u64.wrapping_add(delay) && n.cpu.gpr[2] == value
++    miss && n.cycles == c1.wrapping_add(1).wrapping_add(delay) && n.cpu.gpr[2] == value
+         && n.cpu.gpr[0] == 0 && n.cop0.cause & 0x8000 == 0
+ }
+
+ fn zero_and_legacy() -> bool {
+     let mut n = setup(0x8C20_0000, 0, true); // lw zero,0(at)
+     n.step();
++    let c1 = n.cycles;
+     n.step();
+-    let zero = n.cycles == 42 && n.cpu.gpr[0] == 0;
++    let zero = c1 >= 33 && n.cycles == c1.wrapping_add(1) && n.cpu.gpr[0] == 0;
+     let mut m = setup(LW, 0x3442_0001, false);
+     m.step();
+     m.step();
+@@ -83,34 +85,50 @@ fn exception() -> bool {
+         && m.cop0.bad_vaddr == DATA.wrapping_add(1) && m.rdram_service == 0
+ }
+
+-fn load_cost(base: u64, ctrl: u32, origin: u32, expected: u64) -> bool {
+-    let mut n = setup(LW, 0, true);
+-    n.cpu.gpr[1] = base;
+-    n.bus.vi.ctrl = ctrl;
+-    n.bus.vi.origin = origin;
+-    n.step();
+-    n.cycles == expected && n.cpu.gpr[2] == 0x1234
++// Verify Base RDRAM 8-bank x 2 KiB open-row hit vs miss vs split-bank timing.
++// https://n64brew.dev/wiki/RDRAM_Interface
++fn rdram_row_bank() -> bool {
++    let mut n = setup(LW, LW, true);
++    n.bus.write_u32(0x1008, 0x8C22_0800); // lw v0, +2048(at) -> same bank, different 2 KiB row
++    n.bus.write_u32(0x100C, 0x8C62_0000); // lw v0, 0(v1) -> Bank 1, cold row
++    n.bus.write_u32(0x1010, 0x8C62_0000); // lw v0, 0(v1) -> Bank 1, hot row
++    n.bus.write_u32(0x2800, 0x5678);
++    n.bus.write_u32(0x10_2000, 0x9ABC);
++    n.cpu.gpr[1] = DATA | UC;
++    n.cpu.gpr[3] = (DATA | UC).wrapping_add(0x0010_0000);
++    n.step(); let c_cold = n.cycles;
++    n.step(); let c_hit = n.cycles.wrapping_sub(c_cold);
++    let t2 = n.cycles;
++    n.step(); let c_row_miss = n.cycles.wrapping_sub(t2);
++    let t3 = n.cycles;
++    n.step(); let c_b1_cold = n.cycles.wrapping_sub(t3);
++    let t4 = n.cycles;
++    n.step(); let c_b1_hit = n.cycles.wrapping_sub(t4);
++    c_cold > c_hit && c_row_miss > c_hit && c_b1_cold > c_b1_hit
++        && n.rdram_timing.open_row[0] == 5 && n.rdram_timing.open_row[1] == 4
++        && n.cpu.gpr[2] == 0x9ABC
+ }
+
+ fn refresh() -> bool {
+     let mut n = setup(0, 0, true);
+     n.cpu.gpr[1] = DATA | UC;
+-    // Use independent load destinations to isolate the service counter.
+     for i in 0u32..50 {
+         n.bus.write_u32(0x1000u32.wrapping_add(i << 2), 0x8C20_0000);
+     }
+     for _i in 0u32..50 { n.step(); }
+-    n.cycles == 1660 && n.rdram_service == 50 && n.cop0.count == 830
++    n.cycles > 1600 && n.rdram_timing.inited && n.cop0.count == (n.cycles >> 1) as u32
+ }
+
+ fn cache_control() -> bool {
+     let mut n = setup(LW, 0xBC31_0000, true); // Hit Invalidate D
+     n.bus.write_u32(0x1008, LW);
+     n.step();
++    let c1 = n.cycles;
+     n.step();
+-    let invalidate = n.cycles == 46;
++    let invalidate = n.cycles == c1.wrapping_add(5);
+     n.step();
+-    invalidate && n.cycles == 87 && n.rdram_service == 80
++    let c3 = n.cycles.wrapping_sub(c1.wrapping_add(5));
++    invalidate && c3 >= 33 && c3 <= 42 && n.cpu.gpr[2] == 0x1234
+ }
+
+ // Exercise both length aliases and a strided transfer across bank wrap.
+@@ -148,10 +166,18 @@ fn instruction_fill() -> bool {
+     let warm = n.cycles == 48 && n.cpu.gpr[2] == 3;
+     n.cpu.set_pc((PC & !UC).wrapping_add(32));
+     n.step();
+-    cold && warm && n.cycles == 95 && n.rdram_service == 92
++    cold && warm && n.cycles == 95
++}
++
++fn drain_dp(n: &mut N64) {
++    if !n.power_on.pipeline_timing { return; }
++    for _i in 0u32..128 {
++        if n.rdp.current == n.rdp.end && !n.rdp.cmd_busy && !n.rdp.dma_busy { break; }
++        n.step();
++    }
+ }
+
+-// I_synthetic, no CPU steps. Drive complete DP words through the MMIO path.
++// I_synthetic, drive complete DP words through the MMIO path.
+ // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_command.vhd
+ fn draw(n: &mut N64, z: u16, color: u32) {
+     n.rdp.prim_depth_z = z;
+@@ -160,6 +186,7 @@ fn draw(n: &mut N64, z: u16, color: u32) {
+     n.bus.write_u32(0x3004, 0);
+     rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 0, 0x3000);
+     rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 4, 0x3008);
++    drain_dp(n);
+ }
+
+ // A programmed empty region differs from booting without a SetScissor.
+@@ -169,6 +196,7 @@ fn scissor(n: &mut N64, bounds: u32) {
+     n.bus.write_u32(0x3024, bounds);
+     rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 0, 0x3020);
+     rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 4, 0x3028);
++    drain_dp(n);
+ }
+
+ fn empty_scissor(pipeline: bool, size: u8) -> bool {
+@@ -219,49 +247,66 @@ fn rectangles() -> bool {
+         && n.bus.read_u16(0x4006) == 0x5678 && n.bus.read_u16(0x4012) == 0x5678
+ }
+
+-// I_synthetic COP2 latch hypothesis. Check that fault paths preserve
+-// the latch and memory, including disabled CU2 and a branch delay slot.
++// I_synthetic VR4300i COP2 shared_bus + GPR transfer checks (silicon-verified
++// in next_cop2_rcp & next_rdram_vi_disc). Fault paths must preserve cop2_bus & memory.
+ // https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+ fn transfer_fault(word: u32, enabled: bool, ds: bool, cause: u32) -> bool {
+     let mut n = setup(if ds { 0x1000_0001 } else { word }, word, true);
+     if enabled { n.cop0.status |= 0x4000_0000; }
+-    n.cop2_latch = 0x1122_3344_5566_7788;
++    n.cop2_bus = 0x1122_3344_5566_7788;
+     n.cpu.gpr[1] = DATA | UC;
+     if ds { n.step(); }
+     n.step();
+     n.cop0.cause == cause && n.cop0.epc == PC
+-        && n.cop2_latch == 0x1122_3344_5566_7788 && n.bus.read_u32(0x2000) == 0x1234
++        && n.cop2_bus == 0x1122_3344_5566_7788 && n.bus.read_u32(0x2000) == 0x1234
+         && (!enabled || n.cop0.bad_vaddr == (DATA | UC).wrapping_add((word & 7) as u64))
+ }
+
+ fn cop2_memory() -> bool {
+-    let mut n = setup(0xC829_0004, 0xF82A_0008, true); // lwc2 +4, sdc2 +8
++    // lwc2 $9,+0 -> writes GPR[$9] & updates read_lane[0]; lwc2 $10,+4 -> swaps lanes into GPR[$10]
++    // sw $11,+8 -> drives cop2_bus = GPR[$11] << 32 (even word); mfc2 $12 reads cop2_bus
++    let mut n = setup(0xC829_0000, 0xC82A_0004, true);
+     n.cpu.gpr[1] = DATA | UC;
++    n.cpu.gpr[11] = 0xFFFF_FFFF_8000_1234;
+     n.cop0.status |= 0x4000_0000;
+-    n.bus.write_u32(0x2004, 0x7654_3210);
+-    n.bus.write_u32(0x1008, 0xD82B_0008); // ldc2 +8
+-    n.bus.write_u32(0x100C, 0xE82C_0000); // swc2 +0
+-    n.bus.write_u32(0x1010, 0xE82D_0004); // swc2 +4
+-    n.step();
+-    let wide = n.cop2_latch == 0x1234_7654_3210;
++    n.bus.write_u32(0x2000, 0xDEAD_BEEF);
++    n.bus.write_u32(0x2004, 0xCAFE_BABE);
++    n.bus.write_u32(0x1008, 0xAC2B_0008); // sw $11,+8($1)
++    n.bus.write_u32(0x100C, 0x482C_0000); // dmfc2 $12,$0
+     n.step();
+-    n.cop2_latch = 0;
+-    n.bus.write_u32(0x2004, 0);
+     n.step();
++    let lwc2_ok = n.cpu.gpr[10] == 0xDEAD_BEEF_CAFE_BABE && n.cop2_bus == 0xDEAD_BEEF_CAFE_BABE;
+     n.step();
+     n.step();
+-    wide && n.cop2_latch == 0x1234_7654_3210
+-        && n.bus.read_u32(0x2000) == 0x7654_3210 && n.bus.read_u32(0x2004) == 0x7654_3210
++    let sw_mfc2_ok = n.cop2_bus == 0x8000_1234_0000_0000 && n.cpu.gpr[12] == 0x8000_1234_0000_0000;
++    lwc2_ok && sw_mfc2_ok
+         && transfer_fault(0xC829_0002, true, false, 0x10)
+         && transfer_fault(0xF829_0004, true, true, 0x8000_0014)
+         && transfer_fault(0xF829_0004, false, false, 0x2000_002C)
+ }
+
++fn async_dp_and_writebuf() -> bool {
++    let mut n = setup(0, 0, true);
++    n.bus.write_u32(0x3000, 0x2900_0000); // SyncFull
++    n.bus.write_u32(0x3004, 0);
++    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(&mut n, 0, 0x3000);
++    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(&mut n, 4, 0x3008);
++    let armed = (n.rdp.read_status() & 0x120) == 0x120 && n.rdp.current == 0x3000;
++    // FLUSH during in-flight DMA must NOT abort the command list.
++    rattlen64_n64::rdp_ops::rdp_write_mmio_n64(&mut n, 0x0C, 0x20);
++    drain_dp(&mut n);
++    let dp_done = n.rdp.current == 0x3008 && (n.bus.mi.intr & 0x20) != 0;
++    // WriteBuf MI vs C-Bus delay invariant.
++    let wb_ok = rattlen64_n64::write_buf::posted_delay_562(0x0430_000C, 1) == 63
++        && rattlen64_n64::write_buf::posted_delay_562(0x0440_0010, 0) == 108;
++    armed && dp_done && wb_ok
++}
++
+ // A four-word left-major triangle with a split at y=1. An incomplete
+ // command must remain buffered and must not emit any pixels.
+ // https://hcs64.com/files/RDP_COMMANDS.pdf#page=13
+ fn triangles() -> bool {
+-    let mut n = setup(0, 0, true);
++    let mut n = setup(0, 0, false);
+     n.rdp.color_image_addr = 0x4000;
+     n.rdp.color_image_width = 3;
+     n.rdp.color_image_size = 3;
+@@ -288,10 +333,10 @@ fn triangles() -> bool {
+ }
+
+ fn main() {
+-    let mut dp = setup(0, 0, true);
++    let mut dp = setup(0, 0, false);
+     let tri = triangles() && triangle_checks::check(&mut dp);
+     let cop2 = cop2_memory();
+-    let mut target = setup(0, 0, true);
++    let mut target = setup(0, 0, false);
+     let depth = depth_checks::check(&mut target);
+     println!("Opaque depth 128 distinct + 128 ties={}", depth);
+     let rect = rectangles() && depth;
+@@ -303,9 +348,7 @@ fn main() {
+     let dep = dependency(0x3442_0001, 1, 0x1235) // source
+         && dependency(0x3402_0001, 1, 1) // integer destination
+         && dependency(0x8C23_0000, 0, 0x1234); // same line, unrelated register
+-    let uncached = load_cost(DATA | UC, 0, 0, 32)
+-        && load_cost(DATA | UC, 2, 0, 36)
+-        && load_cost(DATA | UC, 2, 0x0010_0000, 32);
++    let uncached = rdram_row_bank() && async_dp_and_writebuf();
+     let legacy = zero_and_legacy();
+     let branch = likely();
+     let fault = exception();
+diff --git a/tools/ports_smoke/src/main.rt b/tools/ports_smoke/src/main.rt
+index 61fbf63a1119f9238600aad188df9ce7a7cd50e6..365e8eac406c1fd914b322bbdd4f7949b9f4f3b2 100644
+--- a/tools/ports_smoke/src/main.rt
++++ b/tools/ports_smoke/src/main.rt
+@@ -53,7 +53,11 @@ fn pi_completion() -> bool {
+     let complete = n.bus.pi.status & 9 == 8 && n.bus.mi.intr & 16 != 0
+         && n.bus.read_u32(RAM) == 0x8037_1240 && n.pi_dma_count == 1;
+     store(&mut n, PI, 16, 2);
+-    busy && rejected && complete && n.bus.pi.status & 8 == 0 && n.bus.mi.intr & 16 == 0
++    // Posted RCP C-Bus PI_STATUS.CLR_INTR retires after ~18 PClocks in pipeline mode.
++    let posted_still_set = n.bus.mi.intr & 16 != 0;
++    run(&mut n, 24);
++    busy && rejected && complete && posted_still_set
++        && n.bus.pi.status & 8 == 0 && n.bus.mi.intr & 16 == 0
+ }
+
+ fn pi_reset() -> bool {

@@ -1,0 +1,78 @@
+//! I_synthetic, empty ROM, NTSC 4 MiB, no controller input or CPU instructions.
+//! Up to 128 direct DP edges or 76 AI cycles per scenario. No proof axioms.
+//! Both hardware behaviors unresolved. Test internal consistency only.
+//! https://n64brew.dev/wiki/Reality_Display_Processor/Interface
+//! https://n64brew.dev/wiki/Audio_Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::rdp_ops::{rdp_read_mmio_n64, rdp_write_mmio_n64, tick_rdp};
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_vi_ai::Ai;
+
+// CMD_BUSY | CBUF_READY, DMA_BUSY clear for a partial command.
+// Ignore unrelated latched flags including GCLK and PIPE_BUSY.
+fn dp_partial() -> bool {
+    let mut p = PowerOn::ntsc_4mb(0x8000_0000);
+    p.pipeline_timing = true;
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    for i in 0u32..10 {
+        n.bus.write_u32(0x3000u32.wrapping_add(i.wrapping_mul(4)), 0);
+    }
+    n.bus.write_u32(0x3000, 0x0800_0000); // Degenerate 4-word unshaded triangle.
+    n.bus.write_u32(0x3020, 0x2900_0000); // SyncFull.
+    rdp_write_mmio_n64(&mut n, 0, 0x3000);
+    rdp_write_mmio_n64(&mut n, 4, 0x3008);
+    for _i in 0u32..64 { tick_rdp(&mut n); }
+    let status = rdp_read_mmio_n64(&n, 12) & 0x1C0;
+    let held = rdp_read_mmio_n64(&n, 8) == 0x3000
+        && n.rdp.commands_executed == 0 && n.dp_sync_count == 0;
+    // Extend unconditionally so a readiness failure cannot hide recovery.
+    rdp_write_mmio_n64(&mut n, 4, 0x3028);
+    for _i in 0u32..64 { tick_rdp(&mut n); }
+    let resumed = rdp_read_mmio_n64(&n, 8) == 0x3028
+        && n.rdp.commands_executed == 2 && n.dp_sync_count == 1
+        && rdp_read_mmio_n64(&n, 12) & 0x1C0 == 0x80;
+    println!("DP held={} masked_status={} expected=192 resumed={}", held, status, resumed);
+    held && status == 0xC0 && resumed
+}
+
+// The slow DAC keeps both beats in the prefetch buffer for this whole interval.
+fn setup_ai() -> Ai {
+    let mut a = Ai::new();
+    a.write_mmio(16, 0x3FFF);
+    a.write_mmio(0, 0x4000);
+    a.write_mmio(4, 16);
+    a.write_mmio(8, 1);
+    a.write_mmio(12, 0);
+    a
+}
+
+fn ai_batch() -> bool {
+    let mut one = setup_ai();
+    let mut batch = setup_ai();
+    let mut irq = false;
+    for _i in 0u32..76 {
+        if one.step_ai_timed(1) { irq = true; }
+    }
+    let batch_irq = batch.step_ai_timed(76);
+    let control = one.prefetch_bytes == 16 && one.active_len() == 0
+        && one.buffers_completed == 1 && one.bytes_consumed == 0 && !irq;
+    println!("AI control={} split_bytes={} batch_bytes={} batch_remaining={}",
+        control, one.prefetch_bytes, batch.prefetch_bytes, batch.active_len());
+    control && batch_irq == irq && batch.prefetch_bytes == one.prefetch_bytes
+        && batch.active_len() == one.active_len() && batch.fifo_count == one.fifo_count
+        && batch.buffers_completed == one.buffers_completed
+        && batch.bytes_consumed == one.bytes_consumed && batch.cycle_accum == one.cycle_accum
+}
+
+fn main() {
+    let dp = dp_partial();
+    let ai = ai_batch();
+    println!("DEVCHECKS dp_partial={} ai_batch={}", dp, ai);
+    if dp && ai {
+        println!("DEVCHECKS ALL 2/2 PASSED");
+    } else {
+        println!("DEVCHECKS FAILED");
+    }
+}

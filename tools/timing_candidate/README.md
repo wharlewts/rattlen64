@@ -1,0 +1,88 @@
+# Experimental pipeline review
+
+The [source patch](tandem.patch) combines the eight tandem changes
+based on `ad65102` with this review's fixes against the `2608615`
+console. The patch stays outside the verified model. **Do not use the
+candidate for release claims.** The combined source has an undischarged
+`mem-exec_aligned_load` obligation. Eleven of twelve crates proved,
+25/25 standard mutants were rejected and hygiene reported zero violations.
+The fresh two-kernel replay stopped during the N64 rebuild. Earlier
+certificates cover different source trees.
+
+## Reproduce in an empty scratch directory
+
+From the repository root with the Rattle toolchain available, use a
+fresh archive. The smoke packages expect to live directly under tools.
+
+```sh
+set -eu
+d=$(mktemp -d)
+git archive HEAD | tar -x -C "$d"
+cd "$d"
+git apply --check tools/timing_candidate/tandem.patch
+git apply tools/timing_candidate/tandem.patch
+cp -R tools/timing_candidate/{tandem_checks,devchecks} tools/
+(cd tools/tandem_checks && cargo-rattle run) | grep -Fx 'TANDEM_CHECKS ALL 9/9 PASSED'
+(cd tools/devchecks && cargo-rattle run) | grep -Fx 'DEVCHECKS ALL 2/2 PASSED'
+```
+
+These are executable software diagnostics with synthetic machine
+state and no controller requests. There is no external ROM, no
+hardware or additional proof axiom. Bounds and instructions are in
+the [CPU tests](tandem_checks/src/main.rt) and [device tests](devchecks/src/main.rt).
+Read the final summary because the binaries can exit normally on a
+failed observation.
+
+* The original mixed write sequence moved the last acceptance time
+  from 666 to 630 model ticks. It now advances to 684. A VI read no
+  longer retires a posted acknowledgement before an intervening edge.
+* Failed SC and SCD no longer drive the modeled bus or consume write
+  slots. The bus records loaded data even when the destination is zero.
+* Partial DP commands keep the ready flag until END advances. The
+  status mask changed from 320 to 192. The 76-clock AI batch now
+  prefetches 16 bytes like the split calls. It previously fetched 8.
+
+Two of the nine CPU checks passed before repair. All eleven checks
+passed after repair. Timing remains UNPINNED. In particular, the VI
+scheduler still uses fixed bursts instead of following the active
+horizontal window and X scale.
+
+## Measured predictions
+
+The [incoming](cp-first.json) and [repaired](rp-first.json) runs
+used the same 78 warm 8 MiB I_boot inputs on one N64, with no controller
+requests. These include the first two hourly visits, their two resident
+repeat panels, the first margin panel and both tail panels. See
+[the study](../../docs/validation/hourly.md) for manifests and hashes.
+Each simulated boot primes the image using the
+[warm-entry patch](../external_suites/warm-entry.patch), then re-enters
+IPL3. This initial state is an assumption. Each leg is bounded by
+50 million model steps. No instrumented cold observation is included.
+
+| Model | Phase 0 | Phase 3 | Phase 6 | Best phase per reset | Outside all phases |
+|---|---:|---:|---:|---:|---:|
+| Incoming | 498 | 648 | 260 | 227 | 39 |
+| Repaired | 602 | 306 | 342 | 238 | 121 |
+
+Counts are mismatched words. Immediate visibility missed 3,470.
+The two rightmost columns use hindsight, first choosing a different
+phase per reset, then allowing a different phase per word. Neither is
+a boot-time predictor. Repairs improved local invariants but **raised
+the phase-zero mismatch count by 104**. No phase was chosen for release.
+
+To regenerate, build the warm runner separately for each initialization
+of `RdramTiming::new().tick_562` (0, 3, 6), changing only that literal.
+Supply three executables in that order and the chronological private
+[campaign inventory](../../tests/hw_probes/campaign.py) to
+[phase_replay.py](../../tests/hw_probes/phase_replay.py). The incoming
+result uses the original eight patches through `c7f59a6` applied to
+`2608615`. The distributed patch contains the repaired candidate.
+[Offline tests](../../tests/hw_probes/test_phase_replay.py) reconstruct
+both scorecards from the recorded sparse predictions and public
+measurements. No transport or regression gate is relaxed.
+
+In a separate matched-input sweep, all 168 default jobs passed.
+Forty of 98 pipeline regression jobs stopped at a changed expectation
+and 40 of 70 pipeline discovery jobs differed from their embedded
+prediction, both before and after repairs. These are compatibility
+failures. The earlier table compares against hardware directly.

@@ -484,3 +484,49 @@ took place after visit 2 and the first margin block, before visit 3.
 Both six-reset blocks had five exceptions, including one at gap 22.
 The [serial diagnostics](../../tests/hw_probes/serial_ip2.md) keep
 within-reset comparisons separate from variation across resets.
+
+## Stopping point
+
+Three of four planned visits completed before the requested stop.
+The fourth visit and the later repeat, geometry and margin extensions
+were cancelled. The [72 warm captures](hourly-visits.json) and their
+[matched model inputs report](hourly-matched.csv) preserve all three
+visits. Each visit used its scheduled observer order. Every phase pair
+retained 0x201 and 0x601. No context checks failed.
+
+| Panel | Transition words | Immediate misses | Frozen rule misses |
+|---|---:|---:|---:|
+| Phase | 1,080 | 703 | 161 |
+| Cross | 2,160 | 1,252 | 332 |
+| Post | 2,160 | 1,022 | 14 |
+| Sled | 2,160 | 629 | 17 |
+
+All 432 held sled predictions matched. The 17 sled misses occurred
+in the shared subset. The [second resident block](hourly-repeat2.json)
+and [second equal-span study](hourly-geometry.json) are additional
+measurements outside that table. The geometry captures ran at 240
+then 160 pixels with the silent image first in each pair. The archive
+groups each width by observer. Both spans again supported the frozen
+contrast prediction.
+
+See the [independent handoff review](tandem-review.md) and
+[timing candidate](../../tools/timing_candidate/README.md). The third
+visit was excluded from the candidate comparison.
+
+## Guarded SI control stopped before reissue
+
+The [single attempt](hourly-busy.json) followed an idle, non-DMA
+marker. Both used warm 8 MiB I_boot, no controller requests, separate
+manifests, unique echoed nonces and 720×480 capture. The host verified
+mailbox consumption. The [pinned program](../../tests/hw_probes/busy.md)
+ran through the serialized control only. The 32-word discovery block
+passed transport checks. The control failed at stage 18 because
+SI_DRAM_ADDR changed from 0x002B0100 to 0x002B0138 after the initial
+64-byte write. The guards and source were unchanged. The stage branch
+went straight to cleanup, leaving all 12 trial fields unreached.
+The 17 differences from the full prediction include unreached fields.
+
+The cleanup busy mask, SI status and MI.SI were all zero. No overlap,
+additional reset or retry followed. The cause of bit 3 remains open.
+One readback cannot establish a universal increment. The next useful
+test observes address progression during a single serialized write.

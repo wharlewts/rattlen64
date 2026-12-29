@@ -14,7 +14,23 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
   </a>
 </p>
 
+## Current checkpoint
+
+The [next work plan](goals.md) starts with the aligned-load proof and
+write ordering. The [experimental timing patch](tools/timing_candidate/README.md)
+passes 11 focused model checks and reduces phase-zero mismatches from
+3,470 to 602 across 78 warm captures. However, the incoming version
+missed 498, and the repaired candidate fails an aligned-load proof.
+It stays separate from the verified console. The [handoff review](docs/validation/tandem-review.md)
+also corrects the refresh comparison and documents failed AI controls.
+
 ## Latest hardware results
+
+[Three hourly visits](docs/validation/hourly.md#stopping-point) produced
+72 valid warm captures. All 432 reserved sled predictions matched. The
+[single guarded SI attempt](docs/validation/hourly.md#guarded-si-control-stopped-before-reissue)
+stopped before overlap when the control address advanced by 56 bytes.
+Cleanup showed idle SI and bit 3 clear. The trigger remains unresolved.
 
 The [warm margin test](tests/hw_probes/margin_ip2.md#first-warm-capture-results)
 found **11 of 288** Cause.IP2 reads still showing the old SP interrupt
