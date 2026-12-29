@@ -30,7 +30,7 @@ Matching pairs establish repeatability for the emitted fields under these two lo
 ## Platform regression pair
 
 Run `make regression` from the root with the Rattle preview kit, Python 3.10+
-and GNU big-endian MIPS tools. `make regression-images` builds all 42 images,
+and GNU big-endian MIPS tools. `make regression-images` builds all 44 images,
 checks the linked instructions in both variants and runs host tests without
 the Rattle kit. GitHub Actions runs the latter and the source policy check.
 Images and raw logs remain in the ignored `build/` directory.
@@ -58,6 +58,7 @@ Images and raw logs remain in the ignored `build/` directory.
 | next_irq | 1281–1285 | 123 | PI, DP, AI and two VI interrupts, delivery controls, handler entry and ERET |
 | next_fine | 1300–1312 | 79 | Gaps 4–16 at two store offsets, invalidation followed by two repeats |
 | next_queue | 1321–1327 | 115 | One, two and three audio submissions with varied lengths and post-drain sampling |
+| next_phase | 1340–1345 | 61 | Selectively invalidate lines around a fixed store and sample, vary pre-store NOPs |
 
 Each pair shares a handwritten assembly kernel. Normal builds emit checkpoints
 after the measurements. Silent builds emit only the final N64P block.

@@ -26,6 +26,7 @@ import ip
 import irq
 import join
 import line
+import phase
 import pi
 import regs
 import si
@@ -65,7 +66,7 @@ EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in en
 
 
 PROFILES = (ai, burst, cpu, edge, exc, fifo, fill, fine, fp, gap, ip, irq, join,
-            line, pi, ai_queue, regs, si, sp, vi)
+            line, phase, pi, ai_queue, regs, si, sp, vi)
 PLATFORM = ("next_rg", *("next_" + p.__name__.removeprefix("ai_") for p in PROFILES))
 GROUPS.update({"next_" + p.__name__.removeprefix("ai_"): p.GROUP for p in PROFILES})
 for profile in PROFILES:
@@ -103,6 +104,7 @@ def check_repeat(index, crc, detail):
 
 
 CHECKPOINTS = {
+    "next_phase": (31,),
     "next_queue": (67,),
     "next_irq": (51,),
     "next_line": (11,),

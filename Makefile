@@ -98,7 +98,7 @@ source-check:
 	python3 -B tools/source_policy/check.py
 	python3 -B -m unittest discover -s tools/source_policy
 
-PLATFORM_GROUPS := queue irq line fine fifo exc burst fill gap pi ai cpu regs ip rg fp sp vi edge join si
+PLATFORM_GROUPS := phase queue irq line fine fifo exc burst fill gap pi ai cpu regs ip rg fp sp vi edge join si
 regression-images:
 	$(MAKE) -C tests/hw_probes $(foreach g,$(PLATFORM_GROUPS),$(foreach ext,dis z64,build/next_$(g).$(ext) build/next_$(g)-silent.$(ext)))
 	@for name in $(PLATFORM_GROUPS); do python3 -B tests/hw_probes/check_$$name.py || exit 1; done

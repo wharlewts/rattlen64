@@ -21,6 +21,7 @@ import check_ip
 import check_irq
 import check_join
 import check_line
+import check_phase
 import check_pi
 import check_queue
 import check_regs
@@ -37,7 +38,7 @@ sys.path.pop(0)
 
 CHECKERS = (check_ai, check_burst, check_cpu, check_edge, check_exc, check_fifo,
             check_fill, check_fine, check_fp, check_gap, check_ip, check_irq,
-            check_join, check_line, check_pi, check_queue, check_regs, check_rg, check_si,
+            check_join, check_line, check_phase, check_pi, check_queue, check_regs, check_rg, check_si,
             check_sp, check_vi)
 CHECKS = {"next_" + c.__name__.removeprefix("check_"): c for c in CHECKERS}
 STAGE1 = "29ffcd7b324acc744137796a26014931d746baac48400e2102bb0a4f95fce429"
