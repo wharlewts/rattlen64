@@ -143,7 +143,7 @@ A dash means the crate is outside this dependency report. The counts use the [fu
 
 </details>
 
-The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,912 modules**, including 2,705 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,907 modules**, including 2,700 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 

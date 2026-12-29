@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import sys
 import unittest
 
+from audit_proofs import CRATES
 from check_dashboard import check
 from cache_mutations import ALL
 
@@ -94,17 +95,44 @@ def check_sample():
     return totals
 
 
+# This historical release predates two standalone input changes and the
+# audio correction. Verify all other source bytes against that release.
+# The current dashboard independently covers the complete tree on disk.
+RECORDED_TREE = "505dd83c4e05928aa02c1132e4817c12b3a91980f6a2c266b96876dd7b1e50de"
+RECORDED_FIXTURES = {
+    "vi_ai/src/ai.rt": "cfd6d8a70cbf69601eea4b5cec1e59d142810b1f721ea939e84b664cef300f06",
+    "bits/tests/diff_softfloat.py": "b420d766cb6368dbfefb6185be2a3e6b8bf39107ef4105c36fc303d7c55705f0",
+    "bits/tests/softfloat_selftest.rt": "d812c1dd6c6ee04fd4a62d70ebae2e4745395964926740ea9912a3277d07c970",
+}
+
+
+def recorded_digest(root):
+    digest = sha256()
+    for crate in sorted(CRATES):
+        for path in sorted((root / crate).rglob("*")):
+            rel = path.relative_to(root)
+            if not path.is_file() or "target" in rel.parts:
+                continue
+            name = rel.as_posix()
+            digest.update(name.encode() + bytes(1))
+            archived = RECORDED_FIXTURES.get(name)
+            digest.update(bytes.fromhex(archived) if archived else sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def main():
     audit = read(DATA/'console-audit.json')
     check(ROOT/'crates', audit, DATA/'console-functions.csv')
-    tree = audit['replay']['crates_sha256']
-    require(read(DATA/'dependency-coverage.json')['tree'] == tree, 'coverage source mismatch')
+    current = audit['replay']['crates_sha256']
+    require(read(DATA/'dependency-coverage.json')['tree'] == current, 'coverage source mismatch')
+    tree = recorded_digest(ROOT/'crates')
+    require(tree == RECORDED_TREE, '30-case release source mismatch')
     cache = read(DATA/'cache-release-controls.json')
     require(cache['tree'] == tree and cache['baseline']['exit'] == 0
             and cache['baseline']['status'] == 'candidate', 'cache baseline')
     require(Counter(x['name'] for x in cache['cases']) == Counter(list(ALL)), 'cache case set')
     require(all(x['exit'] == 101 and x['rejected'] is True for x in cache['cases']), 'cache verdict')
-    print(json.dumps(dict(tree=tree, cache=len(ALL), variations=check_fixtures(tree),
+    print(json.dumps(dict(current=current, recorded=tree, cache=len(ALL), variations=check_fixtures(tree),
                           seeded=check_sample()), indent=2))
     suite = unittest.defaultTestLoader.loadTestsFromModule(test_clean_lw_results)
     require(read(WIT/"cached-results.json")["tree"] == tree, "cached replacement source mismatch")

@@ -11,11 +11,11 @@
     "antt_core_passed": true,
     "mutants_killed": 25,
     "mutants_total": 25,
-    "total_cleanroom_prove_sec": 281.588,
-    "total_mutation_sec": 539.121
+    "total_cleanroom_prove_sec": 262.18,
+    "total_mutation_sec": 485.382
   },
   "replay": {
-    "crates_sha256": "505dd83c4e05928aa02c1132e4817c12b3a91980f6a2c266b96876dd7b1e50de",
+    "crates_sha256": "1d2455fb4c3e0dfa50a4f5387f13c24f1c8e1ff497e0ca3f43283439b8f60232",
     "crates": [
       "bits",
       "bus",
@@ -87,7 +87,7 @@
       "rattlen64_pif.theorem.cache": 170,
       "rattlen64_pif.typing.cache": 1,
       "rattlen64_vi_ai.contracts.cache": 21,
-      "rattlen64_vi_ai.theorem.cache": 164,
+      "rattlen64_vi_ai.theorem.cache": 159,
       "rattlen64_vi_ai.typing.cache": 1,
       "rattlen64_history.contracts.cache": 33,
       "rattlen64_history.theorem.cache": 228,
@@ -105,14 +105,14 @@
       "rattlen64_n64.theorem.cache": 297,
       "rattlen64_n64.typing.cache": 1
     },
-    "checked": 8912,
-    "elapsed_seconds": 901.15
+    "checked": 8907,
+    "elapsed_seconds": 922.98
   },
   "inventory": {
-    "tree": "505dd83c4e05928aa02c1132e4817c12b3a91980f6a2c266b96876dd7b1e50de",
+    "tree": "1d2455fb4c3e0dfa50a4f5387f13c24f1c8e1ff497e0ca3f43283439b8f60232",
     "functions": 791,
-    "annotated": 426,
-    "postconditions": 1531
+    "postconditions": 1531,
+    "annotated": 426
   },
   "rejected": [
     "M01_bits_shift_bounds",

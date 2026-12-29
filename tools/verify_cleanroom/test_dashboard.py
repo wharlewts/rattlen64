@@ -29,18 +29,18 @@ class DashboardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate({**report, 'rejected': report['rejected'][:-1]}, inventory)
 
-    def test_fixture_only_change(self):
-        from check_dashboard import recorded_digest, RECORDED_TREE, SYNTHETIC_TREE
+    def test_digest_tracks_both_source_and_standalone_tests(self):
         from replay_core import tree_digest
         from tempfile import TemporaryDirectory
         import shutil
-        if tree_digest(ROOT) != SYNTHETIC_TREE:
-            self.skipTest("requires the synthetic fixture release")
         with TemporaryDirectory() as tmp:
             copy = Path(tmp) / "crates"
             shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns("target"))
-            self.assertEqual(recorded_digest(copy), RECORDED_TREE)
-            (copy / "bits/tests/diff_softfloat.py").write_text("different")
-            self.assertNotEqual(tree_digest(copy), SYNTHETIC_TREE)
-            (copy / "bits/src/lib.rt").write_text("different")
-            self.assertNotEqual(recorded_digest(copy), RECORDED_TREE)
+            original = tree_digest(copy)
+            for name in ("bits/tests/diff_softfloat.py", "bits/src/lib.rt"):
+                path = copy / name
+                contents = path.read_bytes()
+                path.write_bytes(contents + b"\n")
+                self.assertNotEqual(tree_digest(copy), original)
+                path.write_bytes(contents)
+                self.assertEqual(tree_digest(copy), original)

@@ -253,20 +253,21 @@ still fails on uncovered public names. The smaller used_functional
 policy passes for the reported called names. Neither result certifies
 that a postcondition fully specifies a function.
 
-### Fixture change and archived proof
+### Current proof tree and host comparison
 
-The archived release digest includes two standalone files in
-`crates/bits/tests` outside the console proof inputs. Replacing their
-operands changed the full tree digest to
-`086825ffd2e270205bcfebbc7ffa6632610e026b48df013fdea4c8481210a565`.
-For this exact tree and the recorded release alone, the dashboard checks
-the old digest by hashing every other file from disk with the two archived
-fixture hashes. Both digests must match. Any other tree undergoes the
-ordinary full-tree check. The native mutation witnesses were rerun.
-This compatibility check gives no new proof for the fixtures.
+The dashboard uses the full tree digest for all 12 crates, including
+standalone test inputs. Every file must match the replayed tree.
+The proof covers the Rattle declarations and their contracts. The
+standalone host comparisons provide separate evidence.
+
+The separate `check_recorded.py` checks the earlier 30-case LW/SW release.
+It validates the current dashboard and coverage first, then reconstructs
+the historical tree digest from the unchanged sources and the three prior
+file hashes for two host fixtures and the audio model. The historical
+witness and mutation verdicts still refer to that older model.
 
 The optional standalone soft-float differential test still reports a
-disagreement at vector 4904 of 35,738 on both sets of inputs. With FS
+disagreement at vector 4904 of 35,738 with the synthetic inputs. With FS
 enabled and rounding mode 0, multiplying `00800000` by `3f7fffff`
 returns zero in the model and `00800000` in the host oracle. The
 comparison alone cannot settle hardware behavior.
