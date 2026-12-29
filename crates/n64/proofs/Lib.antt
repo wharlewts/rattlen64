@@ -78,7 +78,13 @@ impl-N64-step-returns-clause-unnamed-2 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, same, on0, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, same, on0, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, same) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-3 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-3-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-3 known =
@@ -113,7 +119,13 @@ impl-N64-step-returns-clause-unnamed-3 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, same, on0, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, same, on0, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, same) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
 
 -- Four bytes joined by shifts and `|` are the same word as their weighted sum.
 word_or : (a b c d : ℕ) → a < 256 → b < 256 → c < 256 → d < 256 →
@@ -236,7 +248,13 @@ impl-N64-step-returns-clause-unnamed-4 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, same, on0, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, same, on0, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, same) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-5 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-5-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-5 known =
@@ -274,11 +292,17 @@ impl-N64-step-returns-clause-unnamed-5 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, same, on0, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, same, on0, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, same) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-6 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-6-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-6 known =
-    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode plain based waligned wkseg wram.
+    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident fresh owned fetched opcode based waligned wkseg wram.
     let go = known.if-try_interrupt.is in
     let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
     let frame = known.try_interrupt.ensures.unnamed-6 go in
@@ -294,7 +318,7 @@ impl-N64-step-returns-clause-unnamed-6 known =
         grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
-            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
             × (known.after-if-decoded.self.cache ≡ known.borrow-try_interrupt.new.cache) =
         elim known.after-if-decoded.branch [
           | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
@@ -328,7 +352,13 @@ impl-N64-step-returns-clause-unnamed-6 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, got) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-7 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-7-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-7 known =
@@ -348,7 +378,7 @@ impl-N64-step-returns-clause-unnamed-7 known =
         grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
-            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
             × (known.after-if-decoded.self.cache ≡ known.borrow-try_interrupt.new.cache) =
         elim known.after-if-decoded.branch [
           | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
@@ -385,7 +415,13 @@ impl-N64-step-returns-clause-unnamed-7 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, got) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-8 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-8-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-8 known =
@@ -405,7 +441,7 @@ impl-N64-step-returns-clause-unnamed-8 known =
         grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
-            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
             × (known.after-if-decoded.self.cache ≡ known.borrow-try_interrupt.new.cache) =
         elim known.after-if-decoded.branch [
           | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
@@ -442,7 +478,13 @@ impl-N64-step-returns-clause-unnamed-8 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, got) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-9 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-9-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-9 known =
@@ -462,7 +504,7 @@ impl-N64-step-returns-clause-unnamed-9 known =
         grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
-            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
             × (known.after-if-decoded.self.cache ≡ known.borrow-try_interrupt.new.cache) =
         elim known.after-if-decoded.branch [
           | inl way ↦ grind only (way.if-pipeline_timing.is, on0, untimed)
@@ -500,11 +542,17 @@ impl-N64-step-returns-clause-unnamed-9 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, got) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-10 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-10-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-10 known =
-    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode plain based waligned wkseg wram.
+    λ word base untimed halted kernel masked cacheable in_kseg0 aligned in_ram inside code resident missed fetched opcode based waligned wkseg wram.
     let go = known.if-try_interrupt.is in
     let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu = grind only (known.try_interrupt.ensures.unnamed-5, go) in
     let frame = known.try_interrupt.ensures.unnamed-6 go in
@@ -520,7 +568,7 @@ impl-N64-step-returns-clause-unnamed-10 known =
         grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
-            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
             × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
             × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
             × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
@@ -564,7 +612,13 @@ impl-N64-step-returns-clause-unnamed-10 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, got) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-11 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-11-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-11 known =
@@ -584,7 +638,7 @@ impl-N64-step-returns-clause-unnamed-11 known =
         grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
-            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
             × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
             × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
             × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
@@ -631,7 +685,13 @@ impl-N64-step-returns-clause-unnamed-11 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, got) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-12 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-12-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-12 known =
@@ -651,7 +711,7 @@ impl-N64-step-returns-clause-unnamed-12 known =
         grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
-            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
             × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
             × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
             × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
@@ -698,7 +758,13 @@ impl-N64-step-returns-clause-unnamed-12 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, got) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
 
 pub impl-N64-step-returns-clause-unnamed-13 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-13-goal {𝓁}
 impl-N64-step-returns-clause-unnamed-13 known =
@@ -718,7 +784,7 @@ impl-N64-step-returns-clause-unnamed-13 known =
         grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
     let code_word = known.args.self.old.cpu.pc - 0xFFFFFFFF80000000 in
     let got : (known.after-if-decoded.self.cpu ≡ known.borrow-try_interrupt.new.cpu) × (known.after-if-decoded.self.cop0 ≡ known.borrow-try_interrupt.new.cop0) × (known.after-if-decoded.self.bus ≡ known.borrow-try_interrupt.new.bus) × (known.after-if-decoded.self.rsp ≡ known.borrow-try_interrupt.new.rsp)
-            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.word ≡ word)
+            × (known.after-if-decoded.self.power_on ≡ known.borrow-try_interrupt.new.power_on) × (known.after-if-decoded.self.cache.dcache ≡ known.borrow-try_interrupt.new.cache.dcache) × (known.after-if-decoded.self.tlb ≡ known.borrow-try_interrupt.new.tlb) × (known.after-if-decoded.word ≡ word)
             × ((i : ℕ) → ¬ (i ≡ fetch_index known.args.self.old.cpu.pc) → get_elem? known.after-if-decoded.self.cache.icache i ≡ get_elem? known.borrow-try_interrupt.new.cache.icache i)
             × (get_elem? known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) ≡ some (get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code))
             × ((get_or known.after-if-decoded.self.cache.icache (fetch_index known.args.self.old.cpu.pc) code).valid ≡ true)
@@ -766,4 +832,10 @@ impl-N64-step-returns-clause-unnamed-13 known =
         grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, on2, untimed) in
     let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
         grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, on2, untimed) in
-    grind (at_set_other, elements, lengths, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, got) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, got, ram, cpu1, cache1, cpu2, bus2, data2, cache0)

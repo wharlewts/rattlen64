@@ -465,7 +465,7 @@ fn vi_write_u32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool)
         bit_and n64.old.bus.mi.mode 128 ≡ 0 →
         n64.new.bus.rdram ≡ store_word n64.old.bus.rdram phys val
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
     ensures {
         cached ≡ true → phys + 4 ≤ 0x03F0_0000 →
@@ -480,7 +480,7 @@ fn vi_write_u32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool)
             × ((i : ℕ) → i ≢ line_index vaddr → get_elem? n64.new.cache.dcache i ≡ get_elem? n64.old.cache.dcache i)
             × n64.new.cache.icache ≡ n64.old.cache.icache × n64.new.bus.rdram ≡ n64.old.bus.rdram
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb
     }
 {
     if cached && phys < RDRAM_REGION_END {
@@ -663,7 +663,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
             × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
     ensures {
         op ≡ 0x23 → cached ≡ true → phys + 4 ≤ 0x03F0_0000 → (n64.old.cop0.status / 8) % 4 ≡ 0 →
@@ -677,7 +677,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
             × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
 {
     let re = n64.cop0.is_reverse_endian();
@@ -747,7 +747,7 @@ pub fn exec_load_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
             × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
     ensures {
         (base : ℕ) → word / 67108864 ≡ 0x23 →
@@ -765,7 +765,7 @@ pub fn exec_load_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × n64.new.cpu.in_delay_slot ≡ n64.old.cpu.in_delay_slot
             × n64.new.cpu.hi ≡ n64.old.cpu.hi × n64.new.cpu.lo ≡ n64.old.cpu.lo × n64.new.cpu.fpr ≡ n64.old.cpu.fpr × n64.new.cpu.fcsr ≡ n64.old.cpu.fcsr × n64.new.cpu.ll_bit ≡ n64.old.cpu.ll_bit
             × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
 {
     let op = mips_opcode(word);
@@ -1001,7 +1001,7 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
         pa + 4 ≤ length n64.old.bus.rdram →
         n64.new.bus.rdram ≡ store_word n64.old.bus.rdram pa (value % 4294967296)
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on × n64.new.cache ≡ n64.old.cache
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
     ensures {
         (base value : ℕ) → word / 67108864 ≡ 0x2B →
@@ -1020,7 +1020,7 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
             × ((i : ℕ) → i ≢ line_index va → get_elem? n64.new.cache.dcache i ≡ get_elem? n64.old.cache.dcache i)
             × n64.new.cache.icache ≡ n64.old.cache.icache × n64.new.bus.rdram ≡ n64.old.bus.rdram
             × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rsp ≡ n64.old.rsp
-            × n64.new.power_on ≡ n64.old.power_on
+            × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb
     }
 {
     let op = mips_opcode(word);
