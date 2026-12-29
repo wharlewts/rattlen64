@@ -1,0 +1,377 @@
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index 8574891..a87bae1 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -176,60 +176,31 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
+
+ /// Read a 32-bit word from RCP MMIO (`0x0404_0000..0x0490_0000`) routing live DP/VI/AI/SP_SEM.
+ fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32 {
+-    if n64.power_on.pipeline_timing && n64.write_buf.len > 0 {
++    let aligned = phys & !3u32;
++    let bank = (aligned >> 20) & 0x0F;
++    if n64.power_on.pipeline_timing {
++        // UNPINNED: overlap the read service with normal posted-write retirement.
++        // Keep the existing SP semaphore fast path and RCP-edge synchronization.
++        // https://n64brew.dev/wiki/Reality_Display_Processor
++        // https://n64brew.dev/wiki/Video_Interface
++        if aligned != 0x0404_001C {
++            if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
++            let delay = if bank == 3 { 14 } else { 21 };
++            crate::pipeline::stall(n64, delay);
++        }
+         crate::write_buf::flush_all(n64);
+     }
+-    let aligned = phys & !3u32;
+     if aligned == 0x0404_001C {
+         let prev = n64.bus.sp.semaphore & 1;
+         n64.bus.sp.semaphore = 1;
+         n64.rsp.cop0[7] = 1;
+         return prev;
+     }
+-    match (aligned >> 20) & 0x0F {
+-        0x1 => {
+-            // UNPINNED: DP MMIO reads synchronize to an RCP edge, then block
+-            // for 14 RCP clocks (= 15 DPC ticks; count-restore-hardware.md).
+-            // https://n64brew.dev/wiki/Reality_Display_Processor
+-            if n64.power_on.pipeline_timing {
+-                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
+-                crate::pipeline::stall(n64, 21);
+-            }
+-            rdp_read_mmio_n64(n64, aligned & 0x1F)
+-        }
+-        0x3 => {
+-            // UNPINNED: local MI MMIO reads take ~15 PClocks (Accu64 docs_cpu.md L8136; Apache-2.0).
+-            if n64.power_on.pipeline_timing {
+-                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
+-                crate::pipeline::stall(n64, 14);
+-            }
+-            n64.bus.read_u32(aligned)
+-        }
+-        0x4 => {
+-            // UNPINNED: VI reads synchronize to an RCP edge, then block
+-            // for 14 RCP clocks. https://n64brew.dev/wiki/Video_Interface
+-            if n64.power_on.pipeline_timing {
+-                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
+-                crate::pipeline::stall(n64, 21);
+-            }
+-            n64.vi.read_mmio(aligned & 0x3F)
+-        }
+-        0x5 => {
+-            // UNPINNED: AI MMIO reads traverse RCP C-Bus (~14 RCP clocks; Accu64 docs_cpu.md).
+-            if n64.power_on.pipeline_timing {
+-                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
+-                crate::pipeline::stall(n64, 21);
+-            }
+-            n64.ai.read_mmio(aligned & 0x1F)
+-        }
+-        _ => {
+-            // UNPINNED: remaining RCP C-Bus peripherals (SP/PI/RI/SI) block ~14 RCP clocks.
+-            if n64.power_on.pipeline_timing {
+-                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
+-                crate::pipeline::stall(n64, 21);
+-            }
+-            n64.bus.read_u32(aligned)
+-        }
++    match bank {
++        0x1 => rdp_read_mmio_n64(n64, aligned & 0x1F),
++        0x4 => n64.vi.read_mmio(aligned & 0x3F),
++        0x5 => n64.ai.read_mmio(aligned & 0x1F),
++        _ => n64.bus.read_u32(aligned),
+     }
+ }
+
+@@ -647,13 +618,7 @@ fn translate_data(
+         return (false, Translation { phys: 0, cached: false });
+     }
+     match translate_vaddr(&n64.cop0, &n64.tlb, vaddr, is_write, false) {
+-        TranslateResult::Mapped(t) => {
+-            if n64.power_on.pipeline_timing && is_write && !t.cached && t.phys < RDRAM_REGION_END {
+-                cycle::before_uncached_store(n64, t.phys);
+-                crate::write_buf::note_uncached_store(n64);
+-            }
+-            (true, t)
+-        }
++        TranslateResult::Mapped(t) => (true, t),
+         TranslateResult::Fault(err) => {
+             let fva = fault_vaddr(&n64.cop0, vaddr);
+             raise_n64_exc(n64, cur_pc, was_ds, translate_err_to_exc(err, is_write), fva);
+@@ -683,6 +648,10 @@ fn translate_access(
+     }
+ {
+     let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
++    if ok && n64.power_on.pipeline_timing && write && !t.cached && t.phys < RDRAM_REGION_END {
++        cycle::before_uncached_store(n64, t.phys);
++        crate::write_buf::note_uncached_store(n64);
++    }
+     if ok && n64.power_on.pipeline_timing && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
+         crate::ports::direct_pif(n64, write);
+     }
+@@ -781,7 +750,7 @@ fn record_cop2_load64(n64: &mut N64, val: u64)
+     n64.cop2_bus = val;
+ }
+
+-/// VR4300i store->shared_bus big-endian lane alignment (verified on real N64 silicon
++/// VR4300i store->shared_bus big-endian lane alignment (hypothesis tested only
+ /// in next_rdram_vi_disc 2750..2753): `val << ((8 - width - (phys & 7)) * 8)`.
+ fn record_cop2_store(n64: &mut N64, op: u32, phys: u32, val: u64)
+     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
+@@ -805,21 +774,15 @@ fn record_cop2_store(n64: &mut N64, op: u32, phys: u32, val: u64)
+     }
+ }
+
+-fn record_cop2_after_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cached: bool)
++// Capture the read result itself. GPR zero discards writeback, and a
++// second MMIO read could change state (notably SP_SEMAPHORE).
++fn record_cop2_after_load(n64: &mut N64, op: u32, data: u64, vaddr: u64, phys: u32, cached: bool)
+     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
+ {
+     if !n64.power_on.pipeline_timing { return; }
+-    let re = n64.cop0.is_reverse_endian();
+     match op {
+-        0x23 | 0x27 | 0x30 => {
+-            let p = if re { phys ^ 4 } else { phys };
+-            let v = n64.cpu.read_gpr(rt) as u32;
+-            record_cop2_load32(n64, vaddr, p, v, cached);
+-        }
+-        0x34 | 0x37 => {
+-            let v = n64.cpu.read_gpr(rt);
+-            record_cop2_load64(n64, v);
+-        }
++        0x23 | 0x27 | 0x30 => record_cop2_load32(n64, vaddr, phys, data as u32, cached),
++        0x34 | 0x37 => record_cop2_load64(n64, data),
+         _ => {}
+     }
+ }
+@@ -845,6 +808,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+         0x23 => {
+             let p = if re { phys ^ 4 } else { phys };
+             let v = vi_read_u32(n64, vaddr, p, cached);
++            record_cop2_after_load(n64, op, v as u64, vaddr, p, cached);
+             n64.cpu.write_gpr(rt, sign_ext32(v));
+         }
+         0x24 => {
+@@ -860,6 +824,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+         0x27 => {
+             let p = if re { phys ^ 4 } else { phys };
+             let v = vi_read_u32(n64, vaddr, p, cached);
++            record_cop2_after_load(n64, op, v as u64, vaddr, p, cached);
+             n64.cpu.write_gpr(rt, v as u64);
+         }
+         0x30 => {
+@@ -867,16 +832,16 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+             n64.cpu.ll_bit = true;
+             n64.cop0.lladdr = phys >> 4;
+             let v = vi_read_u32(n64, vaddr, p, cached);
++            record_cop2_after_load(n64, op, v as u64, vaddr, p, cached);
+             n64.cpu.write_gpr(rt, sign_ext32(v));
+         }
+-        0x34 => {
+-            n64.cpu.ll_bit = true;
+-            n64.cop0.lladdr = phys >> 4;
+-            let v = vi_read_u64(n64, vaddr, phys, cached);
+-            n64.cpu.write_gpr(rt, v);
+-        }
+-        0x37 => {
++        0x34 | 0x37 => {
++            if op == 0x34 {
++                n64.cpu.ll_bit = true;
++                n64.cop0.lladdr = phys >> 4;
++            }
+             let v = vi_read_u64(n64, vaddr, phys, cached);
++            record_cop2_after_load(n64, op, v, vaddr, phys, cached);
+             n64.cpu.write_gpr(rt, v);
+         }
+         _ => {}
+@@ -940,9 +905,6 @@ pub fn exec_load_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+     let (ok, t) = translate_access(n64, vaddr, align, false, cur_pc, was_ds);
+     if !ok { return; }
+     exec_aligned_load(n64, op, rt, vaddr, t.phys, t.cached);
+-    if n64.power_on.pipeline_timing {
+-        record_cop2_after_load(n64, op, rt, vaddr, t.phys, t.cached);
+-    }
+ }
+
+ fn exec_swl_swr(n64: &mut N64, vaddr: u64, val: u64, is_right: bool, cur_pc: u64, was_ds: bool) {
+@@ -1169,6 +1131,13 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+         0x3C | 0x3F => 7,
+         _ => 0,
+     };
++    // Failed SC/SCD must still fault on a bad store address. No transfer
++    // issues, so skip the FIFO, bus, PIF, cartridge and cache side effects.
++    if n64.power_on.pipeline_timing && (op == 0x38 || op == 0x3C) && !n64.cpu.ll_bit {
++        let (ok, _translation) = translate_data(n64, vaddr, align, true, cur_pc, was_ds);
++        if ok { n64.cpu.write_gpr(rt, 0); }
++        return;
++    }
+     let (ok, t) = translate_access(n64, vaddr, align, true, cur_pc, was_ds);
+     if !ok { return; }
+     let re = n64.cop0.is_reverse_endian();
+diff --git a/crates/n64/src/pipeline.rt b/crates/n64/src/pipeline.rt
+index d65acd9..7c05173 100644
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -284,9 +284,6 @@ fn advance_rdram_bg(n64: &mut N64, target: u64) {
+ /// UNPINNED Base RDRAM 8-bank x 2 KiB open-row + HSYNC refresh + discrete active-VI model.
+ /// https://n64brew.dev/wiki/RDRAM_Interface
+ pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
+-    if n64.write_buf.len > 0 {
+-        crate::write_buf::flush_all(n64);
+-    }
+     let bank = ((phys >> 20) & 7) as usize;
+     let row = ((phys >> 11) & 0x01FF) as u16;
+     let t_arb = ceil_mclk(n64.rdram_timing.tick_562).wrapping_add(6u64.wrapping_mul(MCLK_562));
+@@ -321,6 +318,10 @@ pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
+     };
+     let delay = if delta > 1 { (delta.wrapping_sub(1)) as u32 } else { 0 };
+     stall(n64, delay);
++    // UNPINNED: a pending IRQ write retires during the miss, never at issue.
++    if n64.write_buf.len > 0 {
++        crate::write_buf::flush_all(n64);
++    }
+ }
+
+ fn service(n64: &mut N64, base: u32) {
+diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
+index 9598f60..f103532 100644
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -266,7 +266,8 @@ pub fn rdp_run_commands(n64: &mut N64) {
+ pub fn tick_rdp(n64: &mut N64)
+     ensures { n64.old.rdp.freeze ≡ true → n64.new ≡ n64.old }
+ {
+-    if n64.rdp.freeze {
++    // A partial command waits for DPC_END to rearm DMA, even with CURRENT < END.
++    if n64.rdp.freeze || !n64.rdp.dma_busy {
+         return;
+     }
+     let cur = align_dp_addr(n64.rdp.current);
+@@ -281,7 +282,7 @@ pub fn tick_rdp(n64: &mut N64)
+         }
+         return;
+     }
+-    // UNPINNED streaming cadence: initial 16-RCP-clock RDRAM DMA startup before
++    // UNPINNED streaming cadence: initial 20-RCP-clock RDRAM DMA startup before
+     // CMD_BUSY asserts (0x120 -> 0x160/0x164; next_flush), then 1 command per 2 RCP clocks.
+     n64.rdp_tick_div = n64.rdp_tick_div.wrapping_add(1);
+     if !n64.rdp.cmd_busy {
+@@ -314,12 +315,12 @@ pub fn tick_rdp(n64: &mut N64)
+             mi_raise_intr(&mut n64.bus.mi, MI_INTR_DP);
+             n64.dp_sync_count = n64.dp_sync_count.wrapping_add(1);
+         }
++        let still = align_dp_addr(n64.rdp.current) < align_dp_addr(n64.rdp.end);
++        n64.rdp.dma_busy = still;
++        n64.rdp.cmd_busy = still;
++        n64.rdp.pipe_busy = still;
++        n64.rdp.cbuf_ready = !still;
+     }
+-    let still = align_dp_addr(n64.rdp.current) < align_dp_addr(n64.rdp.end);
+-    n64.rdp.dma_busy = still;
+-    n64.rdp.cmd_busy = still;
+-    n64.rdp.pipe_busy = still;
+-    n64.rdp.cbuf_ready = !still;
+     sync_rdp_mirrors(n64);
+ }
+
+diff --git a/crates/n64/src/write_buf.rt b/crates/n64/src/write_buf.rt
+index b048cab..6474bf0 100644
+--- a/crates/n64/src/write_buf.rt
++++ b/crates/n64/src/write_buf.rt
+@@ -130,7 +129,8 @@ pub fn enqueue(n64: &mut N64, aligned: u32, val: u32, delay_562: u64)
+     }
+     let base = ceil_mclk(n64.rdram_timing.tick_562.wrapping_add(6));
+     let next_slot = n64.write_buf.last_accept_562.wrapping_add(FIFO_STEP_562);
+-    let accept = if n64.write_buf.len > 0 && next_slot > base { next_slot } else { base };
++    // RDRAM stores also reserve SysAD slots even when no MMIO write is queued.
++    let accept = if n64.write_buf.last_accept_562 != 0 && next_slot > base { next_slot } else { base };
+     n64.write_buf.last_accept_562 = accept;
+     let due = accept.wrapping_add(delay_562);
+     let idx = (n64.write_buf.len & 3) as usize;
+@@ -226,20 +226,25 @@ pub fn flush_bank(n64: &mut N64, bank: u32)
+     }
+ }
+
+-/// Drain all pending posted writes immediately (called before uncached reads / D-misses).
++/// UNPINNED: wait for outstanding deadlines without moving a write
++/// ahead of an intervening IRQ edge. Each stall ticks normal retirement.
+ pub fn flush_all(n64: &mut N64)
+     ensures { n64.old.write_buf.len ≡ 0 → n64.new ≡ n64.old }
+ {
+     if n64.write_buf.len == 0 {
+         return;
+     }
+-    for _i in 0u32..4 {
+-        if n64.write_buf.len == 0 {
+-            break;
+-        }
+-        let (ok, a, v) = pop_head(n64);
+-        if ok {
+-            crate::mem::commit_mmio_word(n64, a, v);
++    let now = n64.rdram_timing.tick_562;
++    let mut last = now;
++    for i in 0usize..4 {
++        if i < (n64.write_buf.len as usize) && n64.write_buf.due_562[i] > last {
++            last = n64.write_buf.due_562[i];
+         }
+     }
++    let ticks = last.wrapping_sub(now);
++    let tail = if ticks % 6 == 0 { 0u64 } else { 1u64 };
++    let wait = (ticks / 6).wrapping_add(tail);
++    let clocks = if wait > 0xFFFF_FFFF { 0xFFFF_FFFFu32 } else { wait as u32 };
++    crate::pipeline::stall(n64, clocks);
++    retire_due(n64);
+ }
+diff --git a/crates/vi_ai/src/ai.rt b/crates/vi_ai/src/ai.rt
+index a17920f..87d7918 100644
+--- a/crates/vi_ai/src/ai.rt
++++ b/crates/vi_ai/src/ai.rt
+@@ -538,6 +538,28 @@ impl Ai {
+         ensures { self.new.fifo_count ≤ 2 }
+         ensures { self.new.prefetch_bytes ≤ 16 }
+         ensures { self.old.dma_enabled ≡ false → result ≡ false }
++    {
++        // Preserve DAC-before-DMA ordering on each active clock. Once DMA is
++        // idle the remaining DAC-only clocks can be combined without losing beats.
++        let enabled = self.dma_enabled;
++        let mut raised = false;
++        let mut left = cycles;
++        if enabled && cycles > 1 {
++            for _i in 1u32..cycles {
++                if self.fifo_count == 0 { break; }
++                if self.ai_clock(1) { raised = true; }
++                left = left.wrapping_sub(1);
++            }
++        }
++        let last = self.ai_clock(left);
++        enabled && (raised || last)
++    }
++
++    /// Advance one active PClock or any number of idle DAC clocks.
++    fn ai_clock(&mut self, cycles: u32) -> bool
++        ensures { self.new.fifo_count ≤ 2 }
++        ensures { self.new.prefetch_bytes ≤ 16 }
++        ensures { self.old.dma_enabled ≡ false → result ≡ false }
+     {
+         if self.fifo_count > 2 {
+             self.fifo_count = 2;
+@@ -545,6 +567,7 @@ impl Ai {
+         if self.prefetch_bytes > AI_PREFETCH_CAP {
+             self.prefetch_bytes = AI_PREFETCH_CAP;
+         }
++        if cycles == 0 { return false; }
+         // DAC divider consumes prefetched 4-byte stereo samples at quantized DACRATE.
+         let period = ai_sample_period_cycles_hw(self.dacrate) as u64;
+         let total = (self.cycle_accum as u64).wrapping_add(cycles as u64);
+diff --git a/crates/n64/src/lib.rt b/crates/n64/src/lib.rt
+index 240a16f..2983f17 100644
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -532,7 +532,8 @@ impl N64 {
+             tlb: Tlb::new(), cache: Cache::new(), bus, rsp, pif,
+             vi: Vi::new(), ai: Ai::new(), rdp: Rdp::new(),
+             dma_log: DmaLog::new(), power_on,
+-            cycles: 0, vi_ticks: 0, pif_joybus_armed: false,
++            cycles: 0, vi_ticks: 0,
++            pif_joybus_armed: false,
+             vi_intr_count: 0, pi_dma_count: 0, si_dma_count: 0,
+             controller_poll_count: 0, sp_task_count: 0, dp_sync_count: 0,
+             emux_exit: false, emux_log: Vec::new(),

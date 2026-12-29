@@ -34,7 +34,8 @@ class PhaseReplay(unittest.TestCase):
         with margin_ip2.registered(), tail_ip2.registered():
             samples = measured()
             for name, total in (("cp-first", [498, 648, 260, 227, 39]),
-                                ("rp-first", [602, 306, 342, 238, 121])):
+                                ("rp-first", [602, 306, 342, 238, 121]),
+                                ("drain-first", [442, 640, 236, 236, 67])):
                 report = json.loads((path / (name + ".json")).read_bytes())
                 self.assertEqual(len(set(report["runners"])), 3)
                 self.assertEqual(len(report["runs"]), 78)

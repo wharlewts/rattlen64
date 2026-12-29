@@ -30,3 +30,38 @@ class HourEvidence(unittest.TestCase):
             for key, val in advance.diagnose(row["words"]).items():
                 self.assertEqual(row[key], val)
             self.assertEqual(row["matches"], ["base"])
+
+    def test_read_order(self):
+        from hashlib import sha256
+        receipt = hold.read(hold.TRAIN / "read-order.json")
+        classes = {"cp": "X F S L SLAD A D M B MB", "rp": "R FR FRSLAD MW", "drain": "W WB"}
+        self.assertEqual(set(receipt), {k for variants in classes.values() for k in variants.split()})
+        for label, names in classes.items():
+            data = hold.read(hold.TRAIN / (label + "-first.json"))
+            runs = data["runs"]
+            self.assertEqual(len(runs), 78)
+            rows = [[r["block"], r["image"], r["digest"], r["predictions"][0],
+                     r["steps"][0], r["errors"][0]] for r in runs]
+            sha = sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
+            for variant in names.split():
+                self.assertEqual(receipt[variant]["matches"], label)
+                self.assertEqual(receipt[variant]["receipt"], sha)
+                self.assertRegex(receipt[variant]["runner_sha256"], "^[0-9a-f]{64}$")
+
+    def test_matched_logs(self):
+        import csv
+        from collections import Counter
+        with (hold.TRAIN / "matched-jobs.csv").open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 336)
+        self.assertEqual(len({r["job"] for r in rows}), 336)
+        self.assertEqual(len({r["image"] for r in rows}), 168)
+        for r in rows:
+            self.assertEqual(r["original_sha256"], r["framed_sha256"])
+            if r["job"].endswith("-default"):
+                self.assertEqual(r["framed_sha256"], r["drain_sha256"])
+                self.assertEqual((r["framed_result"], r["drain_result"]), ("pass", "pass"))
+        self.assertEqual(sum(r["framed_sha256"] != r["drain_sha256"] for r in rows), 59)
+        for name in ("framed_result", "drain_result"):
+            self.assertEqual(Counter(r[name] for r in rows),
+                             {"pass": 256, "run.FailedObservation": 40, "ValueError": 40})

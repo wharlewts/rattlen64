@@ -1,13 +1,19 @@
 # Experimental pipeline review
 
 The [source patch](tandem.patch) combines the eight tandem changes
-based on `ad65102` with this review's fixes against the `2608615`
-console. The patch stays outside the verified model. **Do not use the
-candidate for release claims.** The combined source has an undischarged
-`mem-exec_aligned_load` obligation. Eleven of twelve crates proved,
-25/25 standard mutants were rejected and hygiene reported zero violations.
-The fresh two-kernel replay stopped during the N64 rebuild. Earlier
-certificates cover different source trees.
+with the subsequent CPU and device repairs. Two additional frame
+guarantees now preserve the architectural state while recording
+uncached LW data. This closes the earlier aligned-load obligation.
+The [overlap](overlap-proof.json) and [wait-first](wait-proof.json)
+builds each passed 12/12 crates and 25/25 standard controls. Both
+independent kernels checked 8,983 modules per version. The reported
+assumptions and limits are in each proof record. The extra contracts
+did not change any of 336 matched model logs.
+
+The [read-order study](read-order.md) isolates the extra IP2 misses.
+Neither experimental build belongs in the release model yet. Timing
+is UNPINNED. The [third-visit score](../../tests/hw_probes/phase_holdout.md#results-after-the-freeze)
+uses one fixed phase and retains all misses.
 
 ## Reproduce in an empty scratch directory
 
@@ -21,9 +27,12 @@ git archive HEAD | tar -x -C "$d"
 cd "$d"
 git apply --check tools/timing_candidate/tandem.patch
 git apply tools/timing_candidate/tandem.patch
-cp -R tools/timing_candidate/{tandem_checks,devchecks} tools/
+# Optional, only for the wait-first experiment
+# git apply tools/timing_candidate/drain.patch
+cp -R tools/timing_candidate/{tandem_checks,devchecks,devchecks2} tools/
 (cd tools/tandem_checks && cargo-rattle run) | grep -Fx 'TANDEM_CHECKS ALL 9/9 PASSED'
 (cd tools/devchecks && cargo-rattle run) | grep -Fx 'DEVCHECKS ALL 2/2 PASSED'
+(cd tools/devchecks2 && cargo-rattle run) | grep -Fx 'DEVCHECKS2 ALL 8/8 PASSED'
 ```
 
 These are executable software diagnostics with synthetic machine
@@ -43,7 +52,10 @@ failed observation.
   prefetches 16 bytes like the split calls. It previously fetched 8.
 
 Two of the nine CPU checks passed before repair. All eleven checks
-passed after repair. Timing remains UNPINNED. In particular, the VI
+passed after repair. [Eight additional checks](devchecks2/src/main.rt)
+passed on both timing variants. Four DP tests vary partial submission,
+freeze and resumption. Four AI sweeps compare complete states and
+interrupts across 13 horizons each. Timing remains UNPINNED. In particular, the VI
 scheduler still uses fixed bursts instead of following the active
 horizontal window and X scale.
 
@@ -76,7 +88,7 @@ Supply three executables in that order and the chronological private
 [campaign inventory](../../tests/hw_probes/campaign.py) to
 [phase_replay.py](../../tests/hw_probes/phase_replay.py). The incoming
 result uses the original eight patches through `c7f59a6` applied to
-`2608615`. The distributed patch contains the repaired candidate.
+`2608615`. The distributed patch adds proof annotations to the repaired candidate.
 [Offline tests](../../tests/hw_probes/test_phase_replay.py) reconstruct
 both scorecards from the recorded sparse predictions and public
 measurements. No transport or regression gate is relaxed.
@@ -86,3 +98,14 @@ Forty of 98 pipeline regression jobs stopped at a changed expectation
 and 40 of 70 pipeline discovery jobs differed from their embedded
 prediction, both before and after repairs. These are compatibility
 failures. The earlier table compares against hardware directly.
+
+
+## New discriminators
+
+The [paired read probe](../../tests/hw_probes/drain_ip2.md) found
+Count differences in 202 of 576 matched synthetic trials. Early IP2
+and register readbacks alone did not distinguish the two models.
+[Equal-span VI tests](../../tests/hw_probes/geometry_replay.md) still
+missed all eight interaction verdicts in each of two separate warm
+visits. See [the reconstructed comparison](geometry.json). No new
+silicon measurement was made in this round.

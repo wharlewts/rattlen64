@@ -1,0 +1,82 @@
+{
+ "F": {
+  "matches": "cp",
+  "runner_sha256": "abeb345583c0cbe2a879320201f37cb04ce58737c5cbeec42ab617ae40ea352f",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "R": {
+  "matches": "rp",
+  "runner_sha256": "d44fb203b8ce8b862d40daee17a8fd905a2c8fa5686aecba4cf60b5f5361cded",
+  "receipt": "0a7238438be57573e7fb4830f530229a5c8691d372dbb2a2ddd8f18be1900b9e"
+ },
+ "FR": {
+  "matches": "rp",
+  "runner_sha256": "165303b61e2144e3589f01c4b532b4a18936a545f3404a41f9bf271bd8bfeb36",
+  "receipt": "0a7238438be57573e7fb4830f530229a5c8691d372dbb2a2ddd8f18be1900b9e"
+ },
+ "S": {
+  "matches": "cp",
+  "runner_sha256": "297bbadd1860b6e3c854a7ecd0e78bd17de9186ca3367f77ed29878346a6ac29",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "L": {
+  "matches": "cp",
+  "runner_sha256": "3c5ab213aee337206538e8050a1745a0f0c0b53365771da5d0f1047fe7e4d313",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "SLAD": {
+  "matches": "cp",
+  "runner_sha256": "227b0e26ef03eac514b20741321778bbc4882cb5841215decb4d9f9661e69539",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "A": {
+  "matches": "cp",
+  "runner_sha256": "da92eeca7771df0c248cfb4cd121ed443caadd4066042d57e41462cb26093b7e",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "D": {
+  "matches": "cp",
+  "runner_sha256": "6fb3888fbe9da72c27d6b97cae1dad6e1543fa6bae1d6e80e0ec3975d306d409",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "X": {
+  "matches": "cp",
+  "runner_sha256": "8340b5cda7ee9ae36f7af2ece534105a0989571e9e1537a3d0d6c31bc59ce35f",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "FRSLAD": {
+  "matches": "rp",
+  "runner_sha256": "52b7d69e7f89bd75e7d7d94fb409aaf29dd1ab34adb3d11441377d7fecd805a3",
+  "receipt": "0a7238438be57573e7fb4830f530229a5c8691d372dbb2a2ddd8f18be1900b9e"
+ },
+ "M": {
+  "matches": "cp",
+  "runner_sha256": "b19cb988c529b840a800d75664a95e5d25445608673fa2f4759a6405d4fc3752",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "W": {
+  "matches": "drain",
+  "runner_sha256": "2f583cb8e57cf1a62469b0edc353f4d31dc12788bab134e50e649efd6925a932",
+  "receipt": "ded0dad6195a73cba184a4fcea79e3e452e77e196129f56998f03794435edd3b"
+ },
+ "B": {
+  "matches": "cp",
+  "runner_sha256": "be6d27f3d17a508398d95e28b5a6fccaaf0d7a3cc1c28a95ad11ddfd503d20fb",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "MW": {
+  "matches": "rp",
+  "runner_sha256": "2262294b909ee77c71f64578327d81323b0678475f941e4b982e07c323139fb5",
+  "receipt": "0a7238438be57573e7fb4830f530229a5c8691d372dbb2a2ddd8f18be1900b9e"
+ },
+ "MB": {
+  "matches": "cp",
+  "runner_sha256": "7ba47aa7e076d10d927515f8950cdb2dd4f8b0aa1cd958d549b92bb6c982206f",
+  "receipt": "40dc5114a81283ccd73b7955b2eeb7ab6800b573129c78aecf31c22e611db3ea"
+ },
+ "WB": {
+  "matches": "drain",
+  "runner_sha256": "b251f4763fed3bfedb8e5be8caceb48b7cf5b6819e6ddb3931d80bdb8f5837a7",
+  "receipt": "ded0dad6195a73cba184a4fcea79e3e452e77e196129f56998f03794435edd3b"
+ }
+}

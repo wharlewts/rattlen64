@@ -16,13 +16,20 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Current checkpoint
 
-The [next work plan](goals.md) starts with the aligned-load proof and
-write ordering. The [experimental timing patch](tools/timing_candidate/README.md)
-passes 11 focused model checks and reduces phase-zero mismatches from
-3,470 to 602 across 78 warm captures. However, the incoming version
-missed 498, and the repaired candidate fails an aligned-load proof.
-It stays separate from the verified console. The [handoff review](docs/validation/tandem-review.md)
-also corrects the refresh comparison and documents failed AI controls.
+The [experimental timing patch](tools/timing_candidate/README.md)
+now passes the aligned-load proof. Both timing variants passed all
+12 crates and 8,983 modules per independent kernel. They remain
+separate from the release console. The [third-visit check](tests/hw_probes/phase_holdout.md#results-after-the-freeze)
+matched 2,414 of 2,544 words with one frozen phase, including all
+144 reserved sled words.
+
+The [read-order comparison](tools/timing_candidate/read-order.md)
+traced 104 extra misses to overlapping MMIO service and posted-write
+retirement. The [paired probe](tests/hw_probes/drain_ip2.md) can
+distinguish the models using Count. The [serialized SI probe](tests/hw_probes/advance.md)
+can test address progression without overlapping requests. Both are
+offline experiments awaiting hardware validation. See the
+[handoff review](docs/validation/tandem-review.md) and [work plan](goals.md).
 
 ## Latest hardware results
 

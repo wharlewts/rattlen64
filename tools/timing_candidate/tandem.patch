@@ -160,7 +160,7 @@ index 8f324046f66cb9e05d5be02509ea9130ce5090e1..2983f174f81200a78746114f3e47250a
      }
 
 diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
-index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a801cae3be9 100644
+index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d846f4d0c9 100644
 --- a/crates/n64/src/mem.rt
 +++ b/crates/n64/src/mem.rt
 @@ -177,41 +177,55 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
@@ -265,7 +265,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a80
      if ok && n64.power_on.pipeline_timing && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
          crate::ports::direct_pif(n64, write);
      }
-@@ -711,6 +724,69 @@ fn exec_ldl_ldr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
+@@ -711,6 +724,81 @@ fn exec_ldl_ldr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
      n64.cpu.write_gpr(rt, merged);
  }
 
@@ -273,6 +273,12 @@ index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a80
 +/// (`pipeline_timing` only; Accu64 ID 2242 & next_cop2_rcp silicon captures).
 +fn record_cop2_load32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool)
 +    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
++    ensures {
++        cached ≡ false →
++        n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 ×
++        n64.new.rsp ≡ n64.old.rsp × n64.new.power_on ≡ n64.old.power_on ×
++        n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
++    }
 +{
 +    if !n64.power_on.pipeline_timing { return; }
 +    if cached && phys < RDRAM_REGION_END {
@@ -323,6 +329,12 @@ index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a80
 +// second MMIO read could change state (notably SP_SEMAPHORE).
 +fn record_cop2_after_load(n64: &mut N64, op: u32, data: u64, vaddr: u64, phys: u32, cached: bool)
 +    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
++    ensures {
++        op ≡ 0x23 → cached ≡ false →
++        n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 ×
++        n64.new.rsp ≡ n64.old.rsp × n64.new.power_on ≡ n64.old.power_on ×
++        n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
++    }
 +{
 +    if !n64.power_on.pipeline_timing { return; }
 +    match op {
@@ -335,7 +347,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a80
  fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cached: bool)
      ensures { aligned_lw_uncached n64.old n64.new op rt vaddr phys cached }
      ensures { aligned_lw_hit n64.old n64.new op rt vaddr phys cached }
-@@ -732,6 +808,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+@@ -732,6 +820,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
          0x23 => {
              let p = if re { phys ^ 4 } else { phys };
              let v = vi_read_u32(n64, vaddr, p, cached);
@@ -343,7 +355,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a80
              n64.cpu.write_gpr(rt, sign_ext32(v));
          }
          0x24 => {
-@@ -747,6 +824,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+@@ -747,6 +836,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
          0x27 => {
              let p = if re { phys ^ 4 } else { phys };
              let v = vi_read_u32(n64, vaddr, p, cached);
@@ -351,7 +363,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a80
              n64.cpu.write_gpr(rt, v as u64);
          }
          0x30 => {
-@@ -754,16 +832,16 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+@@ -754,16 +844,16 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
              n64.cpu.ll_bit = true;
              n64.cop0.lladdr = phys >> 4;
              let v = vi_read_u32(n64, vaddr, p, cached);
@@ -375,7 +387,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a80
              n64.cpu.write_gpr(rt, v);
          }
          _ => {}
-@@ -1053,6 +1131,13 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+@@ -1053,6 +1143,13 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
          0x3C | 0x3F => 7,
          _ => 0,
      };
@@ -389,7 +401,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a80
      let (ok, t) = translate_access(n64, vaddr, align, true, cur_pc, was_ds);
      if !ok { return; }
      let re = n64.cop0.is_reverse_endian();
-@@ -1069,25 +1154,16 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+@@ -1069,25 +1166,16 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
          0x28 => vi_write_u8(n64, vaddr, p, (val & 0xFF) as u8, t.cached),
          0x29 => vi_write_u16(n64, vaddr, p, (val & 0xFFFF) as u16, t.cached),
          0x2B => vi_write_u32(n64, vaddr, p, val as u32, t.cached),
@@ -422,7 +434,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..a87bae1840494520a530f36350fe7a80
  }
 
  /// Execute COP1 memory operations (`LWC1`, `LDC1`, `SWC1`, `SDC1`) through TLB + D-cache/Bus.
-@@ -1149,28 +1225,55 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+@@ -1149,28 +1237,55 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
      n64.cop0.tag_lo = next_tag;
  }
 
