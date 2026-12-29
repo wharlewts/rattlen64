@@ -1,0 +1,31 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -64,2 +64,19 @@
+     rows
++}
++
++// Host-only observation of the measured VI load. No additional model accesses.
++#[unconfined]
++fn vi_load_snapshot(n: &N64, step: usize) {
++    let pc = n.cpu.pc as u32;
++    if pc != 0x8000_0a84 && pc != 0x8000_0a88 && pc != 0x8000_0acc
++        && pc != 0x8000_0ab0 && pc != 0x8000_0ab4 && pc != 0x8000_0b10 { return; }
++    let g = &n.cpu.gpr;
++    let offset = (g[22] as u32).wrapping_sub(g[23] as u32);
++    if g[1] != 0 || offset < 96 || offset > 180 { return; }
++    let t = &n.rdram_timing;
++    eprintln!("VIP {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++        offset, pc, g[8] as u32, step, g[4] as u32, g[5] as u32, g[20] as u32,
++        g[21] as u32, g[15] as u32, n.cop0.count, t.tick_562, t.bus_free,
++        t.bank_free[2], t.open_row[2], t.line_tick, t.ev_idx, n.cycles,
++        g[31] as u32, g[9] as u32, g[13] as u32, g[11] as u32, g[12] as u32);
+ }
+@@ -131,7 +148,8 @@
+         if trace {
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
++            vi_load_snapshot(&n64, steps);
+             n64.step();
+         }
+         steps += 1;
+         if n64.emux_log.len() > 0 {

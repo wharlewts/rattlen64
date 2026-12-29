@@ -74,3 +74,33 @@ difference, or omit `--cells` for the totals. To reconstruct the archive
 use `--build ROOT` with one directory per crossover kind and summaries
 named `BINARY-SPAN.json`. The primary protocol was committed at
 `cef3c31` before scoring. All 144 hardware cells remain unresolved.
+
+## Fixed-input follow-up
+
+We held the 432 challenges from the first packaged batch fixed and
+replayed the other three combinations on those same model inputs
+(1,296 legs). This is a sensitivity analysis of the selected case.
+The [paired record](../../tools/timing_candidate/position-paired.json)
+preserves all four MB116 values in the first table and the same single
+miss. The interaction interval excluded zero for 128/144 cells. Keep
+this analysis separate from the original independent-input study.
+
+## Additional control specified before scoring
+
+In a [trace](../../tools/timing_candidate/position-loads.json) of the
+four bank 2 terms, silent 2925 contributed +518 of +823 Count units.
+Of these 518, 450 were associated with longer target loads during
+model event index changes from 0 to 1. That first opportunity includes
+refresh when enabled and can include video traffic. Association alone
+cannot identify the cause.
+
+Test whether removing refresh shrinks the absolute 2925 contribution
+and restores the missed threshold. Keep both observations separate.
+Use just the selected MB series at tick 6 and span 240. Toggle refresh
+and extra fetch independently, retaining the four image combinations
+and 12 inputs per combination from the matched panel. Compare MB106,
+MB016 and MB006 with MB116. This adds 144 warm offline legs under the
+same controls. Report the silent bank 2 cell first, then all other
+banks and observers, even if they contradict the hypothesis. These
+controls change scheduling throughout boot and execution. They cannot
+isolate a single event or pin timing on a console.
