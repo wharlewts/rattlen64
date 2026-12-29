@@ -6,11 +6,11 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes.** All 12 console crates proved, both kernels checked 8,911 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [active eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked 8,940 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [active eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
-    <img src="assets/contract-coverage-67740346.svg" width="800" alt="Contract coverage rose to 53.9% of functions, 70.7% of dependency names and 100% of called dependency names.">
+    <img src="assets/contract-coverage-546c51a6.svg" width="800" alt="Contract coverage rose to 54.1% of functions, 70.7% of dependency names and 100% of called dependency names.">
   </a>
 </p>
 
@@ -192,7 +192,7 @@ python3 -B -m unittest discover -s tests/hw_probes -p test_campaign.py
 
 | What the audit counts | Earlier | Current | Still uncovered |
 |---|---:|---:|---:|
-| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 426 / 791 (53.9%) | 365 |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 428 / 791 (54.1%) | 363 |
 | Public dependency names under `strict` | 241 / 389 (62.0%) | 275 / 389 (70.7%) | 114 |
 | Called dependency names under `used_functional` | 17 / 28 (60.7%) | 28 / 28 (100%) | 0 |
 
@@ -203,7 +203,7 @@ The first row compares all 12 console crates with Window 63. The other two compa
 
 | Crate | Functions with postconditions | Missing | Strict dependency names covered | Missing |
 |---|---:|---:|---:|---:|
-| `n64` | 31 / 139 (22.3%) | 108 | — | — |
+| `n64` | 33 / 139 (23.7%) | 106 | — | — |
 | `rsp` | 19 / 74 (25.7%) | 55 | 14 / 34 (41.2%) | 20 |
 | `vr4300` | 21 / 72 (29.2%) | 51 | 16 / 24 (66.7%) | 8 |
 | `history` | 27 / 64 (42.2%) | 37 | — | — |
@@ -220,7 +220,7 @@ A dash means the crate is outside this dependency report. The counts use the [fu
 
 </details>
 
-The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,907 modules**, including 2,700 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. The latest contracts cover AI promotion, conflicting MI commands, SI address readback, SI countdown and PI write gating. The audit records 1,598 postconditions. Each independent AnTT kernel checked **8,940 modules**, including 2,733 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 

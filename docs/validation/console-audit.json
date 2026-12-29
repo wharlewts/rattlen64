@@ -11,11 +11,11 @@
     "antt_core_passed": true,
     "mutants_killed": 25,
     "mutants_total": 25,
-    "total_cleanroom_prove_sec": 263.383,
-    "total_mutation_sec": 489.95
+    "total_cleanroom_prove_sec": 265.329,
+    "total_mutation_sec": 496.422
   },
   "replay": {
-    "crates_sha256": "9262de7cd65f84fce744af56e3908c2d1055e7d686e04c6ab7910d779c074fd8",
+    "crates_sha256": "546c51a6c6f5114ad23a8175840213df2f3082e6e2af191c5947da3bc5c2f5b3",
     "crates": [
       "bits",
       "bus",
@@ -72,7 +72,7 @@
       "rattlen64_bits.theorem.cache": 234,
       "rattlen64_bits.typing.cache": 1,
       "rattlen64_bus.contracts.cache": 47,
-      "rattlen64_bus.theorem.cache": 211,
+      "rattlen64_bus.theorem.cache": 215,
       "rattlen64_bus.typing.cache": 1,
       "rattlen64_cop0_tlb.contracts.cache": 28,
       "rattlen64_cop0_tlb.theorem.cache": 186,
@@ -87,7 +87,7 @@
       "rattlen64_pif.theorem.cache": 170,
       "rattlen64_pif.typing.cache": 1,
       "rattlen64_vi_ai.contracts.cache": 21,
-      "rattlen64_vi_ai.theorem.cache": 163,
+      "rattlen64_vi_ai.theorem.cache": 172,
       "rattlen64_vi_ai.typing.cache": 1,
       "rattlen64_history.contracts.cache": 33,
       "rattlen64_history.theorem.cache": 228,
@@ -102,17 +102,17 @@
       "rattlen64_rsp.theorem.cache": 222,
       "rattlen64_rsp.typing.cache": 1,
       "rattlen64_n64.contracts.cache": 59,
-      "rattlen64_n64.theorem.cache": 297,
+      "rattlen64_n64.theorem.cache": 313,
       "rattlen64_n64.typing.cache": 1
     },
-    "checked": 8911,
-    "elapsed_seconds": 943.56
+    "checked": 8940,
+    "elapsed_seconds": 936.84
   },
   "inventory": {
-    "tree": "9262de7cd65f84fce744af56e3908c2d1055e7d686e04c6ab7910d779c074fd8",
+    "tree": "546c51a6c6f5114ad23a8175840213df2f3082e6e2af191c5947da3bc5c2f5b3",
     "functions": 791,
-    "postconditions": 1539,
-    "annotated": 426
+    "postconditions": 1598,
+    "annotated": 428
   },
   "rejected": [
     "M01_bits_shift_bounds",
