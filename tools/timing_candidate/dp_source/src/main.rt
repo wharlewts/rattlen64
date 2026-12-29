@@ -1,0 +1,86 @@
+//! Synthetic source selection, wrap, and queue isolation. Timing UNPINNED.
+//! https://n64brew.dev/wiki/Reality_Display_Processor/Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_n64::rdp_ops::{rdp_read_mmio_n64, rdp_write_mmio_n64};
+use rattlen64_n64::rsp_ops::tick_rcp;
+
+const BASE: u32 = 0x1FF8;
+const CHANGE: [u32; 29] = [
+    0,11,23,24,25,26,27,28,29,30,31,32,33,34,41,68,69,25,28,
+    0,80,111,112,114,115,153,154,155,156,
+];
+
+fn select(n: &mut N64, xbus: bool) {
+    let mask = if xbus { 2u32 } else { 1u32 };
+    rdp_write_mmio_n64(n, 12, mask);
+}
+
+fn setup(length: u32, xbus: bool) -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.pipeline_timing = true;
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    n.rdp.clock = 0xFFFFF0;
+    n.bus.mi.intr = 8;
+    for j in 0u32..length {
+        let a = BASE.wrapping_add(j << 3);
+        let odd = (j & 1) != 0;
+        let ram = if odd { 0x29u64 } else { 0x27u64 };
+        n.bus.write_u64(a, ram << 56);
+        n.bus.sp_dmem[(a & 4095) as usize] = if odd { 0x27u8 } else { 0x29u8 };
+    }
+    select(&mut n, xbus);
+    rdp_write_mmio_n64(&mut n, 0, BASE);
+    rdp_write_mmio_n64(&mut n, 4, BASE.wrapping_add(length << 3));
+    n
+}
+
+fn intervention(n: &mut N64, row: usize, xbus: bool, t: u32) {
+    if row == 18 && t == 25 { rdp_write_mmio_n64(n, 12, 8); }
+    if t == CHANGE[row] { select(n, !xbus); }
+    if row == 17 && t == 26 { select(n, xbus); }
+    if row == 18 && t == 32 { rdp_write_mmio_n64(n, 12, 4); }
+    let ack = if row == 18 { 77u32 } else { 70u32 };
+    if t >= ack && t.wrapping_sub(ack) % 42 == 0 {
+        n.bus.mi.write(0, 0x800);
+    }
+}
+
+fn mirrors(n: &N64) -> bool {
+    let d = &n.bus.dp;
+    let regs = [d.start, d.end, d.current, d.status, d.clock, d.bufbusy, d.pipebusy, d.tmem];
+    for i in 0usize..8 {
+        let value = rdp_read_mmio_n64(n, (i as u32) << 2);
+        if value != regs[i] || value != n.rsp.cop0[8+i] { return false; }
+    }
+    d.fill_color == n.rdp.fill_color
+}
+
+#[unconfined]
+fn trace(n: &N64, k: usize, t: u32) {
+    let d = &n.bus.dp;
+    println!("dp {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+        k, t, d.start, d.end, d.current, d.status, d.clock, d.bufbusy, d.pipebusy, d.tmem,
+        n.bus.mi.intr, n.dp_sync_count, n.rdp.sync_pipe_count, n.rdp.sync_full_count,
+        n.rdp.commands_executed, n.dp_depth, n.dp_age, n.dp_bits, d.fill_color,
+        n.rdp.rects_count, n.rdp_tick_div, mirrors(n) as u32, n.rdp.sync_full_irq as u32);
+}
+
+#[unconfined]
+fn main() {
+    for k in 0usize..58 {
+        let row = k / 2;
+        let xbus = (k & 1) != 0;
+        let length = if row < 19 { 5u32 } else { 29u32 };
+        let mut n = setup(length, xbus);
+        trace(&n, k, 0);
+        let stop = length.wrapping_mul(42).wrapping_add(151);
+        for t in 1u32..stop {
+            tick_rcp(&mut n);
+            intervention(&mut n, row, xbus, t);
+            trace(&n, k, t);
+        }
+    }
+}

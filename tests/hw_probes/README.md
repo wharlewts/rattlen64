@@ -27,6 +27,40 @@ T12 measures the warm exception path. Its arming routine clears all four cache l
 
 Matching pairs establish repeatability for the emitted fields under these two logging configurations. The remaining 155 records are discovery data. Timing remains UNPINNED and hardware agreement is unresolved for all 20 cases.
 
+## Offline timing experiments
+
+Start with the question you want to test. Each linked report gives the
+image and runner identities, inputs, state assumptions and limits.
+An observation in these experiments describes an emulator build. It
+cannot calibrate a console clock.
+
+| Question | Experiment | Important control |
+|---|---|---|
+| Does instruction fetch hide part of a DP transfer? | [Odd and even lists](dpedge.md) and [selective prefill](dpprime.md) | Compare the first list with the warmed lists. Reverse FLUSH order. |
+| Which timings can the guest distinguish? | [DP grid](dpgrid.md) | Read pad 12 before using the independent pad 8 order check. Retain conflicting reads. |
+| Does a status write cancel pending work? | [Counter clears](dpclear.md) and [redirects](dpredirect.md) | Compare duplicate END with a new START. Acknowledge the first interrupt before looking for a second. |
+| When is a new command source observed? | [DMEM wrap](../../tools/timing_candidate/dp_source.md) and [mixed commands](../../tools/timing_candidate/dp_mixed.md) | These call the device directly. Compare source selection with divider progress separately. |
+| Could an adjacent audio sample explain a +8 length? | [Offsets](aioff.md), [carryover](aicarry.md) and [poll shifts](aipoll.md) | Keep STATUS and MI fixed and check unrelated controls. |
+| Does the CPU instruction position affect SP interrupts? | [Row reads](spram.md) and [dispatch](sp_dispatch.md) | Keep instruction count fixed while moving a delay across observer stores. |
+| Which loads inherit a refresh stall? | [Service](vi_service.md), [guest delay](vi_delay.md), [other windows](vi_transfer.md) and [row transitions](vi_boundary.md) | Separate continuous schedules from synthetic changes of phase. |
+
+From this directory, build and check the emitted words in a private
+temporary directory. These targets do not upload or reset a device.
+
+```sh
+out=$(mktemp -d)
+make -j4 BUILD_DIR="$out" dpedge-images dpprime-images dpgrid-images \
+    dpclear-images dpredirect-images spram-images aioff-images
+make -j4 -f Makefile -f Makefile.vitransfer BUILD_DIR="$out" \
+    videlay-images vitransfer-images
+```
+
+A successful build checks the assembly and layout. Use the linked
+scorers for the archived results. For a fresh replay, follow each
+experiment's manifest procedure. A changed executable, image, input
+challenge or reset domain needs its own record. Report unresolved
+hardware differences separately from guest expectation failures.
+
 ## Platform regression pair
 
 Run `make regression` from the root with the Rattle preview kit, Python 3.10+

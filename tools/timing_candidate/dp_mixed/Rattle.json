@@ -1,0 +1,61 @@
+{
+  "name": "dp_mixed",
+  "version": "0.1.0",
+  "crates": {
+    "dp_mixed": {
+      "path": ".",
+      "deps": [
+        "std",
+        "rattlen64_bits",
+        "rattlen64_bus",
+        "rattlen64_n64"
+      ]
+    }
+  },
+  "packages": {
+    "rattlen64_bits": {
+      "version": "0.1.0",
+      "path": "../../../crates/bits"
+    },
+    "rattlen64_bus": {
+      "version": "0.1.0",
+      "path": "../../../crates/bus"
+    },
+    "rattlen64_vr4300": {
+      "version": "0.1.0",
+      "path": "../../../crates/vr4300"
+    },
+    "rattlen64_cop0_tlb": {
+      "version": "0.1.0",
+      "path": "../../../crates/cop0_tlb"
+    },
+    "rattlen64_cache": {
+      "version": "0.1.0",
+      "path": "../../../crates/cache"
+    },
+    "rattlen64_rcp_dma": {
+      "version": "0.1.0",
+      "path": "../../../crates/rcp_dma"
+    },
+    "rattlen64_rsp": {
+      "version": "0.1.0",
+      "path": "../../../crates/rsp"
+    },
+    "rattlen64_pif": {
+      "version": "0.1.0",
+      "path": "../../../crates/pif"
+    },
+    "rattlen64_vi_ai": {
+      "version": "0.1.0",
+      "path": "../../../crates/vi_ai"
+    },
+    "rattlen64_rdp": {
+      "version": "0.1.0",
+      "path": "../../../crates/rdp"
+    },
+    "rattlen64_n64": {
+      "version": "0.1.0",
+      "path": "../../../crates/n64"
+    }
+  }
+}
