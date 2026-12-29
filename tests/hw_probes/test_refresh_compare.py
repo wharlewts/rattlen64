@@ -59,3 +59,15 @@ class Refresh(unittest.TestCase):
         doc["records"]["new"]["elf-observer-silent"][0]["first"][8] += 1
         with self.assertRaises(ValueError):
             trace.score(doc)
+
+    def test_late_switch(self):
+        import refresh_crossover as cross
+        self.assertEqual(sha256(cross.ARCHIVE.read_bytes()).hexdigest(),
+                         "d9638e4f7f71f70484807bd990a1ab9bb1c4a1291886bdb3bb74ff6cd39cc72d")
+        report = experiment.read(cross.ARCHIVE)
+        outcome = cross.score(report)
+        for order, silent, normal in (("00",518,13), ("01",158,-2), ("10",432,-188), ("11",158,2)):
+            self.assertEqual(outcome[order], dict(silent=[silent]*3, normal=[normal]*3))
+        report["records"]["10"]["elf-plain-silent"][0][0][1] += 1
+        with self.assertRaises(ValueError):
+            cross.score(report)

@@ -119,3 +119,49 @@ with the same private images and manifests. Save stderr as
 `{old,new}-CORNER-PROFILE-INDEX` for `refresh_trace.py --build DIRECTORY`.
 All 48 repeats matched the respective original stdout including step
 counts. All 393,216 loads reconciled with the 192 guest totals.
+
+### Follow-up with identical history through the phase wait
+
+Switching placement only after the case 2925 phase wait reproduced
+the silent +158 contribution. Starting with early placement and
+switching back gave +432. The normal observer was sensitive to both
+parts of the run. This exploratory comparison followed the rejection
+above. It supplies no new validation of the frozen prediction.
+
+| Before the wait | Subsequent line anchors | Silent contribution | Normal contribution |
+|---|---|---:|---:|
+| Parent | Parent | +518 | +13 |
+| Parent | Early | +158 | −2 |
+| Early | Parent | +432 | −188 |
+| Early | Early | +158 | +2 |
+
+For example, on the first silent input the four totals in corner order
+were 100523, 100450, 100402 and 100487 for parent → early. With early
+placement throughout they were 100447, 100447, 100402 and 100560.
+The last corner differs by 73 clocks. That difference cancels in
+the four-way contrast. Matching the contrast does not imply matching
+individual loads.
+
+The [generator](../../tools/timing_candidate/refresh_split.py) stages
+the new rule at PC 0x80000c40 after the second wait. It takes effect
+at the next line initialization, including fast-forward over idle lines.
+The pending event on the current line stays untouched. The new placement
+then persists, so exclude case 2926 from this attribution. No changes to
+the guest, the reset procedure or the release model.
+
+Use the same MB116 span-240 inputs, images, scope and controls as above.
+Run the generator with two boolean arguments and a new output directory.
+False denotes parent placement and true denotes early placement. Build
+the four runners. All 48 constant-rule runs reproduced stdout and
+the complete instrumented stderr from the two parents byte for byte.
+For each of 48 changed-rule repeats, check nonce, sequence, controls
+and step budget with the warm pipeline decoder. All recorded trace
+prefixes through the switch matched the corresponding constant-rule
+run. The first two guest totals stayed fixed in all 48 comparisons.
+These are model-internal observations. No new silicon cells were scored.
+
+Save stderr as in the previous study, using 00, 01, 10 and 11 instead
+of old and new. Place the four guest totals from decoded visits 2–5,
+field 3, beside each file as a JSON array with suffix `.json`.
+Run `python3 -B tests/hw_probes/refresh_crossover.py --build DIRECTORY`
+or omit the arguments to rescore the [public records](../../tools/timing_candidate/refresh-split.json).
