@@ -72,12 +72,12 @@ The next section is the part that is proved.
 
 ## What is proved
 
-Four `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/n64/src/lib.rt) are cases of
+Twelve `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/n64/src/lib.rt) are cases of
 `step_sound`, written with model fields in place of `r`. Their reference functions are in
 [`crates/n64/specs/Lib.antt`](../../crates/n64/specs/Lib.antt): `effective`, `word_at`, `store_word`, `sign_word`,
-`line_index` and `gpr_is`.
+`line_index`, `fetch_index` and `gpr_is`.
 
-`pa` is the physical address, `line` is the resident line, and `rt` is the target or source register.
+Each data case below is proved for three ways to fetch the instruction. `pa` is the physical address, `line` is the resident line, and `rt` is the target or source register.
 
 | Case | New register `rt` | Memory and cache | Not stated |
 |---|---|---|---|
@@ -86,7 +86,16 @@ Four `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/
 | LW, cached hit | Sign-extended word of `line` | Whole cache and RDRAM unchanged | |
 | SW, cached hit | Unchanged | `line` gets the word and becomes dirty. Its tag, all other lines, the I-cache and RDRAM are unchanged | `written_mask`, event counters |
 
-All four also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
+| Fetch | Instruction word | I-cache afterwards |
+|---|---|---|
+| KSEG1, uncached | RDRAM word at the physical `pc` | Unchanged |
+| KSEG0, I-cache hit | Word of the resident line, even if RDRAM now holds something else | Unchanged |
+| KSEG0, I-cache miss | RDRAM word at the physical `pc` | The line is valid, has the right tag and holds the 32 bytes that RDRAM had before the step. The other lines are unchanged |
+
+With a KSEG0 fetch, "whole cache unchanged" means the whole D-cache. The table above gives the I-cache. The cache event
+counters are not stated for a KSEG0 fetch.
+
+All twelve also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
 by 4 modulo 2^64, and the next instruction is not in a delay slot. `hi`, `lo`, the FPU registers, `fcsr` and the LL bit are unchanged. An older clause states that register 0 is 0.
 No clause states the final COP0, TLB or device state. Those are open parts of `Rel`.
 
@@ -98,15 +107,16 @@ No clause states the final COP0, TLB or device state. Those are open parts of `R
 | `Status` bits 4 and 3 (KSU) are 0 | Kernel mode |
 | Not (`IE` = 1 and `EXL` = `ERL` = 0) | Interrupts cannot be taken. Pending ones are not covered |
 | The RSP is halted | A running RSP can write shared state in the same step |
-| `pc` is aligned, in KSEG1, below physical `0x03F0_0000` | The fetch is uncached. Fetches through the I-cache are not covered |
+| `pc` is aligned, in KSEG1 or KSEG0, below physical `0x03F0_0000` | TLB-mapped code is not covered |
 | The effective address is aligned and below physical `0x03F0_0000` | Exceptions, MMIO and cartridge access are not covered |
 | The data is in KSEG1 (uncached cases) or KSEG0 (cached cases) | TLB-mapped and XKPHYS addresses are not covered |
+| KSEG0 fetch: `Config.K0` is not 2 and MI Repeat is off | Uncached LW does not need MI Repeat off, but its KSEG0 clauses ask for it |
 | Uncached SW: all four bytes are inside installed RDRAM, and MI Repeat is off | |
-| Cached: `Config.K0` is not 2, MI Repeat is off, and the line is present, valid and has the right tag | Misses, fills and dirty evictions are not covered |
+| Cached data: `Config.K0` is not 2, MI Repeat is off, and the line is present, valid and has the right tag | D-cache misses, fills and dirty evictions are not covered |
 
 The conditions can be met. [`tools/lw_sw_witness`](../../tools/lw_sw_witness/src/main.rt) builds one concrete
 state for each case, checks the conditions and compares the result with literal values. That is a test of
-four states and not a proof.
+twelve states and not a proof.
 
 ### Checks
 
@@ -124,9 +134,9 @@ The crates of commit `39cdc12` were rebuilt with an empty proof cache. Both `ant
 
 ## Next cases, in order
 
-1. Cached LW and SW misses, including a dirty eviction.
-2. Instruction fetch through the I-cache. Games run from KSEG0, so real code needs this.
-3. The unstated fields in the table above, so that each case gives all of `Rel`.
-4. `Reference`, `Rel` and `Next` as AnTT definitions, with these four clauses as lemmas.
-5. The other loads and stores, then ALU and branch instructions, then exceptions.
+1. LW and SW with a D-cache miss, including a dirty eviction. The cache contracts for this exist.
+2. The unstated fields in the table above, so that each case gives all of `Rel`.
+3. `Reference`, `Rel` and `Next` as AnTT definitions, with these twelve clauses as lemmas.
+4. The other loads and stores, then ALU and branch instructions, then exceptions.
+5. Two or more steps in a row, so that a short program is covered and not only one instruction.
 6. The timed mode, with intervals for bus completion measured on consoles.
