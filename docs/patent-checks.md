@@ -9,6 +9,13 @@ revision Nintendo shipped or a new axiom for the model.
 
 ## Memory and bus contention
 
+Go directly to the [internal bus, figure 6A](https://patentimages.storage.googleapis.com/cb/d3/de/ee843bd6ae146a/US6331856.pdf#page=15)
+and the [register drawings, figure 37](https://patentimages.storage.googleapis.com/cb/d3/de/ee843bd6ae146a/US6331856.pdf#page=51).
+Figure 37H shows valid and dirty bits per bank in the example. A useful
+model experiment would remember the last page opened in each bank and
+test when that state stops predicting latency. The drawing alone does
+not establish the retail register map or page size.
+
 | Design description | What the code does | Test that would distinguish the alternatives |
 |---|---|---|
 | Fig. 6A separates the 32-bit address and 64-bit data paths inside the RCP. It also describes a private SP to DP path. | [DP command fetch](../crates/n64/src/rdp_ops.rt) can select SP DMEM or RDRAM. [SP DMA](../crates/rcp_dma/src/sp.rt) guarantees the result of an operation. | Run the same short DP command list from DMEM and from RDRAM. Keep command words and output fixed. Measure CPU reads at different phases of the list. Use an idle DP control and record completion independently. |
@@ -20,6 +27,15 @@ back. Treat this as a documentation question until the retail register
 map is confirmed. In particular, do not translate the example register
 sequence straight into MMIO offsets. A DMA overlap register alone gives
 no priority rule or grant latency. See the [CPU and memory references](r4300i-review.md).
+
+### A reason to check the design against software
+
+[The vector-unit description on PDF page 67](https://patentimages.storage.googleapis.com/cb/d3/de/ee843bd6ae146a/US6331856.pdf#page=67)
+calls it CP1 and describes eight lanes of 16-bit data. The
+[model vector dispatcher](../crates/rsp/src/valu.rt) also uses eight
+lanes but decodes COP2, opcode 0x12. Keep the instruction encoding
+grounded in [RSP tests](window58.md). The name in this design document
+does not justify changing the decoder.
 
 ## Graphics controls
 

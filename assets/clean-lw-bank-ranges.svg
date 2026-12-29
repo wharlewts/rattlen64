@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 413" role="img" aria-labelledby="title desc">
+<title id="title">Clean LW conflict cost over a hot access</title>
+<desc id="desc">Observed ranges by priming bank and visit. The model gives 41.61 clocks for every placement.</desc>
+<rect width="800" height="413" rx="14" fill="#101e34"/>
+<g font-family="DejaVu Sans, sans-serif">
+<text x="24" y="33" fill="#f2f7ff" font-size="21" font-weight="700" text-anchor="start">Extra clocks per dependent LW</text>
+<text x="24" y="57" fill="#b9c9df" font-size="14" font-weight="400" text-anchor="start">Conflict minus hot reference   /   2,048 iterations per visit</text>
+<rect x="450" y="23" width="12" height="12" rx="3" fill="#59e3c5"/>
+<text x="468" y="34" fill="#59e3c5" font-size="14" font-weight="400" text-anchor="start">Visit 2011</text>
+<rect x="562" y="23" width="12" height="12" rx="3" fill="#73adff"/>
+<text x="580" y="34" fill="#73adff" font-size="14" font-weight="400" text-anchor="start">Visit 2015</text>
+<rect x="674" y="23" width="12" height="12" rx="3" fill="#ffbd72"/>
+<text x="692" y="34" fill="#ffbd72" font-size="14" font-weight="400" text-anchor="start">Model</text>
+<path d="M228 96V365" stroke="#334460"/>
+<text x="228" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">32</text>
+<path d="M277 96V365" stroke="#334460"/>
+<text x="277" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">33</text>
+<path d="M326 96V365" stroke="#334460"/>
+<text x="326" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">34</text>
+<path d="M375 96V365" stroke="#334460"/>
+<text x="375" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">35</text>
+<path d="M424 96V365" stroke="#334460"/>
+<text x="424" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">36</text>
+<path d="M473 96V365" stroke="#334460"/>
+<text x="473" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">37</text>
+<path d="M522 96V365" stroke="#334460"/>
+<text x="522" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">38</text>
+<path d="M571 96V365" stroke="#334460"/>
+<text x="571" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">39</text>
+<path d="M620 96V365" stroke="#334460"/>
+<text x="620" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">40</text>
+<path d="M669 96V365" stroke="#334460"/>
+<text x="669" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">41</text>
+<path d="M718 96V365" stroke="#334460"/>
+<text x="718" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">42</text>
+<path d="M767 96V365" stroke="#334460"/>
+<text x="767" y="86" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="middle">43</text>
+<text x="24" y="111" fill="#b9c9df" font-size="12" font-weight="700" text-anchor="start">LOWER 4 MiB</text>
+<text x="24" y="231" fill="#b9c9df" font-size="12" font-weight="700" text-anchor="start">UPPER 4 MiB</text>
+<path d="M698.96 96V365" stroke="#ffbd72" stroke-dasharray="5 4" stroke-width="2"/>
+<text x="24" y="144" fill="#f2f7ff" font-size="14" font-weight="400" text-anchor="start">Same bank</text>
+<path d="M645.10 133H678.52" stroke="#59e3c5" stroke-width="5"/>
+<circle cx="645.10" cy="133" r="3.5" fill="#59e3c5"/>
+<circle cx="678.52" cy="133" r="3.5" fill="#59e3c5"/>
+<path d="M657.32 145H679.19" stroke="#73adff" stroke-width="5"/>
+<circle cx="657.32" cy="145" r="3.5" fill="#73adff"/>
+<circle cx="679.19" cy="145" r="3.5" fill="#73adff"/>
+<text x="24" y="186" fill="#f2f7ff" font-size="14" font-weight="400" text-anchor="start">Bit 20 changed</text>
+<path d="M285.47 175H310.95" stroke="#59e3c5" stroke-width="5"/>
+<circle cx="285.47" cy="175" r="3.5" fill="#59e3c5"/>
+<circle cx="310.95" cy="175" r="3.5" fill="#59e3c5"/>
+<path d="M283.99 187H302.17" stroke="#73adff" stroke-width="5"/>
+<circle cx="283.99" cy="187" r="3.5" fill="#73adff"/>
+<circle cx="302.17" cy="187" r="3.5" fill="#73adff"/>
+<text x="24" y="262" fill="#f2f7ff" font-size="14" font-weight="400" text-anchor="start">Same bank</text>
+<path d="M643.57 251H678.14" stroke="#59e3c5" stroke-width="5"/>
+<circle cx="643.57" cy="251" r="3.5" fill="#59e3c5"/>
+<circle cx="678.14" cy="251" r="3.5" fill="#59e3c5"/>
+<path d="M643.57 263H678.19" stroke="#73adff" stroke-width="5"/>
+<circle cx="643.57" cy="263" r="3.5" fill="#73adff"/>
+<circle cx="678.19" cy="263" r="3.5" fill="#73adff"/>
+<text x="24" y="304" fill="#f2f7ff" font-size="14" font-weight="400" text-anchor="start">Bit 20 changed</text>
+<path d="M286.76 293H300.26" stroke="#59e3c5" stroke-width="5"/>
+<circle cx="286.76" cy="293" r="3.5" fill="#59e3c5"/>
+<circle cx="300.26" cy="293" r="3.5" fill="#59e3c5"/>
+<path d="M295.16 305H329.78" stroke="#73adff" stroke-width="5"/>
+<circle cx="295.16" cy="305" r="3.5" fill="#73adff"/>
+<circle cx="329.78" cy="305" r="3.5" fill="#73adff"/>
+<text x="24" y="346" fill="#f2f7ff" font-size="14" font-weight="400" text-anchor="start">Bit 22 changed</text>
+<path d="M294.87 335H298.70" stroke="#59e3c5" stroke-width="5"/>
+<circle cx="294.87" cy="335" r="3.5" fill="#59e3c5"/>
+<circle cx="298.70" cy="335" r="3.5" fill="#59e3c5"/>
+<path d="M285.49 347H300.64" stroke="#73adff" stroke-width="5"/>
+<circle cx="285.49" cy="347" r="3.5" fill="#73adff"/>
+<circle cx="300.64" cy="347" r="3.5" fill="#73adff"/>
+<text x="24" y="392" fill="#b9c9df" font-size="13" font-weight="400" text-anchor="start">Observed ranges on one warm console. Clock estimates assume consecutive Count reads.</text>
+</g>
+</svg>

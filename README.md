@@ -20,7 +20,21 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 The [D-cache checks](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) rejected 44 targeted changes. The [fixed sample](tools/proof_mutation/release.md) improved from 46 to 52 proof rejections out of 107 scored mutations, including 7 of 10 in the N64 crate. All ten changed a concrete model result. [Paired runs](docs/cache-pairs.md) matched the previous executables across 834 cases, including their existing failures.
 
-**Hardware findings.** [Moving the Count sample](docs/count-phase.md) one instruction earlier removed the first-visit Count difference in the tested layouts. [D-cache trials](docs/critical-word.md) exposed a measurement problem. The [phase follow-up](docs/critical-phase.md) balanced the hot loop, but one conflict run failed a frozen control. The offset effect remains unresolved. See the [R4300i data sheet review](docs/r4300i-review.md) for the relevant CPU behavior and missing RCP evidence.
+### A measured gap in clean cache fills
+
+Moving the priming load to a different RDRAM bank shortened the measured interval in all eight [lower-memory comparisons](docs/critical-bank.md). The [upper-memory trials](docs/critical-expansion.md) reproduced the direction with two different address bits. The model charges the same base cost for every fill. The rounded absolute prediction missed 3 of 36 upper-memory conflict visits, so the clock constants remain experimental.
+
+<p align="center">
+  <a href="docs/critical-expansion.md">
+    <img src="assets/clean-lw-bank-ranges.svg" width="800" alt="Warm console measurements show about 41 extra clocks with the same bank and 33 to 34 with a different bank. The normal model predicts 41.61 for both.">
+  </a>
+</p>
+
+These estimates apply to a dependent LW on one warm console and assume consecutive Count reads. The [paired-read test](docs/critical-pair.md) still fails a padding control. The [software refresh analysis](docs/critical-service.md) explains the 60-clock difference between two software observers. The [Count restore](docs/count-phase.md) and refill order remain unresolved.
+
+The [CPU data sheet review](docs/r4300i-review.md) and [Nintendo and SGI patent checks](docs/patent-checks.md) connect the hardware references to concrete tests for the memory interface, VI filtering, depth comparisons and Joybus routing.
+
+### Contract coverage
 
 | What the audit counts | Earlier | Current | Still uncovered |
 |---|---:|---:|---:|

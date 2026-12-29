@@ -74,3 +74,44 @@ residuals separately by state and visit. One failure leaves the
 numerical transfer unresolved. Compare to the normal pipeline value
 103,652. These rounded empirical guesses apply only to these loops.
 They are UNPINNED and do not change the model or the primary score.
+
+## Upper-memory observations
+
+The [24 warm trials](validation/critical-expansion-observations.csv)
+on December 29, 2026 UTC used the protocol at `cabf09f` and the
+supplemental prediction at `3b56859`. All 48 visits passed their
+controls, including the twelve hot totals of 18,432. Both ways of
+moving the priming access **reduced the measured interval**. The
+remote versus split comparison stayed in the neutral band throughout.
+
+| Visit and group | Split minus same | Remote minus same | Remote minus split |
+|---|---:|---:|---:|
+| 2011 x | −16,358 to −15,280 | −16,007 to −15,345 | −213 to 499 |
+| 2011 y | −16,021 to −14,550 | −16,012 to −14,560 | −24 to 23 |
+| 2015 x | −15,929 to −13,115 | −16,413 to −14,333 | −1,851 to 149 |
+| 2015 y | −15,995 to −14,927 | −16,192 to −14,921 | −278 to 87 |
+
+These are differences of sums over 2,048 iterations. All eight primary
+and four secondary comparisons resolved within the frozen bands.
+Neutral allows a difference of up to one clock per iteration under
+the sampling assumptions. It does not imply identical latency.
+
+The supplemental absolute prediction matched **33 of 36** conflict
+observations and remains unresolved. Residuals are measured minus
+predicted. The same-bank prediction missed by −1,063 on y repeat 1
+in 2011 and x repeat 3 in 2015. The split prediction missed by +1,182
+on x repeat 3 in 2015. All 36 differed from the pipeline prediction
+of 103,652. A constant adjustment would hide part of this behavior.
+
+![Observed extra interval over hot references by visit and address placement](../assets/clean-lw-bank-ranges.svg)
+
+The chart combines this experiment with the [lower-memory results](critical-bank.md)
+for display. Each segment spans all measured minima and maxima in its
+group after subtracting the hot reference and dividing by 2,048. The
+classification above keeps the two target groups separate. The model
+line is the normal timed replay. Reproduce the chart and score with
+
+```sh
+python3 -B tools/external_suites/bank_chart.py | cmp - assets/clean-lw-bank-ranges.svg
+python3 -B tools/external_suites/critical_expansion_score.py score docs/validation/critical-expansion-observations.csv
+```
