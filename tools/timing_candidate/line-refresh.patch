@@ -1,0 +1,48 @@
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -274,5 +274,5 @@
+
+ fn fire_bg_event(n64: &mut N64, ev_tick: u64, ev_idx: u8, slots: u32) {
+-    if SERVICE_REFRESH && ev_idx == 0 && (n64.bus.ri.refresh & 0x0002_0000) != 0 {
++    if SERVICE_REFRESH && ev_idx == 11 && (n64.bus.ri.refresh & 0x0002_0000) != 0 {
+         // UNPINNED: RI_REFRESH clean refresh holds RDRAM bus 54 MClocks (81 PClocks).
+         let start = max_u64(n64.rdram_timing.bus_free, ceil_mclk(ev_tick));
+@@ -285,5 +285,5 @@
+         }
+     }
+-    if !request_enabled(ev_idx, slots) { return; }
++    if ev_idx == 11 || !request_enabled(ev_idx, slots) { return; }
+     let (active, vi_bank, vi_row) = vi_burst_target(n64, request_bytes(ev_idx, slots));
+     if active && vi_bank < 8 {
+@@ -306,5 +306,5 @@
+     if !n64.rdram_timing.inited {
+         n64.rdram_timing.line_tick = n64.rdram_timing.tick_562;
+-        n64.rdram_timing.ev_idx = 0;
++        n64.rdram_timing.ev_idx = 11;
+         n64.rdram_timing.inited = true;
+     }
+@@ -314,16 +314,21 @@
+         let skip = (target.wrapping_sub(n64.rdram_timing.line_tick)) / period;
+         n64.rdram_timing.line_tick = n64.rdram_timing.line_tick.wrapping_add(skip.wrapping_mul(period));
+-        n64.rdram_timing.ev_idx = 0;
++        n64.rdram_timing.ev_idx = 11;
+     }
+     let slots = source_slots(n64);
+     for _step in 0u32..64 {
+         let idx = n64.rdram_timing.ev_idx;
+-        let ev_tick = n64.rdram_timing.line_tick.wrapping_add(request_tick(n64, idx, slots));
++        // UNPINNED placement test. Index 11 precedes slot 0 once per line.
++        // https://n64brew.dev/wiki/RDRAM_Interface
++        let offset = if idx == 11 { 0 } else { request_tick(n64, idx, slots) };
++        let ev_tick = n64.rdram_timing.line_tick.wrapping_add(offset);
+         if ev_tick > target {
+             break;
+         }
+         fire_bg_event(n64, ev_tick, idx, slots);
+-        if idx >= 10 {
++        if idx == 11 {
+             n64.rdram_timing.ev_idx = 0;
++        } else if idx >= 10 {
++            n64.rdram_timing.ev_idx = 11;
+             n64.rdram_timing.line_tick = n64.rdram_timing.line_tick.wrapping_add(period);
+         } else {

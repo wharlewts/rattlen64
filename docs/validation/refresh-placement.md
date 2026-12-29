@@ -42,3 +42,80 @@ visit. Report individual regressions even if the aggregate passes.
 No phase selection. The two visits are historical, so even a passing
 result still needs independent physical qualification. All 576 position
 cells remain open against silicon.
+
+## Results
+
+**Reject the change.** Both visits lost every overlapping interval.
+A few large improvements lowered the sum of absolute gaps even though
+most of the 144 cells per visit got worse. Each row compares one visit
+against the same two model panels, with warm resets only.
+
+| Historical visit | Total gap, parent → proposed | Overlaps | Wrong | Undecided | Larger gap |
+|---|---:|---:|---:|---:|---:|
+| hourly-iso | 353,551 → 331,378 | 5 → 0 | 99 → 87 | 1 → 0 | 93 |
+| hourly-geometry | 359,170 → 333,238 | 4 → 0 | 99 → 87 | 1 → 0 | 89 |
+
+Case 2925 met the first prediction on all three inputs. Its contribution
+fell from +518 to +158. The packaged silent interaction moved from −228
+to +163, missing the second prediction of strictly below −256. The four
+signed boot-by-payload contributions changed from [24, 140, 518, 141]
+to [−82, 13, 158, 149]. Their sum is a difference of differences
+across four images, distinct from the packaged image's own interaction.
+
+Across 120 frozen predictions per image, stub plain went from 120 to
+90, stub observer from 120 to 89, ELF plain from 120 to 87 and ELF
+observer from 119 to 89. There were 124 losses and no gains. All 576
+position cells still lack silicon scores.
+
+### Where the schedules first separate
+
+In all 24 paired MB116 pipeline runs, the first bus change of the primer
+already differs. The stub first touches the modeled bus at step 166288
+and the ELF at step 53 (zero-based). The line anchor equals the incoming
+tick, the bus is free and the new refresh runs before the CPU request.
+Both the bus deadline and outgoing tick move forward by 432 ticks
+(72 CPU clocks). This is the observed net shift in this model.
+The configured refresh duration is 486 ticks.
+
+Case 2925 reaches the phase wait a half-line earlier (169 instead of
+170) in the silent runs. Both schedules subsequently reach half-lines
+516 and 80 and begin the load loop at 81. The table reports cumulative
+CPU clocks relative to the parent, unchanged across the three silent
+inputs at each marker. At warm entry the differences still vary by input.
+
+| Image | Wait entry | After 516 | After 80 | First load loop iteration |
+|---|---:|---:|---:|---:|
+| Stub plain | −1911 | +129 | +99 | +42 |
+| Stub observer | −2037 | +63 | +63 | +42 |
+| ELF plain | −2247 | +33 | +3 | +60 |
+| ELF observer | −2253 | +57 | +57 | +3 |
+
+Synchronizing on the same half-line leaves different positions within
+that line. The traces do not isolate the first refresh as the sole cause.
+The rule applies throughout boot and measurement. A useful next control
+would change placement only after the phase wait, preserving the entire
+incoming state, then compare it to a boot-only change.
+
+### Reproduction
+
+Run `python3 -B tests/hw_probes/refresh_compare.py --pairs` for every
+gap, verdict and changed prediction, and `python3 -B tests/hw_probes/refresh_trace.py`
+for the reconstructed contributions. The [reduced trials](../../tools/timing_candidate/line-refresh.json)
+pin the image and runner hashes. The [trace reduction](../../tools/timing_candidate/refresh-trace.json)
+retains timing markers and load exceptions. No raw logs or images are included.
+
+For a private repeat, use the [schedule generator](../../tools/timing_candidate/schedule.py)
+in a full checkout. Apply `tools/timing_candidate/line-refresh.patch` in
+each generated directory before building its runner. All 18 generated
+pipelines matched that operation byte for byte. Use
+[refresh_trials.py](../../tests/hw_probes/refresh_trials.py) with the original
+private inputs and the comparator's `--build` option. All 2,160 expected
+legs were present once, with 864 distinct input challenges across the
+two studies. The four position images shared challenges by design.
+
+For MB116 apply `position-trace.patch` then `refresh-trace.patch` to
+both runners. Use the [trace helper](../../tests/hw_probes/position_loads.py)
+with the same private images and manifests. Save stderr as
+`{old,new}-CORNER-PROFILE-INDEX` for `refresh_trace.py --build DIRECTORY`.
+All 48 repeats matched the respective original stdout including step
+counts. All 393,216 loads reconciled with the 192 guest totals.
