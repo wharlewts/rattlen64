@@ -6,6 +6,14 @@ libdragon images have now passed **offline** build and model checks.
 Neither was sent to a console. This work gives no authorization for a
 physical run. The [spent SI attempt](busy.md) remains closed.
 
+## Cross-compiler checks
+
+The portable regression checks the linked kernel, gates, call and delay
+slots on each builder. The Debian CI compiler produced a different
+observer digest with the same checked layout. Physical packaging and
+model qualification still require the exact payload and complete image
+hashes below. Any other observer needs separate qualification.
+
 ## Frozen image identities
 
 | Observer | Payload bytes | Complete image SHA-256 |

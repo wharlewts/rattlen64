@@ -75,15 +75,21 @@ class QualificationTests(unittest.TestCase):
                            cwd=images.HERE, check=True, timeout=120)
             for name, path in zip(PAIR, paths, strict=True):
                 data = path.read_bytes()
-                images.check_payload(name, data)
+                images.check_layout(name, data)
                 offset = (0x2630 if name == PAIR[0] else 0x1b60) - 0x400
                 for pos in (0x254, 0x258, BASE-0x80000400, BASE-0x80000400+len(KERNEL)-4,
                             offset+0x68, offset+0x70, offset+0x108, offset+0x110, offset+0x114,
-                            offset+0x11c, offset+0x120, len(data)-1):
+                            offset+0x11c, offset+0x120):
                     changed = bytearray(data)
                     changed[pos] ^= 1
                     with self.assertRaises(ValueError):
-                        images.check_payload(name, changed)
+                        images.check_layout(name, changed)
+                # A valid layout alone is insufficient for physical qualification.
+                altered = bytearray(data)
+                altered[-1] ^= 1
+                images.check_layout(name, altered)
+                with self.assertRaisesRegex(ValueError, "wrong linked SI observer"):
+                    images.check_payload(name, altered)
                 with self.assertRaises(ValueError):
                     images.check_payload(name, data[:-1])
                 with self.assertRaises(ValueError):

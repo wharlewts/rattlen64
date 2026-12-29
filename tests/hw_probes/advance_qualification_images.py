@@ -48,9 +48,10 @@ def cases():
             for cid, i in advance.KEYS]
 
 
-def check_payload(name, payload):
+def check_layout(name, payload):
+    """Check the linked SI kernel and driver gates across compiler builds."""
     require(name in PAIR, "unknown SI observer")
-    size, sha = PAYLOADS[name]
+    size, _ = PAYLOADS[name]
     require(len(payload) == size, "wrong SI driver size")
     off = BASE - boot.ENTRY_POINT
     require(len(KERNEL) == 668*4 and payload[off:off+len(KERNEL)] == KERNEL,
@@ -67,7 +68,12 @@ def check_payload(name, payload):
         0x0c0001a4, 0x27a40018, 0x1000ffd4, 0x3c158000), "changed nonce gate or SI call")
     require(struct.unpack_from(">7I", payload, table-0x400) == (0, 3, 20, 37, 54, 71, 74),
             "changed discovery boundaries")
-    require(digest(payload) == sha, "wrong linked SI observer")
+
+
+def check_payload(name, payload):
+    """The recorded physical package also requires exact observer bytes."""
+    check_layout(name, payload)
+    require(digest(payload) == PAYLOADS[name][1], "wrong linked SI observer")
 
 
 def check_image(name, image):
