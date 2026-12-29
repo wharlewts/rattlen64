@@ -97,6 +97,27 @@ python3 tools/external_suites/cache_pairs.py "$BEFORE" "$AFTER" > paired.csv
 cmp paired.csv docs/validation/cache-pairs.csv
 ```
 
+## Release with 18 LW and SW step cases
+
+The frozen console tree
+`57bacfa8b2041a0f3c5e16bab39414250b1448277d760404180ee6bec7fb5914`
+was built with the same Rattle kit using `--release --offline -j 1`.
+The resulting SHA-256 values were
+`155bfc03496d2f7ebe54d21f46938d84b62403ec7022123bff174ecd98ca53b9`
+for `rom_runner` and
+`92c67ff729a99b87142ad85a058fc552552eff22e3995c6dfed5138da2b24a8d`
+for `nemu64_runner`.
+
+The earlier executables pinned above were run again alongside the release
+using one relocated manifest. All 249 external image hashes matched,
+including six systembench images rebuilt with
+[`build_systembench.py`](../tools/external_suites/build_systembench.py).
+Both comparison orders reproduced the [same CSV](validation/cache-pairs.csv)
+byte for byte (SHA-256
+`e56c3fd94d83308684d4381e125211aa07c4cba2848c7d7350c72f9e8eb2f3ff`).
+All 834 case comparisons and 726 frame hashes agreed. The same guest
+failures and six unresolved timer stops remain under the limits above.
+
 ## Executable source check
 
 The existing executable-subset filter leaves the same 63 console source
@@ -106,8 +127,12 @@ to `cache/src/dcache.rt` alongside the contract edits. This is
 a source comparison, separate from the byte comparisons and proof
 replays.
 
-The observed shared SHA-256 was
+Across all five trees the shared digest is
+`5b7e39aeef92d536f7a48f4b388b07bc80eef35b59963908d25f630e3a608b24`.
+This check also normalizes indentation before the opening brace of
+methods and handles nested translation contracts. The original check
+on the first four trees normalized only unindented braces and gave
 `48254f1ac4b046b5b1583a9548d30a565e0d2da3761733a6397e48302aef15ed`.
 The four [differential harness](mask-streams.md) input crates also
-matched before filtering. The mask comparisons were retained from the
-resident run, including the unresolved COP1 oracle differences.
+matched before filtering on those four trees. The mask comparisons were
+retained from the resident run, including the unresolved COP1 oracle differences.
