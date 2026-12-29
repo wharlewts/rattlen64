@@ -17,17 +17,18 @@ COPY = (0x3C08A460, 0x3C090010, 0xAD090000, 0x3C091000,
 
 @unittest.skipUnless(RUNNER.is_file(), "Build rom_runner --release or set ROM_RUNNER")
 class Capture(unittest.TestCase):
-    def capture(self, words, pipeline=True, budget=20_000, options=(), error=None, width=2):
+    def capture(self, words, pipeline=True, budget=20_000, options=(), error=None, width=2, height=1):
         data = bytearray(0x1108)
         data[:4] = bytes.fromhex("80371240")
         struct.pack_into(">I", data, 8, 0x80001000)
         program = (*words, 0x1000FFFF, 0)  # beq zero,zero,self / nop
+        self.assertLessEqual(0x1000 + 4 * len(program), 0x1100)
         struct.pack_into(f">{len(program)}I", data, 0x1000, *program)
         data[0x1100:] = PIXELS
         with tempfile.TemporaryDirectory() as tmp:
             rom, fb = Path(tmp) / "probe.z64", Path(tmp) / "out.rgba"
             rom.write_bytes(data)
-            cmd = [RUNNER.resolve(), rom, str(budget), fb, str(width), "1"]
+            cmd = [RUNNER.resolve(), rom, str(budget), fb, str(width), str(height)]
             if pipeline:
                 cmd.append("--pipeline")
             output = subprocess.check_output([*cmd, *options], text=True, timeout=10)
@@ -115,6 +116,54 @@ class Capture(unittest.TestCase):
             self.assertEqual(raw[2][8], 31)
             self.assertEqual(aa[2][8], 31 if ctrl & 0x200 else 227)
             self.assertEqual(raw[2][:8] + raw[2][9:], aa[2][:8] + aa[2][9:])
+
+    @staticmethod
+    def vi_patch(ctrl, width, pixels):
+        # VI_CTRL, VI_WIDTH, VI_ORIGIN, then uncached stores to 0xA0100000.
+        words = [0x3C08A440, 0x3C090000 | (ctrl >> 16), 0x35290000 | (ctrl & 0xFFFF),
+                 0xAD090000, 0x34090000 | width,
+                 0xAD090008, 0x3C090010, 0xAD090004, 0x3C08A010]
+        size, store = (4, 0xAD090000) if ctrl & 3 == 3 else (2, 0xA5090000)
+        for i, pixel in enumerate(pixels):
+            # lui t1,hi / ori t1,t1,lo / sw or sh t1,offset(t0)
+            words.extend((0x3C090000 | (pixel >> 16), 0x35290000 | (pixel & 0xFFFF),
+                          store | (size * i)))
+        return words
+
+    def test_coverage_diagonal_threshold(self):
+        # Two upper diagonals can lift the center. One partial tap or
+        # moving both to the immediate horizontal neighbors removes the pair.
+        for left, right, alpha, red in ((1, 3, 0xE0, 128), (1, 3, 0xDF, 64),
+                                        (6, 8, 0xE0, 64)):
+            pixels = [0x400000E0] * 15
+            pixels[7] = 0x40000060
+            pixels[left], pixels[right] = 0xC0000000 | alpha, 0xC00000E0
+            raw = struct.pack(">15I", *pixels)
+            for mode in range(4):
+                with self.subTest(left=left, alpha=alpha, mode=mode):
+                    words = self.vi_patch(3 | (mode << 8), 5, pixels)
+                    plain = self.capture(words, width=5, height=3, options=("--vi-rgba",))
+                    aa = self.capture(words, width=5, height=3, options=("--vi-filter",))
+                    self.assertEqual(plain[1:], ("self_loop", raw))
+                    expected = bytearray(raw)
+                    expected[28] = red if mode < 2 else 64
+                    self.assertEqual(aa, (*plain[:2], bytes(expected)))
+
+    def test_5551_neighbor_independence(self):
+        # Current capture expands R5=16 to 132 irrespective of neighbors.
+        # This records model behavior only, including VI_CTRL bit 16.
+        for neighbor in (15, 17):
+            pixels = [(neighbor << 11) | 1] * 3 + [0x8001] * 6
+            for restore in (0, 1):
+                with self.subTest(neighbor=neighbor, restore=restore):
+                    words = self.vi_patch(2 | (restore << 16), 3, pixels)
+                    raw = self.capture(words, width=3, height=3)
+                    self.assertEqual(raw[1:], ("self_loop", struct.pack(">9H", *pixels) + bytes(18)))
+                    top = bytes((123 if neighbor == 15 else 140, 0, 0, 255))
+                    expected = top * 3 + bytes((132, 0, 0, 255)) * 6
+                    for option in ("--vi-rgba", "--vi-filter"):
+                        view = self.capture(words, width=3, height=3, options=(option,))
+                        self.assertEqual(view, (*raw[:2], expected))
 
     def test_field_target_and_budget(self):
         options = ("--vi-field", "1", "--vi-rgba")

@@ -4,6 +4,7 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
+mod depth_checks;
 mod triangle_checks;
 use rattlen64_n64::{N64, PowerOn};
 
@@ -290,7 +291,10 @@ fn main() {
     let mut dp = setup(0, 0, true);
     let tri = triangles() && triangle_checks::check(&mut dp);
     let cop2 = cop2_memory();
-    let rect = rectangles();
+    let mut target = setup(0, 0, true);
+    let depth = depth_checks::check(&mut target);
+    println!("Opaque depth 128 distinct + 128 ties={}", depth);
+    let rect = rectangles() && depth;
     let clip = empty_scissor(false, 2) && empty_scissor(true, 2)
         && empty_scissor(false, 3) && empty_scissor(true, 3);
     println!("Explicit empty scissor={}", clip);

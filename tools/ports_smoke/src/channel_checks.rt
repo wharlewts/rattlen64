@@ -1,0 +1,61 @@
+//! I_synthetic. Compare all channel presence masks across a pair of SI read DMAs.
+//! https://patents.google.com/patent/US6383079B1/en#description (Figs. 7, 9A)
+//! https://n64brew.dev/wiki/Joybus_Protocol
+#![dialect(Rust)]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_n64::mem::{si_write_dma_n64, si_read_dma_n64};
+
+const PIF: u32 = 0x1FC0_07C0;
+const SRC: u32 = 0x2000;
+const DST: u32 = 0x3000;
+
+fn prepare(n: &mut N64, mask: u32) {
+    for ch in 0usize..4 {
+        let base = SRC.wrapping_add((ch as u32).wrapping_mul(8));
+        n.pif.set_controller_connected(ch, (mask & (1u32.wrapping_shl(ch as u32))) != 0);
+        n.bus.write_u32(base, 0xFF01_0401);
+        n.bus.write_u32(base.wrapping_add(4), 0x5A5A_5A5A);
+    }
+    n.bus.write_u32(SRC.wrapping_add(32), 0xFE00_0000);
+    n.bus.write_u32(SRC.wrapping_add(60), 1);
+    n.bus.si.dram_addr = SRC;
+    si_write_dma_n64(n, PIF);
+}
+
+fn observe(n: &mut N64, mask: u32, sample: u32) -> bool {
+    let pads = [0x8000_1020u32, 0x4000_2030, 0x2000_3040, 0x1000_4050];
+    for i in 0usize..4 { n.pif.set_controller_pad(i, pads[i] ^ sample); }
+    n.bus.si.dram_addr = DST;
+    n.bus.write_u32(DST.wrapping_sub(4), 0x1234_5678);
+    n.bus.write_u32(DST.wrapping_add(64), 0x8765_4321);
+    si_read_dma_n64(n, PIF);
+    for ch in 0usize..4 {
+        let base = DST.wrapping_add((ch as u32).wrapping_mul(8));
+        let present = (mask & (1u32.wrapping_shl(ch as u32))) != 0;
+        let header = if present { 0xFF01_0401 } else { 0xFF01_8401 };
+        let reply = if present { pads[ch] ^ sample } else { 0x5A5A_5A5A };
+        if n.bus.read_u32(base) != header || n.bus.read_u32(base.wrapping_add(4)) != reply {
+            return false;
+        }
+    }
+    n.bus.read_u32(DST.wrapping_sub(4)) == 0x1234_5678
+        && n.bus.read_u32(DST.wrapping_add(64)) == 0x8765_4321
+        && n.bus.read_u32(DST.wrapping_add(32)) == 0xFE00_0000
+        && n.bus.read_u32(DST.wrapping_add(60)) == 0
+        && n.bus.read_u32(SRC.wrapping_add(60)) == 1
+}
+
+pub fn all_masks() -> bool {
+    for mask in 0u32..16 {
+        let mut n = N64::power_on(vec![0u8; 0], PowerOn::ntsc_4mb(0xA000_1000));
+        prepare(&mut n, mask);
+        if !n.pif_joybus_armed || n.controller_poll_count != 0
+            || !observe(&mut n, mask, 0) || !observe(&mut n, mask, 0x0000_0101)
+            || n.si_dma_count != 3 || n.controller_poll_count != 2 {
+            println!("Joybus channel failure mask={}", mask);
+            return false;
+        }
+    }
+    true
+}

@@ -1,0 +1,73 @@
+//! Opaque rectangle control, I_synthetic, k = 0 CPU steps. Read RDRAM before VI.
+//! https://hcs64.com/files/RDP_COMMANDS.pdf
+//! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_Zbuffer.vhd
+//! No partial coverage, gradients, hidden dZ storage or hardware timing claim.
+#![dialect(Rust)]
+
+use rattlen64_n64::{N64, rdp_ops::rdp_write_mmio_n64};
+
+const RED: u32 = 0xFF00_00E0;
+const BLUE: u32 = 0x0000_FFE0;
+
+fn draw(n: &mut N64, z: u16, dz: u16, color: u32) -> bool {
+    // Command stream in RDRAM. One-cycle, opaque Z compare and update.
+    n.bus.write_u64(0x3000, 0x3F18_0000_0000_4000); // SetColorImage, RGBA32, width 1
+    n.bus.write_u64(0x3008, 0x3E00_0000_0000_5000); // SetDepthImage
+    n.bus.write_u64(0x3010, 0x2F00_0000_8000_0034); // SetOtherModes
+    n.bus.write_u64(0x3018, 0x2E00_0000_0000_0000 | ((z as u64) << 16) | dz as u64);
+    n.bus.write_u64(0x3020, 0x3900_0000_0000_0000 | (color as u64) | 0xFF);
+    n.bus.write_u64(0x3028, 0x3600_4004_0000_0000); // FillRectangle [0,1) x [0,1)
+    let before = n.rdp.commands_executed;
+    rdp_write_mmio_n64(n, 0, 0x3000);
+    rdp_write_mmio_n64(n, 4, 0x3030);
+    n.rdp.current == 0x3030 && n.rdp.commands_executed == before.wrapping_add(6)
+        && n.rdp.prim_depth_z == z && n.rdp.prim_depth_dz == dz
+}
+
+fn pixel(n: &N64, color: u32, packed: u16) -> bool {
+    n.bus.read_u32(0x4000) == color && n.bus.read_u16(0x5000) == packed
+        && n.bus.read_u32(0x4004) == 0x1234_5678 && n.bus.read_u16(0x5002) == 0xABCD
+}
+
+fn pair(n: &mut N64, i: usize, j: usize, red_first: bool, tie: bool) -> bool {
+    let levels = [0u16, 15, 16, 255, 256, 4095, 4096, 65535];
+    let red_dz = levels[i];
+    let blue_dz = levels[j];
+    let blue_z = if tie { 87u16 } else { 88u16 };
+    let red_bits = 0x28 | ((i as u16) >> 1);
+    let blue_bits = (if tie { 0x28 } else { 0x2C }) | ((j as u16) >> 1);
+
+    n.bus.write_u32(0x4000, 0);
+    n.bus.write_u32(0x4004, 0x1234_5678);
+    n.bus.write_u32(0x5000, 0xFFFF_ABCD);
+    let ok = if red_first {
+        draw(n, 80, red_dz, RED) && pixel(n, RED, red_bits)
+            && draw(n, blue_z, blue_dz, BLUE) && pixel(n, RED, red_bits)
+    } else {
+        draw(n, blue_z, blue_dz, BLUE) && pixel(n, BLUE, blue_bits)
+            && draw(n, 80, red_dz, RED)
+            && if tie { pixel(n, BLUE, blue_bits) } else { pixel(n, RED, red_bits) }
+    };
+    if !ok {
+        println!("Depth failure red_dz={} blue_dz={} red_first={} tie={} color={:08X} packed={:04X}",
+            red_dz, blue_dz, red_first, tie, n.bus.read_u32(0x4000), n.bus.read_u16(0x5000));
+    }
+    ok
+}
+
+pub fn check(n: &mut N64) -> bool {
+    // Each pair of endpoints encodes one dZ class. At these small depths
+    // the center bits are 4 * floor(z / 8), independent of the dZ class.
+    // 80 and 88 occupy adjacent bins. 87 ties 80, so the first draw wins
+    // even when the incoming dZ bits are smaller than the stored ones.
+    for i in 0usize..8 {
+        for j in 0usize..8 {
+            for order in 0u32..2 {
+                if !pair(n, i, j, order == 0, false) || !pair(n, i, j, order == 0, true) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}

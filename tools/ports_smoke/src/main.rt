@@ -1,11 +1,12 @@
-//! I_synthetic, 4 MiB, no controllers, k <= 96,000 steps per cold state.
-//! The four-byte synthetic cart contains only a Domain 1 timing header.
+//! I_synthetic, 4 MiB, no supplied input outside the separate channel control, k <= 96,000 steps per cold state.
+//! The timing probes’ four-byte synthetic cart contains only a Domain 1 timing header.
 //! UNPINNED transfer granularity and latency. Register maps:
 //! https://n64brew.dev/wiki/Peripheral_Interface
 //! https://n64brew.dev/wiki/Serial_Interface
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
+mod channel_checks;
 use rattlen64_n64::{N64, PowerOn};
 
 const PI: u64 = 0xFFFF_FFFF_A460_0000;
@@ -140,7 +141,7 @@ fn main() {
     let base = pi_cycles(0x1000_0000, 18);
     let domain = base < pi_cycles(0x1000_01FE, 18) && base < pi_cycles(0x1000_0000, 19);
     let si = si_transfer();
-    let poll = joybus() && poll_list(false) && poll_list(true);
+    let poll = joybus() && poll_list(false) && poll_list(true) && channel_checks::all_masks();
     let control = legacy();
     println!("PORTS_SMOKE dma={} reset={} domain={} si={} joybus={} control={}",
         dma, reset, domain, si, poll, control);
