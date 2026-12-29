@@ -1,0 +1,7 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -100,3 +100,3 @@
+-    if marker && pc == 0x8000_0a84 {
++    if warm && pc == 0x8000_0a84 && g[8] == 2048 && (g[22] as u32).wrapping_sub(g[23] as u32) == 180 && g[31] as u32 == 0x8000_0904 {
+         let v = &n.vi;
+         eprintln!("VISEED {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",

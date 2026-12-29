@@ -1,0 +1,19 @@
+# Standalone matched DP discovery experiment.
+DPPRIME_NAMES := next_dpprime0 next_dpprime1
+DPPRIME_IMAGES := $(addprefix $(BUILD_DIR)/,$(DPPRIME_NAMES) $(addsuffix -silent,$(DPPRIME_NAMES)))
+
+$(BUILD_DIR)/next_dpprime%_asm.o: check_dpprime.py check_dpedge.py probes/next_terminal_asm.S | $(BUILD_DIR)
+	$(PYTHON) -B $< $* asm > $(BUILD_DIR)/dpprime$*.S
+	$(CC) $(ASFLAGS) -c -o $@ $(BUILD_DIR)/dpprime$*.S
+
+$(BUILD_DIR)/next_dpprime%_main.o: check_dpprime.py check_dpedge.py probes/next_terminal_main.c common/probe_common.h | $(BUILD_DIR)
+	$(PYTHON) -B $< $* main > $@.c
+	$(CC) $(CFLAGS) -Iprobes -c -o $@ $@.c
+
+$(BUILD_DIR)/next_dpprime%_silent_main.o: check_dpprime.py check_dpedge.py probes/next_terminal_main.c common/probe_common.h | $(BUILD_DIR)
+	$(PYTHON) -B $< $* main > $@.c
+	$(CC) $(CFLAGS) -Iprobes -DSILENT_BUILD=1 -c -o $@ $@.c
+
+.PHONY: dpprime-images
+dpprime-images: $(addsuffix .z64,$(DPPRIME_IMAGES)) $(addsuffix .dis,$(DPPRIME_IMAGES))
+	$(PYTHON) -B check_dpprime.py "$(BUILD_DIR)"

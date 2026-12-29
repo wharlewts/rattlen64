@@ -2,6 +2,21 @@
 
 ## Three-hour follow-up
 
+### After the second device and position panels
+
+1. [Four selective I-cache fills](tests/hw_probes/dpprime.md) removed
+   the first-trial bias in both read orders. Find two observations that
+   separate the six service rates and an early read for startup delay.
+   Keep trials matched and measure margins across reporters.
+2. [The 45 device cases](tools/timing_candidate/dp_device_boundaries.md)
+   found 17 failures of the first correction. The second correction
+   matched all 23,427 ticks and retained all 18,416 earlier samples.
+   Test frame conditions and rerun all 336 jobs before relying on it.
+3. [Three additional VI windows](tests/hw_probes/vi_transfer.md) matched
+   144 predictions. Their sums were sensitive to the refresh anchor but
+   could not distinguish small shifts of the VI accumulator. Target the
+   nearest video row transition next. Keep the ten AI differences open.
+
 ### Reassessment after the complete matrix
 
 * The release with the expanded MI proof reproduced 336 logs. Verify the

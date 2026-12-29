@@ -1,0 +1,51 @@
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -389,6 +389,20 @@
+     sync_rdp_mirrors(n64);
+ }
+
++// UNPINNED. Counter clears do not cancel active work, including during
++// FREEZE. See tools/timing_candidate/dp_device_boundaries.md.
++fn queue_status(n64: &mut N64, val: u32) {
++    let cmd = n64.rdp.cmd_busy;
++    let buf = n64.rdp.bufbusy;
++    let pipe = n64.rdp.pipe_busy;
++    let cnt = n64.rdp.pipebusy;
++    n64.rdp.write_mmio(12, val);
++    n64.rdp.cmd_busy = cmd;
++    n64.rdp.pipe_busy = pipe;
++    if (val & 0x100) == 0 { n64.rdp.bufbusy = buf; }
++    if (val & 0x80) == 0 { n64.rdp.pipebusy = cnt; }
++}
++
+ /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
+ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
+     let pending = n64.dp_depth != 0;
+@@ -403,13 +417,20 @@
+     }
+     let resume = reg == 3 && (val & DPC_CLR_FREEZE) != 0 && (val & 8) == 0;
+     let running = n64.power_on.pipeline_timing && n64.rdp.dma_busy;
+-    let cmd = n64.rdp.cmd_busy;
+-    let buf = n64.rdp.bufbusy;
+-    n64.rdp.write_mmio(offset, val);
+-    if resume && running && (val & 0x100) == 0 {
+-        // Restoring a suspended startup or transfer must preserve its divider.
+-        n64.rdp.cmd_busy = cmd;
+-        n64.rdp.bufbusy = buf;
++    if reg == 1 && n64.rdp.start_valid && (running || pending) {
++        // START redirects only the unadmitted portion of the stream.
++        n64.rdp_tick_div = 0;
++        if !pending {
++            n64.rdp.cmd_busy = false;
++            n64.rdp.bufbusy = 0;
++        }
++    }
++    if reg == 3 && (running || pending) {
++        queue_status(n64, val);
++    } else {
++        n64.rdp.write_mmio(offset, val);
++    }
++    if resume && running {
+         sync_rdp_mirrors(n64);
+         return;
+     }

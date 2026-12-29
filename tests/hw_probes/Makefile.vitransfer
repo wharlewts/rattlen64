@@ -1,0 +1,21 @@
+# Model-only holdouts across both position widths. Keep delay images separate.
+include Makefile.videlay
+TRANSFER := 2905 2906 2926
+$(BUILD_DIR)/vi_left.S: $(BUILD_DIR)/vi_delay.S
+	sed 's/0x08e8/0x0904/' $< > $@
+
+define make_visit
+$(BUILD_DIR)/delay$(1).o: $(BUILD_DIR)/$(3).S
+	$$(CC) $$(ASFLAGS) -DVI_POSITION=$(2) -c -o $$@ $$<
+$(BUILD_DIR)/delay$(1).elf: $$(COMMON_ASM_OBJS) $(BUILD_DIR)/delay$(1).o $$(COMMON_C_OBJS) $(BUILD_DIR)/next_vipos$(2)_main.o linker.ld
+	$$(CC) $$(LDFLAGS) -o $$@ $$(filter %.o,$$^)
+$(BUILD_DIR)/delay$(1)-silent.elf: $$(COMMON_ASM_OBJS) $(BUILD_DIR)/delay$(1).o $(BUILD_DIR)/n64p_silent.o $(BUILD_DIR)/vi_screen.o $(BUILD_DIR)/next_vipos$(2)_silent_main.o linker.ld
+	$$(CC) $$(LDFLAGS) -o $$@ $$(filter %.o,$$^)
+endef
+$(eval $(call make_visit,2905,160,vi_delay))
+$(eval $(call make_visit,2906,160,vi_left))
+$(eval $(call make_visit,2926,240,vi_left))
+
+.PHONY: vitransfer-images
+vitransfer-images: $(foreach v,$(TRANSFER),$(foreach s,.dis .z64 -silent.dis -silent.z64,$(BUILD_DIR)/delay$(v)$(s)))
+	$(PYTHON) -B check_vi_transfer.py "$(BUILD_DIR)"

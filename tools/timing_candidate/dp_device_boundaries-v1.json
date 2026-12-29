@@ -1,0 +1,1090 @@
+{
+  "witness_sha256": "09725fe78e60ee903aa01bb54968c53f80de862226d307abf1f371388d08a6e0",
+  "trace_sha256": "e28c9c7a7f27a626c66d4433e1cee5bf443f5284be53a770499a04154b6fdfba",
+  "cases": [
+    {
+      "case": "repeat-end/startup",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "repeat-end/initial-transfer",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "repeat-end/queued-transfer",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "repeat-end/drain",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "repeat-end/blocked",
+      "samples": 1327,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "redirect-frozen/startup",
+      "samples": 319,
+      "bad_ticks": 71,
+      "mmio_ticks": 24,
+      "mismatches": {
+        "divider": 28,
+        "status": 24,
+        "bufbusy": 22,
+        "current": 11,
+        "depth": 22,
+        "bits": 22,
+        "age": 52,
+        "pipebusy": 11,
+        "mi": 11,
+        "dp_sync": 11,
+        "full": 11,
+        "commands": 11
+      },
+      "first": {
+        "divider": [
+          14,
+          0,
+          11
+        ],
+        "status": [
+          30,
+          296,
+          360
+        ],
+        "bufbusy": [
+          30,
+          0,
+          1
+        ],
+        "current": [
+          32,
+          8208,
+          8216
+        ],
+        "depth": [
+          32,
+          0,
+          1
+        ],
+        "bits": [
+          32,
+          0,
+          1
+        ],
+        "age": [
+          33,
+          0,
+          1
+        ],
+        "pipebusy": [
+          74,
+          1,
+          0
+        ],
+        "mi": [
+          74,
+          8,
+          40
+        ],
+        "dp_sync": [
+          74,
+          0,
+          1
+        ],
+        "full": [
+          74,
+          0,
+          1
+        ],
+        "commands": [
+          74,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "case": "redirect-frozen/initial-transfer",
+      "samples": 319,
+      "bad_ticks": 71,
+      "mmio_ticks": 53,
+      "mismatches": {
+        "status": 53,
+        "bufbusy": 51,
+        "divider": 28,
+        "current": 24,
+        "depth": 48,
+        "bits": 48,
+        "age": 65,
+        "pipebusy": 24,
+        "mi": 24,
+        "dp_sync": 24,
+        "full": 24,
+        "commands": 24
+      },
+      "first": {
+        "status": [
+          28,
+          298,
+          362
+        ],
+        "bufbusy": [
+          28,
+          0,
+          1
+        ],
+        "divider": [
+          28,
+          0,
+          2
+        ],
+        "current": [
+          33,
+          8208,
+          8216
+        ],
+        "depth": [
+          33,
+          0,
+          1
+        ],
+        "bits": [
+          33,
+          0,
+          1
+        ],
+        "age": [
+          34,
+          0,
+          1
+        ],
+        "pipebusy": [
+          75,
+          1,
+          0
+        ],
+        "mi": [
+          75,
+          8,
+          40
+        ],
+        "dp_sync": [
+          75,
+          0,
+          1
+        ],
+        "full": [
+          75,
+          0,
+          1
+        ],
+        "commands": [
+          75,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "case": "redirect-frozen/queued-transfer",
+      "samples": 319,
+      "bad_ticks": 6,
+      "mmio_ticks": 1,
+      "mismatches": {
+        "divider": 6,
+        "current": 1,
+        "status": 1,
+        "depth": 1,
+        "bits": 1
+      },
+      "first": {
+        "divider": [
+          31,
+          0,
+          1
+        ],
+        "current": [
+          36,
+          8208,
+          8216
+        ],
+        "status": [
+          36,
+          360,
+          104
+        ],
+        "depth": [
+          36,
+          2,
+          3
+        ],
+        "bits": [
+          36,
+          0,
+          4
+        ]
+      }
+    },
+    {
+      "case": "redirect-frozen/drain",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "redirect-frozen/blocked",
+      "samples": 1327,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "resume-clear-command/startup",
+      "samples": 319,
+      "bad_ticks": 195,
+      "mmio_ticks": 30,
+      "mismatches": {
+        "divider": 29,
+        "status": 30,
+        "bufbusy": 22,
+        "current": 15,
+        "depth": 59,
+        "age": 178,
+        "bits": 55,
+        "pipe": 33,
+        "commands": 44,
+        "pipebusy": 11,
+        "mi": 11,
+        "dp_sync": 11,
+        "full": 11
+      },
+      "first": {
+        "divider": [
+          18,
+          11,
+          0
+        ],
+        "status": [
+          30,
+          360,
+          296
+        ],
+        "bufbusy": [
+          30,
+          1,
+          0
+        ],
+        "current": [
+          34,
+          8200,
+          8184
+        ],
+        "depth": [
+          34,
+          2,
+          0
+        ],
+        "age": [
+          35,
+          1,
+          0
+        ],
+        "bits": [
+          38,
+          8,
+          0
+        ],
+        "pipe": [
+          76,
+          1,
+          0
+        ],
+        "commands": [
+          76,
+          1,
+          0
+        ],
+        "pipebusy": [
+          202,
+          0,
+          1
+        ],
+        "mi": [
+          202,
+          40,
+          8
+        ],
+        "dp_sync": [
+          202,
+          1,
+          0
+        ],
+        "full": [
+          202,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "case": "resume-clear-command/initial-transfer",
+      "samples": 319,
+      "bad_ticks": 195,
+      "mmio_ticks": 195,
+      "mismatches": {
+        "status": 56,
+        "divider": 29,
+        "current": 29,
+        "depth": 129,
+        "age": 192,
+        "bits": 125,
+        "bufbusy": 172,
+        "pipe": 75,
+        "commands": 100,
+        "pipebusy": 25,
+        "mi": 25,
+        "dp_sync": 25,
+        "full": 25
+      },
+      "first": {
+        "status": [
+          32,
+          360,
+          296
+        ],
+        "divider": [
+          32,
+          2,
+          0
+        ],
+        "current": [
+          34,
+          8200,
+          8184
+        ],
+        "depth": [
+          34,
+          2,
+          0
+        ],
+        "age": [
+          35,
+          1,
+          0
+        ],
+        "bits": [
+          38,
+          8,
+          0
+        ],
+        "bufbusy": [
+          55,
+          0,
+          1
+        ],
+        "pipe": [
+          76,
+          1,
+          0
+        ],
+        "commands": [
+          76,
+          1,
+          0
+        ],
+        "pipebusy": [
+          202,
+          0,
+          1
+        ],
+        "mi": [
+          202,
+          40,
+          8
+        ],
+        "dp_sync": [
+          202,
+          1,
+          0
+        ],
+        "full": [
+          202,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "case": "resume-clear-command/queued-transfer",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "resume-clear-command/drain",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "resume-clear-command/blocked",
+      "samples": 1327,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "resume-clear-pipe/startup",
+      "samples": 319,
+      "bad_ticks": 58,
+      "mmio_ticks": 58,
+      "mismatches": {
+        "status": 58
+      },
+      "first": {
+        "status": [
+          18,
+          296,
+          264
+        ]
+      }
+    },
+    {
+      "case": "resume-clear-pipe/initial-transfer",
+      "samples": 319,
+      "bad_ticks": 44,
+      "mmio_ticks": 44,
+      "mismatches": {
+        "status": 44
+      },
+      "first": {
+        "status": [
+          32,
+          360,
+          328
+        ]
+      }
+    },
+    {
+      "case": "resume-clear-pipe/queued-transfer",
+      "samples": 319,
+      "bad_ticks": 41,
+      "mmio_ticks": 41,
+      "mismatches": {
+        "status": 41
+      },
+      "first": {
+        "status": [
+          35,
+          360,
+          328
+        ]
+      }
+    },
+    {
+      "case": "resume-clear-pipe/drain",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "resume-clear-pipe/blocked",
+      "samples": 1327,
+      "bad_ticks": 31,
+      "mmio_ticks": 31,
+      "mismatches": {
+        "status": 31
+      },
+      "first": {
+        "status": [
+          87,
+          360,
+          328
+        ]
+      }
+    },
+    {
+      "case": "resume-clear-both/startup",
+      "samples": 319,
+      "bad_ticks": 195,
+      "mmio_ticks": 30,
+      "mismatches": {
+        "divider": 29,
+        "status": 30,
+        "bufbusy": 22,
+        "current": 15,
+        "depth": 59,
+        "age": 178,
+        "bits": 55,
+        "pipe": 33,
+        "commands": 44,
+        "mi": 11,
+        "dp_sync": 11,
+        "full": 11
+      },
+      "first": {
+        "divider": [
+          18,
+          11,
+          0
+        ],
+        "status": [
+          30,
+          360,
+          296
+        ],
+        "bufbusy": [
+          30,
+          1,
+          0
+        ],
+        "current": [
+          34,
+          8200,
+          8184
+        ],
+        "depth": [
+          34,
+          2,
+          0
+        ],
+        "age": [
+          35,
+          1,
+          0
+        ],
+        "bits": [
+          38,
+          8,
+          0
+        ],
+        "pipe": [
+          76,
+          1,
+          0
+        ],
+        "commands": [
+          76,
+          1,
+          0
+        ],
+        "mi": [
+          202,
+          40,
+          8
+        ],
+        "dp_sync": [
+          202,
+          1,
+          0
+        ],
+        "full": [
+          202,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "case": "resume-clear-both/initial-transfer",
+      "samples": 319,
+      "bad_ticks": 195,
+      "mmio_ticks": 195,
+      "mismatches": {
+        "status": 56,
+        "divider": 29,
+        "current": 29,
+        "depth": 129,
+        "age": 192,
+        "bits": 125,
+        "bufbusy": 172,
+        "pipe": 75,
+        "commands": 100,
+        "mi": 25,
+        "dp_sync": 25,
+        "full": 25
+      },
+      "first": {
+        "status": [
+          32,
+          360,
+          296
+        ],
+        "divider": [
+          32,
+          2,
+          0
+        ],
+        "current": [
+          34,
+          8200,
+          8184
+        ],
+        "depth": [
+          34,
+          2,
+          0
+        ],
+        "age": [
+          35,
+          1,
+          0
+        ],
+        "bits": [
+          38,
+          8,
+          0
+        ],
+        "bufbusy": [
+          55,
+          0,
+          1
+        ],
+        "pipe": [
+          76,
+          1,
+          0
+        ],
+        "commands": [
+          76,
+          1,
+          0
+        ],
+        "mi": [
+          202,
+          40,
+          8
+        ],
+        "dp_sync": [
+          202,
+          1,
+          0
+        ],
+        "full": [
+          202,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "case": "resume-clear-both/queued-transfer",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "resume-clear-both/drain",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "resume-clear-both/blocked",
+      "samples": 1327,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush/startup",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush/initial-transfer",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush/queued-transfer",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush/drain",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush/blocked",
+      "samples": 1327,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush-freeze/startup",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush-freeze/initial-transfer",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush-freeze/queued-transfer",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush-freeze/drain",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "flush-freeze/blocked",
+      "samples": 1327,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "clear-frozen/startup",
+      "samples": 319,
+      "bad_ticks": 188,
+      "mmio_ticks": 188,
+      "mismatches": {
+        "status": 4,
+        "pipebusy": 184
+      },
+      "first": {
+        "status": [
+          14,
+          298,
+          266
+        ],
+        "pipebusy": [
+          18,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "case": "clear-frozen/initial-transfer",
+      "samples": 319,
+      "bad_ticks": 197,
+      "mmio_ticks": 197,
+      "mismatches": {
+        "status": 56,
+        "pipebusy": 193,
+        "current": 27,
+        "depth": 119,
+        "divider": 25,
+        "age": 190,
+        "bits": 115,
+        "bufbusy": 172,
+        "pipe": 69,
+        "commands": 92,
+        "mi": 23,
+        "dp_sync": 23,
+        "full": 23
+      },
+      "first": {
+        "status": [
+          28,
+          362,
+          266
+        ],
+        "pipebusy": [
+          32,
+          0,
+          1
+        ],
+        "current": [
+          34,
+          8200,
+          8184
+        ],
+        "depth": [
+          34,
+          2,
+          0
+        ],
+        "divider": [
+          34,
+          0,
+          4
+        ],
+        "age": [
+          35,
+          1,
+          0
+        ],
+        "bits": [
+          38,
+          8,
+          0
+        ],
+        "bufbusy": [
+          53,
+          0,
+          1
+        ],
+        "pipe": [
+          76,
+          1,
+          0
+        ],
+        "commands": [
+          76,
+          1,
+          0
+        ],
+        "mi": [
+          202,
+          40,
+          8
+        ],
+        "dp_sync": [
+          202,
+          1,
+          0
+        ],
+        "full": [
+          202,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "case": "clear-frozen/queued-transfer",
+      "samples": 319,
+      "bad_ticks": 171,
+      "mmio_ticks": 171,
+      "mismatches": {
+        "status": 30,
+        "pipebusy": 167,
+        "current": 23,
+        "depth": 23,
+        "bits": 23,
+        "divider": 22,
+        "bufbusy": 145
+      },
+      "first": {
+        "status": [
+          31,
+          362,
+          266
+        ],
+        "pipebusy": [
+          35,
+          0,
+          1
+        ],
+        "current": [
+          38,
+          8216,
+          8200
+        ],
+        "depth": [
+          38,
+          4,
+          2
+        ],
+        "bits": [
+          38,
+          8,
+          0
+        ],
+        "divider": [
+          38,
+          0,
+          4
+        ],
+        "bufbusy": [
+          57,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "case": "clear-frozen/drain",
+      "samples": 319,
+      "bad_ticks": 4,
+      "mmio_ticks": 4,
+      "mismatches": {
+        "status": 4
+      },
+      "first": {
+        "status": [
+          43,
+          106,
+          10
+        ]
+      }
+    },
+    {
+      "case": "clear-frozen/blocked",
+      "samples": 1327,
+      "bad_ticks": 1127,
+      "mmio_ticks": 1127,
+      "mismatches": {
+        "status": 27,
+        "pipebusy": 1123,
+        "divider": 22,
+        "bufbusy": 1100
+      },
+      "first": {
+        "status": [
+          83,
+          362,
+          266
+        ],
+        "pipebusy": [
+          87,
+          0,
+          1
+        ],
+        "divider": [
+          88,
+          0,
+          1
+        ],
+        "bufbusy": [
+          110,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "case": "redirect-live/startup",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "redirect-live/initial-transfer",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "redirect-live/queued-transfer",
+      "samples": 319,
+      "bad_ticks": 2,
+      "mmio_ticks": 1,
+      "mismatches": {
+        "divider": 2,
+        "current": 1,
+        "status": 1,
+        "depth": 1,
+        "bits": 1
+      },
+      "first": {
+        "divider": [
+          28,
+          0,
+          1
+        ],
+        "current": [
+          29,
+          8208,
+          8216
+        ],
+        "status": [
+          29,
+          360,
+          104
+        ],
+        "depth": [
+          29,
+          2,
+          3
+        ],
+        "bits": [
+          29,
+          0,
+          4
+        ]
+      }
+    },
+    {
+      "case": "redirect-live/drain",
+      "samples": 319,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    },
+    {
+      "case": "redirect-live/blocked",
+      "samples": 1327,
+      "bad_ticks": 0,
+      "mmio_ticks": 0,
+      "mismatches": {},
+      "first": {}
+    }
+  ]
+}
