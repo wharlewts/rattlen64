@@ -30,9 +30,17 @@ Matching pairs establish repeatability for the emitted fields under these two lo
 ## Platform regression pair
 
 Run `make regression` from the root with the Rattle preview kit, Python 3.10+
-and GNU big-endian MIPS tools. `make regression-images` builds all 88 images,
+and GNU big-endian MIPS tools. `make regression-images` builds all 88 regression images and four VI diagnostics,
 checks the linked instructions in both variants and runs host tests without
 the Rattle kit. GitHub Actions runs the latter and the source policy check.
+The [negative controls](negative_controls.py) flip one bit in the first
+checked instruction in each linked image and require the instruction
+checker to reject it. Each of the 44 regression profiles also gets one
+altered final observation with a valid CRC. Each VI diagnostic gets a
+corrupt data guard. All changes are in memory and no modified image
+runs on hardware. These synthetic decoder checks are separate from
+proof mutations and hardware observations.
+
 Images and raw logs remain in the ignored `build/` directory.
 
 | Group | IDs after preflight | Records | Observations |

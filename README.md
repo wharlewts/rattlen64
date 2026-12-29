@@ -44,7 +44,7 @@ and Make. The full model run also requires the Rattle preview kit.
 | Command | What it checks |
 |---|---|
 | `make source-check` | Screens files in the Git index for disallowed artifacts and tests the source policy. |
-| `make regression-images` | Builds 88 emulator images, checks linked instructions and runs host tests. |
+| `make regression-images` | Builds 88 regression images and four VI diagnostics, checks linked instructions and tests rejection of altered instructions and results. |
 | `make regression` | Includes the image checks, builds the runner and executes both model modes. |
 
 [GitHub Actions](.github/workflows/regression.yml) runs the first two

@@ -146,3 +146,23 @@ value at 1405.6. At gap 18 the post pair differed at both 1817.2 and
 all three silent runs. This observation motivated the
 [spaced predictions](ip2-spaced-predictions.md). It cannot establish
 that logging caused the split.
+
+Visit 2 at 09:30 UTC reversed the groups and started each pair silent.
+Of the 12 gap-18 observations the frozen rule missed eight, logging and
+position each missed six, and always inverting both fields missed four.
+Two runs split the directions. All four exact predictions failed.
+The first silent sled run also missed case 1853.2 at gap 19. This is
+the first held-out miss in 18 sled runs, or one of 432 held-out samples.
+The other 431 matched. No context bits changed in the failing sample.
+Phase varied at 1344.4, and 1345.6 and 1345.7 remained unchanged within
+these visits. Earlier drift keeps those two fields open.
+
+Run the comparison from the repository root with
+`python3 -B tests/hw_probes/spaced.py docs/validation`.
+Visit 2 adds 24 valid warm captures for a total of 294 including VI.
+At 10:30 and again at 10:36 UTC the phase image produced no telemetry.
+A separate self-test also failed before its first record. The video
+capture changed to 720×576 and displayed `ELF HEADER NOT FOUND` in
+all three attempts. These are invalid attempts, excluded from the
+warm totals. The cause is undetermined. Collection stopped pending
+a power cycle and fresh qualification.
