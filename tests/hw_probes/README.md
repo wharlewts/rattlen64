@@ -30,7 +30,7 @@ Matching pairs establish repeatability for the emitted fields under these two lo
 ## Platform regression pair
 
 Run `make regression` from the root with the Rattle preview kit, Python 3.10+
-and GNU big-endian MIPS tools. `make regression-images` builds all 44 images,
+and GNU big-endian MIPS tools. `make regression-images` builds all 70 images,
 checks the linked instructions in both variants and runs host tests without
 the Rattle kit. GitHub Actions runs the latter and the source policy check.
 Images and raw logs remain in the ignored `build/` directory.
@@ -59,6 +59,19 @@ Images and raw logs remain in the ignored `build/` directory.
 | next_fine | 1300–1312 | 79 | Gaps 4–16 at two store offsets, invalidation followed by two repeats |
 | next_queue | 1321–1327 | 115 | One, two and three audio submissions with varied lengths and post-drain sampling |
 | next_phase | 1340–1345 | 61 | Selectively invalidate lines around a fixed store and sample, vary pre-store NOPs |
+| next_cross | 1400–1405 | 121 | Cross pre-store work and invalidated instruction lines |
+| next_edges | 1410–1415 | 121 | Change the MI mask or SP source and repeat unchanged commands |
+| next_predict | 1420–1425 | 97 | Reserve a store placement, gaps and a pending DP source |
+| next_offsets | 1430–1454 | 101 | Move the first instruction line boundary while controlling the gap |
+| next_retained | 1501–1505 | 69 | Sample SI at entry, repeat INFO and READ, acknowledge with zero and eight |
+| next_marker | 1511–1512 | 30 | Check a warm SI address marker without a PIF transfer |
+| next_markdma | 1521–1522 | 36 | Repeat after serialized controller identification |
+| next_multi | 1601–1605 | 123 | Two pending MI sources, partial acknowledgement, reassertion and ERET |
+| next_tones | 1611–1614 | 74 | Equal-length audio signals with independently recorded output |
+| next_nested | 1701–1710 | 124 | Compare exception vectors, EPC and BD before and during EXL |
+| next_flush | 1751–1753 | 73 | Bracket DP flush with busy samples and recovery controls |
+| next_post | 1800–1829 | 121 | Straight-line sweep of SP and MI store delays |
+| next_sled | 1840–1869 | 121 | Test the frozen thresholds at fixed instruction addresses |
 
 Each pair shares a handwritten assembly kernel. Normal builds emit checkpoints
 after the measurements. Silent builds emit only the final N64P block.
@@ -88,8 +101,8 @@ python3 -B tests/hw_probes/run.py --group next_ip \
   initial interrupt, waits at most 131,072 status reads and checks MI.AI and
   its acknowledgement. It does not assert playback frequency or first IRQ timing.
 * PI uses lines 682–775 and the SDK entries for
-  [osPiStartDma](https://ultra64.ca/files/documentation/online-manuals/man/n64man/os/osPiStartDma.htm)
-  and [osPiRawStartDma](https://ultra64.ca/files/documentation/online-manuals/man/n64man/os/osPiRawStartDma.htm).
+  [osPiStartDma](https://ultra64.ca/files/documentation/online-manuals/man-v5-2/allman52/n64man/os/osPiStartDma.htm)
+  and [osPiRawStartDma](https://ultra64.ca/files/documentation/online-manuals/man-v5-2/allman52/n64man/os/osPiRawStartDma.htm).
   The checker validates the actual source bytes before execution. It allows
   completion before the first poll. Poll limits bound the experiment.
 * [edge.py](edge.py) describes the empirical floating-point predictions.
@@ -169,3 +182,47 @@ The 16 runs vary channel 0 accessory presence and retained SI status bit
 the initial state after the primer. The decoder checks the original
 guest prediction separately from the conditional host prediction.
 Matching an initial condition leaves its origin open.
+
+### Score a warm campaign
+
+Use [campaign.py](campaign.py) on a private CSV with columns
+`block,group,bundle,capture` in reset order. Use one label per six runs.
+Each group starts with `next_`. Bundle and capture are paths to the
+physical package and the individual run directory. The reducer checks
+nonce uniqueness across blocks, verifies the private captures and returns
+a nonzero exit when there are differences. A valid JSON report can carry
+a failing comparison. Keep the actual reset order even for a reversed pair.
+Private paths and raw data stay out of Git.
+
+```sh
+python3 -B tests/hw_probes/campaign.py "$CSV" > "$REPORT"
+python3 -B tests/hw_probes/ip2_predictions.py "$REPORT" --csv
+python3 -B tests/hw_probes/post_study.py "$TRAINING_REPORT" --freeze > "$PREDICTIONS"
+python3 -B tests/hw_probes/post_study.py "$REPORT" --frozen "$PREDICTIONS"
+```
+
+Freeze the straight-line predictions before acquiring any sled captures.
+The [IP2 hypotheses](../../docs/validation/ip2-predictions.md),
+[offsets](../../docs/validation/ip2-offset-predictions.md) and
+[source thresholds](../../docs/validation/ip2-post-predictions.md) state
+which runs count as holdouts. See the [SI protocol](si_markers.md)
+for predecessor requirements and the [DP protocol](flush.md) for recovery
+checks. Use `nested_controls.py "$RUNNER"` only with a local emulator.
+Deliberately damaged images must stay off the console.
+
+The [audio classifier](tone_capture.py) takes a stereo 48 kHz, signed
+16-bit PCM WAV file. It sees no register values or submission order.
+Record both channels throughout each reset. Reject a missing burst,
+weak signal or channel disagreement. Passing the 74 telemetry checks
+alone cannot identify which buffer played.
+
+The strict window classifier rejected all six initial recordings.
+[Audio band analysis](audio_bands.py) is a separate discriminator
+calibrated on those recordings. It locates a 500 Hz marker within 12 ms
+of each expected start, compares the 1 and 2 kHz components over short
+windows, requires more than a twofold energy advantage and checks both
+channels. Its input is the WAV and the trial count alone. For independent
+validation, record the inferred frequencies for six shuffled trials before
+opening the submission table. Reject any missing or ambiguous trial and
+preserve unsuccessful recordings separately. Calibration data cannot
+serve as an independent validation set.

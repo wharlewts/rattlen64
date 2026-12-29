@@ -2,8 +2,8 @@
 
 The [SDK 5.2 register header](https://ultra64.ca/files/documentation/online-manuals/man/header/rcp.htm)
 lines 310–361, 419 and 451 describe DP status and interrupt control.
-[PipeSync](https://ultra64.ca/files/documentation/online-manuals/man/n64man/gdp/gDPPipeSync.htm)
-and [FullSync](https://ultra64.ca/files/documentation/online-manuals/man/n64man/gdp/gDPFullSync.htm)
+[PipeSync](https://ultra64.ca/files/documentation/online-manuals/man-v5-2/allman52/n64man/gdp/gDPPipeSync.htm)
+and [FullSync](https://ultra64.ca/files/documentation/online-manuals/man-v5-2/allman52/n64man/gdp/gDPFullSync.htm)
 supply the two commands. The effect of FLUSH during an active list remains
 an experimental question.
 
