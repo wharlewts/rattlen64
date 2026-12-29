@@ -1,0 +1,13 @@
+--- a/crates/n64/src/cop0_ops.rt
++++ b/crates/n64/src/cop0_ops.rt
+@@ -72,6 +72,10 @@
+         && n64.cop0.random <= 31
+     {
++        // UNPINNED Count write experiment. https://hack64.net/docs/VR43XX.pdf
+         if n64.power_on.pipeline_timing {
+             cop0_hazards::before_write(&mut n64.cop0_hazards, &n64.cop0, rd, val);
++        }
++        if n64.power_on.pipeline_timing && rd == rattlen64_cop0_tlb::COP0_COUNT {
++            crate::tick_timers(n64);
+         }
+         n64.cop0.write_reg(rd, val);

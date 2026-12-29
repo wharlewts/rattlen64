@@ -30,6 +30,8 @@ unresolved against the software oracle.
 
 ## Eight distinct witnesses
 
+[Warm console trials](cop1-boundary.md) subsequently matched the model on all eight input lines. The software comparison below is unchanged.
+
 | Input line | Both current models | C oracle | Occurrences |
 |---|---|---|---:|
 | `ceil_w_d c1e0000000000001` | `80000000` | `7fffffff` | 467 |

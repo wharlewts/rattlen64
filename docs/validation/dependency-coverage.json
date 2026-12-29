@@ -1,0 +1,218 @@
+{
+  "binary": "0874604b784b8b4785282990d924c8dd4df768a66a556437e0ec3b86a02fcab8",
+  "dependencies": {
+    "rattlen64_bits": {
+      "called": 9,
+      "called_covered": 9,
+      "covered": 68,
+      "gaps": [
+        "f32_add",
+        "f32_ceil_l_s",
+        "f32_ceil_w_s",
+        "f32_cvt_l_s",
+        "f32_cvt_s_l",
+        "f32_cvt_s_w",
+        "f32_cvt_w_s",
+        "f32_div",
+        "f32_floor_l_s",
+        "f32_floor_w_s",
+        "f32_mul",
+        "f32_pack_round",
+        "f32_round_l_s",
+        "f32_round_w_s",
+        "f32_sqrt",
+        "f32_sub",
+        "f32_trunc_l_s",
+        "f32_trunc_w_s",
+        "f64_add",
+        "f64_ceil_l_d",
+        "f64_ceil_w_d",
+        "f64_cvt_d_l",
+        "f64_cvt_l_d",
+        "f64_cvt_s_d",
+        "f64_cvt_w_d",
+        "f64_div",
+        "f64_floor_l_d",
+        "f64_floor_w_d",
+        "f64_mul",
+        "f64_round_l_d",
+        "f64_round_w_d",
+        "f64_sqrt",
+        "f64_sub",
+        "f64_trunc_l_d",
+        "f64_trunc_w_d"
+      ],
+      "public": 103
+    },
+    "rattlen64_bus": {
+      "called": 1,
+      "called_covered": 1,
+      "covered": 19,
+      "gaps": [],
+      "public": 19
+    },
+    "rattlen64_cache": {
+      "called": 8,
+      "called_covered": 8,
+      "covered": 34,
+      "gaps": [
+        "byte_provenance",
+        "cache_op",
+        "cache_op_vi",
+        "dcache_read_u16",
+        "dcache_read_u32",
+        "dcache_read_u64",
+        "dcache_read_u8",
+        "dcache_write_u16",
+        "dcache_write_u32",
+        "dcache_write_u64",
+        "dcache_write_u8",
+        "empty",
+        "icache_fetch_u32",
+        "icache_fill_line",
+        "is_coherent_u32",
+        "new",
+        "peek_cpu_u32",
+        "peek_cpu_u8",
+        "peek_icache_u32",
+        "word_provenance"
+      ],
+      "public": 54
+    },
+    "rattlen64_cop0_tlb": {
+      "called": 1,
+      "called_covered": 1,
+      "covered": 26,
+      "gaps": [
+        "effective_mode",
+        "empty",
+        "entry_matches",
+        "fault_vaddr",
+        "is_64bit_mode",
+        "is_reverse_endian",
+        "normalize_page_mask",
+        "read_reg",
+        "tlb_lookup",
+        "tlb_probe",
+        "tlb_read",
+        "tlb_write_index"
+      ],
+      "public": 38
+    },
+    "rattlen64_pif": {
+      "called": 0,
+      "called_covered": 0,
+      "covered": 24,
+      "gaps": [
+        "cic_boot_word",
+        "cic_nus_6105_challenge",
+        "eeprom_read_block",
+        "eeprom_write_block",
+        "is_controller_connected",
+        "is_pak_present",
+        "joybus_crc8",
+        "joybus_crc8_slice",
+        "read_byte",
+        "set_controller_connected",
+        "set_pak_present",
+        "si_dma_read",
+        "write_byte"
+      ],
+      "public": 37
+    },
+    "rattlen64_rcp_dma": {
+      "called": 4,
+      "called_covered": 4,
+      "covered": 16,
+      "gaps": [
+        "any_overlaps",
+        "any_overlaps_dcache_line",
+        "clear",
+        "disjoint_from_dcache_line",
+        "disjoint_from_range",
+        "mi_write_mask",
+        "mi_write_mode",
+        "new",
+        "overlaps_dcache_line",
+        "pi_exec_cart_to_rdram",
+        "pi_write_status",
+        "record",
+        "si_clear_irq",
+        "si_dma_pif_to_rdram",
+        "si_dma_rdram_to_pif",
+        "vi_read_rdram_u32"
+      ],
+      "public": 32
+    },
+    "rattlen64_rdp": {
+      "called": 0,
+      "called_covered": 0,
+      "covered": 23,
+      "gaps": [],
+      "public": 23
+    },
+    "rattlen64_rsp": {
+      "called": 0,
+      "called_covered": 0,
+      "covered": 14,
+      "gaps": [
+        "acc_get_i64",
+        "exec_branch",
+        "exec_cop0",
+        "exec_cop2_move",
+        "exec_imm",
+        "exec_lwc2",
+        "exec_mem",
+        "exec_regimm",
+        "exec_special",
+        "exec_swc2",
+        "exec_vdiv",
+        "read_dmem_u16",
+        "read_dmem_u32",
+        "read_imem_u32",
+        "run",
+        "step",
+        "vpr_broadcast",
+        "write_dmem_u16",
+        "write_dmem_u32",
+        "write_imem_u32"
+      ],
+      "public": 34
+    },
+    "rattlen64_vi_ai": {
+      "called": 0,
+      "called_covered": 0,
+      "covered": 25,
+      "gaps": [],
+      "public": 25
+    },
+    "rattlen64_vr4300": {
+      "called": 5,
+      "called_covered": 5,
+      "covered": 16,
+      "gaps": [
+        "exec_cache",
+        "exec_cop0",
+        "exec_cop1",
+        "exec_cop1_mem",
+        "exec_load",
+        "exec_regimm",
+        "exec_special_hilo",
+        "exec_store"
+      ],
+      "public": 24
+    }
+  },
+  "policies": {
+    "strict": false,
+    "used_functional": true
+  },
+  "totals": {
+    "called": 28,
+    "called_covered": 28,
+    "covered": 265,
+    "public": 389
+  },
+  "tree": "b7091d83e9e92bf9c1d8bf32ff72cd24047de520abc441b2824719cc461c0323",
+  "version": "maraca 0.1.17"
+}

@@ -86,7 +86,7 @@ job copies the clean snapshot and uses a fresh cache. Each mutant also
 has a separate workspace and cache. Reports preserve inventory order.
 The time totals sum job durations, which can overlap.
 
-## VIPT D-cache hit controls
+## VIPT D-cache hit, fill and writeback controls
 
 The four read and four write contracts in `crates/cache/src/dcache.rt` cover
 an in-bounds, valid line indexed by VA bits 12–4 with a matching PA tag
@@ -99,8 +99,19 @@ through a particular TLB mapping.
 A read returns the big-endian bytes at the physical offset and preserves
 the cache and backing memory. A write sets the corresponding lanes and
 written-mask bits, marks the line dirty and preserves all other bytes,
-lines, counters, I-cache and backing memory. These clauses leave misses,
-dirty evictions and cross-line operations open.
+lines, counters, I-cache and backing memory. The single-line hit clauses leave
+cross-line operations and the end-to-end results of access misses open.
+
+The line-residency helpers have separate miss contracts. At an in-bounds
+index a miss installs a clean, valid line with 16 bytes from post-eviction
+RDRAM (zero beyond its extent), clears the written mask and increments
+the fill counter. A valid dirty victim writes back before refill. The ordinary path copies all
+in-range bytes of the victim. Below physical address 0x03f00000, an enabled
+MI Repeat command instead consumes its enable bit and copies 1 to 128
+bytes from the victim's last doubleword. The address wraps within
+the starting 2 KiB block. The predicates in `crates/cache/specs/Lib.antt` cover both
+the written addresses and the unchanged remainder. This describes the
+console model. Hardware equivalence and bus timing remain separate.
 
 Run from the repository root with a fresh output directory. The first
 command needs rustc for executable witnesses. The second needs cargo-rattle.
@@ -110,20 +121,49 @@ python3 -B -m unittest discover -s tools/verify_cleanroom -p test_cache_mutation
 python3 -B tools/verify_cleanroom/cache_mutations.py /tmp/cache-controls --workers 2 --threads 4
 ```
 
-The [control report](../../docs/validation/cache-hit-controls.json) records
-the input source digest, successful unmodified proof job and 13 targeted
-rejections. Each job uses a fresh cache. A rejection must identify the
-intended return goal or its explicit proof location and affected field.
+The [combined report](../../docs/validation/cache-controls.json) records
+the input digest, successful unmodified proof job and 25 targeted rejections
+(13 hit cases plus 12 fill and writeback cases). The
+[earlier hit report](../../docs/validation/cache-hit-controls.json) has a
+different source digest. Each job uses a fresh cache. A rejection must identify the
+intended return goal, loop invariant or explicit proof and affected term.
 A timeout, unrelated failure or invalid mutation fails the test. These
 diagnostics depend on the proof kit. If their format changes, inspect
 the logs before updating the matcher. Use the full replay for kernel checks.
 
-The host witness runs the executable Rust subset with overflow checks
+Each host witness runs the executable Rust subset with overflow checks
 against a separate byte-array oracle. Its synthetic domain uses no ROM
-(SHA-256 inapplicable), no controller and zero CPU steps. Each case calls
+(SHA-256 inapplicable), no controller and zero CPU steps. Each hit case calls
 one read and one write. At fixed line bases, the 1,462 cases cover every
 in-line offset pair for widths 1, 2, 4 and 8, each with a clean line
-(mask zero) and a dirty line (mask 0xa55a). The test requires exact baseline
-agreement and a concrete mismatch at the expected access and width for each
-mutation. It makes no timing or hardware assumption and adds no proof axiom.
-All 13 controls were resolved on the recorded tree.
+(mask zero) and a dirty line (mask 0xa55a). Each hit mutation must cause
+a concrete mismatch at the expected access and width. The fixtures make
+no timing or hardware assumptions and add no proof axioms.
+
+The second fixture calls the line-residency helper once per case. It
+exercises 2,048 synthetic states with all 256 low MI mode bytes, fixed
+upper bits and eight combinations of victim and backing size. These include
+a hit, invalid and clean victims, a threshold address, truncated memory
+and a dirty line at the end of a repeat block. The fill and writeback
+counters start at their maximum to exercise wraparound. All 25 controls were resolved on
+the combined tree.
+
+## Dependency coverage
+
+Run the same Maraca 0.1.17 inventory with a local binary. The script
+creates a temporary copy, derives explicit sibling dependency paths from
+each Rattle.json, and sets the policy key to `level` in the copy.
+It verifies the audit scope and counts unique function names within
+each dependency. A name with several call sites is counted once.
+The recorded digest covers the original console sources before staging.
+
+```sh
+python3 tools/verify_cleanroom/coverage_inventory.py "$MARACA" > coverage.json
+cmp coverage.json docs/validation/dependency-coverage.json
+```
+
+A successful inventory command means both audit outcomes were readable
+and consistent. Inspect `policies` for their verdicts. The strict policy
+still fails on uncovered public names. The smaller used_functional
+policy passes for the reported called names. Neither result certifies
+that a postcondition fully specifies a function.

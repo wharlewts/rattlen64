@@ -31,6 +31,16 @@ pub fn dcache_writeback_keep_dirty(cache: &mut Cache, rdram: &mut [u8], idx: usi
     ensures { length cache.old.dcache ≤ idx → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
     ensures { idx < length cache.old.dcache → cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 × cache.new.last_wb_valid ≡ true }
     ensures { cache.new.dcache ≡ cache.old.dcache }
+    ensures {
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        cache.new.last_wb_addr ≡ (victim.tag % 1048576) * 4096 + (idx % 256) * 16
+    }
+    ensures {
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        specs.linear cache.new.last_wb_addr 16 victim.data rdram.old rdram.new
+    }
 {
     let mut mode = 0u32;
     dcache_writeback_keep_dirty_mi(cache, rdram, idx, &mut mode);
@@ -42,6 +52,17 @@ pub fn dcache_writeback_keep_dirty_mi(cache: &mut Cache, rdram: &mut [u8], idx: 
     ensures { length cache.old.dcache ≤ idx → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
     ensures { idx < length cache.old.dcache → cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 × cache.new.last_wb_valid ≡ true }
     ensures { cache.new.dcache ≡ cache.old.dcache }
+    ensures {
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        cache.new.last_wb_addr ≡ (victim.tag % 1048576) * 4096 + (idx % 256) * 16
+    }
+    ensures {
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        specs.flush cache.new.last_wb_addr mode.old mode.new victim.data rdram.old rdram.new
+    }
+    ensures { length cache.old.dcache ≤ idx → mode.new ≡ mode.old }
 {
     if idx >= cache.dcache.len() {
         return;
@@ -83,6 +104,16 @@ pub fn dcache_writeback_index(cache: &mut Cache, rdram: &mut [u8], idx: usize)
         after.tag ≡ before.tag × after.valid ≡ before.valid × after.data ≡ before.data
     }
     ensures { (i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i }
+    ensures {
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        cache.new.last_wb_addr ≡ (victim.tag % 1048576) * 4096 + (idx % 256) * 16
+    }
+    ensures {
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        specs.linear cache.new.last_wb_addr 16 victim.data rdram.old rdram.new
+    }
 {
     let mut mode = 0u32;
     dcache_writeback_index_mi(cache, rdram, idx, &mut mode);
@@ -101,6 +132,17 @@ pub fn dcache_writeback_index_mi(cache: &mut Cache, rdram: &mut [u8], idx: usize
         after.tag ≡ before.tag × after.valid ≡ before.valid × after.data ≡ before.data
     }
     ensures { (i : ℕ) → ¬ (i ≡ idx) → get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i }
+    ensures {
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        cache.new.last_wb_addr ≡ (victim.tag % 1048576) * 4096 + (idx % 256) * 16
+    }
+    ensures {
+        idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        specs.flush cache.new.last_wb_addr mode.old mode.new victim.data rdram.old rdram.new
+    }
+    ensures { length cache.old.dcache ≤ idx → mode.new ≡ mode.old }
 {
     dcache_writeback_keep_dirty_mi(cache, rdram, idx, mode);
     if idx < cache.dcache.len() {
@@ -115,13 +157,33 @@ pub fn dcache_writeback_index_mi(cache: &mut Cache, rdram: &mut [u8], idx: usize
 /// On miss, evicts victim ONLY if `existing.valid && existing.dirty` (`ares` `dcache.cpp:54`).
 pub fn dcache_ensure_line_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32)
     ensures { length cache.new.dcache ≡ length cache.old.dcache × length cache.new.icache ≡ length cache.old.icache }
-    ensures { cache.new.icache ≡ cache.old.icache }
+    ensures { cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count }
     ensures { ((vaddr % 4294967296) / 16) % 512 ≥ length cache.old.dcache → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
     ensures {
-        ((vaddr % 4294967296) / 16) % 512 < length cache.old.dcache →
-        (before : _) → get_elem? cache.old.dcache (((vaddr % 4294967296) / 16) % 512) ≡ Some before →
-        before.valid ≡ true × before.tag ≡ paddr / 4096 →
-        cache.new ≡ cache.old × rdram.new ≡ rdram.old
+        let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache →
+        (before : _) → get_elem? cache.old.dcache idx ≡ Some before →
+        before.valid ≡ true × before.tag ≡ paddr / 4096 → cache.new ≡ cache.old × rdram.new ≡ rdram.old
+    }
+    ensures {
+        (i : ℕ) → ¬ (i ≡ ((vaddr % 4294967296) / 16) % 512) →
+        get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i
+    }
+    ensures {
+        let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        let line = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some line ×
+        line.valid ≡ true × line.tag ≡ paddr / 4096 × line.dirty ≡ false × line.written_mask ≡ 0 ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        ((j : ℕ) → j < 16 → get_elem? line.data j ≡ Some (get_or rdram.new ((paddr / 16) * 16 + j) 0)) ×
+        (¬ (victim.valid ≡ true × victim.dirty ≡ true) → rdram.new ≡ rdram.old ×
+            cache.new.wb_count ≡ cache.old.wb_count × cache.new.last_wb_valid ≡ cache.old.last_wb_valid ×
+            cache.new.last_wb_addr ≡ cache.old.last_wb_addr) ×
+        (victim.valid ≡ true → victim.dirty ≡ true → cache.new.last_wb_valid ≡ true ×
+            cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 ×
+            cache.new.last_wb_addr ≡ (victim.tag % 1048576) * 4096 + (idx % 256) * 16 ×
+            specs.linear cache.new.last_wb_addr 16 victim.data rdram.old rdram.new)
     }
 {
     let mut mode = 0u32;
@@ -130,13 +192,33 @@ pub fn dcache_ensure_line_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, pa
 
 pub fn dcache_ensure_line_vi_mi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, paddr: u32, mode: &mut u32)
     ensures { length cache.new.dcache ≡ length cache.old.dcache × length cache.new.icache ≡ length cache.old.icache }
-    ensures { cache.new.icache ≡ cache.old.icache }
-    ensures { ((vaddr % 4294967296) / 16) % 512 ≥ length cache.old.dcache → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+    ensures { cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count }
+    ensures { ((vaddr % 4294967296) / 16) % 512 ≥ length cache.old.dcache → cache.new ≡ cache.old × rdram.new ≡ rdram.old × mode.new ≡ mode.old }
     ensures {
-        ((vaddr % 4294967296) / 16) % 512 < length cache.old.dcache →
-        (before : _) → get_elem? cache.old.dcache (((vaddr % 4294967296) / 16) % 512) ≡ Some before →
-        before.valid ≡ true × before.tag ≡ paddr / 4096 →
-        cache.new ≡ cache.old × rdram.new ≡ rdram.old
+        let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache →
+        (before : _) → get_elem? cache.old.dcache idx ≡ Some before →
+        before.valid ≡ true × before.tag ≡ paddr / 4096 → cache.new ≡ cache.old × rdram.new ≡ rdram.old × mode.new ≡ mode.old
+    }
+    ensures {
+        (i : ℕ) → ¬ (i ≡ ((vaddr % 4294967296) / 16) % 512) →
+        get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i
+    }
+    ensures {
+        let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        let line = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some line ×
+        line.valid ≡ true × line.tag ≡ paddr / 4096 × line.dirty ≡ false × line.written_mask ≡ 0 ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        ((j : ℕ) → j < 16 → get_elem? line.data j ≡ Some (get_or rdram.new ((paddr / 16) * 16 + j) 0)) ×
+        (¬ (victim.valid ≡ true × victim.dirty ≡ true) → rdram.new ≡ rdram.old × mode.new ≡ mode.old ×
+            cache.new.wb_count ≡ cache.old.wb_count × cache.new.last_wb_valid ≡ cache.old.last_wb_valid ×
+            cache.new.last_wb_addr ≡ cache.old.last_wb_addr) ×
+        (victim.valid ≡ true → victim.dirty ≡ true → cache.new.last_wb_valid ≡ true ×
+            cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 ×
+            cache.new.last_wb_addr ≡ (victim.tag % 1048576) * 4096 + (idx % 256) * 16 ×
+            specs.flush cache.new.last_wb_addr mode.old mode.new victim.data rdram.old rdram.new)
     }
 {
     let idx = dcache_index(vaddr as u32);
@@ -368,7 +450,37 @@ pub fn dcache_write_u64_vi(cache: &mut Cache, rdram: &mut [u8], vaddr: u64, padd
 }
 
 /// Identity-indexed wrappers (KSEG0 / physical callers).
-pub fn dcache_ensure_line(cache: &mut Cache, rdram: &mut [u8], paddr: u32) {
+pub fn dcache_ensure_line(cache: &mut Cache, rdram: &mut [u8], paddr: u32)
+    ensures { length cache.new.dcache ≡ length cache.old.dcache × length cache.new.icache ≡ length cache.old.icache }
+    ensures { cache.new.icache ≡ cache.old.icache × cache.new.inval_count ≡ cache.old.inval_count }
+    ensures { (paddr / 16) % 512 ≥ length cache.old.dcache → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+    ensures {
+        let idx = (paddr / 16) % 512 in idx < length cache.old.dcache →
+        (before : _) → get_elem? cache.old.dcache idx ≡ Some before →
+        before.valid ≡ true × before.tag ≡ paddr / 4096 → cache.new ≡ cache.old × rdram.new ≡ rdram.old
+    }
+    ensures {
+        (i : ℕ) → ¬ (i ≡ (paddr / 16) % 512) →
+        get_elem? cache.new.dcache i ≡ get_elem? cache.old.dcache i
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in idx < length cache.old.dcache →
+        (victim : _) → get_elem? cache.old.dcache idx ≡ Some victim →
+        ¬ (victim.valid ≡ true × victim.tag ≡ paddr / 4096) →
+        let line = get_or cache.new.dcache idx victim in
+        get_elem? cache.new.dcache idx ≡ Some line ×
+        line.valid ≡ true × line.tag ≡ paddr / 4096 × line.dirty ≡ false × line.written_mask ≡ 0 ×
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        ((j : ℕ) → j < 16 → get_elem? line.data j ≡ Some (get_or rdram.new ((paddr / 16) * 16 + j) 0)) ×
+        (¬ (victim.valid ≡ true × victim.dirty ≡ true) → rdram.new ≡ rdram.old ×
+            cache.new.wb_count ≡ cache.old.wb_count × cache.new.last_wb_valid ≡ cache.old.last_wb_valid ×
+            cache.new.last_wb_addr ≡ cache.old.last_wb_addr) ×
+        (victim.valid ≡ true → victim.dirty ≡ true → cache.new.last_wb_valid ≡ true ×
+            cache.new.wb_count ≡ (cache.old.wb_count + 1) % 18446744073709551616 ×
+            cache.new.last_wb_addr ≡ (victim.tag % 1048576) * 4096 + (idx % 256) * 16 ×
+            specs.linear cache.new.last_wb_addr 16 victim.data rdram.old rdram.new)
+    }
+{
     dcache_ensure_line_vi(cache, rdram, paddr as u64, paddr);
 }
 pub fn dcache_read_u8(cache: &mut Cache, rdram: &mut [u8], paddr: u32) -> u8 {

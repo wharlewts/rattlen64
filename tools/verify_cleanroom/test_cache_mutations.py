@@ -22,10 +22,10 @@ def executable(src):
 
 class CacheMutationTests(unittest.TestCase):
     def test_unique_sites(self):
-        mutants = {cm.mutate(SOURCE, name) for name in cm.CASES}
-        self.assertEqual(len(mutants), len(cm.CASES))
+        mutants = {cm.mutate(SOURCE, name) for name in cm.ALL}
+        self.assertEqual(len(mutants), len(cm.ALL))
         self.assertNotIn(SOURCE, mutants)
-        for name in cm.CASES:
+        for name in cm.ALL:
             with self.assertRaises(ValueError):
                 cm.mutate(SOURCE + SOURCE, name)
 
@@ -52,6 +52,17 @@ class CacheMutationTests(unittest.TestCase):
         self.assertFalse(cm.rejected(cm.ROOT, 'write-mask', 101, explicit))
         self.assertFalse(cm.rejected(cm.ROOT, 'read-word', 101, auto))
 
+    def test_miss_obligations(self):
+        proof = (cm.ROOT / 'cache/proofs/Lib.antt').read_text().splitlines()
+        n = proof.index('dcache-dcache_writeback_keep_dirty_mi-returns-clause-unnamed-7 known =') + 2
+        failure = (f'error: list a lemma — `grind` found no proof.\n   --> proofs/Lib.antt:{n}:5\n'
+                   f'{n} | {proof[n-1]}\nthe goal fails, where it asks for\n'
+                   '`known.args.mode.new ≡ bit_and known.args.mode.old 4294967167`\n'
+                   'error: the theorem of `rattlen64_cache` failed, so nothing is proved\n')
+        self.assertTrue(cm.rejected(cm.ROOT, 'repeat-consume', 101, failure))
+        self.assertFalse(cm.rejected(cm.ROOT, 'repeat-length', 101, failure))
+        self.assertFalse(cm.rejected(cm.ROOT, 'repeat-consume', 101, failure.replace('mode.new', 'mode.old')))
+
     def test_baseline_required(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.object(cm, 'run_job', return_value={'status': 'failed'}) as proof:
@@ -65,13 +76,20 @@ class CacheMutationTests(unittest.TestCase):
             out = Path(tmp)
             for path in (cm.ROOT / 'cache/src').glob('*.rt'):
                 (out / path.with_suffix('.rs').name).write_text(executable(path.read_text()))
-            with (out / 'lib.rs').open('a') as f:
-                f.write(Path(__file__).with_name('cache_witness.rs').read_text())
-            for name in [None, *cm.CASES]:
+            src = (out / 'lib.rs').read_text()
+            for name in [None, *cm.HITS, 'miss', *cm.MISSES]:
                 with self.subTest(name=name):
-                    body = cm.mutate(SOURCE, name) if name else SOURCE
+                    miss = name == 'miss' or name in cm.MISSES
+                    fixture = 'cache_miss_witness.rs' if miss else 'cache_witness.rs'
+                    (out / 'lib.rs').write_text(src + Path(__file__).with_name(fixture).read_text())
+                    body = cm.mutate(SOURCE, name) if name in cm.ALL else SOURCE
                     (out / 'dcache.rs').write_text(executable(body))
                     subprocess.run([RUSTC, '--edition=2021', '-C', 'overflow-checks=yes',
                                     'lib.rs', '-o', 'witness'], cwd=out, check=True)
                     result = subprocess.check_output([out / 'witness'], text=True).strip()
-                    self.assertEqual(result, cm.CASES[name][0] if name else 'ok 1462')
+                    if name in cm.MISSES:
+                        self.assertRegex(result, r'^miss mode=\d+ tag=\d+ size=\d+$')
+                    elif name == 'miss':
+                        self.assertEqual(result, 'ok 2048')
+                    else:
+                        self.assertEqual(result, cm.HITS[name][0] if name else 'ok 1462')

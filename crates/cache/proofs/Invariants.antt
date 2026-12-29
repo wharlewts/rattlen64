@@ -1,0 +1,22 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattlen64_cache.crate.given use
+    dcache-dcache_ensure_line_vi_mi-given, dcache-dcache_writeback_keep_dirty_mi-given
+from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌<◌, ◌≤◌
+from native.List use get_elem?, get_or
+from Rattle.rattlen64_cache.specs use linear, repeated
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub dcache-dcache_ensure_line_vi_mi {𝓁} : dcache-dcache_ensure_line_vi_mi-given {𝓁, _}
+dcache-dcache_ensure_line_vi_mi = record {
+  loop-off = λ now. (j : ℕ) → j < now.off →
+      get_elem? now.data j ≡ some (get_or now.rdram.old ((now.line_base + j) % 4294967296) 0);
+}
+
+abbrev pub dcache-dcache_writeback_keep_dirty_mi {𝓁} : dcache-dcache_writeback_keep_dirty_mi-given {𝓁, _}
+dcache-dcache_writeback_keep_dirty_mi = record {
+  loop-off = λ now. now.off ≤ 128 × repeated now.base now.off now.line.data now.args.rdram.old now.rdram.old;
+  loop-off-else-mode-ne0 = λ now. linear now.base now.off now.line.data now.args.rdram.old now.rdram.old;
+}
