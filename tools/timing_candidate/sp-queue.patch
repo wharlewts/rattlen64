@@ -1,0 +1,30 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -64,2 +64,15 @@
+     rows
++}
++
++// Measured leg only. Observe instruction boundaries without reading a device.
++#[unconfined]
++fn sp_snapshot(n: &N64, step: usize, pc: u32, after: u32) {
++    let w = &n.write_buf;
++    let tail = if w.len == 0 { 0usize } else { (w.len.wrapping_sub(1) & 3) as usize };
++    eprintln!("SPQ {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++        step, pc, after, n.cycles, n.rdram_timing.tick_562, w.len, w.last_accept_562,
++        w.due_562[0], w.issue_562[tail], w.due_562[tail], w.addr[tail], w.val[tail],
++        n.bus.mi.intr, n.bus.mi.mask, n.cop0.cause, n.cpu.gpr[24] as u32,
++        n.cpu.gpr[16] as u32, n.cop0.count, n.rdram_timing.bus_free,
++        n.rdram_timing.line_tick, n.rdram_timing.ev_idx);
+ }
+@@ -131,7 +144,11 @@
+         if trace {
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
++            let pc = n64.cpu.pc as u32;
++            let watched = pc == 0x8000_1788 || pc == 0x8000_188C;
++            if watched { sp_snapshot(&n64, steps, pc, 0); }
+             n64.step();
++            if watched { sp_snapshot(&n64, steps, pc, 1); }
+         }
+         steps += 1;
+         if n64.emux_log.len() > 0 {
