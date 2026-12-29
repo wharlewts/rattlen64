@@ -1,0 +1,271 @@
+{
+  "source": "cb671507be25eccf6a940f397eace788bff82ef8",
+  "domain": "I_boot",
+  "rdram_bytes": 8388608,
+  "controller_inputs": [],
+  "profiles": [
+    {
+      "group": "next_rg",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "aa6e2a4a57d9d7c361e2da52f47a01181705ccc4f5dc7715898277ccb53bc975",
+        "65ad1bcf90bc51a0527983f72100ef8d6b5dc37e564d0e379def3aff69c2ace2"
+      ],
+      "discovery": false,
+      "records": 22,
+      "digest": "5df00d81852a1fcacb4758084c17b0ddd88440fe5e7141307d44298145abfd42",
+      "differences": []
+    },
+    {
+      "group": "next_fp",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "27692318520d78a6d7c9cb75f3fe1ed6483fb4f73b8372f041d42f9383b21235",
+        "d83fd698b3dab1f0eab3eec41f743681f2bae63d4bca426d5d2f8f2b1cfda003"
+      ],
+      "discovery": false,
+      "records": 39,
+      "digest": "d97c40209c33fc0fc3f21bd4a472c65569e1b4d78ff4d656eca2fe4a356632f0",
+      "differences": []
+    },
+    {
+      "group": "next_sp",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "1d50535804f9d5f18967bd7adf384fd51b9e4dfecbbf377cc9c17d80535acc89",
+        "14ed8a31ece6b75da5691f3dd388320f554c6b85b058f5ea11bc42c3cb15fd1f"
+      ],
+      "discovery": true,
+      "records": 42,
+      "digest": "9f05c7606bb8156787ee64e024c3f592d05fa1cce514bd36d8e970abbb98b6bf",
+      "differences": [
+        {
+          "id": 1037,
+          "index": 2,
+          "model": 0,
+          "hardware": 1024
+        }
+      ]
+    },
+    {
+      "group": "next_edge",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "4754c3c9b7f60cbbe8cf1b429eacdf48dfef3c3c8cdac76849bd11a3d26ac5b5",
+        "195654b1405c235b648ce24692948882977cf6badb93a9c277982a9470f5bbf6"
+      ],
+      "discovery": true,
+      "records": 121,
+      "digest": "d29b525e46026c4ab2c7dc9859fa4b513f2a38d42b21462bb5754bf72bb66156",
+      "differences": []
+    },
+    {
+      "group": "next_join",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "d5f6b9101a7aef01a5113694e57e1f83d810223353a1d5fb4c068f69f25735dc",
+        "2b6891ec2639ee3bbcdaf8daf184932393156768883b634cab33a3a91ff61d8c"
+      ],
+      "discovery": true,
+      "records": 121,
+      "digest": "7374d1eb7c05ef490791d8c32a7397eb2ad22cc6ff9950063ed22aeb61522073",
+      "differences": []
+    },
+    {
+      "group": "next_ip",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "d15345063376d409014ead12b00b01fe5cb170a8026ed854f831e5a3135c09b6",
+        "deabd14156332804078421bec35bcdfc4cd4691b38a6cdbe9b0ce70ea4ac2298"
+      ],
+      "discovery": true,
+      "records": 105,
+      "digest": "b8b86300415c23fdf127cfcc70a52cf0f158f9e72675586efcfdaf5637004aaf",
+      "differences": [
+        {
+          "id": 1100,
+          "index": 5,
+          "model": 0,
+          "hardware": 1024
+        },
+        {
+          "id": 1101,
+          "index": 5,
+          "model": 0,
+          "hardware": 1024
+        },
+        {
+          "id": 1102,
+          "index": 5,
+          "model": 0,
+          "hardware": 1024
+        },
+        {
+          "id": 1103,
+          "index": 5,
+          "model": 0,
+          "hardware": 1024
+        }
+      ]
+    },
+    {
+      "group": "next_regs",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "1c88212aa1cce806c16789f8ea4a089b07ffeabb304513bf935c96603d6335fb",
+        "0573fe0a90c6ca4b16effd411a9971680fa8a962b71d530b3c0629deebc30f96"
+      ],
+      "discovery": true,
+      "records": 75,
+      "digest": "90d0903cec6ea40613539c527950c9fbc0428d99d210d157cf78c4a5cc0ec48a",
+      "differences": []
+    },
+    {
+      "group": "next_cpu",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "498870348ad52f38621b138516c616a638d881cf66ebb14490e77a7c68dc52e6",
+        "4bc7d7e130f7597d45cb35cca481f99433e13dad7227189d4e72b1dccd470d76"
+      ],
+      "discovery": true,
+      "records": 45,
+      "digest": "35c756b0e6e7cc58053f608935e76f9cbb90a7c720501c569bb667acecb905a3",
+      "differences": []
+    },
+    {
+      "group": "next_pi",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "ff83e495c88f83256feeda669e9a58e00a780069fe3909b5e47755687028ff7c",
+        "4f231f7c6096b322cdff9d69b57fe4b68c0197c0af3fe75c10452c598b527524"
+      ],
+      "discovery": true,
+      "records": 37,
+      "digest": "56f998fb68d18db004e313c703bf4426f9c2ea55979e206145905d4138cd697d",
+      "differences": []
+    },
+    {
+      "group": "next_ai",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "027213d82c849725def61526572d73b96f461572f829eea8871076ddb3f94528",
+        "62ae3ac01c8d8432bf75867dfa7a13f5956d6cebc4f990f914e530f18891d478"
+      ],
+      "discovery": true,
+      "records": 11,
+      "digest": "90249088eb6694267c8bbe80566f98b5cd5db011546efdfdf2143393fb2876f5",
+      "differences": []
+    },
+    {
+      "group": "next_vi",
+      "reset": "warm",
+      "captures": 6,
+      "frames": [
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480",
+        "720x480"
+      ],
+      "hashes": [
+        "0b96366a3d4123243337eb12fe2cafbeaae96f26db324709a7b5e21cba6234b9",
+        "5beb1a0ef18b412e5dd3ed87c2f13ece102310cd4f704955420db4b66042e944"
+      ],
+      "discovery": false,
+      "records": 28,
+      "digest": "8c26b7517bb8143b280866349c6b1e471d159d1f85ce13debcf1098c932b6ac3",
+      "differences": []
+    }
+  ]
+}

@@ -125,3 +125,5 @@ different image identities and repeat drift. Stable differences are printed
 by case and cause a nonzero exit. Preserve the first failing observation
 before making a model change. See the [model inventory](../../docs/validation/platform-model.csv)
 for image hashes, step counts and SHA-256 of concatenated big-endian output words.
+
+See the [warm console report](../../docs/validation/platform-regression.md) for the IP2 gap sweep and archived digests.

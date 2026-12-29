@@ -25,6 +25,7 @@ test builds from source without external cartridge data.
 without Rattle. `make source-check` screens staged files for binary artifacts.
 The [regression guide](tests/hw_probes/README.md#platform-regression-pair)
 explains the manual references, separate physical builds and evidence checks.
+The [warm console report](docs/validation/platform-regression.md) tracks five unresolved IP2 observations.
 **Never flash emulator builds.**
 
 Earlier reports retain their original commit IDs as run metadata. The
