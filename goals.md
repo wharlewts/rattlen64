@@ -1,33 +1,52 @@
 # Next eight hours of N64 validation
 
-**Release decision: keep the verified console on main.** The
-[experimental timing model](tools/timing_candidate/README.md) reduces
-many immediate-visibility errors, but the repaired model still has
-121 words outside every tested phase and one unresolved proof. The
-[next run prompt](goal-prompt.md) starts from this checkpoint.
-[Previous plan](docs/validation/dec29-plan.md) and [warm measurements](docs/validation/hourly.md)
-remain available.
+Keep the verified console on main. Experimental patches stay under
+[tools/timing_candidate](tools/timing_candidate/README.md). Timing
+remains UNPINNED. Use the [run prompt](goal-prompt.md) to resume.
 
-## What would change the decision?
+## What changed in the one-hour review
 
-| Elapsed | Owner and work | Evidence to deliver |
+* The [aligned-load proof and lane guarantee](tools/timing_candidate/proofs.md)
+  now pass for both read orders. The extra guarantee catches the one-bit
+  COP2 mutation that escaped the frame proof. Each final candidate passed
+  12 crates, 8,983 modules per kernel, 25 standard and 11 targeted edits.
+  The separate window experiments have no such proof.
+* The [three-phase sweep](tools/timing_candidate/read-order.md) isolates
+  38 SP observations missed by all 16 variants at all three phases.
+  Waiting leaves 67 misses outside the union, overlap leaves 121.
+  The [third visit](tests/hw_probes/phase_holdout.md#results-after-the-freeze)
+  is scored and historical. Its frozen phase left 130 of 2,544 words
+  unresolved, including zero of 144 reserved sled words.
+* [Width-based VI scheduling](tests/hw_probes/geometry_replay.md#horizontal-window-diagnostics)
+  matched all eight interaction directions on each visit. Every
+  interaction interval still missed. [DP and AI checks](tools/timing_candidate/README.md)
+  now include partial command resumption and split versus batched service.
+* Each [matched job set](tools/timing_candidate/matched-jobs.csv) retained
+  168/168 default passes. Pipeline mode has 40 assertion failures and 40
+  discovery differences. Changing order affected 59 pipeline logs. The
+  lane proof changed none. These counts describe model compatibility.
+* The [Count contrast](tests/hw_probes/drain_ip2.md) and
+  [serialized SI probe](tests/hw_probes/advance.md) have model evidence
+  only. No new console observations were collected this hour.
+
+## Work order
+
+| Elapsed | Priority | Deliverable and decision |
 |---|---|---|
-| 0–60 min | Coordinator reproduces the candidate in a clean archive. CPU worker isolates the aligned-load proof failure. | Show the failing goal. Prove the untimed register and memory frames, including register zero. Preserve the actual loaded value on the timing path. No weaker postconditions. |
-| 60–150 min | CPU worker separates the FIFO, failed SC, load-lane and read-retirement changes. Coordinator runs matched replays on the builder. | Per-change residuals on the same 78 inputs. Explain the 104 additional phase-zero misses and the change from 39 to 121 outside the phase union. All eleven synthetic checks must pass. |
-| 150–240 min | Timing worker predicts the third visit before scoring it. Device worker runs the VI geometry controls. | Freeze one phase or a measurable selector for each reset. Never choose a phase per word. Compare held gaps, contexts and full words. Report VI interaction by bank, span and observer. |
-| 240–330 min | Device worker checks DP partial/resume, AI split/batch, and refresh/address contrasts. Proof worker targets concrete surviving edits. | Extend the partial-command test to freeze and END writes. Separate refresh toggles from address changes. Add fresh witnesses for the 19 RDP/VI survivors. Keep the existing holdout historical. |
-| 330–420 min | Coordinator runs the baseline and candidate with identical model inputs. Proof worker starts the release audit early enough to finish. | Reconcile every change across 336 jobs. Keep assertion failures distinct from improved discovery words. Require 12/12 crates, fresh independent kernels, 25/25 mutation controls and a clean source audit. |
-| 420–480 min | Coordinator publishes the decision and releases resources. | Report invalid and unresolved counts, reproducible commands, hardware status, CI and the synchronized public commit. Keep the patch separate if any gate remains open. |
+| 0–60 min | VI scheduling | Reconstruct both visits. Trace slot, line offset, source address, row and refresh separately. Test distributing requests over the active window while holding total bytes fixed. Keep the 24 one-step controls as a baseline. |
+| 60–150 min | VI transfer | Separate H_START position from width at fixed X scale. Freeze predictions for a new window pair. Report signed gaps for wide, narrow and interaction by CPU bank and observer. Reject a direction-only improvement if intervals remain disjoint. |
+| 150–225 min | SP visibility | Replay the 38 shared misses alongside nearby matches at gaps 19–22. Compare prior action, pending writes and instruction alignment within each reset. Freeze one observable selector before any fresh scoring. Keep handler acceptance separate. |
+| 225–300 min | Read ordering | Prepare a physical version of the paired Count probe. Audit delay slots and driver differences, pin both complete images and qualify each observer. Start with the 22/36 separated contrasts per observer. Preserve MI.VI and Count drift. Neither IP2 nor readback separated the models offline. |
+| 300–345 min | SI progression | Qualify the serialized write-only probe separately. Compare base, last beat and end pointer at all four bases before and after ACK. The prior +56 control remains unexplained. Stop on unknown status, timeout, guard damage or nonce failure. |
+| 345–420 min | Proof coverage | Use the [existing witnesses](tools/proof_mutation/pixel_witness.md) for 19 surviving RDP/VI edits. Start with field wrap and serration. State postconditions, rerun intact controls and measure newly rejected edits separately from the historical holdout. |
+| 420–480 min | Integration | Verify all 336 job identities and triage changed logs. Re-run fresh independent kernels, 25 standard edits, the directed panel and image checks for any proposed release. Publish remaining discrepancies on main. |
 
-## Lab constraints
-
-Start offline. The third warm visit is held back from fitting. A new
-physical campaign needs its own frozen predictions, image hashes,
-qualification and exclusive lab lock. Keep warm and cold separate.
-The [one-shot guard](docs/validation/hourly.md#guarded-si-control-stopped-before-reissue)
-stopped before overlap. First design a serialized write-only SI address
-test with guarded buffers and several aligned bases. Compare starting
-address, last beat and end pointer predictions. Abort on unknown status.
-Never repeat the guarded SI attempt under the prior authorization.
-Skip hardware when the required initial state is unavailable. No game
-images or private traces belong in git. Timing remains UNPINNED.
+Run independent CPU, device and proof work in parallel. Start long
+audits as soon as their source is frozen. The coordinator owns the lab.
+A new physical session needs authorization, exclusive lock, qualified
+images, pre-run manifests, reset identity and echoed fresh nonces with
+increasing sequences. Keep cold and warm evidence separate. If the lab
+is unavailable, validate decoders with synthetic failures and publish
+predictions only. Never retry the [spent SI attempt](docs/validation/hourly.md#guarded-si-control-stopped-before-reissue)
+or issue overlapping transfers under that authorization. Keep ROMs and
+private traces out of git.

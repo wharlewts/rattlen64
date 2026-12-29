@@ -28,10 +28,18 @@ matched 2,414 of 2,544 words with one frozen phase, including all
 
 The [read-order comparison](tools/timing_candidate/read-order.md)
 traced 104 extra misses to overlapping MMIO service and posted-write
-retirement. The [paired probe](tests/hw_probes/drain_ip2.md) can
+retirement. All 16 variants missed the same 38 SP observations
+at gaps 19 through 22 across three clock phases. The [paired probe](tests/hw_probes/drain_ip2.md) can
 distinguish the models using Count. The [serialized SI probe](tests/hw_probes/advance.md)
 can test address progression without overlapping requests. Both are
-offline experiments awaiting hardware validation. See the
+offline experiments awaiting hardware validation.
+
+[VI window tests](tests/hw_probes/geometry_replay.md#horizontal-window-diagnostics)
+show why the direction of a timing change is insufficient. Limiting
+requests by visible width matched all eight directions in each warm
+visit. Every predicted interaction still fell outside its measured
+range, too high at 160 pixels and too low at 240. Timing remains
+UNPINNED. See the
 [handoff review](docs/validation/tandem-review.md) and [work plan](goals.md).
 
 ## Latest hardware results
