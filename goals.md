@@ -2,80 +2,40 @@
 
 ## Three-hour follow-up
 
-### After the independent proof and order checks
+### Current decisions
 
-* Both [frozen builds](docs/validation/dp-retirement.md#proof-and-device-follow-up)
-  cleared the proof panels. The corrected builds reproduced every one
-  of their logs, including failures. Prioritize a guest-visible control
-  for in-flight redirects or status clears. Verify the new contracts separately.
-* [Pad 12](tests/hw_probes/dpgrid.md) distinguished eleven models.
-  Retain pad 8 as a separate order test with a measured observer effect.
-  Preserve all three reads, including those that disagree with a majority.
-* Investigate MI Repeat when no dirty victim is evicted. Begin with
-  the hit path. A hit must preserve the arm bit through the whole step.
+| Area | What changed | Next decision |
+|---|---|---|
+| DP guest | [Clearing counters during FREEZE](tests/hw_probes/dpclear.md) exposed 72 changed busy flags that the full matrix missed. | Test a START redirect with each correction applied separately. |
+| DP proofs | Both [original retirement builds](docs/validation/dp-retirement.md) passed independent replay. All [six added controls](tools/timing_candidate/dp_device_contracts.md) failed in their intended functions. | Finish both kernels for the corrected builds before attaching the audit. |
+| MI Repeat | Dirty replacement now has six one-step cases in the candidate. The hit proof passes the development prover. | Preserve mode through clean and invalid replacements. Keep each source digest and mutation score separate. |
+| AI | An [earlier LEN read](tests/hw_probes/aipoll.md) can reproduce individual +8 differences. One common shift breaks eleven controls. | Keep all ten differences open. Test a cause that can affect a single transfer. |
+| VI | [Three more windows](tests/hw_probes/vi_transfer.md) reproduced 144 predictions. Small VI accumulator shifts produced no differences. | Locate the nearest video row transition and predict both sides. |
+| SP | [Row-read and dispatch controls](tests/hw_probes/spram.md) identify all 288 model origins. The conservative rule has 122 unknowns and no wrong predictions. | Isolate early reads sensitive to dispatch, retaining the 38 physical differences. |
 
-### After the second device and position panels
+### Completed comparisons
 
-1. [Four selective I-cache fills](tests/hw_probes/dpprime.md) removed
-   the first-trial bias in both read orders. Find two observations that
-   separate the six service rates and an early read for startup delay.
-   Keep trials matched and measure margins across reporters.
-2. [The 45 device cases](tools/timing_candidate/dp_device_boundaries.md)
-   found 17 failures of the first correction. The second correction
-   matched all 23,427 ticks and retained all 18,416 earlier samples.
-   Test frame conditions and rerun all 336 jobs before relying on it.
-3. [Three additional VI windows](tests/hw_probes/vi_transfer.md) matched
-   144 predictions. Their sums were sensitive to the refresh anchor but
-   could not distinguish small shifts of the VI accumulator. Target the
-   nearest video row transition next. Keep the ten AI differences open.
+The [frozen DP candidate](docs/validation/dp-retirement.md) reduced
+historical errors from 481 to 50 per order and reproduced all 72 delayed
+interrupt observations. Eleven schedules fit the development data.
+[Selective prefill](tests/hw_probes/dpprime.md) isolated first-trial
+I-cache effects. [Pad 12](tests/hw_probes/dpgrid.md) distinguished
+the eleven schedules. Keep pad 8 separate and retain every individual
+read, including those that disagree with the majority.
 
-### Reassessment after the complete matrix
+The [26 initial cases](tools/timing_candidate/dp_device.md) and
+[45 boundary cases](tools/timing_candidate/dp_device_boundaries.md)
+account for 41,843 synthetic ticks. The second correction matched them
+all and preserved every parent log across both 336-job panels, including
+80 failing embedded expectations per order.
 
-* The release with the expanded MI proof reproduced 336 logs. Verify the
-  four timing trees and directed edits before updating the proof dashboard.
-* The [DP matrix](docs/validation/dp-retirement.md#full-regression-comparison)
-  kept all 80 failure classes and changed guest words only in six warm
-  jobs per order. Separate fetch timing from service by selectively
-  warming the four first-trial instruction lines in [the new probe](tests/hw_probes/dpedge.md).
-* The [device correction](tools/timing_candidate/dp_device.md) resolved
-  nine synthetic inconsistencies across 26 cases. Challenge it with
-  simultaneous status writes, duplicate END and redirects during FREEZE.
-* The [one-instruction VI delay](tests/hw_probes/vi_delay.md) shifted
-  one diagnostic sum by 115 clocks while both continuous variants stayed
-  within two. Test a second position before generalizing this result.
-
-### DP retirement checkpoint
-
-[The first candidate](docs/validation/dp-retirement.md) reached all 72
-delayed-interrupt observations in both read orders. It cut historical
-word errors from 481 to 50 per build. Eleven configurations fit the
-development panel. The retrospective eight-error fit is a discriminator
-target. Keep the frozen choice and all 50 residuals in the report.
-
-1. Compare all 336 jobs, check both kernels and the standard proof
-   controls. Preserve the original release and distinguish embedded
-   expectation failures from comparisons with hardware.
-2. Build a new matched terminal probe that distinguishes service
-   hypotheses without changing code or list length between models.
-   Check odd-length tails and the transition from fetch to retirement.
-3. Retain separate MI Repeat, audio, SP phase and VI contention work.
-   Reassess each after its independent checks. No device use.
-
-### Observer checkpoints
-
-* [AI](tests/hw_probes/aioff.md) sampled the old descriptor 600 times
-  when the post-step state was already empty. The pre-final-tick
-  prediction matched all 12,672 model windows. The ten differences
-  against historical hardware remain. Keep both timing controls.
-* [SP](tests/hw_probes/spram.md) identified the modeled starting phase
-  in all 288 matched pairs. The conservative rule got 27,526 correct,
-  none wrong and 122 unknown. The unguarded rule made 16 errors.
-  Before a physical proposal, isolate which early reads retain dispatch
-  timing effects. Preserve the 38 open hardware misses.
-* [VI](tests/hw_probes/vi_service.md) separated two identical +158
-  results. A one-memory-clock intervention produced +161 and +83.
-  Next test the prediction using guest instructions that advance both
-  clocks. The one-clock host intervention remains a diagnostic.
+[AI observation timing](tests/hw_probes/aioff.md) matched 12,672 model
+windows. [Carryover controls](tests/hw_probes/aicarry.md) separated the
+pending descriptor from the prefetched samples. [One added instruction](tests/hw_probes/vi_delay.md)
+shifted a diagnostic VI sum by 115 clocks, an effect confined to an
+artificial split between refresh schedules. No hardware was run.
+Timing remains UNPINNED. Continue offline with warm and cold evidence
+separate.
 
 ## Previous eight-hour plan results
 

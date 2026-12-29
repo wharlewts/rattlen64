@@ -22,8 +22,9 @@ The frozen choice reduced mismatches from 481 to 50 of 2,664 words
 per read order. Eleven timing choices fit the development cases.
 The comparison does not establish physical timing. The new
 [AI](tests/hw_probes/aioff.md), [SP](tests/hw_probes/spram.md) and
-[VI](tests/hw_probes/vi_service.md) probes are model-only. The [new DP lists](tests/hw_probes/dpedge.md)
-separate two tied service rates. A [VI delay check](tests/hw_probes/vi_delay.md)
+[VI](tests/hw_probes/vi_service.md) probes are model-only. The [paired guest test](tests/hw_probes/dpgrid.md)
+distinguishes all eleven schedules on these models. [Counter clears](tests/hw_probes/dpclear.md)
+expose a busy-flag difference missed by the 336-job suite. A [VI delay check](tests/hw_probes/vi_delay.md)
 shows why a one-instruction shift can move a refresh into a measured load.
 
 **The timing experiments remain offline.** Moving refresh earlier

@@ -1,0 +1,54 @@
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -14,7 +14,13 @@
+ };
+
+ /// Mirror `n64.rdp` DP MMIO state into `n64.bus.dp` and `n64.rsp.cop0[8..16]`.
+-pub fn sync_rdp_mirrors(n64: &mut N64) {
++pub fn sync_rdp_mirrors(n64: &mut N64)
++    ensures { n64.new.rdp ≡ n64.old.rdp }
++    ensures {
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
++        n64.new.dp_bits ≡ n64.old.dp_bits × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div
++    }
++{
+     let st = n64.rdp.read_status();
+     n64.bus.dp.start = n64.rdp.start;
+     n64.bus.dp.end = n64.rdp.end;
+@@ -391,7 +397,13 @@
+
+ // UNPINNED. Counter clears do not cancel active work, including during
+ // FREEZE. See tools/timing_candidate/dp_device_boundaries.md.
+-fn queue_status(n64: &mut N64, val: u32) {
++fn queue_status(n64: &mut N64, val: u32)
++    ensures { n64.new.rdp.cmd_busy ≡ n64.old.rdp.cmd_busy × n64.new.rdp.pipe_busy ≡ n64.old.rdp.pipe_busy }
++    ensures {
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age ×
++        n64.new.dp_bits ≡ n64.old.dp_bits × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div
++    }
++{
+     let cmd = n64.rdp.cmd_busy;
+     let buf = n64.rdp.bufbusy;
+     let pipe = n64.rdp.pipe_busy;
+@@ -404,7 +416,20 @@
+ }
+
+ /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
+-pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
++pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
++    ensures {
++        offset ≡ 4 → n64.old.dp_depth ≢ 0 → n64.old.rdp.start_valid ≡ true →
++        n64.new.rdp_tick_div ≡ 0 × n64.new.dp_depth ≡ n64.old.dp_depth ×
++        n64.new.dp_age ≡ n64.old.dp_age × n64.new.dp_bits ≡ n64.old.dp_bits
++    }
++    ensures {
++        offset ≡ 4 → n64.old.dp_depth ≢ 0 → n64.old.power_on.pipeline_timing ≡ true →
++        n64.old.rdp.start_valid ≡ false → n64.old.rdp.freeze ≡ false →
++        ((val / 8) % 2097152) * 8 ≡ n64.old.rdp.end →
++        n64.new.rdp ≡ n64.old.rdp × n64.new.rdp_tick_div ≡ n64.old.rdp_tick_div ×
++        n64.new.dp_depth ≡ n64.old.dp_depth × n64.new.dp_age ≡ n64.old.dp_age × n64.new.dp_bits ≡ n64.old.dp_bits
++    }
++{
+     let pending = n64.dp_depth != 0;
+     let reg = (offset & 0x1F) >> 2;
+     // UNPINNED. See tools/timing_candidate/dp_device.md.

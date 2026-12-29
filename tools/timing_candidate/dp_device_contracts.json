@@ -1,0 +1,47 @@
+{
+  "tree": "2b2ca02bfede8d99678e8c7ed63d594d877b57efe528cbe9d3575b64da2b92e5",
+  "cases": [
+    {
+      "case": "baseline",
+      "source_sha256": "9e3586cd6f0dcb286cf2db7fd232c57a53a0b9b5dbf782028205dac98e650153",
+      "verdict": "proved",
+      "target": "rattlen64_n64"
+    },
+    {
+      "case": "mirror-rdp",
+      "source_sha256": "119299236cfe2e5240e7c69e442bad2e8cd37a56d18630639cc42032cd0d052d",
+      "verdict": "killed",
+      "target": "rdp_ops-sync_rdp_mirrors"
+    },
+    {
+      "case": "mirror-age",
+      "source_sha256": "b4f357439bf7018416c27b543bb923fedb6aa5ef821c14ce862f2231cd458023",
+      "verdict": "killed",
+      "target": "rdp_ops-sync_rdp_mirrors"
+    },
+    {
+      "case": "status-activity",
+      "source_sha256": "b26a4df2af09bf387ce0aa36b8bbd782bdc163bc3aa90704bd5e72691049af24",
+      "verdict": "killed",
+      "target": "rdp_ops-queue_status"
+    },
+    {
+      "case": "status-bits",
+      "source_sha256": "2f77d1bfb63a9aee559ada3b815e9c23f61b1ddd9d1c7f3cc45b557a556b6c2b",
+      "verdict": "killed",
+      "target": "rdp_ops-queue_status"
+    },
+    {
+      "case": "redirect",
+      "source_sha256": "006f5d524e9dba72cb8af64c3a77d35de0f10739f1be3d58b2ccdd69e9473f2b",
+      "verdict": "killed",
+      "target": "rdp_ops-rdp_write_mmio_n64"
+    },
+    {
+      "case": "duplicate-end",
+      "source_sha256": "9f00df16ad91cfab34de3ecb5c3cf39f19cd157388c187de9e0e7cc4b2f6a216",
+      "verdict": "killed",
+      "target": "rdp_ops-rdp_write_mmio_n64"
+    }
+  ]
+}
