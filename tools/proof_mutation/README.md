@@ -77,6 +77,29 @@ translation contracts. `cache-N1`, `cache-N4` and `cache-N5` fall to the cache c
 two of its survivors, `n64-E1` in `step` and `n64-E5` in `tick_timers`, run on every LW and SW. `n64-E1` changes only the timed mode,
 and `n64-E5` changes COP0 Random, which no clause describes.
 
+## Rerun with the instruction fetch contracts
+
+Source: the crates of commit `8a05297` (`fetch-rerun-mutants.json`). Both control runs prove.
+
+| Crate | Killed | Survived | Equivalent | Invalid | Timeout | Score | With contract | Without |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| bits | 5 | 5 | 0 | 0 | 0 | 5/10 | 5/5 | 0/5 |
+| bus | 4 | 5 | 0 | 0 | 0 | 4/9 | 2/5 | 2/4 |
+| cop0_tlb | 5 | 5 | 0 | 0 | 0 | 5/10 | 3/5 | 2/5 |
+| cache | 7 | 2 | 0 | 1 | 0 | 7/9 | 3/4 | 4/5 |
+| rdp | 3 | 2 | 0 | 0 | 0 | 3/5 | 3/5 | n/a |
+| pif | 5 | 5 | 0 | 0 | 0 | 5/10 | 1/5 | 4/5 |
+| vi_ai | 3 | 3 | 0 | 0 | 0 | 3/6 | 3/5 | 0/1 |
+| history | 5 | 5 | 0 | 0 | 0 | 5/10 | 5/5 | 0/5 |
+| vr4300 | 2 | 7 | 0 | 1 | 0 | 2/9 | 2/4 | 0/5 |
+| rcp_dma | 2 | 7 | 1 | 0 | 0 | 2/9 | 1/5 | 1/4 |
+| rsp | 4 | 6 | 0 | 0 | 0 | 4/10 | 4/5 | 0/5 |
+| n64 | 1 | 9 | 0 | 0 | 0 | 1/10 | 1/5 | 0/5 |
+| total | 46 | 61 | 1 | 2 | 0 | 46/107 | 33/58 | 13/49 |
+
+One more survivor is killed, `cache-E3`, by the D-cache writeback contracts in `8a3e1e1` on main. No verdict went the other way.
+The instruction fetch contracts kill none of the random mutants, because the sample has no mutant in the I-cache fill or fetch.
+
 ## Survivors of the baseline
 
 | Survivor | Location | Function | Contract | Change |
