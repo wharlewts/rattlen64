@@ -1,0 +1,24 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -103,5 +103,21 @@
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
++            let pc = n64.cpu.pc as u32;
++            let dp = n64.rdp.current;
++            let irq = n64.bus.mi.intr & 32;
++            let start = n64.cycles;
++            let watch = n64.cpu.gpr[8] as u32 == 0xa410_0000
++                && n64.cpu.gpr[9] as u32 == 0xa430_0000;
++            let window = watch && ((pc >= 0x8000_07e4 && pc <= 0x8000_07fc)
++                || (pc >= 0x8000_0824 && pc <= 0x8000_083c));
+             n64.step();
++            if window || (watch && (irq != n64.bus.mi.intr & 32 || dp != n64.rdp.current)) {
++                let g = &n64.cpu.gpr;
++                eprintln!("DP {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++                    steps, pc, start, n64.cycles, dp, n64.rdp.current, n64.rdp.end,
++                    irq, n64.bus.mi.intr & 32, n64.bus.dp.status, g[7] as u32,
++                    g[11] as u32, g[12] as u32, g[25] as u32, g[14] as u32,
++                    g[15] as u32, g[24] as u32);
++            }
+         }
+         steps += 1;

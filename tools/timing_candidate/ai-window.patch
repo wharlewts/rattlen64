@@ -1,0 +1,86 @@
+--- a/tools/nemu64_runner/src/main.rt
++++ b/tools/nemu64_runner/src/main.rt
+@@ -65,4 +65,76 @@
+ }
+
++// UNPINNED AI observer. Run identical isolated copies for individual clocks
++// and one batch, with no additional MMIO writes after this instruction.
++#[unconfined]
++fn ai_compare(n: &N64, step: usize, clocks: u32) {
++    let mut a = n.ai;
++    let mut b = n.ai;
++    let bulk = b.step_ai_timed(clocks);
++    let mut single = false;
++    for _i in 0u32..clocks {
++        if a.step_ai_timed(1) { single = true; }
++    }
++    let same = single == bulk && a.fifo_count == b.fifo_count
++        && a.fifo_addr[0] == b.fifo_addr[0] && a.fifo_addr[1] == b.fifo_addr[1]
++        && a.fifo_len[0] == b.fifo_len[0] && a.fifo_len[1] == b.fifo_len[1]
++        && a.ai_irq == b.ai_irq && a.cycle_accum == b.cycle_accum
++        && a.bytes_consumed == b.bytes_consumed && a.buffers_completed == b.buffers_completed
++        && a.prefetch_bytes == b.prefetch_bytes && a.prefetch_timer == b.prefetch_timer
++        && a.next_addr == b.next_addr && a.dma_enabled == b.dma_enabled
++        && a.dacrate == b.dacrate && a.bitrate == b.bitrate;
++    eprintln!("AB {} {} {} {} {} {} {} {} {} {} {} {}",
++        step, clocks, if same { 1 } else { 0 }, if bulk { 1 } else { 0 },
++        b.fifo_count, b.fifo_len[0], b.fifo_len[1], b.prefetch_bytes,
++        b.prefetch_timer, b.cycle_accum, b.bytes_consumed, b.buffers_completed);
++}
++
++#[unconfined]
++fn ai_observe(n: &mut N64, step: usize) {
++    let pc = n.cpu.pc as u32;
++    if pc < 0x8000_073C || pc > 0x8000_08F4 || n.cpu.gpr[8] as u32 != 0xA450_0000 {
++        n.step();
++        return;
++    }
++    // Both pinned kernels occupy the same address. The instruction at
++    // 0x72c is SW in zero, OR in paused. Read only the backing RAM byte.
++    let zero = n.bus.rdram[0x72C] == 0xAD;
++    let p = pc & 0xFFFF;
++    let depth = n.cpu.gpr[5] as u32;
++    let index = n.cpu.gpr[6] as u32;
++    let before = n.cycles;
++    let previous = n.ai;
++    n.step();
++    if depth > 2 || index >= (if zero { 10u32 } else { 6u32 }) { return; }
++    let trial = if zero { 2251u32.wrapping_add(depth.wrapping_mul(10)).wrapping_add(index) }
++        else { 2401u32.wrapping_add(depth.wrapping_mul(6)).wrapping_add(index) };
++    let submit = (zero && p == 0x7AC) || (!zero && (p == 0x7BC || p == 0x820));
++    let status = n.cpu.gpr[11] as u32;
++    let sample = if zero {
++        p == 0x748 || p == 0x75C || p == 0x7B0 || p == 0x7B4 || p == 0x7B8
++        || (p == 0x7EC && status & 1 == 0) || p == 0x80C || p == 0x810
++    } else {
++        p == 0x740 || p == 0x754 || p == 0x7C0 || p == 0x7C4 || p == 0x7C8
++        || p == 0x7F4 || p == 0x7F8 || p == 0x7FC || p == 0x824 || p == 0x828
++        || p == 0x82C || (p == 0x854 && status & 1 == 0) || p == 0x874 || p == 0x878
++    };
++    let a = &n.ai;
++    if submit || sample || previous.buffers_completed != a.buffers_completed
++        || (previous.fifo_len[0] == 8 && a.fifo_len[0] != 8) {
++        eprintln!("AI {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
++            trial, step, p, before, n.cycles, if a.dma_enabled { 1 } else { 0 },
++            a.dacrate, a.fifo_count, a.fifo_len[0], a.fifo_len[1], a.prefetch_bytes,
++            a.prefetch_timer, a.cycle_accum, a.bytes_consumed, a.buffers_completed,
++            n.bus.mi.intr & 4, status, n.cpu.gpr[13] as u32, n.cpu.gpr[14] as u32,
++            previous.fifo_count, previous.fifo_len[0], previous.prefetch_timer);
++    }
++    if submit {
++        ai_compare(n, step, 36);
++        ai_compare(n, step, 37);
++        ai_compare(n, step, 38);
++        ai_compare(n, step, 200000);
++    }
++}
++
+ #[unconfined]
+ fn main() {
+@@ -103,5 +175,5 @@
+             rows = trace_step(&mut n64, steps, rows);
+         } else {
+-            n64.step();
++            ai_observe(&mut n64, steps);
+         }
+         steps += 1;
