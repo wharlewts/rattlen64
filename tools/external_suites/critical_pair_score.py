@@ -5,9 +5,13 @@ from critical_phase_score import (FIELDS, VISITS, collect_trials, command, famil
 
 
 def trials(calibration_only):
-    return {(name, str(i)): image['rom_sha256'] for name, image in inventory().items()
+    return trial_map(inventory(), plan()['repeats'], calibration_only)
+
+
+def trial_map(images, repeats, calibration_only):
+    return {(name, str(i)): image['rom_sha256'] for name, image in images.items()
             if not calibration_only or image['group'] == 'calibration'
-            for i in range(1, plan()['repeats'] + 1)}
+            for i in range(1, repeats + 1)}
 
 
 def reduce_runs(root, calibration_only=False):
@@ -22,17 +26,22 @@ def individual(layout, total, ones, marker, data, limits):
     return [name for name, passed in checks.items() if not passed]
 
 
-def visit(values, case, limits, calibration_only):
+def samples(values, case, limits, layouts):
     totals, tallies, errors = {}, {}, []
     for (name, repeat), row in sorted(values.items()):
         sample = [row[f'{k}_{case}'] for k in FIELDS]
         totals.setdefault(name, []).append(sample[0])
         tallies.setdefault(name, []).append(sample[1])
-        missed = individual(LAYOUTS[name], *sample, limits)
+        missed = individual(layouts[name], *sample, limits)
         if missed:
             errors.append([name, repeat, missed, sample])
     sums = {k: span(v) for k, v in totals.items()}
     ones = {k: span(v) for k, v in tallies.items()}
+    return sums, ones, errors
+
+
+def visit(values, case, limits, calibration_only):
+    sums, ones, errors = samples(values, case, limits, LAYOUTS)
     groups = {k: family(k, sums, limits, 'cq') for k in ('ap' if calibration_only else 'apb')}
     pads = {suffix: subtract(sums['cq-p'+suffix], sums['cq-a'+suffix])
             for suffix in ('0-hot', '8-hot', '0-miss', '8-miss')}
@@ -46,9 +55,12 @@ def visit(values, case, limits, calibration_only):
 
 
 def report(stream, calibration_only=False):
-    limits = plan()
-    data = collect_trials(stream, trials(calibration_only))
-    visits = {k: visit(data, k, limits, calibration_only) for k in VISITS}
+    return summarize(stream, calibration_only, plan(), trials(calibration_only), visit)
+
+
+def summarize(stream, calibration_only, limits, expected, evaluate):
+    data = collect_trials(stream, expected)
+    visits = {k: evaluate(data, k, limits, calibration_only) for k in VISITS}
     labels = {v['classification'] for v in visits.values()}
     result = labels.pop() if not calibration_only and len(labels) == 1 else 'unresolved'
     return dict(trials=len(data), denominator=limits['iterations'], calibration_only=calibration_only,
