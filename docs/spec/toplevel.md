@@ -97,7 +97,8 @@ counters are not stated for a KSEG0 fetch.
 
 All twelve also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
 by 4 modulo 2^64, and the next instruction is not in a delay slot. `hi`, `lo`, the FPU registers, `fcsr` and the LL bit are unchanged. An older clause states that register 0 is 0.
-No clause states the final COP0, TLB or device state. Those are open parts of `Rel`.
+The TLB, the RSP, `Status` and `Config` are unchanged.
+No clause states the final value of any other COP0 register or of the other devices. Those are open parts of `Rel`.
 
 ### Conditions
 
@@ -110,7 +111,7 @@ No clause states the final COP0, TLB or device state. Those are open parts of `R
 | `pc` is aligned, in KSEG1 or KSEG0, below physical `0x03F0_0000` | TLB-mapped code is not covered |
 | The effective address is aligned and below physical `0x03F0_0000` | Exceptions, MMIO and cartridge access are not covered |
 | The data is in KSEG1 (uncached cases) or KSEG0 (cached cases) | TLB-mapped and XKPHYS addresses are not covered |
-| KSEG0 fetch: `Config.K0` is not 2 and MI Repeat is off | Uncached LW does not need MI Repeat off, but its KSEG0 clauses ask for it |
+| KSEG0 fetch: `Config.K0` is not 2 | The fetch goes through the I-cache |
 | Uncached SW: all four bytes are inside installed RDRAM, and MI Repeat is off | |
 | Cached data: `Config.K0` is not 2, MI Repeat is off, and the line is present, valid and has the right tag | D-cache misses, fills and dirty evictions are not covered |
 
