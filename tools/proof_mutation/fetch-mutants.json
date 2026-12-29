@@ -1,0 +1,128 @@
+{
+ "seed": null,
+ "note": "Hand-written instruction fetch bugs. Not a random sample.",
+ "crates_sha256": "878839974fcb96196f91730a568ee47c49c741bb4d900440a7ff5a7162675ba4",
+ "mutants": [
+  {
+   "id": "fetch-wrong-word",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 135,
+   "function": "icache_fetch_u32_vi",
+   "annotated": true,
+   "before": "    let off = icache_offset(aligned_p) & 0x1C;\n",
+   "after": "    let off = icache_offset(aligned_p) & 0x18;\n",
+   "why": "The fetch returns the other word of a doubleword"
+  },
+  {
+   "id": "fetch-no-tag-check",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 128,
+   "function": "icache_fetch_u32_vi",
+   "annotated": true,
+   "before": "    if !existing.valid || existing.tag != tag {\n",
+   "after": "    if !existing.valid {\n",
+   "why": "A line with the wrong tag counts as a hit"
+  },
+  {
+   "id": "fetch-no-valid-check",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 128,
+   "function": "icache_fetch_u32_vi",
+   "annotated": true,
+   "before": "    if !existing.valid || existing.tag != tag {\n",
+   "after": "    if existing.tag != tag {\n",
+   "why": "An invalid line counts as a hit"
+  },
+  {
+   "id": "fetch-always-refills",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 128,
+   "function": "icache_fetch_u32_vi",
+   "annotated": true,
+   "before": "    if !existing.valid || existing.tag != tag {\n",
+   "after": "    if existing.valid || !existing.valid {\n",
+   "why": "A hit on a stale line is refilled from RDRAM"
+  },
+  {
+   "id": "fetch-byte-lanes",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 140,
+   "function": "icache_fetch_u32_vi",
+   "annotated": true,
+   "before": "    (b0 << 24) | (b1 << 16) | (b2 << 8) | b3\n",
+   "after": "    (b1 << 24) | (b0 << 16) | (b2 << 8) | b3\n",
+   "why": "The fetch swaps two byte lanes"
+  },
+  {
+   "id": "fill-wrong-address",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 36,
+   "function": "icache_fill_line_vi",
+   "annotated": true,
+   "before": "    let line_base = paddr & !0x1Fu32;\n",
+   "after": "    let line_base = (paddr & !0x1Fu32) ^ 0x20;\n",
+   "why": "The fill reads the neighbouring line"
+  },
+  {
+   "id": "fill-wrong-lane",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 39,
+   "function": "icache_fill_line_vi",
+   "annotated": true,
+   "before": "        data[off] = peek_rdram_u8(rdram, line_base.wrapping_add(off as u32));\n",
+   "after": "        data[off] = peek_rdram_u8(rdram, line_base.wrapping_add((off as u32) ^ 4));\n",
+   "why": "The fill swaps the words of each doubleword"
+  },
+  {
+   "id": "fill-leaves-invalid",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 42,
+   "function": "icache_fill_line_vi",
+   "annotated": true,
+   "before": "    line.valid = true;\n",
+   "after": "    line.valid = false;\n",
+   "why": "The filled line is not marked valid"
+  },
+  {
+   "id": "fill-wrong-tag",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 43,
+   "function": "icache_fill_line_vi",
+   "annotated": true,
+   "before": "    line.tag = tag;\n",
+   "after": "    line.tag = tag ^ 1;\n",
+   "why": "The filled line gets the wrong tag"
+  },
+  {
+   "id": "step-bypasses-icache",
+   "crate": "n64",
+   "file": "n64/src/lib.rt",
+   "line": 977,
+   "function": "step",
+   "annotated": true,
+   "before": "                } else if t.cached && p < RDRAM_REGION_END {\n",
+   "after": "                } else if t.cached && p < 0 {\n",
+   "why": "A cached fetch reads RDRAM"
+  },
+  {
+   "id": "step-wrong-fetch-index",
+   "crate": "n64",
+   "file": "n64/src/lib.rt",
+   "line": 981,
+   "function": "step",
+   "annotated": true,
+   "before": "                    icache_fetch_u32_vi(&mut self.cache, &self.bus.rdram, cur_pc, p)\n",
+   "after": "                    icache_fetch_u32_vi(&mut self.cache, &self.bus.rdram, cur_pc ^ 32, p)\n",
+   "why": "The fetch uses the neighbouring index"
+  }
+ ]
+}
