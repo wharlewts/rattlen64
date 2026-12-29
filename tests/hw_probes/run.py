@@ -208,8 +208,8 @@ def check_prefixes(group, lines, first, blob, silent, failed_at=None):
         raise ValueError(f"{group} checkpoint stream differs from required final prefixes")
 
 
-def decode(group, nonce, log, warm=False, silent=None, discovery=False, fixture=None):
-    """Require one complete final block and a clean emulator exit."""
+def _decode_session(group, nonce, log, warm, silent, discovery):
+    """Validate transport and guest schema before comparing auxiliary values."""
     lines = log.splitlines()
     primers = [line for line in lines if line.startswith(b"RATTLEN64_WARM_PRIMER")]
     if len(primers) != int(warm):
@@ -236,13 +236,19 @@ def decode(group, nonce, log, warm=False, silent=None, discovery=False, fixture=
         raise
     if silent is not None and group in PLATFORM:
         check_prefixes(group, lines, parts[0], blob, silent)
+    return int(end[1]), rows
+
+
+def decode(group, nonce, log, warm=False, silent=None, discovery=False, fixture=None):
+    """Require one complete final block and a clean emulator exit."""
+    steps, rows = _decode_session(group, nonce, log, warm, silent, discovery)
     if discovery:
         for row in rows:
             prediction = (SI_PROFILES[group].predicted(row[1], row[2], row[7], fixture)
                           if group in SI_PROFILES else row[7])
             if row[6] != prediction:
                 raise ValueError(f"model disagrees with prediction at {row[1:3]}: {row[6:8]}")
-    return int(end[1]), rows
+    return steps, rows
 
 
 class FailedObservation(ValueError):

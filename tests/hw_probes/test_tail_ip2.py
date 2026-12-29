@@ -120,3 +120,31 @@ class TailTests(unittest.TestCase):
             data["blocks"]["reverse"]["runs"][2:4] = data["blocks"]["reverse"]["runs"][3:1:-1]
             with self.assertRaises(ValueError):
                 study.score(data)
+
+    def test_warm_opposite_order_archive(self):
+        import json
+        from pathlib import Path
+        path = Path(__file__).resolve().parents[2] / "docs/validation/hourly-tail.json"
+        report = json.loads(path.read_bytes())
+        self.assertEqual(report["controller_inputs"], "none")
+        self.assertEqual(list(report["blocks"]), ["t1:tail", "t2:tail"])
+        with study.registered():
+            self.assertEqual(study.score(report), report["scores"])
+        total = report["scores"]["total"]
+        self.assertEqual(total["valid"], dict.fromkeys("ABCD", 288))
+        self.assertEqual((total["model_failures"], total["context_failures"],
+                          total["control_failures"]), (82, 0, 0))
+        for j, (label, b) in enumerate(report["blocks"].items()):
+            self.assertEqual([r["silent"] for r in b["runs"]], [bool(j), not j] * 3)
+            self.assertEqual(set(b["rom_sha256"]), {r["rom_sha256"] for r in report["model"]})
+            grouped = report["scores"]["blocks"][label]
+            self.assertEqual([grouped[s]["counterexamples"] for s in ("primary", "held")], [1, 4])
+            failures = [e for r in grouped["rows"] for c in r["cycles"] for e in c["counterexamples"]]
+            self.assertEqual(sorted(e["gap"] for e in failures), [21]*4 + [22])
+            self.assertEqual(sum(e["action"] == "ack" for e in failures), 1)
+        self.assertEqual({(m["profile"], m["pipeline"]) for m in report["model"]},
+                         {(p, t) for p in ("next_tail", "next_tail-silent") for t in (True, False)})
+        for m in report["model"]:
+            self.assertEqual((m["domain"], m["reset"], m["controllers"], m["records"]),
+                             ("I_boot", "warm", "none", 121))
+            self.assertTrue(0 < m["steps"] <= m["max_steps"] == 50_000_000)

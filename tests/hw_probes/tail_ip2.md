@@ -92,3 +92,17 @@ Audit and compare emit compact campaign JSON plus scores and exit 1
 for any immediate-model differences. Invalid transport or a missing
 report fails the audit. Use `scores.total.verdict` for the target test.
 Only combined comparison checks nonce uniqueness across both blocks.
+
+## Warm results
+
+Both acquisition orders rejected the prediction. In [12 warm resets](../../docs/validation/hourly-tail.json)
+eight of 576 gap-21 targets and two of 576 gap-22 targets still showed
+the old SP level. Each block contributed one primary and four held
+exceptions. At gap 21 there were two acknowledgements and six assertions
+across the blocks. Both gap-22 exceptions followed assertions.
+
+All 288 control predictions and 1,440 context checks passed. The
+immediate model missed 82 words including the 72 gap-16 controls.
+There were no other unresolved words against that model. Both gaps
+can have exceptions in this program. Their relative frequencies cannot
+isolate the effect of crossing an instruction cache line.

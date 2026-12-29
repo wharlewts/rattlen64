@@ -476,3 +476,11 @@ pairs and 35 warm discovery pairs. A second 336-job wave used the
 and step count matched the earlier release in the matched wave. This
 confirms reproducibility for those model inputs. The observed
 hardware disagreements remain open.
+
+## Beyond gap 20
+
+The [gap 21 and 22 test](../../tests/hw_probes/tail_ip2.md#warm-results)
+took place after visit 2 and the first margin block, before visit 3.
+Both six-reset blocks had five exceptions, including one at gap 22.
+The [serial diagnostics](../../tests/hw_probes/serial_ip2.md) keep
+within-reset comparisons separate from variation across resets.
