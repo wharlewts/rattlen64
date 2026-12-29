@@ -32,7 +32,7 @@ def variant(src, name, phase):
     return src.replace("tick_562: 0,", f"tick_562: {phase},")
 
 
-def prepare(out):
+def prepare(out, event=False):
     out.mkdir()
     with tempfile.TemporaryFile() as f:
         subprocess.run(["git", "archive", BASE, "crates", "tools"],
@@ -46,6 +46,9 @@ def prepare(out):
         raise ValueError("unexpected pipeline")
     subprocess.run(["git", "apply", Path(__file__).with_name("schedule.patch").resolve()],
                    cwd=out, check=True)
+    if event:
+        subprocess.run(["git", "apply", Path(__file__).with_name("event.patch").resolve()],
+                       cwd=out, check=True)
     return (out / PIPE).read_text()
 
 
@@ -54,7 +57,8 @@ if __name__ == "__main__":
     cli.add_argument("name", choices=NAMES)
     cli.add_argument("phase", type=int, choices=PHASES)
     cli.add_argument("out", type=Path)
+    cli.add_argument("--event", action="store_true", help="recover half-line at each slot")
     args = cli.parse_args()
-    source = variant(prepare(args.out), args.name, args.phase)
+    source = variant(prepare(args.out, args.event), args.name, args.phase)
     (args.out / PIPE).write_text(source)
     print(sha256(source.encode()).hexdigest())

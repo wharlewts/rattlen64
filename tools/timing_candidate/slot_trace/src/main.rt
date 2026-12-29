@@ -1,0 +1,70 @@
+//! UNPINNED synthetic slots under fixed NTSC settings. No cartridge or input.
+//! https://n64brew.dev/wiki/Video_Interface
+//! https://n64brew.dev/wiki/RDRAM_Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const LEFT: u32 = 0x006C_01AC;
+const FULL: u32 = 0x006C_02EC;
+const CROSS: u32 = 0x002F_FFC0;
+const VIDEO: u32 = 0x0020_0000;
+
+fn sample(id: u32, tick: u64, hl: u32, accum: u32, h: u32, scale: u32,
+          origin: u32, refresh: bool) {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.pipeline_timing = true;
+    p.count_step = 0;
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    if !n.rsp.halted { return; }
+    n.cpu.gpr[1] = 0xFFFF_FFFF_8000_2000;
+    n.bus.write_u32(0x1000, 0x8C22_0000); // lw v0,0(at)
+    n.bus.write_u32(0x2000, 0x1357_2468);
+    n.bus.ri.refresh = if refresh { 0x0002_0000 } else { 0 };
+    n.vi.ctrl = 2;
+    n.vi.width = 320;
+    n.vi.origin = origin;
+    n.vi.h_start = h;
+    n.vi.x_scale = scale;
+    n.vi.y_scale = 0x400;
+    n.vi.v_start = 0x0025_01FF;
+    n.vi.v_sync = 525;
+    n.vi.h_sync = 0xC15;
+    n.vi.half_line = hl;
+    n.vi.v_current = hl & 0x3FE;
+    n.bus.vi.v_current = hl & 0x3FE;
+    n.vi.tick_562_accum = accum;
+    n.rdram_timing.inited = true;
+    n.rdram_timing.line_tick = 0;
+    n.rdram_timing.tick_562 = tick;
+    n.rdram_timing.ev_idx = 0;
+    n.step();
+    let count = n.rdram_timing.trace_len;
+    if count > 22 { return; }
+    for i in 0usize..count {
+        let r = n.rdram_timing.slot_rows[i];
+        println!("S {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+                 id, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7],
+                 r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15]);
+    }
+    println!("E {} {} {} {} {} {}", id, count, n.cpu.gpr[2], n.rdram_timing.bus_free,
+             n.rdram_timing.open_row[2], n.rdram_timing.open_row[3]);
+}
+
+fn main() {
+    sample(1, 35004, 38, 17129, FULL, 0x100, CROSS, true);
+    sample(2, 35004, 38, 17129, LEFT, 0x200, CROSS, true);
+    sample(3, 35004, 38, 17129, 0x01AC_02EC, 0x200, CROSS, true);
+    sample(4, 35004, 38, 17129, FULL, 0x180, CROSS, true);
+    sample(5, 35004, 38, 17129, 0x006C_024C, 0x200, CROSS, true);
+    sample(6, 35004, 38, 17129, 0x010C_02EC, 0x200, CROSS, true);
+    sample(7, 70650, 40, 17025, LEFT, 0x200, CROSS, true);
+    sample(8, 18000, 37, 125, LEFT, 0x200, VIDEO, false);
+    sample(9, 18000, 511, 125, LEFT, 0x200, VIDEO, false);
+    sample(10, 18000, 81, 125, LEFT, 0x200, 0x0020_0200, false);
+    sample(11, 4938, 36, 17826, LEFT, 0x200, VIDEO, false);
+    sample(12, 6414, 36, 17826, LEFT, 0x200, VIDEO, false);
+    sample(13, 2904, 38, 2904, LEFT, 0x200, VIDEO, false);
+    sample(14, 2904, 38, 2904, LEFT, 0x200, VIDEO, true);
+}

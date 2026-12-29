@@ -94,3 +94,69 @@ Use the original span image hashes and the position build instructions.
 Run slot_replay.py with --build followed by that directory. The checker
 reconstructs words, controls, visits and signed intervals. It cannot
 authenticate the transport, nonce uniqueness or the original execution.
+
+## Position replication results
+
+The [second batch](../../tools/timing_candidate/position-repeat.json)
+used the same 18 binaries and images with 432 fresh inputs after the
+criteria were committed at 868782d. Across the span sweep and both
+position batches the private manifests contained 2,592 distinct nonzero
+nonce values. No control failed.
+
+* All 72 predictions at 160 and all 48 at 240 held. The 24 fixed-rule
+  cells at 240 were excluded by design. All 144 comparisons against
+  silicon remain open.
+* The repeated extrema differed in 20 of 144 cells. The thresholds
+  were unchanged. These checks establish repeatability of the coarse
+  distinctions for two batches on this build.
+
+Run `python3 -B tests/hw_probes/position_replication.py` to recompute
+the result. To reduce a private second set of NAME-SPAN.json reports
+supply `--build DIRECTORY`. The verifier binds the first archive by
+digest, decodes each leg and checks threshold boundaries. It cannot
+independently verify fresh challenges from the public summaries.
+
+## Does using the half-line at request time fix the disagreement?
+
+The scheduler services earlier requests when the CPU next accesses
+RDRAM. It can also look ahead to the end of a stall. Using the current
+half-line for all slots may place a burst on the wrong row or the
+wrong side of a vertical boundary. The
+[one-step tests](../../tools/timing_candidate/line_checks/README.md)
+distinguish these alternatives. The event variant projects the current
+scan position to the nominal tick using 17,875 ticks per half-line
+and a 525-half-line field. It assumes stable video registers, ordinary
+NTSC sync, uninterrupted scanout and no 64-bit tick wrap. It leaves
+the line origin, long-idle skipping and horizontal request schedule
+unchanged. This cannot reconstruct prior register writes.
+
+The [paired comparison](../../tools/timing_candidate/event-replay.json)
+covers the same 18 configurations as the position test, both studies,
+two spans, default and pipeline modes, both observers and three repeats.
+Each of 864 new model legs reuses its corresponding first-batch input
+including the model nonce. These are paired replays of the same inputs.
+There are no additional hardware observations. All controls passed.
+
+| Set | Legs | Changed decoded vectors | Changed step counts |
+|---|---:|---:|---:|
+| Equal span, default | 216 | 0 | 0 |
+| Equal span, pipeline | 216 | 64 | 68 |
+| Position, default | 216 | 0 | 0 |
+| Position, pipeline | 216 | 0 | 0 |
+
+Across the two historical visits there are 288 interaction comparisons
+per model family. Both have 198 wrong verdicts, two undecided and only
+nine overlapping intervals. The summed absolute gap changes from
+712,721 to 712,695. Correcting this isolated scheduling inconsistency
+does little to reconcile the measured interaction. These 18 builds
+remain experimental. All 144 position cells still await silicon.
+
+To reproduce a pair from a private first-batch model directory,
+build the variant with `schedule.py LS11 3 "$OUT" --event` and run
+`event_trials.py 160 "$RUNNER" "$BUNDLE" "$OLD" "$NEW"` in this
+directory. Add `--position` for the position probe. Use only model
+manifests. The public delta archive refers to the first archive by
+digest and retains changed step counts and output vectors. With
+reports under equal-NAME-SPAN and position-NAME-SPAN, and executables
+named ENAME, use `event_replay.py --build REPORTS BINARIES`. Run
+`python3 -B event_replay.py` to reconstruct all public scores.

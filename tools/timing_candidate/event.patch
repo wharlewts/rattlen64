@@ -1,0 +1,43 @@
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -244,5 +244,25 @@
+ }
+
+-fn vi_burst_target(n64: &N64, offset: u32) -> (bool, usize, u16)
++// UNPINNED stable-NTSC diagnostic. The RDRAM request loop may service
++// an earlier or a projected slot. Recover the half-line at that tick
++// under uninterrupted scanout. This does not recover register history.
++// https://n64brew.dev/wiki/Video_Interface
++fn event_half_line(n64: &N64, ev_tick: u64) -> u32
++    ensures { n64.now.vi.half_line < 525 → result < 525 }
++{
++    let hl = n64.vi.half_line;
++    let sub = n64.vi.tick_562_accum;
++    let sync = n64.vi.h_sync & 4095;
++    if n64.vi.v_sync != 525 || (sync != 0 && sync != 3093) || hl >= 525 || sub >= 17875 {
++        return hl;
++    }
++    let field = 9_384_375u64;
++    let now = n64.rdram_timing.tick_562;
++    let pos = (hl as u64).wrapping_mul(17875).wrapping_add(sub as u64);
++    let delta = (ev_tick % field).wrapping_add(field).wrapping_sub(now % field);
++    ((pos.wrapping_add(delta) % field) / 17875) as u32
++}
++
++fn vi_burst_target(n64: &N64, offset: u32, ev_tick: u64) -> (bool, usize, u16)
+     ensures { result.1 < 8 }
+     ensures { result.2 < 512 }
+@@ -260,5 +280,5 @@
+         return (false, 0, 0);
+     }
+-    let hl = n64.vi.half_line;
++    let hl = event_half_line(n64, ev_tick);
+     if hl < v_start || hl >= v_end {
+         return (false, 0, 0);
+@@ -286,5 +306,5 @@
+     }
+     if !request_enabled(ev_idx, slots) { return; }
+-    let (active, vi_bank, vi_row) = vi_burst_target(n64, request_bytes(ev_idx, slots));
++    let (active, vi_bank, vi_row) = vi_burst_target(n64, request_bytes(ev_idx, slots), ev_tick);
+     if active && vi_bank < 8 {
+         // UNPINNED: VI 64-byte burst = 11 MClocks hit, 16 MClocks row miss (+5 MClocks).

@@ -1,0 +1,145 @@
+//! I_synthetic, empty ROM, NTSC 4 MiB, halted RSP, no input, k=1 CPU step.
+//! All eleven cases are UNPINNED timing hypotheses. No silicon or proof claims.
+//! https://n64brew.dev/wiki/Video_Interface
+//! https://n64brew.dev/wiki/RDRAM_Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use std::env;
+
+const LEFT: u32 = 0x006C_01AC;
+const RIGHT: u32 = 0x01AC_02EC;
+const VIDEO: u32 = 0x0020_0000;
+const CPU: u32 = 0x2000;
+const EMPTY: u16 = 0xFFFF;
+const VALUE: u64 = 0x1357_2468;
+const LEGACY_LEFT: u64 = 18108;
+const EVENT_LEFT: u64 = 18153;
+const LEGACY_ROW: u16 = 7;
+const EVENT_ROW: u16 = 6;
+const LEGACY_AHEAD: u64 = 5094;
+const EVENT_AHEAD: u64 = 5238;
+const LEGACY_MID: u64 = 6570;
+const EVENT_MID: u64 = 6714;
+
+// The active interval is [37,511). At entry, half_line and tick_562_accum
+// specify the VI phase. Seed the background cursor independently. A cursor
+// of one isolates the scheduled requests from any extra slot-zero request.
+fn sample(tick: u64, hl: u32, accum: u32, cursor: u8, h: u32, origin: u32,
+          pa: u32, refresh: bool, end: u64, row2: u16, row3: u16) -> bool {
+    let mut p = PowerOn::ntsc_4mb(0xA000_1000);
+    p.pipeline_timing = true;
+    p.count_step = 0;
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    if !n.rsp.halted { return false; }
+    n.cpu.gpr[1] = 0xFFFF_FFFF_8000_0000 | (pa as u64);
+    n.bus.write_u32(0x1000, 0x8C22_0000); // lw v0,0(at)
+    n.bus.write_u32(pa, VALUE as u32);
+    n.bus.ri.refresh = if refresh { 0x0002_0000 } else { 0 };
+    n.vi.ctrl = 2;
+    n.vi.width = 320;
+    n.vi.origin = origin;
+    n.vi.h_start = h;
+    n.vi.x_scale = 0x200;
+    n.vi.y_scale = 0x400;
+    n.vi.v_start = 0x0025_01FF;
+    n.vi.v_sync = 525;
+    n.vi.h_sync = 0xC15;
+    n.vi.half_line = hl;
+    n.vi.v_current = hl & 0x3FE;
+    n.bus.vi.v_current = hl & 0x3FE;
+    n.vi.tick_562_accum = accum;
+    n.rdram_timing.inited = true;
+    n.rdram_timing.line_tick = 0;
+    n.rdram_timing.tick_562 = tick;
+    n.rdram_timing.ev_idx = cursor;
+    n.step();
+    let bus = n.rdram_timing.bus_free;
+    let a = n.rdram_timing.open_row[2];
+    let b = n.rdram_timing.open_row[3];
+    let value = n.cpu.gpr[2];
+    let ok = value == VALUE && bus == end && a == row2 && b == row3;
+    println!("tick={} hl={} h={} pa={} refresh={} load={} bus={} row2={} row3={} expected={}/{}/{} ok={}",
+             tick, hl, h, pa, refresh, value, bus, a, b, end, row2, row3, ok);
+    ok
+}
+
+// t=18000, arb=18054. All due left requests are before t=17875.
+// Right starts at t=19782 or later except under fixed scheduling.
+// Row-only control uses lines 21 and 22 at origin +512, crossing a 2 KiB row.
+fn lookback(event: bool, fixed: bool) -> bool {
+    let left = if event { EVENT_LEFT } else { LEGACY_LEFT };
+    let right = if fixed { left } else { EVENT_LEFT };
+    let before = if event { EMPTY } else { 0u16 };
+    let last = if event { 73u16 } else { EMPTY };
+    let row = if event { EVENT_ROW } else { LEGACY_ROW };
+    let a = sample(18000, 37, 125, 1, LEFT, VIDEO, VIDEO, false, left, 0, EMPTY);
+    let b = sample(18000, 37, 125, 1, RIGHT, VIDEO, VIDEO, false, right, 0, EMPTY);
+    let c = sample(18000, 37, 125, 1, LEFT, VIDEO, CPU, false, 18153, before, EMPTY);
+    let d = sample(18000, 511, 125, 1, LEFT, VIDEO, CPU, false, 18153, last, EMPTY);
+    let e = sample(18000, 81, 125, 1, LEFT, 0x0020_0200, CPU, false, 18153, row, EMPTY);
+    a && b && c && d && e
+}
+
+// The next half-line begins in 49 ticks, before the first request in
+// 54 ticks (fixed or left) or 57 ticks (midpoint). Test both edges.
+fn lookahead(event: bool, mid: bool) -> bool {
+    let tick = if mid { 6414u64 } else { 4938u64 };
+    let old = if mid { LEGACY_MID } else { LEGACY_AHEAD };
+    let new = if mid { EVENT_MID } else { EVENT_AHEAD };
+    let on = if event { new } else { old };
+    let off = if event { old } else { new };
+    let start = if event { 0u16 } else { EMPTY };
+    let stop = if event { EMPTY } else { 73u16 };
+    let a = sample(tick, 36, 17826, 1, LEFT, VIDEO, CPU, false, on, start, EMPTY);
+    let b = sample(tick, 510, 17826, 1, LEFT, VIDEO, CPU, false, off, stop, EMPTY);
+    a && b
+}
+
+// Slot 2 starts 64 bytes beyond bank 2 row 511 under stepped addressing.
+// An unrelated CPU bank prevents the CPU hit discount masking the VI miss.
+fn crossing(mid: bool, stepped: bool) -> bool {
+    let early = if mid { 9366u64 } else { 7890u64 };
+    let late = if mid { 9378u64 } else { 7896u64 };
+    let first = if mid { 9522u64 } else { 8046u64 };
+    let base = if mid { 9630u64 } else { 8154u64 };
+    let step = if mid { 9675u64 } else { 8199u64 };
+    let second = if stepped { step } else { base };
+    let row = if stepped { 0u16 } else { EMPTY };
+    let a = sample(early, 38, early as u32, 1, LEFT, 0x002F_FFC0, CPU, false, first, 511, EMPTY);
+    let b = sample(late, 38, late as u32, 1, LEFT, 0x002F_FFC0, CPU, false, second, 511, row);
+    a && b
+}
+
+// Slot zero: independent refresh (+486) and optional row miss (+144).
+fn zero(extra: bool, service: bool) -> bool {
+    let normal = if extra { 3204u64 } else { 3060u64 };
+    let busy = if service { normal.wrapping_add(486) } else { normal };
+    let row = if extra { 0u16 } else { EMPTY };
+    let a = sample(2904, 38, 2904, 0, LEFT, VIDEO, CPU, false, normal, row, EMPTY);
+    let b = sample(2904, 38, 2904, 0, LEFT, VIDEO, CPU, true, busy, row, EMPTY);
+    a && b
+}
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.len() != 6 || (args[1] != "F" && args[1] != "L" && args[1] != "M")
+        || (args[2] != "B" && args[2] != "S") || (args[3] != "0" && args[3] != "1")
+        || (args[4] != "0" && args[4] != "1") || (args[5] != "legacy" && args[5] != "event") {
+        println!("usage: line_checks F|L|M B|S 0|1 0|1 legacy|event");
+        return;
+    }
+    let event = args[5] == "event";
+    let mid = args[1] == "M";
+    let a = lookback(event, args[1] == "F");
+    let b = lookahead(event, mid);
+    let c = crossing(mid, args[2] == "S");
+    let d = zero(args[3] == "1", args[4] == "1");
+    println!("lookback={} lookahead={} crossing={} slot_zero={}", a, b, c, d);
+    if a && b && c && d {
+        println!("LINE_CHECKS 11/11 MATCHED");
+    } else {
+        println!("LINE_CHECKS FAILED");
+    }
+}
