@@ -208,7 +208,9 @@ pub fn tick_rcp(n64: &mut N64) {
 
 /// Advance the RSP by one instruction when unhalted, handling live COP0 DMA/DP writes,
 /// `SINGLE_STEP`, and `INT_ON_BREAK`.
-pub fn step_rsp_n64(n64: &mut N64) {
+pub fn step_rsp_n64(n64: &mut N64)
+    ensures { n64.old.rsp.halted ≡ true → n64.new ≡ n64.old }
+{
     if n64.rsp.halted {
         return;
     }

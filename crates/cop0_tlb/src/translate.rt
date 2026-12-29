@@ -7,7 +7,7 @@
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu.vhd
 //! - https://github.com/CTSRD-CHERI/sail-cheri-mips/blob/master/mips/mips_tlb.sail
 #![dialect(Rust)]
-ghost { from Rattle.rattlen64_cop0_tlb.types use Fault, AddressError };
+ghost { from Rattle.rattlen64_cop0_tlb.types use Fault, Mapped, AddressError };
 ghost { from Prim.Native.Nat use bit_and };
 
 use crate::cop0::{Cop0, MODE_KERNEL, MODE_SUPERVISOR, MODE_USER, STATUS_ERL};
@@ -64,6 +64,7 @@ pub fn kseg1_phys(vaddr: u64) -> u32
 pub fn translate_kseg0(vaddr: u64, config: u32) -> Translation
     requires { 0xFFFF_FFFF_8000_0000 ≤ vaddr × vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF }
     ensures { result.phys ≡ vaddr - 0xFFFF_FFFF_8000_0000 × result.phys < 0x2000_0000 }
+    ensures { config % 8 ≢ 2 → result.cached ≡ true }
 {
     let phys = kseg0_phys(vaddr);
     let cached = (config & 7) != 2;
@@ -125,7 +126,17 @@ pub fn fault_vaddr(cop0: &Cop0, vaddr: u64) -> u64 {
     }
 }
 
-fn translate_32bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32) -> TranslateResult {
+fn translate_32bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32) -> TranslateResult
+    ensures {
+        mode ≡ 0 →
+        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
+        result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_A000_0000; cached = false })
+    }
+    ensures {
+        mode ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF → cop0.now.config % 8 ≢ 2 →
+        result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
+    }
+{
     if (vaddr & 0x8000_0000) == 0 {
         // KUSEG / USEG: unmapped & uncached when Status.ERL == 1, else TLB-mapped.
         if (cop0.status & STATUS_ERL) != 0 {
@@ -167,7 +178,17 @@ fn translate_32bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
 
 /// Translate `vaddr` in 64-bit extended addressing mode (`XUSEG`, `XSSEG`, `XKPHYS`,
 /// `XKSEG`, and 32-bit compatibility segments `CKSEG0`/`CKSEG1`/`CKSSEG`/`CKSEG3`).
-fn translate_64bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32) -> TranslateResult {
+fn translate_64bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32) -> TranslateResult
+    ensures {
+        mode ≡ 0 →
+        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
+        result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_A000_0000; cached = false })
+    }
+    ensures {
+        mode ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF → cop0.now.config % 8 ≢ 2 →
+        result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
+    }
+{
     if vaddr <= 0x0000_00FF_FFFF_FFFF {
         // XUSEG (40-bit user virtual address space).
         if (cop0.status & STATUS_ERL) != 0 && vaddr <= 0x0000_0000_7FFF_FFFF {
@@ -219,6 +240,16 @@ pub fn translate_vaddr(
     is_fetch: bool,
 ) -> TranslateResult
     ensures { is_fetch ≡ true → bit_and vaddr 3 > 0 → result ≡ Fault AddressError }
+    ensures {
+        (is_fetch ≡ true → vaddr % 4 ≡ 0) → (cop0.now.status / 8) % 4 ≡ 0 →
+        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
+        result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_A000_0000; cached = false })
+    }
+    ensures {
+        (is_fetch ≡ true → vaddr % 4 ≡ 0) → (cop0.now.status / 8) % 4 ≡ 0 →
+        0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF → cop0.now.config % 8 ≢ 2 →
+        result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
+    }
 {
     // Instruction fetches must be 4-byte aligned (Address Error on misaligned PC).
     if is_fetch && (vaddr & 3) != 0 {

@@ -1,0 +1,162 @@
+//! Concrete states that meet every precondition of the twelve LW and SW theorems on
+//! `N64::step` (docs/spec/toplevel.md). If a precondition could never hold, its theorem
+//! would say nothing. The expected results are literals, not values from model helpers.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{PowerOn, N64};
+
+const PC: u64 = 0xFFFF_FFFF_A000_1000;
+const PC_PHYS: usize = 0x1000;
+const DATA_PHYS: usize = 0x2344;
+const LINE: usize = 0x34; // (0x2344 >> 4) & 511 is 0x34 for either segment's address
+const LW: u32 = 0x8D28_FFFC; // lw $8, -4($9)
+const SW: u32 = 0xAD28_FFFC; // sw $8, -4($9)
+
+fn put(ram: &mut [u8], at: usize, bytes: [u8; 4]) {
+    for i in 0usize..4 {
+        if at + i < ram.len() { ram[at + i] = bytes[i]; }
+    }
+}
+
+fn word(ram: &[u8], at: usize) -> [u8; 4] {
+    if at + 3 < ram.len() { [ram[at], ram[at + 1], ram[at + 2], ram[at + 3]] } else { [0u8; 4] }
+}
+
+/// `base` is the address in $9. The offset is -4, so the access is at base - 4.
+fn state(insn: u32, base: u64, value: u64) -> N64 {
+    let mut m = N64::power_on(vec![0u8; 4096], PowerOn::ntsc_4mb(0x8000_1000));
+    m.cpu.pc = PC;
+    m.cpu.next_pc = PC + 4;
+    m.cpu.gpr[9] = base;
+    m.cpu.gpr[8] = value;
+    m.cop0.status = 0x3400_0000;
+    m.cop0.config = 3;
+    let i = [(insn >> 24) as u8, (insn >> 16) as u8, (insn >> 8) as u8, insn as u8];
+    put(&mut m.bus.rdram, PC_PHYS, i);
+    put(&mut m.bus.rdram, DATA_PHYS, [0x89, 0xAB, 0xCD, 0xEF]);
+    m
+}
+
+fn resident(m: &mut N64) {
+    m.cache.dcache[LINE].valid = true;
+    m.cache.dcache[LINE].dirty = false;
+    m.cache.dcache[LINE].tag = 2;
+    put(&mut m.cache.dcache[LINE].data, 4, [0x81, 0x23, 0x45, 0x67]);
+}
+
+/// The preconditions shared by all four theorems.
+fn common(m: &N64) -> bool {
+    !m.power_on.pipeline_timing && m.rsp.halted && (m.cop0.status / 8) % 4 == 0
+        && m.cop0.status % 8 != 1 && m.cpu.pc >= 0xFFFF_FFFF_A000_0000 && m.cpu.pc % 4 == 0
+        && (m.bus.mi.mode & 128) == 0 && DATA_PHYS + 4 <= m.bus.rdram.len()
+        && m.cop0.config % 8 != 2
+}
+
+fn hit(m: &N64) -> bool {
+    LINE < m.cache.dcache.len() && m.cache.dcache[LINE].valid && m.cache.dcache[LINE].tag == 2
+}
+
+fn moved_on(m: &N64) -> bool {
+    m.cpu.pc == PC + 4 && m.cpu.next_pc == PC + 8 && !m.cpu.in_delay_slot
+}
+
+const CPC: u64 = 0xFFFF_FFFF_8000_1004; // the odd word of a doubleword
+const SLOT: usize = 0x80; // (0x1004 >> 5) & 511
+
+/// Move the program to KSEG0. On a hit the line holds `insn` and RDRAM holds a NOP, so only
+/// a fetch from the line gives the expected result. On a miss the line is either valid with
+/// another tag, or invalid with the right tag.
+fn cached_code(m: &mut N64, insn: u32, hit: bool, invalid: bool) {
+    let i = [(insn >> 24) as u8, (insn >> 16) as u8, (insn >> 8) as u8, insn as u8];
+    m.cpu.pc = CPC;
+    m.cpu.next_pc = CPC + 4;
+    m.cache.icache[SLOT].valid = hit || !invalid;
+    m.cache.icache[SLOT].tag = if hit || invalid { 1 } else { 7 };
+    put(&mut m.bus.rdram, PC_PHYS, [0u8; 4]);
+    if hit {
+        put(&mut m.cache.icache[SLOT].data, 4, i);
+    } else {
+        put(&mut m.bus.rdram, PC_PHYS + 4, i);
+    }
+}
+
+fn fetch_ready(m: &N64, hit: bool) -> bool {
+    !m.power_on.pipeline_timing && m.rsp.halted && (m.cop0.status / 8) % 4 == 0
+        && m.cop0.status % 8 != 1 && m.cop0.config % 8 != 2 && (m.bus.mi.mode & 128) == 0
+        && m.cpu.pc == CPC && SLOT < m.cache.icache.len() && DATA_PHYS + 4 <= m.bus.rdram.len()
+        && (m.cache.icache[SLOT].valid && m.cache.icache[SLOT].tag == 1) == hit
+}
+
+/// One KSEG0 fetch case: preconditions, instruction result, and the I-cache line afterwards.
+fn fetch_case(store: bool, dcache: bool, fetch_hit: bool, invalid: bool) -> (bool, bool) {
+    let insn = if store { SW } else { LW };
+    let base: u64 = if dcache { 0xFFFF_FFFF_8000_2348 } else { 0xFFFF_FFFF_A000_2348 };
+    let mut m = state(insn, base, 0x1122_3344_5566_7788);
+    if dcache { resident(&mut m); }
+    cached_code(&mut m, insn, fetch_hit, invalid);
+    let ready = fetch_ready(&m, fetch_hit) && (!dcache || hit(&m));
+    m.step();
+    let ram = word(&m.bus.rdram, DATA_PHYS);
+    let line = word(&m.cache.dcache[LINE].data, 4);
+    let data_ok = if store && dcache {
+        line == [0x55, 0x66, 0x77, 0x88] && m.cache.dcache[LINE].dirty && ram == [0x89, 0xAB, 0xCD, 0xEF]
+    } else if store {
+        ram == [0x55, 0x66, 0x77, 0x88]
+    } else if dcache {
+        m.cpu.gpr[8] == 0xFFFF_FFFF_8123_4567
+    } else {
+        m.cpu.gpr[8] == 0xFFFF_FFFF_89AB_CDEF
+    };
+    let i = [(insn >> 24) as u8, (insn >> 16) as u8, (insn >> 8) as u8, insn as u8];
+    let code_ok = m.cache.icache[SLOT].valid && m.cache.icache[SLOT].tag == 1
+        && word(&m.cache.icache[SLOT].data, 4) == i;
+    let moved = m.cpu.pc == CPC + 4 && m.cpu.next_pc == CPC + 8 && !m.cpu.in_delay_slot;
+    (ready, data_ok && code_ok && moved)
+}
+
+#[unconfined]
+fn main() {
+    let mut a = state(LW, 0xFFFF_FFFF_A000_2348, 0);
+    let pa = common(&a);
+    a.step();
+    let ra = a.cpu.gpr[8] == 0xFFFF_FFFF_89AB_CDEF && moved_on(&a);
+
+    let mut b = state(SW, 0xFFFF_FFFF_A000_2348, 0x1122_3344_5566_7788);
+    let pb = common(&b);
+    b.step();
+    let rb = word(&b.bus.rdram, DATA_PHYS) == [0x55, 0x66, 0x77, 0x88] && moved_on(&b);
+
+    // The line and RDRAM differ, so the result shows which one was used.
+    let mut c = state(LW, 0xFFFF_FFFF_8000_2348, 0);
+    resident(&mut c);
+    let pc = common(&c) && hit(&c);
+    c.step();
+    let rc = c.cpu.gpr[8] == 0xFFFF_FFFF_8123_4567 && moved_on(&c);
+
+    let mut d = state(SW, 0xFFFF_FFFF_8000_2348, 0x1122_3344_5566_7788);
+    resident(&mut d);
+    let pd = common(&d) && hit(&d);
+    d.step();
+    let rd = word(&d.cache.dcache[LINE].data, 4) == [0x55, 0x66, 0x77, 0x88]
+        && d.cache.dcache[LINE].dirty && moved_on(&d)
+        && word(&d.bus.rdram, DATA_PHYS) == [0x89, 0xAB, 0xCD, 0xEF];
+
+    println!("uncached LW preconditions {} result {}", pa, ra);
+    println!("uncached SW preconditions {} result {}", pb, rb);
+    println!("cached LW hit preconditions {} result {}", pc, rc);
+    println!("cached SW hit preconditions {} result {}", pd, rd);
+    let mut fetch_ok = true;
+    for k in 0u32..12 {
+        let (store, dcache, fetch_hit) = ((k & 1) != 0, (k & 2) != 0, k < 4);
+        let (ready, right) = fetch_case(store, dcache, fetch_hit, k >= 8);
+        println!("KSEG0 fetch: I-cache hit {} invalid line {} store {} D-cache {} preconditions {} result {}",
+            fetch_hit, k >= 8, store, dcache, ready, right);
+        fetch_ok = fetch_ok && ready && right;
+    }
+    if fetch_ok && pa && ra && pb && rb && pc && rc && pd && rd {
+        println!("LW_SW_WITNESSES_PASSED");
+    } else {
+        println!("LW_SW_WITNESSES_FAILED");
+    }
+}

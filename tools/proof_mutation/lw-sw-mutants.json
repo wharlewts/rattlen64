@@ -1,0 +1,161 @@
+{
+ "seed": null,
+ "note": "Hand-written LW and SW bugs. Not a random sample.",
+ "crates_sha256": "2ba72c73cd1ddff812b8d101f75fd10e896cd6de692ec7f3d87a53cd4f431fdb",
+ "mutants": [
+  {
+   "id": "lw-zero-extend",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 696,
+   "function": "exec_aligned_load",
+   "annotated": true,
+   "before": "            n64.cpu.write_gpr(rt, sign_ext32(v));\n",
+   "after": "            n64.cpu.write_gpr(rt, v as u64);\n",
+   "why": "LW zero-extends"
+  },
+  {
+   "id": "lw-wrong-word",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 694,
+   "function": "exec_aligned_load",
+   "annotated": true,
+   "before": "            let p = if re { phys ^ 4 } else { phys };\n",
+   "after": "            let p = if re { phys ^ 4 } else { phys ^ 4 };\n",
+   "why": "LW reads the other word of the doubleword"
+  },
+  {
+   "id": "lw-wrong-register",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 696,
+   "function": "exec_aligned_load",
+   "annotated": true,
+   "before": "            n64.cpu.write_gpr(rt, sign_ext32(v));\n",
+   "after": "            n64.cpu.write_gpr(rt ^ 1, sign_ext32(v));\n",
+   "why": "LW writes the neighbouring register"
+  },
+  {
+   "id": "lw-no-writeback",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 696,
+   "function": "exec_aligned_load",
+   "annotated": true,
+   "before": "            n64.cpu.write_gpr(rt, sign_ext32(v));\n",
+   "after": "            let _ = v;\n",
+   "why": "LW drops its result"
+  },
+  {
+   "id": "sw-dropped",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 1055,
+   "function": "exec_store_n64",
+   "annotated": true,
+   "before": "        0x2B => vi_write_u32(n64, vaddr, p, val as u32, t.cached),\n",
+   "after": "        0x2B => {}\n",
+   "why": "SW does nothing"
+  },
+  {
+   "id": "sw-high-half",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 1055,
+   "function": "exec_store_n64",
+   "annotated": true,
+   "before": "        0x2B => vi_write_u32(n64, vaddr, p, val as u32, t.cached),\n",
+   "after": "        0x2B => vi_write_u32(n64, vaddr, p, (val >> 32) as u32, t.cached),\n",
+   "why": "SW stores the upper half of the register"
+  },
+  {
+   "id": "lw-offset-unsigned",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 770,
+   "function": "exec_load_n64",
+   "annotated": true,
+   "before": "    let vaddr = base.wrapping_add(sign_ext16(mips_imm16(word) as u16));\n",
+   "after": "    let vaddr = base.wrapping_add(mips_imm16(word) as u64);\n",
+   "why": "LW does not sign-extend its offset"
+  },
+  {
+   "id": "sw-offset-unsigned",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 1026,
+   "function": "exec_store_n64",
+   "annotated": true,
+   "before": "    let vaddr = base.wrapping_add(sign_ext16(mips_imm16(word) as u16));\n",
+   "after": "    let vaddr = base.wrapping_add(mips_imm16(word) as u64);\n",
+   "why": "SW does not sign-extend its offset"
+  },
+  {
+   "id": "lw-bypasses-cache",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 401,
+   "function": "vi_read_u32",
+   "annotated": true,
+   "before": "    if cached && phys < RDRAM_REGION_END {\n",
+   "after": "    if cached && phys < 0 {\n",
+   "why": "A cached LW hit reads RDRAM"
+  },
+  {
+   "id": "sw-writes-through",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 486,
+   "function": "vi_write_u32",
+   "annotated": true,
+   "before": "    if cached && phys < RDRAM_REGION_END {\n",
+   "after": "    if cached && phys < 0 {\n",
+   "why": "A cached SW hit writes RDRAM and not the line"
+  },
+  {
+   "id": "kseg1-cached",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/translate.rt",
+   "line": 85,
+   "function": "translate_kseg1",
+   "annotated": true,
+   "before": "        cached: false,\n",
+   "after": "        cached: true,\n",
+   "why": "KSEG1 is treated as cached"
+  },
+  {
+   "id": "bus-byte-lanes",
+   "crate": "bus",
+   "file": "bus/src/lib.rt",
+   "line": 294,
+   "function": "read_u32",
+   "annotated": true,
+   "before": "        (b0 << 24) | (b1 << 16) | (b2 << 8) | b3\n",
+   "after": "        (b1 << 24) | (b0 << 16) | (b2 << 8) | b3\n",
+   "why": "Uncached reads swap two byte lanes"
+  },
+  {
+   "id": "step-next-pc",
+   "crate": "n64",
+   "file": "n64/src/lib.rt",
+   "line": 770,
+   "function": "step",
+   "annotated": true,
+   "before": "        self.cpu.next_pc = next.wrapping_add(4);\n",
+   "after": "        self.cpu.next_pc = next.wrapping_add(8);\n",
+   "why": "step skips an instruction"
+  },
+  {
+   "id": "cache-byte-lanes",
+   "crate": "cache",
+   "file": "cache/src/dcache.rt",
+   "line": 334,
+   "function": "dcache_write_u32_vi",
+   "annotated": true,
+   "before": "    dcache_write_u8_vi(cache, rdram, vaddr.wrapping_add(1), paddr.wrapping_add(1), ((val >> 16) & 0xFF) as u8);\n",
+   "after": "    dcache_write_u8_vi(cache, rdram, vaddr.wrapping_add(1), paddr.wrapping_add(1), ((val >> 8) & 0xFF) as u8);\n",
+   "why": "A cached SW stores a wrong byte"
+  }
+ ]
+}

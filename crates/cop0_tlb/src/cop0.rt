@@ -181,6 +181,7 @@ impl Cop0 {
         }
         ensures { self.new.status ≡ self.old.status × self.new.epc ≡ self.old.epc }
         ensures { self.new.count_half ≡ self.old.count_half × self.new.compare ≡ self.old.compare }
+        ensures { self.new.config ≡ self.old.config }
     {
         let next = next_random(self.random, self.wired);
         self.random = next;
@@ -235,6 +236,7 @@ impl Cop0 {
         ensures { self.old.count < self.old.compare → (self.old.compare ≤ self.old.count + delta → result ≡ true) }
         ensures { self.old.compare ≤ self.old.count → (result ≡ true → self.old.compare + 4294967296 ≤ self.old.count + delta) }
         ensures { self.old.compare ≤ self.old.count → (self.old.compare + 4294967296 ≤ self.old.count + delta → result ≡ true) }
+        ensures { self.new.config ≡ self.old.config }
     {
         if delta == 0 {
             return false;
@@ -261,6 +263,7 @@ impl Cop0 {
         ensures { self.new.count ≡ (self.old.count + 1) % 4294967296 }
         ensures { self.new.count_half ≡ self.old.count_half }
         ensures { self.new.count ≡ self.old.compare → result ≡ true }
+        ensures { self.new.config ≡ self.old.config }
     {
         self.tick_count_by(1)
     }
@@ -277,6 +280,7 @@ impl Cop0 {
         ensures { self.old.count_half ≡ false → self.new.count_half ≡ true × self.new.count ≡ self.old.count × result ≡ false }
         ensures { self.old.count_half ≡ true → self.new.count_half ≡ false × self.new.count ≡ (self.old.count + 1) % 4294967296 }
         ensures { self.old.count_half ≡ true → self.new.count ≡ self.old.compare → result ≡ true }
+        ensures { self.new.config ≡ self.old.config }
     {
         if self.count_half {
             self.count_half = false;
@@ -356,7 +360,9 @@ impl Cop0 {
     }
 
     /// Effective privilege mode: `EXL == 1` or `ERL == 1` forces Kernel mode (0).
-    pub fn effective_mode(&self) -> u32 {
+    pub fn effective_mode(&self) -> u32
+        ensures { (self.now.status / 8) % 4 ≡ 0 → result ≡ 0 }
+    {
         if (self.status & (STATUS_EXL | STATUS_ERL)) != 0 {
             MODE_KERNEL
         } else {
@@ -382,7 +388,9 @@ impl Cop0 {
     }
 
     /// Returns true iff Reverse Endian (`Status.RE`, bit 25) is active (User mode only).
-    pub fn is_reverse_endian(&self) -> bool {
+    pub fn is_reverse_endian(&self) -> bool
+        ensures { (self.now.status / 8) % 4 ≡ 0 → result ≡ false }
+    {
         self.effective_mode() == MODE_USER && (self.status & 0x0200_0000) != 0
     }
 

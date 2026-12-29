@@ -1,0 +1,51 @@
+-- Reference semantics for the untimed LW and SW slice (docs/spec/toplevel.md).
+-- Written from the MIPS III definition, not from the model's helper functions.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from native.List use get_elem?, get_or, set
+from std.List use List
+from std.Option use some
+from std.Path use ◌≡◌
+
+-- Register fields of an I-type instruction.
+abbrev pub base_field : ℕ → ℕ
+base_field word = (word / 2097152) % 32
+
+abbrev pub rt_field : ℕ → ℕ
+rt_field word = (word / 65536) % 32
+
+-- The architectural value of register r. Register zero reads as zero.
+abbrev pub gpr_is : (gpr : List ℕ) (r value : ℕ) → Type 0
+gpr_is gpr r value = (r ≡ 0 → value ≡ 0) × (0 < r → get_elem? gpr r ≡ some value)
+
+-- Base plus the sign-extended 16-bit offset, modulo 2^64.
+abbrev pub effective : (base word : ℕ) → ℕ
+effective base word =
+    (base + word % 65536 + (word % 65536 / 32768) * 18446744073709486080) % 18446744073709551616
+
+-- Big-endian word at a physical address. Absent memory reads as zero.
+abbrev pub word_at : (memory : List ℕ) (address : ℕ) → ℕ
+word_at memory address =
+    get_or memory address 0 * 16777216 + get_or memory (address + 1) 0 * 65536
+    + get_or memory (address + 2) 0 * 256 + get_or memory (address + 3) 0
+
+abbrev pub store_word : (memory : List ℕ) (address value : ℕ) → List ℕ
+store_word memory address value =
+    set (set (set (set memory address ((value / 16777216) % 256))
+        (address + 1) ((value / 65536) % 256))
+        (address + 2) ((value / 256) % 256))
+        (address + 3) (value % 256)
+
+abbrev pub sign_word : ℕ → ℕ
+sign_word value = value + (value / 2147483648) * 18446744069414584320
+
+-- Canonical KSEG1: direct mapped and uncached.
+abbrev pub kseg1 : ℕ → Type 0
+kseg1 va = (0xFFFFFFFFA0000000 ≤ va) × (va ≤ 0xFFFFFFFFBFFFFFFF)
+
+-- The direct-mapped D-cache has 512 lines of 16 bytes, indexed by virtual address.
+abbrev pub line_index : ℕ → ℕ
+line_index va = ((va % 4294967296) / 16) % 512
+
+-- The direct-mapped I-cache has 512 lines of 32 bytes, indexed by virtual address.
+abbrev pub fetch_index : ℕ → ℕ
+fetch_index va = ((va % 4294967296) / 32) % 512
