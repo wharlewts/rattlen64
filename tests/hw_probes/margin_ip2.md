@@ -83,3 +83,42 @@ any word differs from the immediate model. Invalid transport or missing
 output is a failed audit. Read `scores.total.verdict` for the margin
 hypothesis. The archive test reconstructs all words and checks warm
 model receipts in `docs/validation/hourly-margin.json`.
+
+## First warm capture results
+
+**The gap-20 prediction failed in both splits.** In the [first six
+resets](../../docs/validation/hourly-margin.json), 11 of 288 gap-20
+reads still showed the old level. Five followed acknowledgements and
+six followed assertions. Six failures occurred in primary cycles and
+five in held cycles. Every gap-17 read showed the old level (288/288).
+All 720 context checks and 144 control predictions passed.
+
+| Acquisition order | Image | Old at 17 | Old at 20 after ack | Old at 20 after assert | Immediate model mismatches |
+|---|---|---:|---:|---:|---:|
+| 1 | Normal | 48 | 0 | 2 | 56 |
+| 2 | Silent | 48 | 0 | 0 | 54 |
+| 3 | Normal | 48 | 3 | 1 | 58 |
+| 4 | Silent | 48 | 0 | 1 | 55 |
+| 5 | Normal | 48 | 2 | 2 | 58 |
+| 6 | Silent | 48 | 0 | 0 | 54 |
+
+The immediate model disagreed on 335 of 720 trials, comprising 36 SP
+gap-16 controls, 288 SP gap-17 targets and 11 SP gap-20 targets. Each
+discrepancy affected only early IP2. SP 24 and MI 18/19 all showed the
+new level. The 10 normal and one silent gap-20 failures cannot isolate
+logging effects because every normal reset preceded its silent partner.
+No universal boundary follows from these observations.
+
+The [offline test](test_margin_ip2.py) matches both warm image hashes to
+the default and pipeline receipts, checks the expected kernel bytes and
+reconstructs every ordered output digest. The recorded capture harness
+commit and dirty-diff hash match [the original repeat
+campaign](../../docs/validation/hourly-repeat.json). Those identifiers
+describe the private capture harness. The [public assembly](probes/next_margin_asm.S)
+and its [word checker](check_margin.py) specify the measured code.
+
+| Artifact | SHA-256 |
+|---|---|
+| Normal ROM | `10e5de89186b668c3d2af75b4c2c47a91ead8aa2359ffe3be9779c6d645d8dab` |
+| Silent ROM | `7d696d5ded8d44277891966d6bea166bab34c96180629765591cbc18971e2a85` |
+| Expected linked kernel | `0c90869f234247db85126b2c3834a244df8cfc67fb331c6858a70fd5696e72ce` |

@@ -16,6 +16,12 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Latest hardware results
 
+The [warm margin test](tests/hw_probes/margin_ip2.md#first-warm-capture-results)
+found **11 of 288** Cause.IP2 reads still showing the old SP interrupt
+level after 20 intervening instructions. All 288 reads at gap 17 showed
+the old level. This rules out the proposed gap-20 guarantee for this
+program. Interrupt visibility timing remains UNPINNED.
+
 The [post-cycle SI checks](docs/validation/hourly.md#si-status-differs-between-warm-series)
 found status bit 3 clear in all 30 warm captures. The prior series
 found it set. No instrumented cold boot or transition establishes

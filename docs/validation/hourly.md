@@ -439,3 +439,18 @@ primitive depth decoding, VI field changes and cycle arithmetic,
 and the full-coverage pixel path. These are properties of the
 model. The VI clock constants remain UNPINNED, and none of these
 theorems establishes equivalence to the measured hardware.
+
+## SP gap 20 has exceptions
+
+After visit 2 the [first margin block](hourly-margin.json) found
+[11 exceptions in 288 reads](../../tests/hw_probes/margin_ip2.md#first-warm-capture-results)
+at SP gap 20. Ten came from the normal image. Both directions and
+both scoring splits had exceptions. Gap 17 always showed the old
+level. The immediate model missed 335 of 720 transition words.
+
+Before visits 3 and 4, reserve one more six-reset block after each
+visit's other measurements. Start silent at visit 3 and normal at
+visit 4. Use the same images and splits. Report each block separately,
+including controls and the number of old-level responses by gap,
+direction and logging mode. The original rejection stands regardless
+of these results. Order and time may still affect the comparison.
