@@ -179,3 +179,23 @@ class ArchitectureEvidence(unittest.TestCase):
             self.assertTrue(all(evidence[k] for k in ("controls", "recovered", "bracketed")))
         observations = post_study.read_block(report, report["blocks"]["offsets"])
         self.assertEqual([offsets.score(r)["h1_errors"] for r in observations], [9, 7, 9, 10, 10, 8])
+
+    def test_model_replay(self):
+        with (DATA / "architecture-model.csv").open() as stream:
+            expected = {(r["sha256"], mode): int(r[mode + "_steps"])
+                        for r in csv.DictReader(stream) for mode in ("default", "pipeline")}
+        with (DATA / "architecture-model-replay.csv").open() as stream:
+            replay = list(csv.DictReader(stream))
+        nonces = set()
+        for r in replay:
+            self.assertEqual(expected.pop((r["sha256"], r["mode"])), int(r["old_steps"]))
+            self.assertEqual(r["old_steps"], r["new_with_old"])
+            self.assertEqual(r["new_steps"], r["old_with_new"])
+            self.assertTrue(0 < int(r["new_steps"]) <= 50_000_000)
+            for name in ("old_model_nonce", "new_model_nonce"):
+                self.assertRegex(r[name], "^[a-f0-9]{16}$")
+                self.assertNotIn(r[name], nonces)
+                self.assertNotEqual(int(r[name], 16), 0)
+                nonces.add(r[name])
+        self.assertFalse(expected)
+        self.assertEqual(len(nonces), 592)

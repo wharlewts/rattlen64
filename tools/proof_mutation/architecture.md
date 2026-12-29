@@ -138,3 +138,34 @@ of one and two sample periods. It uses no CPU instructions and no
 hardware timing assumptions. Run `python3 -B tools/proof_mutation/held_witness.py`
 with cargo-rattle to regenerate the deltas. The output is a bounded
 model comparison, separate from the proofs.
+
+## Repeating the model comparison across builds
+
+The workstation and builder used Ubuntu MIPS GCC 12.4.0 and Debian
+MIPS GCC 12.2.0 respectively. The 44 normal image hashes differed.
+The 44 silent hashes matched. Only the normal images enter this
+diagnostic. Run the following from an archive of 7f37854 with
+`tests/hw_probes/run.py` and `tools/proof_mutation/probe_survivors.py`
+from 6f62292. Supply the absolute path to the mutation evidence as
+`$evidence`. The output filename must be new.
+
+```sh
+make -C tests/hw_probes -j6 all
+python3 -B tools/proof_mutation/probe_survivors.py "$evidence/architecture-before.json" "$evidence/architecture-before.jsonl" observed.jsonl --workers 6
+```
+
+The [second run](architecture-published.jsonl) used the exact hashes
+from the [published regression](../../docs/validation/architecture-model.csv).
+Each pass executed 10,472 model jobs including 88 unmodified controls.
+Every failure classification, profile, case and index agreed. Runner
+binaries were rebuilt independently and their hashes differ. Four
+observed values changed, all for vr4300-N4, which inverts the COP1
+enable test. In both timing modes the failed FCR0 controls returned
+0x80002209 versus 0x80002219 at 1084.0 and 0x80002ec9 versus
+0x80002ed9 at 1087.0. The expected value was always 0x0a00.
+
+The [fixed-runner check](architecture-cop1.json) repeated those four
+combinations three times on each image build with the same mutated
+runner. All 24 values followed their respective image. This isolates
+image sensitivity of the incorrect words. It does not identify the
+underlying data source or imply any change to hardware COP1 behavior.

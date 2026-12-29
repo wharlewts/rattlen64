@@ -155,6 +155,20 @@ def build_minimal_elf32(payload_bin: bytes, entry: int = ENTRY_POINT) -> bytes:
     return ehdr + pad + phdr + payload_bin
 
 
+def check_payload_envelope(rom: bytes, size: int, expected_sha256: str) -> None:
+    """Verify the exact flat ELF format used by these local physical probes."""
+    if rom[:4] != N64_Z64_MAGIC or rom[8:12] != ENTRY_POINT.to_bytes(4, "big"):
+        raise ValueError("invalid cartridge byte order or entry")
+    start = STAGE2_ROM_END + ELF_HEADER_TOTAL_SIZE
+    if type(size) is not int or size <= 0 or start + size > min(len(rom), SENTINEL_OFFSET):
+        raise ValueError("invalid physical payload bounds")
+    payload = rom[start:start+size]
+    if sha256_bytes(payload) != expected_sha256:
+        raise ValueError("physical payload digest mismatch")
+    if rom[STAGE2_ROM_END:start+size] != build_minimal_elf32(payload):
+        raise ValueError("unexpected physical ELF header or load segment")
+
+
 def verify_built_rom(
     rom_path: Path,
     payload_bin: bytes,
@@ -191,6 +205,7 @@ def verify_built_rom(
     if rom[payload_off : payload_off + len(payload_bin)] != payload_bin:
         raise ValueError(f"{rom_path.name}: embedded .bin payload mismatch")
 
+    check_payload_envelope(rom, len(payload_bin), sha256_bytes(payload_bin))
     if rom[SENTINEL_OFFSET : SENTINEL_OFFSET + 16] != SENTINEL_BYTES:
         raise ValueError(f"{rom_path.name}: PI DMA sentinel mismatch at 0x{SENTINEL_OFFSET:x}")
 

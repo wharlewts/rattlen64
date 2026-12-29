@@ -85,3 +85,40 @@ class Architecture(unittest.TestCase):
         for changes in data["changes"].values():
             for field, value in changes.items():
                 self.assertNotEqual(EXPECTED[field], value)
+
+    def test_cross_build(self):
+        import csv
+        def load(name):
+            lines = (ROOT / f"architecture-{name}.jsonl").read_text().splitlines()
+            self.assertEqual(len(lines), 119)
+            return {r["id"]: r for r in map(json.loads, lines)}
+
+        first, second = load("probes"), load("published")
+        self.assertEqual(len(first), 119)
+        self.assertEqual(first.keys(), second.keys())
+        changed = []
+        for key in first:
+            a, b = first[key], second[key]
+            self.assertEqual(b["attempts"], 88)
+            for x, y in zip(a["failures"], b["failures"], strict=True):
+                if x != y:
+                    self.assertEqual(key, "vr4300-N4")
+                    self.assertEqual(x | {"actual": x["actual"] + 16}, y)
+                    changed.append((x["group"], x["pipeline"]))
+        self.assertCountEqual(changed, [(g, m) for g in ("next_edge", "next_fp") for m in (True, False)])
+        originals = json.loads((ROOT / "architecture-images.json").read_text())
+        with (ROOT.parents[1] / "docs/validation/architecture-model.csv").open() as stream:
+            published = {r["profile"]: r["sha256"] for r in csv.DictReader(stream)
+                         if r["build"] == "build" and not r["profile"].endswith("-silent")}
+        self.assertEqual(set(originals), set(published))
+        runs = json.loads((ROOT / "architecture-cop1.json").read_text())["runs"]
+        self.assertEqual(len(runs), 24)
+        cases = set()
+        for r in runs:
+            source = originals if r["build"] == "debian" else published
+            self.assertEqual(r["sha256"], source[r["group"]])
+            sample = first if r["build"] == "debian" else second
+            observed = sample["vr4300-N4"]["failures"]
+            self.assertIn({k: r[k] for k in observed[0]}, observed)
+            cases.add((r["round"], r["build"], r["group"], r["pipeline"]))
+        self.assertEqual(len(cases), 24)

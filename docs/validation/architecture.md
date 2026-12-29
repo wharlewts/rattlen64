@@ -214,3 +214,32 @@ panel had 12 repeatable differences per run. Activity bracketed the
 flush write, the latch was visible and recovery checks passed. The
 model executes the list immediately. Its intermediate status cannot
 yet support a claim about hardware progress or flush latency.
+
+## Release replay
+
+At 7deb015 the builder reran the regression, smoke and runner checks
+and independently executed all 296 model jobs with 24 workers. The
+148 image hashes, record counts and observation hashes in the
+[initial model inventory](architecture-model.csv) all matched.
+The [step-count comparison](architecture-model-replay.csv) uses
+4a48595 as old and 7deb015 as new. Each image and mode first ran with
+two independent model nonces. Step counts differed on all 296 jobs,
+by at most 444 steps. Swapping those two inputs and repeating both
+jobs reproduced all 592 counts for the respective nonce and preserved
+every record. These are model-only inputs. Never reuse a nonce for
+physical captures. This comparison explains the observed differences
+in run length without establishing hardware timing.
+
+The capture audit now checks all 96 bytes of the physical ELF envelope,
+including the load segment, in addition to the payload hash. Offline
+validation matched 74 distinct image hashes across 294 accepted warm
+runs. The local files used in both failed phase attempts and the
+separate self-test also passed. The on-disk ELF header at offset
+0x1900 was intact. This does not establish what was visible on the
+cartridge bus when the error screen appeared.
+
+The [proof diagnostics](../../tools/proof_mutation/architecture.md)
+include the four strengthened guarantees, a disjoint set of operator
+edits and the results of running proof survivors through both model
+modes. The hardware queue remains stopped pending power and fresh
+qualification. Five of seven scheduled hourly blocks lack valid data.

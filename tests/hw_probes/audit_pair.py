@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import struct
 
-from physical import CHECKS, STAGE1, STAGE2, check_capture
+from physical import CHECKS, STAGE1, STAGE2, boot, check_capture
 
 
 def require(ok, message):
@@ -26,7 +26,7 @@ def validate_rom(rom, info, group):
     require(len(rom) == 0x101000 and digest(rom) == info["rom_sha256"], "image changed")
     require(digest(rom[64:4096]) == STAGE1 and digest(rom[4096:0x1900]) == STAGE2,
             "unexpected boot loader")
-    require(rom[0x1900:0x1904] == b"\x7fELF", "missing ELF")
+    boot.check_payload_envelope(rom, info["payload_size"], info["payload_sha256"])
     addr = info["address"]
     words = CHECKS[group].KERNEL
     if group in ("next_pi", "next_burst", "next_irq"):

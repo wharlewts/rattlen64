@@ -28,6 +28,12 @@ video, sharing a presumed memory bank added 3,191–3,268 Count ticks over
 2,048 iterations. Pipeline mode predicted differences of at most 60
 ticks in either direction. These are warm 8 MiB measurements.
 
+The study recorded **294 valid warm captures**. Two hourly blocks
+completed before a boot failure stopped the console queue. Five blocks
+remain unmeasured. The [release replay](docs/validation/architecture.md#release-replay)
+matched all 296 model jobs and reproduced the step counts when the
+same model inputs were used.
+
 [Replay the evidence](docs/validation/architecture.md#scope-and-replay)
 or read the [architecture references](docs/validation/architecture-sources.md).
 
@@ -125,8 +131,9 @@ and sequences of steps remain open. The earlier contract update extended
 The [December 29 mutation study](tools/proof_mutation/architecture.md)
 replayed 206 edits on both console revisions. Stronger contracts caught
 four additional changes affecting MI mode, audio IRQ, SI completion and
-PI write gating. Each changed a concrete model observation. The 114
-remaining survivors need separate investigation. Two edits did not
+PI write gating. Each changed a concrete model observation. On [64 other edits](tools/proof_mutation/architecture.md#held-out-operators-in-the-changed-functions)
+in the targeted functions, rejections rose from 29 to 51. The 114
+survivors of the original sample need separate investigation. Two edits did not
 compile.
 
 The earlier [fixed mutation sample](tools/proof_mutation/release.md) rose from
