@@ -76,37 +76,26 @@ pub fn icache_fetch_u32_vi(cache: &mut Cache, rdram: &[u8], vaddr: u64, paddr: u
     ensures { ((vaddr % 4294967296) / 32) % 512 ≥ length cache.old.icache → result ≡ 0 }
     ensures {
         let idx = ((vaddr % 4294967296) / 32) % 512 in let aligned = bit_and paddr 0xFFFF_FFFC in
-        let off = bit_and (aligned % 32) 28 in
         idx < length cache.old.icache →
         (line : _) → get_elem? cache.old.icache idx ≡ Some line →
         line.valid ≡ true → line.tag ≡ aligned / 4096 →
-        result ≡ bit_or (bit_or (bit_or
-            (get_or line.data off 0 * 16777216)
-            (get_or line.data (off + 1) 0 * 65536))
-            (get_or line.data (off + 2) 0 * 256))
-            (get_or line.data (off + 3) 0)
+        result ≡ specs.fetch_bits line.data paddr
     }
     ensures {
         let idx = ((vaddr % 4294967296) / 32) % 512 in let off = paddr % 32 in
         paddr % 4 ≡ 0 → idx < length cache.old.icache →
         (line : _) → get_elem? cache.old.icache idx ≡ Some line →
         line.valid ≡ true → line.tag ≡ paddr / 4096 →
-        cache.new ≡ cache.old ×
-        result ≡ get_or line.data off 0 * 16777216 + get_or line.data (off + 1) 0 * 65536
-            + get_or line.data (off + 2) 0 * 256 + get_or line.data (off + 3) 0
+        cache.new ≡ cache.old × specs.fetch_word line.data off result
     }
-    ensures {
-        (i : ℕ) → ¬ (i ≡ ((vaddr % 4294967296) / 32) % 512) →
-        get_elem? cache.new.icache i ≡ get_elem? cache.old.icache i
-    }
+    ensures { specs.fetch_frame vaddr cache.old.icache cache.new.icache }
     ensures {
         let idx = ((vaddr % 4294967296) / 32) % 512 in
         paddr % 4 ≡ 0 → idx < length cache.old.icache →
         (before : _) → get_elem? cache.old.icache idx ≡ Some before →
         ¬ (before.valid ≡ true × before.tag ≡ paddr / 4096) →
         cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
-        result ≡ get_or rdram.now paddr 0 * 16777216 + get_or rdram.now (paddr + 1) 0 * 65536
-            + get_or rdram.now (paddr + 2) 0 * 256 + get_or rdram.now (paddr + 3) 0
+        specs.fetch_word rdram.now paddr result
     }
     ensures {
         let idx = ((vaddr % 4294967296) / 32) % 512 in

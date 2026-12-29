@@ -1,0 +1,114 @@
+{
+  "tree": "dd982826f19d848f41d341b8ffea17b17cdccc5d5a0cd2a14757453bf47e6889",
+  "witness_sha256": "17af56cd24044ed90f96200f46306df8b2b3df0d6a8c324a0e9fa5b2e2cea500",
+  "cases": [
+    {
+      "case": "baseline",
+      "output": [
+        "clean_sw 0 pre true payload true refill true regs true pc true tag true mask true others true memory true counters true",
+        "clean_sw 4 pre true payload true refill true regs true pc true tag true mask true others true memory true counters true",
+        "clean_sw 8 pre true payload true refill true regs true pc true tag true mask true others true memory true counters true",
+        "clean_sw 12 pre true payload true refill true regs true pc true tag true mask true others true memory true counters true"
+      ]
+    },
+    {
+      "case": "high-half",
+      "output": [
+        "clean_sw 0 pre true payload false refill true regs true pc true tag true mask true others true memory true counters true",
+        "clean_sw 4 pre true payload false refill true regs true pc true tag true mask true others true memory true counters true",
+        "clean_sw 8 pre true payload false refill true regs true pc true tag true mask true others true memory true counters true",
+        "clean_sw 12 pre true payload false refill true regs true pc true tag true mask true others true memory true counters true"
+      ]
+    },
+    {
+      "case": "next-word",
+      "output": [
+        "clean_sw 0 pre true payload false refill false regs true pc true tag true mask false others true memory true counters true",
+        "clean_sw 4 pre true payload false refill false regs true pc true tag true mask false others true memory true counters true",
+        "clean_sw 8 pre true payload false refill false regs true pc true tag true mask false others true memory true counters true",
+        "clean_sw 12 pre true payload false refill false regs true pc true tag true mask false others true memory true counters true"
+      ]
+    },
+    {
+      "case": "clobber-rt",
+      "output": [
+        "clean_sw 0 pre true payload true refill true regs false pc true tag true mask true others true memory true counters true",
+        "clean_sw 4 pre true payload true refill true regs false pc true tag true mask true others true memory true counters true",
+        "clean_sw 8 pre true payload true refill true regs false pc true tag true mask true others true memory true counters true",
+        "clean_sw 12 pre true payload true refill true regs false pc true tag true mask true others true memory true counters true"
+      ]
+    },
+    {
+      "case": "drop-dirty",
+      "output": [
+        "clean_sw 0 pre true payload true refill true regs true pc true tag false mask true others true memory true counters true",
+        "clean_sw 4 pre true payload true refill true regs true pc true tag false mask true others true memory true counters true",
+        "clean_sw 8 pre true payload true refill true regs true pc true tag false mask true others true memory true counters true",
+        "clean_sw 12 pre true payload true refill true regs true pc true tag false mask true others true memory true counters true"
+      ]
+    },
+    {
+      "case": "drop-mask",
+      "output": [
+        "clean_sw 0 pre true payload true refill true regs true pc true tag true mask false others true memory true counters true",
+        "clean_sw 4 pre true payload true refill true regs true pc true tag true mask false others true memory true counters true",
+        "clean_sw 8 pre true payload true refill true regs true pc true tag true mask false others true memory true counters true",
+        "clean_sw 12 pre true payload true refill true regs true pc true tag true mask false others true memory true counters true"
+      ]
+    },
+    {
+      "case": "stale-refill",
+      "output": [
+        "clean_sw 0 pre true payload true refill false regs true pc true tag true mask true others true memory true counters true",
+        "clean_sw 4 pre true payload true refill false regs true pc true tag true mask true others true memory true counters true",
+        "clean_sw 8 pre true payload true refill false regs true pc true tag true mask true others true memory true counters true",
+        "clean_sw 12 pre true payload true refill false regs true pc true tag true mask true others true memory true counters true"
+      ]
+    },
+    {
+      "case": "skip-pc",
+      "output": [
+        "clean_sw 0 pre true payload true refill true regs true pc false tag true mask true others true memory true counters true",
+        "clean_sw 4 pre true payload true refill true regs true pc false tag true mask true others true memory true counters true",
+        "clean_sw 8 pre true payload true refill true regs true pc false tag true mask true others true memory true counters true",
+        "clean_sw 12 pre true payload true refill true regs true pc false tag true mask true others true memory true counters true"
+      ]
+    },
+    {
+      "case": "neighbor",
+      "output": [
+        "clean_sw 0 pre true payload true refill true regs true pc true tag true mask true others false memory true counters true",
+        "clean_sw 4 pre true payload true refill true regs true pc true tag true mask true others false memory true counters true",
+        "clean_sw 8 pre true payload true refill true regs true pc true tag true mask true others false memory true counters true",
+        "clean_sw 12 pre true payload true refill true regs true pc true tag true mask true others false memory true counters true"
+      ]
+    },
+    {
+      "case": "instruction",
+      "output": [
+        "clean_sw 0 pre true payload true refill true regs true pc true tag true mask true others false memory true counters true",
+        "clean_sw 4 pre true payload true refill true regs true pc true tag true mask true others false memory true counters true",
+        "clean_sw 8 pre true payload true refill true regs true pc true tag true mask true others false memory true counters true",
+        "clean_sw 12 pre true payload true refill true regs true pc true tag true mask true others false memory true counters true"
+      ]
+    },
+    {
+      "case": "ram",
+      "output": [
+        "clean_sw 0 pre true payload true refill true regs true pc true tag true mask true others true memory false counters true",
+        "clean_sw 4 pre true payload true refill true regs true pc true tag true mask true others true memory false counters true",
+        "clean_sw 8 pre true payload true refill true regs true pc true tag true mask true others true memory false counters true",
+        "clean_sw 12 pre true payload true refill true regs true pc true tag true mask true others true memory false counters true"
+      ]
+    },
+    {
+      "case": "double-fill",
+      "output": [
+        "clean_sw 0 pre true payload true refill true regs true pc true tag true mask true others true memory true counters false",
+        "clean_sw 4 pre true payload true refill true regs true pc true tag true mask true others true memory true counters false",
+        "clean_sw 8 pre true payload true refill true regs true pc true tag true mask true others true memory true counters false",
+        "clean_sw 12 pre true payload true refill true regs true pc true tag true mask true others true memory true counters false"
+      ]
+    }
+  ]
+}

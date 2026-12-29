@@ -1,7 +1,7 @@
 -- The MI Repeat window wraps inside one 2 KiB block. The consumed prefix
 -- contains at most 128 bytes, so every write has a distinct destination.
 -- https://n64brew.dev/wiki/MIPS_Interface
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and, bit_or
 from native.List use get_elem?, get_or, length
 from std.List use List
 from std.Bool use Bool, true
@@ -55,3 +55,26 @@ refill paddr off count ram bytes =
     let base = paddr / 16 * 16 in
     ((j : ℕ) → j < off → get_elem? bytes j ≡ some (get_or ram (base + j) 0)) ×
     ((j : ℕ) → off + count ≤ j → j < 16 → get_elem? bytes j ≡ some (get_or ram (base + j) 0))
+
+-- Fetch may only change the virtually selected I-cache line.
+abbrev pub fetch_frame {𝓁} : {A : Type 𝓁} → (vaddr : ℕ) (old new : List A) → Type 𝓁
+fetch_frame vaddr old new =
+    (i : ℕ) → ¬ (i ≡ ((vaddr % 4294967296) / 32) % 512) →
+    get_elem? new i ≡ get_elem? old i
+
+-- The first hit clause accepts unaligned addresses and masks off the low bits.
+abbrev pub fetch_bits : (bytes : List ℕ) (paddr : ℕ) → ℕ
+fetch_bits bytes paddr =
+    let aligned = bit_and paddr 0xFFFF_FFFC in
+    let off = bit_and (aligned % 32) 28 in
+    bit_or (bit_or (bit_or
+        (get_or bytes off 0 * 16777216)
+        (get_or bytes (off + 1) 0 * 65536))
+        (get_or bytes (off + 2) 0 * 256))
+        (get_or bytes (off + 3) 0)
+
+-- Aligned hits and misses use the same big-endian word relation.
+abbrev pub fetch_word : (bytes : List ℕ) (off result : ℕ) → Type 0
+fetch_word bytes off result =
+    result ≡ get_or bytes off 0 * 16777216 + get_or bytes (off + 1) 0 * 65536
+        + get_or bytes (off + 2) 0 * 256 + get_or bytes (off + 3) 0

@@ -54,19 +54,11 @@
     "rattlen64_cache": {
       "called": 8,
       "called_covered": 8,
-      "covered": 34,
+      "covered": 42,
       "gaps": [
         "byte_provenance",
         "cache_op",
         "cache_op_vi",
-        "dcache_read_u16",
-        "dcache_read_u32",
-        "dcache_read_u64",
-        "dcache_read_u8",
-        "dcache_write_u16",
-        "dcache_write_u32",
-        "dcache_write_u64",
-        "dcache_write_u8",
         "empty",
         "icache_fetch_u32",
         "icache_fill_line",
@@ -82,14 +74,12 @@
     "rattlen64_cop0_tlb": {
       "called": 1,
       "called_covered": 1,
-      "covered": 26,
+      "covered": 28,
       "gaps": [
-        "effective_mode",
         "empty",
         "entry_matches",
         "fault_vaddr",
         "is_64bit_mode",
-        "is_reverse_endian",
         "normalize_page_mask",
         "read_reg",
         "tlb_lookup",
@@ -210,9 +200,9 @@
   "totals": {
     "called": 28,
     "called_covered": 28,
-    "covered": 265,
+    "covered": 275,
     "public": 389
   },
-  "tree": "9fcaac68ff6568dd82d55e98c3ef339b41810800b26960c0f75fbe2aa208d496",
+  "tree": "dd982826f19d848f41d341b8ffea17b17cdccc5d5a0cd2a14757453bf47e6889",
   "version": "maraca 0.1.17"
 }

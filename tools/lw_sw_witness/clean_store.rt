@@ -1,0 +1,107 @@
+//! One untimed SW per aligned offset, KSEG1 fetch and KSEG0 clean replacement.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{PowerOn, N64};
+
+const PC: u64 = 0xFFFF_FFFF_A000_1000;
+const SLOT: usize = 511;
+const FILL: [u8; 16] = [
+    0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
+    0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC, 0xFE,
+];
+
+fn initial(off: usize) -> N64 {
+    let mut m = N64::power_on(vec![0u8; 4096], PowerOn::ntsc_4mb(0x8000_1000));
+    m.cpu.pc = PC;
+    m.cpu.next_pc = PC.wrapping_add(4);
+    m.cpu.gpr[8] = 0x1122_3344_5566_7788;
+    m.cpu.gpr[9] = 0xFFFF_FFFF_8000_1FF4u64.wrapping_add(off as u64);
+    m.cop0.status = 0x3400_0000;
+    m.cop0.config = 3;
+    // sw $8, -4($9). An erroneous I-cache access would see a NOP.
+    m.bus.rdram[0x1000] = 0xAD;
+    m.bus.rdram[0x1001] = 0x28;
+    m.bus.rdram[0x1002] = 0xFF;
+    m.bus.rdram[0x1003] = 0xFC;
+    m.cache.icache[0x80].valid = true;
+    m.cache.icache[0x80].tag = 1;
+    for j in 0usize..16 {
+        m.bus.rdram[0x1FF0 + j] = FILL[j];
+    }
+    m.cache.dcache[SLOT].valid = true;
+    m.cache.dcache[SLOT].dirty = false;
+    m.cache.dcache[SLOT].tag = 0;
+    m.cache.dcache[SLOT].data = [0x31; 16];
+    m.cache.dcache[510].valid = true;
+    m.cache.dcache[510].dirty = true;
+    m.cache.dcache[510].tag = 1;
+    m.cache.dcache[510].written_mask = 1;
+    m.cache.dcache[510].data[0] = 0xDE;
+    m.cache.fill_count = 0xFFFF_FFFF_FFFF_FFFF;
+    m.cache.wb_count = 3;
+    m.cache.inval_count = 2;
+    m.cache.last_wb_valid = true;
+    m.cache.last_wb_addr = 0x560;
+    m
+}
+
+fn ready(m: &N64, off: usize) -> bool {
+    if m.bus.rdram.len() < 0x2000 || m.cache.dcache.len() != 512 || m.cache.icache.len() != 512 {
+        return false;
+    }
+    for j in 0usize..16 {
+        if m.bus.rdram[0x1FF0 + j] != FILL[j] { return false; }
+    }
+    let victim = m.cache.dcache[SLOT];
+    !m.power_on.pipeline_timing && m.rsp.halted && m.cop0.status == 0x3400_0000
+        && m.cop0.config == 3 && (m.bus.mi.mode & 128) == 0 && !m.cpu.in_delay_slot
+        && m.cpu.pc == PC && m.cpu.next_pc == PC.wrapping_add(4)
+        && off <= 12 && off % 4 == 0 && m.cpu.gpr[9].wrapping_sub(4) == 0xFFFF_FFFF_8000_1FF0u64.wrapping_add(off as u64)
+        && m.cpu.gpr[8] == 0x1122_3344_5566_7788
+        && m.bus.rdram[0x1000] == 0xAD && m.bus.rdram[0x1001] == 0x28
+        && m.bus.rdram[0x1002] == 0xFF && m.bus.rdram[0x1003] == 0xFC
+        && m.cache.icache[0x80].valid && m.cache.icache[0x80].tag == 1 && m.cache.icache[0x80].data == [0; 32]
+        && m.cache.fill_count == 0xFFFF_FFFF_FFFF_FFFF && m.cache.wb_count == 3 && m.cache.inval_count == 2
+        && m.cache.last_wb_valid && m.cache.last_wb_addr == 0x560
+        && victim.valid && !victim.dirty && victim.tag == 0 && victim.data == [0x31; 16]
+}
+
+#[unconfined]
+fn main() {
+    let masks = [0x000Fu16, 0x00F0, 0x0F00, 0xF000];
+    let value = [0x55u8, 0x66, 0x77, 0x88];
+    for k in 0usize..4 {
+        let off = k * 4;
+        let mut m = initial(off);
+        let pre = ready(&m, off);
+        let ram = m.bus.rdram.clone();
+        let icache = m.cache.icache.clone();
+        let mut dcache = m.cache.dcache.clone();
+        let gpr = m.cpu.gpr;
+        let mode = m.bus.mi.mode;
+        m.step();
+        let line = m.cache.dcache[SLOT];
+        let regs = m.cpu.gpr == gpr;
+        let pc = m.cpu.pc == 0xFFFF_FFFF_A000_1004 && m.cpu.next_pc == 0xFFFF_FFFF_A000_1008
+            && !m.cpu.in_delay_slot && m.cpu.exc_raised == 0;
+        let tag = line.valid && line.dirty && line.tag == 1;
+        let mask = line.written_mask == masks[k];
+        let mut payload = true;
+        let mut refill = true;
+        for j in 0usize..16 {
+            if j >= off && j < off + 4 {
+                payload = payload && line.data[j] == value[j - off];
+            } else {
+                refill = refill && line.data[j] == FILL[j];
+            }
+        }
+        dcache[SLOT] = line;
+        let others = m.cache.dcache == dcache && m.cache.icache == icache;
+        let memory = m.bus.rdram == ram && m.bus.mi.mode == mode;
+        let counters = m.cache.fill_count == 0 && m.cache.wb_count == 3 && m.cache.inval_count == 2
+            && m.cache.last_wb_valid && m.cache.last_wb_addr == 0x560;
+        println!("clean_sw {} pre {} payload {} refill {} regs {} pc {} tag {} mask {} others {} memory {} counters {}",
+            off, pre, payload, refill, regs, pc, tag, mask, others, memory, counters);
+    }
+}

@@ -6,7 +6,7 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**Both proof kernels passed. The full audit failed.** Six functions exceed the 60-line limit, including their contracts. All 12 console crates proved and all 25 standard mutations were rejected. See the [combined audit](docs/validation/combined-review.json), [next 90 minutes](goals.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked the result and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [work plan](goals.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
@@ -16,17 +16,19 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Console update
 
-**December 29, 2026 UTC** · [LW and SW through one untimed step](docs/spec/toplevel.md) now cover 12 combinations of instruction fetch and data access. Fetch can be uncached, an I-cache hit or an I-cache fill. Data can be uncached or a D-cache hit. The proof assumes kernel mode, a halted RSP and no interrupt. D-cache misses through the full step and timed execution remain open.
+**December 29, 2026 UTC** · [LW and SW through one untimed step](docs/spec/toplevel.md) now cover 14 cases. Four data operations (LW or SW on uncached data or a D-cache hit) each allow three fetch paths. Two more cases cover a clean D-cache miss with uncached instruction fetch. All assume kernel mode, a halted RSP and no interrupt. Dirty victims, invalid lines and timed execution remain open at the step level.
 
-The [D-cache proofs](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) cover single-line hits and misses, dirty eviction, writeback and resident reads spanning lines. Cross-line writes and misses have bounded tests. The [seeded mutation study](tools/proof_mutation/README.md) rejected 46 of 107 sampled changes on its recorded revision, including only 1 of 10 in the N64 crate. That sample is separate from the 25 standard controls.
+The [D-cache proofs](tools/verify_cleanroom/README.md#vipt-d-cache-hit-fill-and-writeback-controls) cover single-line hits and misses, dirty eviction, writeback and resident reads spanning lines. Cross-line writes and misses have bounded tests. [Behavioral witnesses](tools/proof_mutation/n64-replay.md) showed a wrong result for each of ten sampled N64 mutations. New Joybus and Random contracts improved rejection from one to three on the recorded candidate.
+
+**Hardware findings.** [Moving the Count sample](docs/count-phase.md) one instruction earlier removed the first-visit Count difference in the tested layouts. [D-cache trials](docs/critical-word.md) exposed a measurement problem. The [phase follow-up](docs/critical-phase.md) balanced the hot loop, but one conflict run failed a frozen control. The offset effect remains unresolved. See the [R4300i data sheet review](docs/r4300i-review.md) for the relevant CPU behavior and missing RCP evidence.
 
 | What the audit counts | Earlier | Current | Still uncovered |
 |---|---:|---:|---:|
-| [Functions with explicit postconditions](docs/validation/combined-functions.csv) | 312 / 787 (39.6%) | 421 / 791 (53.2%) | 370 |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 421 / 791 (53.2%) | 370 |
 | Public dependency names under `strict` | 241 / 389 (62.0%) | 275 / 389 (70.7%) | 114 |
 | Called dependency names under `used_functional` | 17 / 28 (60.7%) | 28 / 28 (100%) | 0 |
 
-The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28–29 contract patches, using [Maraca 0.1.17](docs/validation/combined-review.json) with explicit sibling dependency paths. The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
+The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28–29 contract patches, using [Maraca 0.1.17](docs/validation/dependency-coverage.json) with explicit sibling dependency paths. The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
 
 <details>
 <summary>Where the 114 remaining strict coverage gaps are</summary>
@@ -46,7 +48,7 @@ The first row compares all 12 console crates with Window 63. The other two compa
 
 </details>
 
-The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,911 modules**, including 2,704 console modules. The [audit inventory](docs/validation/combined-review.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. New contracts cover cache operations, misaligned instruction fetches, FPR transfers and PI DMA. Each independent AnTT kernel checked **8,912 modules**, including 2,705 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 
@@ -128,11 +130,11 @@ The [console loader](docs/console-loader-design.md) completed 1,000 consecutive 
 
 ## How close are we to a 1:1 proof?
 
-The [model audit](docs/validation/combined-review.json) checks whether the code satisfies the contracts we wrote. A hardware proof also needs an independent description of the console, evidence that the description matches silicon, and a proof that the model follows it.
+The [model audit](docs/validation/console-audit.json) checks whether the code satisfies the contracts we wrote. A hardware proof also needs an independent description of the console, evidence that the description matches silicon, and a proof that the model follows it.
 
 | Milestone | Status | What remains |
 |---|---|---|
-| M1 · Verify the model against its contracts | Six functions exceed the line limit | Cover the remaining 114 dependency names and pass strict verification across the workspace. |
+| M1 · Verify the model against its contracts | Passed for the recorded source | Cover the remaining 114 dependency names and pass strict verification across the workspace. |
 | M2 · Specify hardware behavior independently | In progress | Specify inputs, reset states, undefined values and timing rules for each subsystem. |
 | M3 · Check the specification on physical consoles | In progress | Resolve timer, COP2 and rendering differences. Check held-out predictions separately on warm resets and cold boots. |
 | M4 · Prove each subsystem matches its specification | Open | Show that each transition preserves the relationship between model and reference states. |
@@ -197,7 +199,7 @@ make recheck
 make audit
 ```
 
-The [last passing dashboard](docs/validation/console-audit.json) belongs to `3204a08`. The dashboard check below is expected to fail on the combined source until the six size violations are resolved and the audit is refreshed.
+The dashboard check verifies the recorded source digest, inventory and audit policy. Running the proof commands requires the Rattle toolchain.
 
 Run the native boundary regression and replay the console proofs in a fresh directory.
 

@@ -1,0 +1,157 @@
+{
+  "crates_sha256": "318f58efc28e251460a382b2dd33e4be0aaf1a88eb94233ead266d2935c69fcb",
+  "proofs": {
+    "base-history": {
+      "errors": [],
+      "goals": [],
+      "rc": 0,
+      "verdict": "survived"
+    },
+    "base-n64": {
+      "errors": [],
+      "goals": [],
+      "rc": 0,
+      "verdict": "survived"
+    },
+    "n64-E1": {
+      "errors": [],
+      "goals": [],
+      "rc": 0,
+      "verdict": "survived"
+    },
+    "n64-E2": {
+      "errors": [],
+      "goals": [],
+      "rc": 0,
+      "verdict": "survived"
+    },
+    "n64-E3": {
+      "errors": [
+        "error: `impl-N64-power_on` has goals that its tactic doesn't prove",
+        "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
+      ],
+      "goals": [
+        "impl-N64-power_on-returns-clause-unnamed-3",
+        "impl-N64-power_on-returns-clause-unnamed-3-goal"
+      ],
+      "rc": 101,
+      "verdict": "killed"
+    },
+    "n64-E4": {
+      "errors": [
+        "error: `impl-N64-check_pad_trace` has goals that its tactic doesn't prove",
+        "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
+      ],
+      "goals": [
+        "check_bound-else-ch-lt4-allowed",
+        "impl-N64-check_pad_trace-check_bound-else-ch-lt4-allowed"
+      ],
+      "rc": 101,
+      "verdict": "killed"
+    },
+    "n64-E5": {
+      "errors": [
+        "error: `tick_timers` has goals that its tactic doesn't prove",
+        "error: the theorem of `rattlen64_n64` failed, so nothing is proved"
+      ],
+      "goals": [
+        "tick_timers-returns-clause-unnamed-13",
+        "tick_timers-returns-clause-unnamed-13-goal"
+      ],
+      "rc": 101,
+      "verdict": "killed"
+    },
+    "n64-N1": {
+      "errors": [],
+      "goals": [],
+      "rc": 0,
+      "verdict": "survived"
+    },
+    "n64-N2": {
+      "errors": [],
+      "goals": [],
+      "rc": 0,
+      "verdict": "survived"
+    },
+    "n64-N3": {
+      "errors": [],
+      "goals": [],
+      "rc": 0,
+      "verdict": "survived"
+    },
+    "n64-N4": {
+      "errors": [],
+      "goals": [],
+      "rc": 0,
+      "verdict": "survived"
+    },
+    "n64-N5": {
+      "errors": [],
+      "goals": [],
+      "rc": 0,
+      "verdict": "survived"
+    }
+  },
+  "witnesses": {
+    "n64-E1": {
+      "function": "step",
+      "line": 559,
+      "mutated": 0,
+      "original": 7
+    },
+    "n64-E2": {
+      "function": "sync_after_sp_dma",
+      "line": 124,
+      "mutated": 0,
+      "original": 42
+    },
+    "n64-E3": {
+      "function": "power_on",
+      "line": 510,
+      "mutated": 1,
+      "original": 0
+    },
+    "n64-E4": {
+      "function": "check_pad_trace",
+      "line": 610,
+      "mutated": 0,
+      "original": 1
+    },
+    "n64-E5": {
+      "function": "tick_timers",
+      "line": 249,
+      "mutated": 31,
+      "original": 30
+    },
+    "n64-N1": {
+      "function": "cached",
+      "line": 99,
+      "mutated": 41,
+      "original": 1
+    },
+    "n64-N2": {
+      "function": "vi_read_u16",
+      "line": 368,
+      "mutated": 0,
+      "original": 4660
+    },
+    "n64-N3": {
+      "function": "float_cycles",
+      "line": 74,
+      "mutated": 2,
+      "original": 5
+    },
+    "n64-N4": {
+      "function": "load_ipl3_image",
+      "line": 196,
+      "mutated": 99,
+      "original": 0
+    },
+    "n64-N5": {
+      "function": "issue",
+      "line": 37,
+      "mutated": 1,
+      "original": 2
+    }
+  }
+}

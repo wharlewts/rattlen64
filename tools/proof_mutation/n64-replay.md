@@ -68,3 +68,30 @@ E4 was rejected at the channel bounds goal in `check_pad_trace`.
 The other nine mutations survived, with zero invalid or unresolved
 verdicts. That leaves nine observed behaviors outside this test of proof
 sensitivity. All ten edits are distinguishable from the original.
+
+## Contract replay
+
+On the [combined candidate](n64-6aac9ea5.json) the proof rejected **3 of 10**
+mutations, up from 1 of 10. Both unmodified roots passed. Every
+behavioral observation, including every mutated value, matched the
+original replay. There were no invalid, timed out or unresolved verdicts.
+
+* E3 now violates the `power_on` requirement that Joybus starts disarmed.
+* E5 now violates the [untimed Random contracts](../../crates/n64/specs/Lib.antt).
+  For Wired ≤ 31, the timer compares the low five bits of Random to
+  Wired. It resets Random to 31 at or below Wired and otherwise
+  decrements that five-bit value. The witness exercises the decrement.
+* E4 still fails the channel bounds obligation. The concrete channel-zero
+  trace separately demonstrates a wrong return value.
+
+Seven mutations still pass. E1 changes timed instruction selection,
+E2 changes live RSP DMA visibility, N2 changes an uncached halfword load
+and N4 changes the boot copy limit. N1, N3 and N5 affect the UNPINNED
+cycle observations above. No surviving edit was excluded as equivalent.
+
+The cleanroom `replay_core.tree_digest` for this candidate is
+`6aac9ea5961eb3ff7d203c6f3a80fc41f5a69efe4d9410cba7131b817a8c8295`.
+It hashes file contents separately before combining them. The linked
+JSON uses `mutate.digest`, which incorporates the full file contents
+directly. This comparison measures proof sensitivity to a fixed sample.
+The checks here do not independently replay the proof kernels.

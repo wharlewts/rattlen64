@@ -1,11 +1,9 @@
 # One untimed LW with a clean D-cache miss
 
-[Recorded results](clean-miss-results.json) use the console crates from
-`496aab16084bb79507479df8fe65d342828ed747`. The source digest matches
-the [combined review](../../docs/validation/combined-review.json).
+[Recorded results](clean-miss-results.json) identify the exact console tree and fixture by digest.
 The baseline passed. Eleven separate implementation faults produced the
 expected mismatches, with zero unresolved checks. This is an executable
-witness for a proposed additional case. The twelve existing step theorems
+witness for the clean replacement case. The twelve original step theorems
 and their sixteen witness states remain separate.
 
 ## State and checks

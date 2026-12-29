@@ -264,6 +264,7 @@ impl Cop0 {
         ensures { self.new.count_half ≡ self.old.count_half }
         ensures { self.new.count ≡ self.old.compare → result ≡ true }
         ensures { self.new.config ≡ self.old.config }
+        ensures { self.new.random ≡ self.old.random × self.new.wired ≡ self.old.wired }
     {
         self.tick_count_by(1)
     }
@@ -281,6 +282,7 @@ impl Cop0 {
         ensures { self.old.count_half ≡ true → self.new.count_half ≡ false × self.new.count ≡ (self.old.count + 1) % 4294967296 }
         ensures { self.old.count_half ≡ true → self.new.count ≡ self.old.compare → result ≡ true }
         ensures { self.new.config ≡ self.old.config }
+        ensures { self.new.random ≡ self.old.random × self.new.wired ≡ self.old.wired }
     {
         if self.count_half {
             self.count_half = false;

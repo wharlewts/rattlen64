@@ -54,31 +54,31 @@ def check(result, expected):
     return result.stdout.strip()
 
 
-def run(snapshot, name):
-    with tempfile.TemporaryDirectory(prefix='clean-lw-') as work:
+def run(snapshot, name, entry, faults, validator):
+    with tempfile.TemporaryDirectory(prefix='clean-miss-') as work:
         root = Path(work)
         shutil.copytree(snapshot, root / 'crates')
         tool = root / 'tools/lw_sw_witness'
         (tool / 'src').mkdir(parents=True)
         shutil.copy(HERE / 'Rattle.json', tool)
         shutil.copytree(HERE / 'proofs', tool / 'proofs')
-        shutil.copy(HERE / 'clean_miss.rt', tool / 'src/main.rt')
+        shutil.copy(HERE / entry, tool / 'src/main.rt')
         expected = []
-        if name in FAULTS:
-            file, old, new, expected = FAULTS[name]
+        if name in faults:
+            file, old, new, expected = faults[name]
             path = root / 'crates' / file
             path.write_text(mutate(path.read_text(), old, new))
         result = subprocess.run(['cargo-rattle', 'run'], cwd=tool, text=True, capture_output=True, timeout=300)
-        return {'case': name, 'output': check(result, expected)}
+        return {'case': name, 'output': validator(result, expected)}
 
 
-def campaign():
-    with tempfile.TemporaryDirectory(prefix='clean-lw-source-') as work:
+def campaign(entry='clean_miss.rt', faults=FAULTS, validator=check):
+    with tempfile.TemporaryDirectory(prefix='clean-miss-source-') as work:
         snapshot = Path(work) / 'crates'
         shutil.copytree(ROOT / 'crates', snapshot, ignore=shutil.ignore_patterns('target'))
-        cases = [run(snapshot, name) for name in ['baseline', *FAULTS]]
+        cases = [run(snapshot, name, entry, faults, validator) for name in ['baseline', *faults]]
         return {'tree': tree_digest(snapshot),
-                'witness_sha256': hashlib.sha256((HERE / 'clean_miss.rt').read_bytes()).hexdigest(),
+                'witness_sha256': hashlib.sha256((HERE / entry).read_bytes()).hexdigest(),
                 'cases': cases}
 
 

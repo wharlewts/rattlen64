@@ -86,6 +86,12 @@ def gen(args):
     print(len(rows), 'mutants')
 
 
+def diagnostic_lines(text):
+    """Keep the terminal verdict even when many clauses fail before it."""
+    lines = [x[:400] for x in text.splitlines() if x.startswith('error')]
+    return lines if len(lines) <= 12 else lines[:11] + lines[-1:]
+
+
 def prove(crates, crate, work, timeout):
     env = dict(os.environ, ANTT_CACHE_DIR=str(work / ('cache-' + crate)))
     env.pop('CARGO_TARGET_DIR', None)
@@ -97,7 +103,7 @@ def prove(crates, crate, work, timeout):
         return dict(rc=None, seconds=timeout, errors=['timeout'])
     text = r.stdout + '\n' + r.stderr
     return dict(rc=r.returncode, seconds=round(time.time() - start, 1),
-                errors=[x[:400] for x in text.splitlines() if x.startswith('error')][:12],
+                errors=diagnostic_lines(text),
                 goals=sorted(set(re.findall(r'[\w-]+-(?:returns[\w-]*|allowed)\b', text)))[:20])
 
 

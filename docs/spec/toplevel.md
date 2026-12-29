@@ -72,12 +72,12 @@ The next section is the part that is proved.
 
 ## What is proved
 
-Twelve `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/n64/src/lib.rt) are cases of
+Fourteen `ensures` clauses on `N64::step` in [`crates/n64/src/lib.rt`](../../crates/n64/src/lib.rt) are cases of
 `step_sound`, written with model fields in place of `r`. Their reference functions are in
 [`crates/n64/specs/Lib.antt`](../../crates/n64/specs/Lib.antt): `effective`, `word_at`, `store_word`, `sign_word`,
 `line_index`, `fetch_index` and `gpr_is`.
 
-Each data case below is proved for three ways to fetch the instruction. `pa` is the physical address, `line` is the resident line, and `rt` is the target or source register.
+Each of the four data cases in the first table is proved for three ways to fetch the instruction. `pa` is the physical address, `line` is the resident line, and `rt` is the target or source register.
 
 | Case | New register `rt` | Memory and cache | Not stated |
 |---|---|---|---|
@@ -95,7 +95,26 @@ Each data case below is proved for three ways to fetch the instruction. `pa` is 
 With a KSEG0 fetch, "whole cache unchanged" means the whole D-cache. The table above gives the I-cache. The cache event
 counters are not stated for a KSEG0 fetch.
 
-All twelve also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
+### Clean D-cache replacements
+
+Two additional cases have **KSEG1 instruction fetch only**. The aligned KSEG0 data
+access selects an existing valid, clean line with a different tag. Both cases
+use a complete 16-byte refill from the old RDRAM, using the model's zero
+fallback outside installed memory. The new tag is `pa / 4096`. RDRAM, I-cache,
+other D-cache lines, invalidation count and writeback metadata are unchanged.
+The fill counter increments once modulo 2^64.
+
+* LW places the sign-extended word in a nonzero destination. The new line
+  stays clean with a zero written mask. A load to register zero still fills.
+* SW replaces the addressed four bytes with the low 32 bits of the source
+  in big-endian order. The remaining bytes keep their refill values. The
+  dirty bit is set and the four written-mask bits select the stored bytes.
+
+These statements concern the final state. The order in which the system bus
+returns a critical doubleword remains a [timing question](../r4300i-review.md).
+The step contracts leave final MI mode unspecified.
+
+All fourteen also state that other registers are unchanged, `pc` becomes the old `next_pc`, `next_pc` advances
 by 4 modulo 2^64, and the next instruction is not in a delay slot. `hi`, `lo`, the FPU registers, `fcsr` and the LL bit are unchanged. An older clause states that register 0 is 0.
 The TLB, the RSP, `Status` and `Config` are unchanged.
 No clause states the final value of any other COP0 register or of the other devices. Those are open parts of `Rel`.
@@ -113,13 +132,17 @@ No clause states the final value of any other COP0 register or of the other devi
 | The data is in KSEG1 (uncached cases) or KSEG0 (cached cases) | TLB-mapped and XKPHYS addresses are not covered |
 | KSEG0 fetch: `Config.K0` is not 2 | The fetch goes through the I-cache |
 | Uncached SW: all four bytes are inside installed RDRAM, and MI Repeat is off | |
-| Cached data: `Config.K0` is not 2, MI Repeat is off, and the line is present, valid and has the right tag | D-cache misses, fills and dirty evictions are not covered |
+| Cached data: `Config.K0` is not 2, MI Repeat is off, and the indexed line is valid | Hits require matching tags. Clean replacements require a tag mismatch and uncached fetch. Invalid victims and dirty evictions remain open |
 
 The conditions can be met. [`tools/lw_sw_witness`](../../tools/lw_sw_witness/src/main.rt) builds one
-or more concrete states for each case, checks the conditions and compares the result with literal values. That is a test of
-sixteen states and not a proof.
+or more concrete states for each original case, checks the conditions and compares the result with literal values. That is a test of
+sixteen states. Additional synthetic checks cover a [clean LW miss](../../tools/lw_sw_witness/clean-miss.md)
+and [SW allocation at all four aligned offsets](../../tools/lw_sw_witness/clean-store.md).
 
 ### Checks
+
+The [current audit](../validation/console-audit.json) identifies the console source by digest.
+The earlier replay below covers the original twelve cases only.
 
 The crates of commit `e8f461c` were rebuilt with an empty proof cache. Both `antt-core` kernels accept all 8,896 modules
 ([report](lw-sw-replay.json)). The proof fails for each of 25 deliberate bugs in LW, SW and instruction fetch, and each bug gives
@@ -136,9 +159,9 @@ a wrong result on at least one state that meets the conditions ([list](../../too
 
 ## Next cases, in order
 
-1. LW and SW with a D-cache miss, including a dirty eviction. The cache contracts for this exist.
+1. Extend D-cache misses to dirty evictions, invalid victims and cached instruction fetch.
 2. The unstated fields in the table above, so that each case gives all of `Rel`.
-3. `Reference`, `Rel` and `Next` as AnTT definitions, with these twelve clauses as lemmas.
+3. `Reference`, `Rel` and `Next` as AnTT definitions, with these fourteen clauses as lemmas.
 4. The other loads and stores, then ALU and branch instructions, then exceptions.
 5. Two or more steps in a row, so that a short program is covered and not only one instruction.
 6. The timed mode, with intervals for bus completion measured on consoles.
