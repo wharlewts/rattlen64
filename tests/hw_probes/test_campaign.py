@@ -199,3 +199,28 @@ class ArchitectureEvidence(unittest.TestCase):
                 nonces.add(r[name])
         self.assertFalse(expected)
         self.assertEqual(len(nonces), 592)
+
+    def test_matched_model_inputs(self):
+        with (DATA / "architecture-model.csv").open() as stream:
+            expected = {r["sha256"]: r["words_sha256"] for r in csv.DictReader(stream)}
+        blocks = {}
+        for suffix in ("initial", "repeat"):
+            doc = json.loads((DATA / f"architecture-{suffix}.json").read_text())
+            blocks.update({k: b for k, b in doc["blocks"].items() if "original_predictions" not in b})
+        keys = {(k, n) for k in blocks for n in range(1, 7)}
+        self.assertEqual(len(keys), 252)
+        with (DATA / "architecture-matched.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        for r in rows:
+            k, n = r["block"], int(r["run"])
+            keys.remove((k, n))
+            b = blocks[k]
+            run = b["runs"][n-1]
+            image = b["rom_sha256"][int(run["silent"])]
+            self.assertEqual(r["model_words_sha256"], expected[image])
+            self.assertEqual(int(r["unresolved"]), run["unresolved"])
+            self.assertEqual(run["digest"] == expected[image], run["unresolved"] == 0)
+            for mode in ("default", "pipeline"):
+                self.assertTrue(0 < int(r[mode + "_steps"]) <= 50_000_000)
+        self.assertFalse(keys)
+        self.assertEqual(sum(int(r["unresolved"]) for r in rows), 6011)

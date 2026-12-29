@@ -122,3 +122,39 @@ class Architecture(unittest.TestCase):
             self.assertIn({k: r[k] for k in observed[0]}, observed)
             cases.add((r["round"], r["build"], r["group"], r["pipeline"]))
         self.assertEqual(len(cases), 24)
+
+    def test_silent_observers(self):
+        import csv
+        with (ROOT.parents[1] / "docs/validation/architecture-model.csv").open() as stream:
+            images = {r["profile"]: r["sha256"] for r in csv.DictReader(stream)
+                      if r["build"] == "build"}
+        panels = {}
+        for suffix in ("published", "silent"):
+            lines = (ROOT / f"architecture-{suffix}.jsonl").read_text().splitlines()
+            self.assertEqual(len(lines), 119)
+            panels[suffix] = {r["id"]: r for r in map(json.loads, lines)}
+        a, b = panels.values()
+        self.assertEqual(a.keys(), b.keys())
+        differences = Counter()
+        for key in a:
+            self.assertEqual(b[key]["attempts"], 88)
+            for x, y in zip(a[key]["failures"], b[key]["failures"], strict=True):
+                if x != y:
+                    differences[key] += 1
+                    self.assertEqual(x | {"actual": y["actual"]}, y)
+        self.assertEqual(differences, {"vi_ai-E9": 2, "vr4300-N4": 4})
+        repeated = json.loads((ROOT / "architecture-observer.json").read_text())
+        self.assertEqual(set(repeated), set(differences))
+        nonces = set()
+        for key, result in repeated.items():
+            counts = Counter()
+            for r in result["runs"]:
+                name = r["group"]
+                counts[name, r["pipeline"]] += 1
+                self.assertEqual(images[name], r["sha256"])
+                self.assertNotIn(r["nonce"], nonces)
+                nonces.add(r["nonce"])
+                prior = (b if name.endswith("-silent") else a)[key]["failures"]
+                self.assertIn({k: r[k] for k in prior[0]} | {"group": name.removesuffix("-silent")}, prior)
+            self.assertEqual(len(counts), 8)
+            self.assertEqual(set(counts.values()), {8})

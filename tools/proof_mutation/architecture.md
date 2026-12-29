@@ -169,3 +169,20 @@ combinations three times on each image build with the same mutated
 runner. All 24 values followed their respective image. This isolates
 image sensitivity of the incorrect words. It does not identify the
 underlying data source or imply any change to hardware COP1 behavior.
+
+## Does intermediate logging affect detection?
+
+Adding `--silent` to the experiment gives a [third run](architecture-silent.jsonl)
+with final-only reporting. All 10,472 outcomes matched the normal
+published images at the level of failure class, profile, first failing
+case and index. Of 85 wrong words, six had different observed values.
+The COP1 edit returned 32 for both FCR0 controls in both modes.
+For vi_ai-E9 the VI accumulator subtracted the elapsed cycles.
+Case 1284.2 changed from 286 to 110 in default mode and from 520 to
+120 in pipeline mode. Its expected value is 64.
+
+The [fixed-runner repeats](architecture-observer.json) used a single
+runner per edit and eight model nonces per image and mode. All 128
+observations reproduced their respective values, including the
+unchanged line control. This describes intentionally altered software.
+It gives no hardware explanation for the IP2 logging split.

@@ -243,3 +243,22 @@ include the four strengthened guarantees, a disjoint set of operator
 edits and the results of running proof survivors through both model
 modes. The hardware queue remains stopped pending power and fresh
 qualification. Five of seven scheduled hourly blocks lack valid data.
+
+### Matching the capture inputs
+
+For each warm capture whose physical image was still in the current
+regression inventory, the builder also ran that exact image with a
+copy of its original nonce in both model modes. This is offline model
+replay. The lab never reused a nonce. The comparison omits 30 runs with
+superseded predictions and 12 separate VI diagnostics, leaving 252
+accepted warm runs. The [paired evidence](architecture-matched.csv)
+indexes the original block and acquisition order. Private capture
+nonces are omitted.
+
+Both model modes reproduced the original model word digest on all 252
+runs each. Sixty hardware runs agreed in full. The other 192 accounted
+for 6,011 differing word occurrences, including 5,189 in 126 runs of
+the twelve IP2 panels from SP through order. Repeated observations of
+one field count repeatedly here. This comparison cannot reproduce
+unobserved RCP or controller state. It shows that matching the nonce
+alone does not close the timing discrepancies.

@@ -47,9 +47,9 @@ def compile_runner(tmp, edit):
     return package / "target/release/nemu64_runner"
 
 
-def trial(runner, group, pipeline, out):
+def trial(runner, group, pipeline, out, suffix=""):
     try:
-        run.run(runner, group, "", out, secrets.randbits(64) or 1, pipeline)
+        run.run(runner, group, suffix, out, secrets.randbits(64) or 1, pipeline)
         return None
     except subprocess.TimeoutExpired:
         return dict(status="timeout")
@@ -62,14 +62,14 @@ def trial(runner, group, pipeline, out):
         return dict(status="incomplete", reason=str(error)[:128])
 
 
-def observe(edit):
+def observe(edit, suffix=""):
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
         runner = compile_runner(tmp, edit)
         failures = []
         for group in sorted(run.PLATFORM):
             for mode in (False, True):
-                problem = trial(runner, group, mode, tmp)
+                problem = trial(runner, group, mode, tmp, suffix)
                 if problem:
                     failures.append(dict(group=group, pipeline=mode, **problem))
         return dict(id=edit["id"] if edit else "baseline",
@@ -83,18 +83,20 @@ def main():
     parser.add_argument("proofs", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--silent", action="store_true", help="use final-only images")
     args = parser.parse_args()
+    suffix = "-silent" if args.silent else ""
     plan = json.loads(args.plan.read_text())
     if mutate.digest(ROOT / "crates") != plan["crates_sha256"]:
         raise ValueError("wrong console tree")
     edits = selection(plan, args.proofs.read_text().splitlines())
     with args.out.open("x") as log:
-        control = observe(None)
+        control = observe(None, suffix)
         print(json.dumps(control), file=log, flush=True)
         if control["failures"]:
             raise ValueError("failed original regression control")
         with ThreadPoolExecutor(args.workers) as pool:
-            for job in as_completed([pool.submit(observe, m) for m in edits]):
+            for job in as_completed([pool.submit(observe, m, suffix) for m in edits]):
                 print(json.dumps(job.result()), file=log, flush=True)
 
 
