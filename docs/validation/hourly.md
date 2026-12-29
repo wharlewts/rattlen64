@@ -26,3 +26,44 @@ Preserve all exceptions even when a majority agrees. These correlated
 observations cannot establish a clock constant, a drift mechanism or
 cold behavior. The [within-reset test](../../tests/hw_probes/repeat_ip2.md)
 has a separate schedule and scoring protocol.
+
+## First visit and within-reset results
+
+The first 24 runs completed before the [repeat experiment](hourly-repeat.json)
+at 16:29 UTC. All six phase pairs retained the restart values. The
+straight-line and shared sled panels each missed five frozen predictions,
+all at SP gap 18. All 144 held sled predictions matched. The phase and
+cross panels still had context-dependent early-read discrepancies.
+
+The repeat experiment sampled each transition 24 times in one run.
+The table gives early IP2 **ones** out of 24, then full-word errors on
+the 64 reserved targets. Acknowledgement should eventually clear the
+bit and assertion should eventually set it. Each run used 32 training
+targets and 24 additional controls. All controls matched the frozen
+prediction, including the six delayed SP gap-16 words per run. No
+signature or context fields failed. All 121 records per run are
+recoverable with the model and the stored word differences.
+
+| Run | Ack 18 | Assert 18 | Ack 19 | Assert 19 | Immediate or frozen errors | Later or first errors | Schedule errors |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Normal 1 | 24 | 1 | 1 | 22 | 34 | 4 | 4 |
+| Silent 1 | 24 | 0 | 1 | 24 | 33 | 1 | 1 |
+| Normal 2 | 24 | 0 | 0 | 24 | 32 | 0 | 0 |
+| Silent 2 | 22 | 2 | 1 | 24 | 31 | 3 | 7 |
+| Normal 3 | 24 | 0 | 1 | 23 | 34 | 2 | 2 |
+| Silent 3 | 23 | 1 | 1 | 23 | 32 | 4 | 4 |
+
+Five resets contain both values for at least one fixed direction and
+gap. Gap 19 itself varies in those five resets. A fixed answer per
+reset, image, direction and gap cannot explain the observations.
+The later rule predicts the old level at gap 18 and the new one at 19.
+It and the first-observation rule agree on all held targets, yet both
+fail on 14 of 384. Position, predecessor, cache state, alignment and
+clock phase remain possible influences. These data measure visibility
+at the sampled Cause read, with CPU interrupt delivery disabled.
+
+Run the offline scorer from the repository root.
+
+```sh
+python3 -B tests/hw_probes/repeat_ip2.py docs/validation/hourly-repeat.json
+```
