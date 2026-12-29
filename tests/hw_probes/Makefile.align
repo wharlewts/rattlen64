@@ -1,0 +1,17 @@
+# Discovery profiles, intentionally outside the regression image inventory.
+ALIGN_NAMES := next_align0 next_align1 next_align2
+ALIGN_PAIRS := $(ALIGN_NAMES) $(addsuffix -silent,$(ALIGN_NAMES))
+ALIGN_IMAGES := $(addprefix $(BUILD_DIR)/,$(ALIGN_PAIRS))
+
+$(BUILD_DIR)/next_align%_asm.o: probes/next_align_asm.S | $(BUILD_DIR)
+	$(CC) $(ASFLAGS) -DALIGN_PAD=$* -c -o $@ $<
+
+$(BUILD_DIR)/next_align%_main.o: probes/next_align_main.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DALIGN_PAD=$* -c -o $@ $<
+
+$(BUILD_DIR)/next_align%_silent_main.o: probes/next_align_main.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DALIGN_PAD=$* -DSILENT_BUILD=1 -c -o $@ $<
+
+.PHONY: align-images
+align-images: $(addsuffix .z64,$(ALIGN_IMAGES)) $(addsuffix .dis,$(ALIGN_IMAGES))
+	$(PYTHON) -B check_align.py "$(BUILD_DIR)"

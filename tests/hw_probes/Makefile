@@ -121,3 +121,4 @@ $(BUILD_DIR)/next_%-silent.elf: $(COMMON_ASM_OBJS) $(BUILD_DIR)/next_%_asm.o $(S
 
 include Makefile.vibank
 include Makefile.vidark
+include Makefile.align
