@@ -34,6 +34,18 @@ These estimates apply to a dependent LW on one warm console and assume consecuti
 
 The [CPU data sheet review](docs/r4300i-review.md) and [Nintendo and SGI patent checks](docs/patent-checks.md) connect the hardware references to concrete tests for the memory interface, VI filtering, depth comparisons and Joybus routing.
 
+### Check the published results
+
+Run the following from the repository root with Python 3.11 or newer.
+It checks the recorded 18-case audit against the console sources, rechecks
+witness outputs and mutation job coverage, scores the published timing
+observations and regenerates the chart in memory. This offline check
+uses no console or private files. Full proof replay is separate.
+
+```sh
+python3 -B tools/verify_cleanroom/check_recorded.py
+```
+
 ### Contract coverage
 
 | What the audit counts | Earlier | Current | Still uncovered |

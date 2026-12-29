@@ -18,6 +18,10 @@ the console tree at `0a57f94` passed with zero violations. The earlier
 | Clean refill timing | The [first offset test](docs/critical-word.md), [phase marker](docs/critical-phase.md) and [paired endpoints](docs/critical-pair.md) exposed distinct failed controls. The [bank experiment](docs/critical-bank.md) showed a shorter interval after moving the prime to a second bank. | No fixed cycle cost, no first-beat order and no timing promotion. The [upper-memory transfer](docs/critical-expansion.md) reproduced the direction. Three of 36 conflict sums missed the absolute band. |
 | [Patent checks](docs/patent-checks.md) | 36 VI captures, 512 opaque depth observations and 128 channel replies matched synthetic expectations. | Restoration, range merging and real channel timing remain unvalidated. |
 
+All 13 smoke suites passed on the DGX. The offline consistency check is
+`python3 -B tools/verify_cleanroom/check_recorded.py`. Its inputs are the
+published source and reports, including the failed timing controls.
+
 The DGX CPU builder ran the proof jobs, mutation workers, model
 regressions and host tests. Its first pod exhausted temporary storage.
 The replacement used persistent scratch for complete runs. An interrupted

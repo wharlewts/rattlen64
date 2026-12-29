@@ -1,0 +1,112 @@
+"""Check the recorded 18-case release. Offline consistency only, without a prover or console."""
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import sys
+import unittest
+
+from check_dashboard import check
+from cache_mutations import ALL
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT / 'docs/validation'
+MUT = ROOT / 'tools/proof_mutation'
+WIT = ROOT / 'tools/lw_sw_witness'
+sys.path[:0] = [str(MUT), str(WIT), str(ROOT / 'tools/external_suites')]
+import mutate
+import n64_replay
+import proof_plan
+import run_clean_miss
+import run_clean_store
+import run_dirty_load
+import run_dirty_store
+import run_invalid
+import test_clean_lw_results
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def check_fixtures(tree):
+    fixtures = [
+        ('clean_miss', run_clean_miss, run_clean_miss.check),
+        ('clean_store', run_clean_store, run_clean_store.check_store),
+        ('dirty_load', run_dirty_load, run_dirty_load.check_dirty),
+        ('dirty_store', run_dirty_store, run_dirty_store.check_store),
+        ('invalid', run_invalid, run_invalid.check_invalid),
+    ]
+    controls = 0
+    for name, module, validator in fixtures:
+        record = read(WIT / (name.replace('_', '-')+'-results.json'))
+        require(record['tree'] == tree, f'{name} source mismatch')
+        require(record['witness_sha256'] == sha256((WIT/(name+'.rt')).read_bytes()).hexdigest(),
+                f'{name} fixture mismatch')
+        expected = dict(baseline=[], **{key: spec[-1] for key, spec in module.FAULTS.items()})
+        for row in record['cases']:
+            output = row['output']
+            lines = output if isinstance(output, str) else '\n'.join(output)
+            # Feed the captured lines through the same field-by-field parser.
+            validator(SimpleNamespace(stdout=lines, returncode=0), expected.pop(row['case']))
+        require(not expected, f'{name} incomplete')
+        controls += len(module.FAULTS)
+    require(controls == 61, 'unexpected replacement control count')
+    return controls
+
+
+def check_sample():
+    sample = read(MUT/'fetch-rerun-mutants.json')
+    rows = mutate.checked_results(sample, (MUT/'pinned-release.jsonl').read_text().splitlines())
+    manual = proof_plan.plan()
+    jobs = mutate.checked_results(manual, (MUT/'bugs-release.jsonl').read_text().splitlines())
+    for results in (rows, jobs):
+        for key in ('base-n64', 'base-history'):
+            require(results.pop(key)['verdict'] == 'survived', f'failed {key}')
+    require(all(r['verdict'] == 'killed' for r in jobs.values()), 'deliberate edit survived')
+    behavior = list(map(json.loads, (WIT/'mutant-results.jsonl').read_text().splitlines()))
+    require(Counter(r['id'] for r in behavior) == Counter(['unmodified', *jobs]), 'wrong witness set')
+    require(all(r['verdict'] == 'violates' and r['cases'] if r['id'] in jobs else not r['cases']
+                for r in behavior), 'missing behavioral difference')
+    native = read(MUT/'n64-release.json')
+    require(native['crates_sha256'] == manual['crates_sha256'], 'native witness tree mismatch')
+    require(native['witnesses'].keys() == n64_replay.EXPECTED.keys(), 'wrong N64 witness set')
+    for site in n64_replay.relocate():
+        key = site['id']
+        obs = native['witnesses'][key]
+        require(all(site[k] == obs[k] for k in ('line', 'function')), f'moved {key}')
+        require(obs['original'] == n64_replay.EXPECTED[key] != obs['mutated'], f'bad {key}')
+    survivors = sorted(k for k in native['witnesses'] if rows[k]['verdict'] == 'survived')
+    require(survivors == ['n64-E1', 'n64-N3', 'n64-N5'], 'changed N64 survivors')
+    for key in read(MUT/'equivalent.json'):
+        require(rows.pop(key)['verdict'] == 'survived', f'inconsistent exclusion {key}')
+    totals = Counter(row['verdict'] for row in rows.values())
+    require(totals == dict(killed=52, survived=55, invalid=2), 'changed sample verdicts')
+    return totals
+
+
+def main():
+    audit = read(DATA/'console-audit.json')
+    check(ROOT/'crates', audit, DATA/'console-functions.csv')
+    tree = audit['replay']['crates_sha256']
+    require(read(DATA/'dependency-coverage.json')['tree'] == tree, 'coverage source mismatch')
+    cache = read(DATA/'cache-release-controls.json')
+    require(cache['tree'] == tree and cache['baseline']['exit'] == 0
+            and cache['baseline']['status'] == 'candidate', 'cache baseline')
+    require(Counter(x['name'] for x in cache['cases']) == Counter(list(ALL)), 'cache case set')
+    require(all(x['exit'] == 101 and x['rejected'] is True for x in cache['cases']), 'cache verdict')
+    print(json.dumps(dict(tree=tree, cache=len(ALL), variations=check_fixtures(tree),
+                          seeded=check_sample()), indent=2))
+    suite = unittest.defaultTestLoader.loadTestsFromModule(test_clean_lw_results)
+    if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
+        raise SystemExit(1)
+
+
+if __name__ == '__main__':
+    main()
