@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from position_controls import ARCHIVE, CORNERS, KEYS, panel, sources
-from slot_replay import geo, read, require
+from slot_replay import ISO, evaluate, geo, metrics, read, require
 from position_replication import baseline, classify
 from vipos import SPAN240, contrast
 
@@ -42,6 +42,26 @@ def inspect(record):
     return result
 
 
+def historical():
+    """Pair the 72 original schedules at fixed clock, phase, addressing and fetch."""
+    scores, _ = evaluate(baseline())
+    totals = {}
+    for fetch in ("0", "1"):
+        rows = Counter()
+        for name in ISO:
+            if name[2:4] != fetch+"1":
+                continue
+            enabled = metrics(scores[name])
+            disabled = metrics(scores[name[:3]+"0"+name[4]])
+            gap = disabled["distance"] - enabled["distance"]
+            rows["closer" if gap < 0 else "farther" if gap > 0 else "tied"] += 1
+            for label, result in (("on", enabled), ("off", disabled)):
+                rows.update({label+"_"+key: value for key, value in result.items()})
+        require(rows["closer"] + rows["farther"] + rows["tied"] == 18, "incomplete schedule pairs")
+        totals[fetch] = dict(rows)
+    return totals
+
+
 def score(report):
     require(report["runners"] == {k: baseline()["runner_sha256"][k] for k in KEYS}
             and set(report["data"]) == set(KEYS), "wrong variants")
@@ -66,4 +86,5 @@ if __name__ == "__main__":
     args = cli.parse_args()
     record = build(args.build) if args.build else read(ARCHIVE)
     result = score(record)
-    print(json.dumps(record if args.build else result, separators=(",", ":")))
+    print(json.dumps(record if args.build else dict(selected=result, historical=historical()),
+                     separators=(",", ":")))

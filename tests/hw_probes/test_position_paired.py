@@ -24,6 +24,15 @@ class MatchedPosition(unittest.TestCase):
             with self.assertRaises(ValueError):
                 paired.cells(dict(panel, **{field: {}}))
 
+    def test_all_historical_pairs(self):
+        summary = controls.historical()
+        self.assertEqual(summary["0"], dict(closer=9, farther=9,
+            on_distance=689921, off_distance=638670, on_overlap=1, off_overlap=0,
+            on_disagreement=198, off_disagreement=272, on_undecided=0, off_undecided=0))
+        self.assertEqual(summary["1"], dict(closer=12, farther=6,
+            on_distance=712721, off_distance=598054, on_overlap=9, off_overlap=11,
+            on_disagreement=198, off_disagreement=230, on_undecided=2, off_undecided=18))
+
     def test_terms(self):
         self.assertEqual(sha256(loads.ARCHIVE.read_bytes()).hexdigest(),
                          "3b3e9f9898690c916c6a04531bf97d5d10a757ae3c84ca96813577a8dc694aa4")

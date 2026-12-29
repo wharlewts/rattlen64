@@ -162,6 +162,26 @@ in a future test. It gives no basis for disabling physical refresh.
 All 64 position cells across these four selected builds are unresolved
 on hardware. The 16 MB116 cells overlap the original position panel.
 
+## Does the refresh result generalize?
+
+In a retrospective check, pair all 72 historical equal-span builds
+by changing only refresh. Each pair covers 16 comparisons. Turning
+refresh off reduced the total absolute interval gap for 21 pairs
+and increased it for 15. Across both fetch settings it also increased
+the number of disagreeing verdicts from 396 to 502. Optimizing only
+the total gap would hide these regressions.
+
+| Extra fetch | Refresh | Sum of absolute gaps in Count units | Intervals touched / 288 | Disagreeing verdicts | Undecided |
+|---|---|---:|---:|---:|---:|
+| On | On | 712,721 | 9 | 198 | 2 |
+| On | Off | 598,054 | 11 | 230 | 18 |
+| Off | On | 689,921 | 1 | 198 | 0 |
+| Off | Off | 638,670 | 0 | 272 | 0 |
+
+These are repeated comparisons against the same two historical
+visits. The `historical` output of `position_control_results.py`
+reconstructs the table independently of the selected four builds.
+
 ## Reproduction
 
 Run the following from `tests/hw_probes` to check the public reductions.
