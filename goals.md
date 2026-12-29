@@ -110,8 +110,7 @@ The [warm campaign](docs/validation/architecture.md) and
 [mutation checks](tools/proof_mutation/architecture.md) record the
 results. The measurement series stopped after two of seven hourly
 visits. Five blocks are missing. Preserve the original warm series.
-A future session needs a power cycle and fresh lab qualification before
-collection. Give any post-power-cycle series a separate identity and
-never pool cold and warm results. The highest-priority retest is the
-gap-19 held-out miss at 1853.2 with the adjacent gap-18 controls.
-Keep timing UNPINNED.
+After a power cycle the lab passed fresh qualification. The
+[separate warm retest](docs/validation/architecture.md#after-the-power-cycle)
+did not reproduce the gap-19 miss at 1853.2. Adjacent gap-18 controls
+still varied. Keep the series separate and timing UNPINNED.

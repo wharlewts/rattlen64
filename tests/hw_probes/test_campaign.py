@@ -224,3 +224,35 @@ class ArchitectureEvidence(unittest.TestCase):
                 self.assertTrue(0 < int(r[mode + "_steps"]) <= 50_000_000)
         self.assertFalse(keys)
         self.assertEqual(sum(int(r["unresolved"]) for r in rows), 6011)
+
+    def test_post_power_cycle(self):
+        import post_study
+
+        original = json.loads((DATA / "architecture-initial.json").read_text())
+        frozen = json.loads((DATA / "architecture-freeze.json").read_text())
+        self.assertEqual(post_study.freeze(original), frozen)
+        report = json.loads((DATA / "architecture-restart.json").read_text())
+        self.assertEqual((report["series"], report["reset"], report["domain"],
+                          report["memory_bytes"], report["controller_inputs"]),
+                         ("post-power-cycle", "warm", "I_boot", 8 << 20, "none"))
+        self.assertEqual(report["qualification"], {"warm": {"self": True, "bad": True, "self-cp": True}})
+        self.assertEqual(report["unique_nonces"], 24)
+        self.assertEqual(list(report["blocks"]), ["restart:" + name for name in
+                                                ("sled", "post", "cross", "phase")])
+        with (DATA / "architecture-model.csv").open() as stream:
+            images = {r["sha256"]: r["profile"] for r in csv.DictReader(stream)}
+        for label, block in report["blocks"].items():
+            first = original["blocks"][label.removeprefix("restart:")]
+            self.assertEqual(block["rom_sha256"], first["rom_sha256"])
+            self.assertEqual([r["silent"] for r in block["runs"]], [True, False] * 3)
+            self.check_block(block, report["outputs"], images)
+        scores = list(post_study.report(report, frozen))
+        self.assertEqual([r["conditional_errors"] for r in scores if r["panel"] == "held"], [0]*6)
+        self.assertEqual([r["conditional_errors"] for r in scores if r["panel"] == "shared"],
+                         [1, 0, 0, 0, 0, 0])
+        self.assertEqual([r["conditional_errors"] for r in scores if r["panel"] == "repeat"],
+                         [2, 2, 1, 0, 1, 1])
+        self.assertFalse(any(r["context_errors"] for r in scores))
+        phase = report["blocks"]["restart:phase"]
+        samples = post_study.read_block(report, phase)
+        self.assertEqual([(r[1345, 6], r[1345, 7]) for r in samples], [(0x201, 0x601)] * 6)

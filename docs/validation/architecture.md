@@ -241,7 +241,7 @@ cartridge bus when the error screen appeared.
 The [proof diagnostics](../../tools/proof_mutation/architecture.md)
 include the four strengthened guarantees, a disjoint set of operator
 edits and the results of running proof survivors through both model
-modes. The hardware queue remains stopped pending power and fresh
+modes. The hardware queue stopped pending power and fresh
 qualification. Five of seven scheduled hourly blocks lack valid data.
 
 ### Matching the capture inputs
@@ -272,3 +272,33 @@ the ten earlier N64 witness results. Both kernels checked 8,940 modules
 including 2,733 console modules, with only Prim.Axiom.ac and
 Prim.Axiom.lem allowed. The final model matrix again verified 296 jobs
 with the same 148 image hashes and observation digests.
+
+## After the power cycle
+
+On December 29 at 16:04 UTC the console returned to 720×480 capture
+after the owner cycled power. The warm self-test passed, the deliberately
+bad image produced its expected single mismatch and the checkpoint
+self-test passed with three checkpoints. The first boot after power-on
+was not instrumented. All measurement runs used warm resets.
+
+The [new series](architecture-restart.json) used the same eight image
+hashes as before, with a fresh qualification record and 24 distinct
+measurement nonces. Scope remains I_boot, 8 MiB, no controller input,
+one bounded probe per reset. Three silent-first pairs ran per panel in
+the same order as visit 2. These runs cannot recover the five missed
+time points. They add no proof assumptions or cold observations.
+
+Using the [original frozen predictions](architecture-freeze.json), all
+144 held-out sled words matched, including six observations of 1853.2.
+Among 576 shared controls the first silent run missed 1852.2 at gap 18.
+The straight-line post panel had 2, 2, 1, 0, 1 and 1 differences from
+the frozen prediction per run, all at gap 18. Four occurred at 1817.2
+and three at 1817.3. There were zero context errors in these panels.
+The earlier gap-19 miss remains a counterexample. Timing is UNPINNED.
+
+The cross panel varied at 1404.0, 1405.0, 1405.5 and 1405.15. H1
+missed 19, 17, 20, 18, 19 and 17 early reads. Phase had 39 immediate
+model differences and nine H1 misses in each run. Fields 1345.6 and
+1345.7 read 0x201 and 0x601 respectively in all six runs. Earlier
+drift remains unresolved. The JSON reports differences against the
+immediate model separately from these candidate scores.

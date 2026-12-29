@@ -31,7 +31,9 @@ ticks in either direction. These are warm 8 MiB measurements.
 
 The study recorded **294 valid warm captures**. Two hourly blocks
 completed before a boot failure stopped the console queue. Five blocks
-remain unmeasured. The [release replay](docs/validation/architecture.md#release-replay)
+remain unmeasured. After a power cycle, a [separate warm retest](docs/validation/architecture.md#after-the-power-cycle)
+recorded 24 captures. The gap-19 miss did not recur, while gap 18 still
+varied. The [release replay](docs/validation/architecture.md#release-replay)
 matched all 296 model jobs and reproduced the step counts when the
 same model inputs were used.
 
