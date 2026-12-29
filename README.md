@@ -231,7 +231,10 @@ flush](docs/validation/github-si-dp.md), [audio buffer selection and
 nested exceptions](docs/validation/github-ai-exl.md) and [video traffic
 and memory timing](docs/validation/github-timing.md). Each identifies
 a concrete observation that could distinguish implementations on our
-console. Agreement across emulators alone cannot settle a hardware claim.
+console. We also benchmarked a headless [Mupen64Plus 2.6 pure-interpreter
+comparison](tests/hw_probes/m64_compare.md) across all 98 platform images
+as an optional parallel triage check. Agreement across emulators alone
+cannot settle a hardware claim.
 
 Earlier reports retain their original commit IDs as run metadata. The
 published history was rewritten to remove application-specific inputs.

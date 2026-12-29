@@ -141,6 +141,9 @@ python3 -B tests/hw_probes/run.py --group next_ip \
   --runner tools/nemu64_runner/target/release/nemu64_runner --pipeline
 ```
 
+For an optional differential check against the installed Mupen64Plus 2.6
+pure interpreter, see the [Mupen64Plus comparison](m64_compare.md).
+
 ### Manual sources
 
 * [NEC VR4300 manual](https://datasheets.chipdb.org/NEC/Vr-Series/Vr43xx/U10504EJ7V0UMJ1.pdf)
