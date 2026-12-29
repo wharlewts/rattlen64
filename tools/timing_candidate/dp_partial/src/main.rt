@@ -1,0 +1,92 @@
+//! Paired direct-tick witness for the devchecks DP partial-command horizons.
+//! UNPINNED. https://n64brew.dev/wiki/Reality_Display_Processor/Interface
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_n64::rdp_ops::{rdp_read_mmio_n64, rdp_write_mmio_n64, tick_rdp};
+
+const BASE: [u32; 5] = [0x3000,0x3000,0x000F_FFF8,0x003F_FFD0,0x1FF8];
+const BYTES: [u32; 5] = [8,16,24,32,16];
+
+fn setup(k: usize, bytes: u32) -> N64 {
+    let mut p = PowerOn::ntsc_4mb(0x8000_0000);
+    p.pipeline_timing = true;
+    let mut n = N64::power_on(vec![0u8; 0], p);
+    let base = BASE[k];
+    if k > 0 { n.bus.write_u64(base, 0x2700_0000_0000_0000); }
+    let tri = if k > 0 { base.wrapping_add(8) } else { base };
+    n.bus.write_u64(tri, 0x0800_0000_0000_0000);
+    for i in 1u32..4 { n.bus.write_u64(tri.wrapping_add(i << 3), 0); }
+    n.bus.write_u64(tri.wrapping_add(32), 0x2900_0000_0000_0000);
+    rdp_write_mmio_n64(&mut n, 0, base);
+    rdp_write_mmio_n64(&mut n, 4, base.wrapping_add(bytes));
+    n
+}
+
+fn mirrors(n: &N64) -> bool {
+    let d = &n.bus.dp;
+    let regs = [d.start, d.end, d.current, d.status, d.clock, d.bufbusy, d.pipebusy, d.tmem];
+    for i in 0usize..8 {
+        let value = rdp_read_mmio_n64(n, (i as u32) << 2);
+        if value != regs[i] || value != n.rsp.cop0[8+i] { return false; }
+    }
+    true
+}
+
+#[unconfined]
+fn trace(n: &N64, k: usize, h: u32, stage: u32, t: u32) {
+    let d = &n.bus.dp;
+    println!("partial {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+        k, h, stage, t, d.start, d.end, d.current, d.status, d.clock, d.bufbusy, d.pipebusy, d.tmem,
+        n.bus.mi.intr, n.dp_sync_count, n.rdp.sync_pipe_count, n.rdp.sync_full_count,
+        n.rdp.commands_executed, n.rdp.triangles_count, n.dp_depth, n.dp_age, n.dp_bits,
+        n.rdp_tick_div, mirrors(n) as u32, n.rdp.sync_full_irq as u32, n.rdp.dma_busy as u32,
+        n.rdp.cmd_busy as u32, n.rdp.cbuf_ready as u32, n.rdp.freeze as u32);
+}
+
+#[unconfined]
+fn advance(n: &mut N64, k: usize, h: u32, stage: u32) {
+    trace(n,k,h,stage,0);
+    for t in 1u32..h.wrapping_add(1) {
+        tick_rdp(n);
+        if h == 128 || t == h { trace(n,k,h,stage,t); }
+    }
+}
+
+#[unconfined]
+fn paired(k: usize, h: u32) {
+    let size = if k == 0 { 40u32 } else { 48u32 };
+    let end = BASE[k].wrapping_add(size);
+    let mut reference = setup(k,size);
+    let mut peer = setup(k,BYTES[k]);
+    let mut n = setup(k,BYTES[k]);
+    advance(&mut reference,k,h,0);
+    advance(&mut peer,k,h,1);
+    advance(&mut n,k,h,2);
+    if k > 0 {
+        advance(&mut n,k,h,3);
+        rdp_write_mmio_n64(&mut n,12,8);
+        rdp_write_mmio_n64(&mut peer,12,8);
+        if k == 2 || k == 4 {
+            rdp_write_mmio_n64(&mut n,4,end);
+            rdp_write_mmio_n64(&mut peer,4,end);
+        }
+        trace(&peer,k,h,4,0);
+        advance(&mut n,k,h,5);
+        rdp_write_mmio_n64(&mut n,12,4);
+        if k == 1 || k == 3 { advance(&mut n,k,h,6); }
+    }
+    if k == 0 || k == 1 || k == 3 { rdp_write_mmio_n64(&mut n,4,end); }
+    advance(&mut n,k,h,7);
+    advance(&mut n,k,h,8);
+    n.bus.mi.write(0,0x800);
+    advance(&mut n,k,h,9);
+}
+
+#[unconfined]
+fn main() {
+    for k in 0usize..5 {
+        for h in 63u32..129 { paired(k,h); }
+    }
+}

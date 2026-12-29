@@ -6,12 +6,21 @@
 
 | Area | What changed | Next decision |
 |---|---|---|
-| DP guest | [Clearing counters during FREEZE](tests/hw_probes/dpclear.md) exposed 72 changed busy flags that the full matrix missed. | [Redirects](tests/hw_probes/dpredirect.md) distinguished both corrections. Test DMEM wrap and source selection next. |
+| DP guest | [Clearing counters during FREEZE](tests/hw_probes/dpclear.md) exposed 72 changed busy flags that the full matrix missed. | [Redirects](tests/hw_probes/dpredirect.md) distinguished both corrections. The [source change](tools/timing_candidate/dp_mixed.md) can move an interrupt one edge. Prove queue bounds and retirement behavior independently of that timing choice. |
 | DP proofs | Both [original retirement builds](docs/validation/dp-retirement.md) passed independent replay. All [six added controls](tools/timing_candidate/dp_device_contracts.md) failed in their intended functions. | Finish both kernels for the corrected builds before attaching the audit. |
 | MI Repeat | Dirty replacement now has six one-step cases in the candidate. The hit proof passes the development prover. | Preserve mode through clean and invalid replacements. Keep each source digest and mutation score separate. |
 | AI | An [earlier LEN read](tests/hw_probes/aipoll.md) can reproduce individual +8 differences. One common shift breaks eleven controls. | Keep all ten differences open. Test a cause that can affect a single transfer. |
 | VI | [Three more windows](tests/hw_probes/vi_transfer.md) reproduced 144 predictions. Small VI accumulator shifts produced no differences. | [Row boundary tests](tests/hw_probes/vi_boundary.md) confirmed all 48 synthetic predictions. Preserve the deliberate phase jump as a model-only control. |
-| SP | [Row-read and dispatch controls](tests/hw_probes/spram.md) identify all 288 model origins. The conservative rule has 122 unknowns and no wrong predictions. | Isolate early reads sensitive to dispatch, retaining the 38 physical differences. |
+| SP | [Row-read and dispatch controls](tests/hw_probes/spram.md) identify all 288 model origins. The conservative rule has 122 unknowns and no wrong predictions. | [Dispatch](tests/hw_probes/sp_dispatch.md) localized changes to the first ACK. Test [polarity](tests/hw_probes/sp_polarity.md) with an identical primer. Keep all 38 physical differences open. |
+
+### Partial-command regression gate
+
+The original 64-edge tests failed five checks on the retirement build.
+The [full sweep](tools/timing_candidate/dp_partial.md) put the first
+passing edge at 69 without a prefix and 113 with a prefixed reference.
+Keep the original checks on the earlier build. For the retirement
+experiment, verify both sides of each transition and preserve the
+extra post-ACK hold to detect duplicate delivery.
 
 ### Completed comparisons
 
