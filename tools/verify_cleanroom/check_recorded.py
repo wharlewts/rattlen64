@@ -96,10 +96,15 @@ def check_sample():
 
 
 # This historical release predates two standalone input changes and the
-# audio, bus and DMA contract updates. Verify all other source bytes against that release.
+# audio, video, RDP, bus and DMA contract updates. Verify all other source bytes against that release.
 # The current dashboard independently covers the complete tree on disk.
 RECORDED_TREE = "505dd83c4e05928aa02c1132e4817c12b3a91980f6a2c266b96876dd7b1e50de"
 RECORDED_FIXTURES = {
+    "rdp/src/cmd.rt": "c91c8a6a8ac977aaeab197cf108a70de1219c93e21b4ad113ed7853f273a2fda",
+    "rdp/src/lib.rt": "f36544fd67a8b8811ee71b56fc587c957b471fcf1929e7bb86c8d766a179a678",
+    "rdp/src/mmio.rt": "12964a303d9256c89adfad925c7036197e6d6a59c75fdbed09831b78795db5f6",
+    "vi_ai/src/coverage.rt": "362a020339bce0e14d3c0f97ea41882869513f79584ad3d251139f0eaa3f8a07",
+    "vi_ai/src/vi.rt": "cdfba3f3335b0c7d67246d24d824199a2f1ee1c82325e52cc7c3cb23d9f5cbac",
     "n64/src/ports.rt": "9f8074c17ba405cf1e509d5a27949220dc17e7ea0f649e5c58bccac9377a7d3c",
     "bus/proofs/Lib.antt": "f6f3ce3c97c2ffb67078b3476914c0cf114f86a3a5dac9f9d65c71c3878a60e9",
     "bus/src/regs.rt": "44a595c50549842a7fff10af62096cb0ee26c241ad7549e3415ff4ae1574dedc",

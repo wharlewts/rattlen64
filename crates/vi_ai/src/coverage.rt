@@ -40,6 +40,11 @@ fn filtered_channel(data: &[u8], i: usize, stride: usize, channel: usize, weight
 /// Return the filtered RGB channel. The fourth byte keeps the original
 /// coverage. Call only for 32-bit pixels with AA mode zero or one.
 pub fn coverage_byte(data: &[u8], pos: usize, width: u32) -> u8
+    ensures {
+        ((alpha : ℕ) → pos < length data.now →
+        get_elem? data.now (bit_and pos 0xFFFFFFFFFFFFFFFC + 3) ≡ Some alpha → alpha / 32 ≡ 7 →
+        get_elem? data.now pos ≡ Some result)
+    }
     ensures { length data.now ≤ pos → result ≡ 0 }
     ensures { pos < length data.now → width ≡ 0 → get_elem? data.now pos ≡ Some result }
     ensures { pos < length data.now → bit_and pos 3 ≡ 3 → get_elem? data.now pos ≡ Some result }

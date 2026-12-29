@@ -95,6 +95,8 @@ pub fn vi_effective_half_lines(v_sync: u32) -> u32
 /// Compute CPU cycles per half-line from `v_sync` (`>= 1` always).
 /// For NTSC `v_sync = 525` (or default `0`), yields `2_976` cycles/half-line.
 pub fn vi_cycles_per_halfline(v_sync: u32) -> u32
+    ensures { v_sync % 1024 ≡ 525 → result ≡ 2976 }
+    ensures { v_sync % 1024 ≡ 625 → result ≡ 2500 }
     ensures { result ≥ 1 }
 {
     let lines = vi_effective_half_lines(v_sync);
@@ -159,6 +161,11 @@ pub fn vi_crossed_vintr(
 /// Update interlace `field` bit (`0` or `1`) across `wraps` frame wraps.
 /// Alternates only when `serrate` is set in `VI_CTRL` and `v_sync` is even.
 fn vi_next_field(ctrl: u32, v_sync: u32, old_field: u32, wraps: u64) -> u32
+    ensures { wraps ≡ 0 → result ≡ old_field % 2 }
+    ensures { wraps > 0 → bit_and ctrl 64 ≡ 0 → result ≡ 0 }
+    ensures { wraps > 0 → v_sync % 2 ≡ 1 → result ≡ 0 }
+    ensures { ¬(bit_and ctrl 64 ≡ 0) → v_sync % 2 ≡ 0 → wraps % 2 ≡ 0 → result ≡ old_field % 2 }
+    ensures { ¬(bit_and ctrl 64 ≡ 0) → v_sync % 2 ≡ 0 → wraps % 2 ≡ 1 → result + old_field % 2 ≡ 1 }
     ensures { result ≤ 1 }
 {
     let cur = old_field % 2;
@@ -328,6 +335,16 @@ impl Vi {
     /// Returns `true` iff `vi_irq` (`MI_INTR_VI`) was asserted during this step.
     /// Formally total, loop-free, and division-by-zero safe.
     pub fn step_vi(&mut self, cycles: u32) -> bool
+        // Model arithmetic only. The half-line clock and phase remain UNPINNED.
+        ensures { self.old.v_sync % 1024 ≡ 525 → self.new.cycle_accum ≡ (self.old.cycle_accum + cycles) % 2976 }
+        ensures { self.old.v_sync % 1024 ≡ 625 → self.new.cycle_accum ≡ (self.old.cycle_accum + cycles) % 2500 }
+        ensures {
+            self.old.v_sync % 1024 ≡ 525 →
+            let steps = (self.old.cycle_accum + cycles) / 2976 in
+            let sum = (self.old.half_line % 1024) % 525 + steps in
+            steps > 0 → self.new.half_line ≡ sum % 525 ×
+                self.new.frame_count ≡ (self.old.frame_count + sum / 525) % 18446744073709551616
+        }
         ensures { result ≡ true → self.new.vi_irq ≡ true }
         ensures { result ≡ false → self.new.vi_irq ≡ self.old.vi_irq }
         ensures { self.old.v_sync ≡ 0 → result ≡ false }

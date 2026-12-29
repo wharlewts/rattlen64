@@ -132,6 +132,7 @@ pub fn write_dpc_start(rdp: &mut Rdp, val: u32)
 
 /// Arm busy/GCLK flags when a command buffer is active and not frozen.
 fn arm_active_flags(rdp: &mut Rdp)
+    ensures { rdp.new.xbus_dmem_dma ≡ rdp.old.xbus_dmem_dma × rdp.new.flush ≡ rdp.old.flush }
     ensures { rdp.new.start ≡ rdp.old.start × rdp.new.freeze ≡ rdp.old.freeze }
     ensures { rdp.new.pipe_busy ≡ true × rdp.new.cmd_busy ≡ true × rdp.new.start_gclk ≡ true × rdp.new.dma_busy ≡ true }
     ensures { 0 < rdp.new.bufbusy × 0 < rdp.new.pipebusy }
@@ -186,6 +187,18 @@ pub fn write_dpc_end(rdp: &mut Rdp, val: u32)
 
 /// Write `DPC_STATUS` (`0x0410_000C`) with exact paired clear/set & counter-clear bits.
 pub fn write_dpc_status(rdp: &mut Rdp, val: u32)
+    ensures { bit_and val 1 ≡ 0 → ¬(bit_and val 2 ≡ 0) → rdp.new.xbus_dmem_dma ≡ true }
+    ensures { ¬(bit_and val 1 ≡ 0) → bit_and val 2 ≡ 0 → rdp.new.xbus_dmem_dma ≡ false }
+    ensures { bit_and val 1 ≡ 0 → bit_and val 2 ≡ 0 → rdp.new.xbus_dmem_dma ≡ rdp.old.xbus_dmem_dma }
+    ensures { ¬(bit_and val 1 ≡ 0) → ¬(bit_and val 2 ≡ 0) → rdp.new.xbus_dmem_dma ≡ rdp.old.xbus_dmem_dma }
+    ensures { bit_and val 4 ≡ 0 → ¬(bit_and val 8 ≡ 0) → rdp.new.freeze ≡ true }
+    ensures { ¬(bit_and val 4 ≡ 0) → bit_and val 8 ≡ 0 → rdp.new.freeze ≡ false }
+    ensures { bit_and val 4 ≡ 0 → bit_and val 8 ≡ 0 → rdp.new.freeze ≡ rdp.old.freeze }
+    ensures { ¬(bit_and val 4 ≡ 0) → ¬(bit_and val 8 ≡ 0) → rdp.new.freeze ≡ rdp.old.freeze }
+    ensures { bit_and val 16 ≡ 0 → ¬(bit_and val 32 ≡ 0) → rdp.new.flush ≡ true }
+    ensures { ¬(bit_and val 16 ≡ 0) → bit_and val 32 ≡ 0 → rdp.new.flush ≡ false }
+    ensures { bit_and val 16 ≡ 0 → bit_and val 32 ≡ 0 → rdp.new.flush ≡ rdp.old.flush }
+    ensures { ¬(bit_and val 16 ≡ 0) → ¬(bit_and val 32 ≡ 0) → rdp.new.flush ≡ rdp.old.flush }
     ensures { rdp.new.current ≡ rdp.old.current }
 {
     if (val & DPC_CLR_XBUS_DMEM_DMA) != 0 && (val & DPC_SET_XBUS_DMEM_DMA) == 0 {

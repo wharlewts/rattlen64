@@ -205,6 +205,8 @@ fn exec_set_scissor(rdp: &mut Rdp, w0: u64)
 
 /// Dispatch one decoded RDP command (`op` in `0x00..=0x3F`) to update architectural state.
 pub fn exec_command(rdp: &mut Rdp, op: u8, w0: u64)
+    ensures { bit_and op 63 ≡ 0x2E → rdp.new.prim_depth_z ≡ bit_and (w0 / 65536) 65535 }
+    ensures { bit_and op 63 ≡ 0x2E → rdp.new.prim_depth_dz ≡ bit_and w0 65535 }
     ensures { bit_and op 63 ≡ 0x29 → rdp.new.sync_full_irq ≡ true }
     ensures { bit_and op 63 ≡ 0x29 → rdp.new.sync_full_count ≡ (rdp.old.sync_full_count + 1) % 18446744073709551616 }
     ensures { bit_and op 63 ≡ 0x29 → rdp.new.pipe_busy ≡ false × rdp.new.cmd_busy ≡ false }
@@ -267,6 +269,7 @@ fn finish_buffer(rdp: &mut Rdp)
 /// `cmd_word_len(op)` are available before `end` (leaving `current` unadvanced and
 /// `CMD_BUSY` set until `DPC_END` advances).
 pub fn step_one_cmd(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u8
+    ensures { result ≡ 2 → rdp.new.cbuf_ready ≡ true × rdp.new.dma_busy ≡ false × rdp.new.end_valid ≡ false }
     ensures { rdp.old.freeze ≡ true → result ≡ 0 }
     ensures { rdp.new.start ≡ rdp.old.start × rdp.new.end ≡ rdp.old.end }
     ensures { ¬ (result ≡ 1) → rdp.new.current ≡ ((rdp.old.current / 8) % 2097152) * 8 }

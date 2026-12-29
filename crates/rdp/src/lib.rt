@@ -156,6 +156,9 @@ impl Rdp {
         ensures { result.end ≡ 0 }
         ensures { result.current ≡ 0 }
         ensures { result.cbuf_ready ≡ true }
+        ensures { result.xbus_dmem_dma ≡ false × result.freeze ≡ false × result.flush ≡ false }
+        ensures { result.start_gclk ≡ false × result.dma_busy ≡ false × result.cmd_busy ≡ false }
+        ensures { result.pipe_busy ≡ false × result.tmem_busy ≡ false }
         ensures { result.sync_full_irq ≡ false }
         ensures { result.sync_full_count ≡ 0 }
     {
@@ -268,6 +271,7 @@ impl Rdp {
 
     /// Execute at most one complete RDP command from `rdram` or `dmem` (read-only).
     pub fn step_one_cmd(&mut self, rdram: &[u8], dmem: &[u8]) -> u8
+        ensures { result ≡ 2 → self.new.cbuf_ready ≡ true × self.new.dma_busy ≡ false × self.new.end_valid ≡ false }
         ensures { (self.new.current % 8) ≡ 0 }
         ensures { result ≤ 2 }
     {
