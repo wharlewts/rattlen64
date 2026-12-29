@@ -15,7 +15,11 @@ python3 mutate.py score --mutants mutants.json --results results.jsonl --equival
 
 `gen` picks lines with a fixed seed, before any result is known. It takes up to five mutants per crate from functions
 with an `ensures` and five from functions without one. `run` proves the mutant's own crate. If that passes, it proves `n64` too.
-It never edits a contract or a proof.
+It never edits a contract or a proof. The scorer requires exactly one
+result for every planned ID and both clean controls. It checks when a
+dependent N64 job is required and recomputes the verdict from each job.
+Keep separate output files for each tree and plan. IDs alone do not
+identify source content.
 
 | Verdict | Meaning |
 |---|---|

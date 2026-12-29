@@ -119,11 +119,38 @@ def verdict(result):
     return 'invalid'
 
 
+def checked_results(plan, lines, partial=False):
+    """Check worker coverage and verdicts before resuming or scoring a sample."""
+    crates = {'base-n64': 'n64', 'base-history': 'history'}
+    for item in plan['mutants']:
+        key = item['id']
+        if key in crates:
+            raise ValueError(f'duplicate mutation ID {key}')
+        crates[key] = item['crate']
+    rows = {}
+    for row in map(json.loads, lines):
+        key = row['id']
+        if key in rows or key not in crates:
+            raise ValueError(f'duplicate or unexpected result {key}')
+        own = verdict(row['own'])
+        dependent = own == 'survived' and crates[key] not in ('n64', 'history')
+        if dependent != ('n64' in row):
+            raise ValueError(f'incorrect dependent proof coverage for {key}')
+        outcome = verdict(row['n64']) if dependent else own
+        if row['verdict'] != outcome:
+            raise ValueError(f'inconsistent verdict for {key}')
+        rows[key] = row
+    if not partial and rows.keys() != crates.keys():
+        raise ValueError(f'missing results {sorted(crates.keys() - rows.keys())}')
+    return rows
+
+
 def run(args):
     plan = json.loads(args.mutants.read_text())
     if digest(args.crates) != plan['crates_sha256']:
         raise SystemExit('crates differ from the tree used by gen')
-    done = {json.loads(x)['id'] for x in args.out.read_text().splitlines()} if args.out.exists() else set()
+    lines = args.out.read_text().splitlines() if args.out.exists() else []
+    done = checked_results(plan, lines, partial=True)
 
     def one(m):
         work = Path(tempfile.mkdtemp(prefix='mut-', dir=args.scratch))
@@ -155,7 +182,7 @@ def run(args):
 
 def score(args):
     plan = json.loads(args.mutants.read_text())
-    rows = {r['id']: r for r in map(json.loads, args.results.read_text().splitlines())}
+    rows = checked_results(plan, args.results.read_text().splitlines())
     equivalent = json.loads(args.equivalent.read_text()) if args.equivalent else {}
     for base in ('base-n64', 'base-history'):
         if rows[base]['verdict'] != 'survived':
