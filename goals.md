@@ -34,6 +34,14 @@ used distinct nonces and matched the ordered 92-record protocol.
 The linked reports give the exact hashes,
 inputs, horizons, assumptions and unresolved outcomes per experiment.
 
+## Release verification
+
+A fresh GitHub clone at `9cff74c` passed 31 clean-room tooling tests,
+190 external-suite tests, 15 LW/SW witness tests and 10 proof mutation
+tests. The offline consistency command also passed
+in a source archive without Git metadata. The DGX release runner passed
+13 additional capture tests.
+
 ## Next 90 minutes
 
 Start from public `main`. Preserve the current audit until a new source
