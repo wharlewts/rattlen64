@@ -128,7 +128,15 @@ pub fn exec_special_shift(cpu: &mut Cpu, word: u32)
 }
 
 /// Execute SPECIAL register-trap instructions (TGE/TGEU/TLT/TLTU/TEQ/TNE).
-fn exec_special_trap(cpu: &mut Cpu, funct: u32, rs: u64, rt: u64, cur_pc: u64, was_ds: bool) {
+fn exec_special_trap(cpu: &mut Cpu, funct: u32, rs: u64, rt: u64, cur_pc: u64, was_ds: bool)
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo }
+    ensures { cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+    ensures { (funct ≡ 0x31 → (rt ≤ rs → cpu.new.exc_raised ≡ 13) × (rs < rt → cpu.new ≡ cpu.old)) }
+    ensures { (funct ≡ 0x33 → (rs < rt → cpu.new.exc_raised ≡ 13) × (rt ≤ rs → cpu.new ≡ cpu.old)) }
+    ensures { (funct ≡ 0x34 → (rs ≡ rt → cpu.new.exc_raised ≡ 13) × (rs ≢ rt → cpu.new ≡ cpu.old)) }
+    ensures { (funct ≡ 0x36 → (rs ≢ rt → cpu.new.exc_raised ≡ 13) × (rs ≡ rt → cpu.new ≡ cpu.old)) }
+    ensures { (funct < 0x30 → cpu.new ≡ cpu.old) × (funct ≡ 0x35 → cpu.new ≡ cpu.old) × (0x36 < funct → cpu.new ≡ cpu.old) }
+{
     let trap = match funct {
         0x30 => (rs as i64) >= (rt as i64),
         0x31 => rs >= rt,
@@ -143,7 +151,17 @@ fn exec_special_trap(cpu: &mut Cpu, funct: u32, rs: u64, rt: u64, cur_pc: u64, w
     }
 }
 
-fn exec_word_add(cpu: &mut Cpu, rs: u64, rt: u64, rd: u32, cur_pc: u64, was_delay_slot: bool) {
+fn exec_word_add(cpu: &mut Cpu, rs: u64, rt: u64, rd: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures { get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0 × ((i : ℕ) → i ≢ rd % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i) }
+    ensures { cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+    ensures {
+        let a = rs % 4294967296 in let b = rt % 4294967296 in let sum = (a + b) % 4294967296 in
+        (bit_and (bit_and (bit_xor a sum) (bit_xor b sum)) 0x8000_0000 ≢ 0 → cpu.new.exc_raised ≡ 12 × cpu.new.gpr ≡ cpu.old.gpr)
+        × (bit_and (bit_and (bit_xor a sum) (bit_xor b sum)) 0x8000_0000 ≡ 0 →
+            cpu.new.exc_raised ≡ cpu.old.exc_raised
+            × (0 < rd % 32 → get_elem? cpu.new.gpr (rd % 32) ≡ Some (sum + (sum / 2147483648) * 18446744069414584320)))
+    }
+{
     let a = rs as u32;
     let b = rt as u32;
     let sum = a.wrapping_add(b);
@@ -154,7 +172,17 @@ fn exec_word_add(cpu: &mut Cpu, rs: u64, rt: u64, rd: u32, cur_pc: u64, was_dela
     }
 }
 
-fn exec_word_sub(cpu: &mut Cpu, rs: u64, rt: u64, rd: u32, cur_pc: u64, was_delay_slot: bool) {
+fn exec_word_sub(cpu: &mut Cpu, rs: u64, rt: u64, rd: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures { get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0 × ((i : ℕ) → i ≢ rd % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i) }
+    ensures { cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+    ensures {
+        let a = rs % 4294967296 in let b = rt % 4294967296 in let diff = (a + 4294967296 - b) % 4294967296 in
+        (bit_and (bit_and (bit_xor a b) (bit_xor a diff)) 0x8000_0000 ≢ 0 → cpu.new.exc_raised ≡ 12 × cpu.new.gpr ≡ cpu.old.gpr)
+        × (bit_and (bit_and (bit_xor a b) (bit_xor a diff)) 0x8000_0000 ≡ 0 →
+            cpu.new.exc_raised ≡ cpu.old.exc_raised
+            × (0 < rd % 32 → get_elem? cpu.new.gpr (rd % 32) ≡ Some (diff + (diff / 2147483648) * 18446744069414584320)))
+    }
+{
     let a = rs as u32;
     let b = rt as u32;
     let diff = a.wrapping_sub(b);

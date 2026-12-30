@@ -13,8 +13,12 @@ use crate::Rsp;
 use rattlen64_bits::{mips_rd, mips_rs, mips_rt};
 
 ghost { from native.List use get_elem? };
+ghost { from RattleIntegers.Integer use positive_part, negative_part };
 
-fn sign_ext7_i32(word: u32) -> i32 {
+fn sign_ext7_i32(word: u32) -> i32
+    ensures { word % 128 < 64 → positive_part result ≡ word % 128 × negative_part result ≡ 0 }
+    ensures { 64 ≤ word % 128 → positive_part result ≡ 0 × negative_part result ≡ 128 - (word % 128) }
+{
     let raw = (word & 0x7F) as u32;
     if (raw & 0x40) != 0 {
         (raw | 0xFFFF_FF80) as i32

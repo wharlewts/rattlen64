@@ -10,6 +10,7 @@ use crate::Rsp;
 use rattlen64_bits::clz32;
 
 ghost { from native.List use get_elem? };
+ghost { from RattleIntegers.Integer use positive_part, negative_part };
 
 pub const RSP_RCP_TABLE: [u16; 512] = [
     0xFFFF, 0xFF00, 0xFE01, 0xFD04, 0xFC07, 0xFB0C, 0xFA11, 0xF918,
@@ -145,7 +146,10 @@ pub const RSP_RSQ_TABLE: [u16; 512] = [
     0x0206, 0x01C4, 0x0183, 0x0142, 0x0101, 0x00C0, 0x0080, 0x0040,
 ];
 
-fn div_calc(input: i32, is_rsq: bool) -> i32 {
+fn div_calc(input: i32, is_rsq: bool) -> i32
+    ensures { positive_part input ≡ 0 → negative_part input ≡ 0 → positive_part result ≡ 0x7FFF_FFFF × negative_part result ≡ 0 }
+    ensures { positive_part input ≡ 0 → negative_part input ≡ 32768 → positive_part result ≡ 0 × negative_part result ≡ 65536 }
+{
     let mask = input >> 31;
     let mut data = input ^ mask;
     if input > -32768 {

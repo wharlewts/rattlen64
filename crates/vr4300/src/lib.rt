@@ -234,7 +234,12 @@ pub fn exec_pure(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
 }
 
 /// Dispatch a SPECIAL (opcode 0x00) instruction hierarchically by `funct`.
-fn exec_special(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+fn exec_special(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures { word % 64 ≡ 12 → cpu.new.exc_raised ≡ 8 × cpu.new.gpr ≡ cpu.old.gpr }
+    ensures { word % 64 ≡ 13 → cpu.new.exc_raised ≡ 9 × cpu.new.gpr ≡ cpu.old.gpr }
+    ensures { word % 64 ≡ 15 → cpu.new ≡ cpu.old }
+    ensures { word % 64 ≡ 1 → cpu.new.exc_raised ≡ 10 × cpu.new.gpr ≡ cpu.old.gpr }
+{
     let funct = mips_funct(word);
     match funct {
         0x00 | 0x02 | 0x03 | 0x04 | 0x06 | 0x07 | 0x14 | 0x16 | 0x17
@@ -254,7 +259,12 @@ fn exec_special(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
 }
 
 /// Dispatch primary opcodes 0x00..=0x1F.
-fn exec_op_low(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_slot: bool) {
+fn exec_op_low(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures { bus.new ≡ bus.old }
+    ensures { word / 67108864 ≡ 0 → word % 64 ≡ 12 → cpu.new.exc_raised ≡ 8 × cpu.new.gpr ≡ cpu.old.gpr }
+    ensures { word / 67108864 ≡ 0 → word % 64 ≡ 15 → cpu.new ≡ cpu.old }
+    ensures { (word / 67108864 ≡ 18 → cpu.new ≡ cpu.old) × (28 ≤ word / 67108864 → cpu.new ≡ cpu.old) }
+{
     let op = mips_opcode(word);
     match op {
         0x00 => exec_special(cpu, word, cur_pc, was_delay_slot),
@@ -273,7 +283,12 @@ fn exec_op_low(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_s
 }
 
 /// Dispatch primary opcodes 0x20..=0x3F.
-fn exec_op_high(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_slot: bool) {
+fn exec_op_high(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures { word / 67108864 < 32 → cpu.new ≡ cpu.old × bus.new ≡ bus.old }
+    ensures { word / 67108864 ≡ 32 → bus.new ≡ bus.old }
+    ensures { word / 67108864 ≡ 40 → cpu.new ≡ cpu.old }
+    ensures { word / 67108864 ≡ 50 → cpu.new ≡ cpu.old × bus.new ≡ bus.old }
+{
     let op = mips_opcode(word);
     match op {
         0x20..=0x27 | 0x30 | 0x34 | 0x37 => mem::exec_load(cpu, bus, word),

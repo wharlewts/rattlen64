@@ -12,6 +12,9 @@ use crate::{
     JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_ERR_OK,
 };
 
+ghost { from native.List use get_elem?, length };
+ghost { from Prim.Native.Nat use ◌^◌, bit_and };
+
 /// Standard N64 gamepad device ID byte 0 (`0x05`: absolute joystick + pak port).
 pub const CONT_TYPE_LO: u8 = 0x05;
 /// Standard N64 gamepad device ID byte 1 (`0x00`).
@@ -22,7 +25,12 @@ pub const CONT_STATUS_PAK_PRESENT: u8 = 0x01;
 pub const CONT_STATUS_PAK_ABSENT: u8 = 0x02;
 
 /// Write up to `reply.len()` bytes into `ram[rx_start .. rx_start + rx_len]`.
-fn write_rx_bytes(ram: &mut [u8; 64], rx_start: usize, rx_len: usize, reply: &[u8]) {
+fn write_rx_bytes(ram: &mut [u8; 64], rx_start: usize, rx_len: usize, reply: &[u8])
+    ensures { length ram.new ≡ length ram.old }
+    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 }
+    ensures { rx_len ≡ 0 → ram.new ≡ ram.old }
+    ensures { (i : ℕ) → i < rx_len → i < length reply.now → rx_start + i < 63 → get_elem? ram.new (rx_start + i) ≡ get_elem? reply.now i }
+{
     let limit = if rx_len < reply.len() { rx_len } else { reply.len() };
     for i in 0usize..limit {
         let dst = rx_start.wrapping_add(i);
@@ -39,7 +47,14 @@ fn write_rx_bytes(ram: &mut [u8; 64], rx_start: usize, rx_len: usize, reply: &[u
 fn pak_transfer(
     storage: &mut [u8], ch: usize, write: bool, ram: &mut [u8; 64],
     tx: usize, tx_len: usize, rx: usize, rx_len: usize,
-) -> u8 {
+) -> u8
+    ensures { length storage.new ≡ length storage.old × get_elem? ram.new 63 ≡ get_elem? ram.old 63 }
+    ensures { result ≢ 0 → result ≡ 64 × ram.new ≡ ram.old × storage.new ≡ storage.old }
+    ensures { write ≡ true → (tx_len ≢ 35 → result ≡ 64) × (rx_len ≢ 1 → result ≡ 64) × (28 < tx → result ≡ 64) × (62 < rx → result ≡ 64) }
+    ensures { write ≡ false → (tx_len ≢ 3 → result ≡ 64) × (rx_len ≢ 33 → result ≡ 64) × (60 < tx → result ≡ 64) × (30 < rx → result ≡ 64) }
+    ensures { write ≡ true → tx_len ≡ 35 → rx_len ≡ 1 → tx ≤ 28 → rx ≤ 62 → result ≡ 0 }
+    ensures { write ≡ false → tx_len ≡ 3 → rx_len ≡ 33 → tx ≤ 60 → rx ≤ 30 → result ≡ 0 × storage.new ≡ storage.old }
+{
     let request = if write { 35usize } else { 3usize };
     let reply = if write { 1usize } else { 33usize };
     if tx_len != request || rx_len != reply || tx > 63 - request || rx > 63 - reply {
@@ -79,6 +94,10 @@ pub fn dispatch_controller(
 ) -> u8
     requires { tx_start < 63 }
     requires { tx_len ≥ 1 }
+    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 }
+    ensures { (result ≢ 0 → result ≢ 64 → result ≡ 128) × (4 ≤ ch → result ≡ 128 × ram.new ≡ ram.old) }
+    ensures { ch < 4 → bit_and controller_mask ((2 ^ ch) % 256) ≡ 0 → result ≡ 128 × ram.new ≡ ram.old }
+    ensures { ch < 4 → ¬(bit_and controller_mask ((2 ^ ch) % 256) ≡ 0) → get_elem? ram.old tx_start ≡ Some 0 → result ≡ 0 }
 {
     let mut empty = [0u8; 0];
     dispatch_with_storage(&mut empty, controller_mask, pak_mask, pads, ch,
@@ -100,6 +119,10 @@ pub fn dispatch_with_storage(
 ) -> u8
     requires { tx_start < 63 }
     requires { tx_len ≥ 1 }
+    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 × length storage.new ≡ length storage.old }
+    ensures { (result ≢ 0 → result ≢ 64 → result ≡ 128) × (4 ≤ ch → result ≡ 128 × ram.new ≡ ram.old × storage.new ≡ storage.old) }
+    ensures { ch < 4 → bit_and controller_mask ((2 ^ ch) % 256) ≡ 0 → result ≡ 128 × ram.new ≡ ram.old × storage.new ≡ storage.old }
+    ensures { ch < 4 → ¬(bit_and controller_mask ((2 ^ ch) % 256) ≡ 0) → get_elem? ram.old tx_start ≡ Some 0 → result ≡ 0 × storage.new ≡ storage.old }
 {
     if ch >= 4 {
         return JOYBUS_ERR_NO_DEVICE;

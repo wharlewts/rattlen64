@@ -17,6 +17,7 @@ use crate::{
 };
 
 ghost { from native.List use get_elem? };
+ghost { from Prim.Native.Nat use bit_and };
 
 /// Dispatch one parsed Joybus packet on channel `ch` (`0..=3` controllers, `4` EEPROM).
 fn dispatch_channel(
@@ -29,6 +30,12 @@ fn dispatch_channel(
 ) -> u8
     requires { tx_start < 63 }
     requires { tx_len ≥ 1 }
+    ensures { get_elem? pif.new.ram 63 ≡ get_elem? pif.old.ram 63 }
+    ensures { result ≢ 0 → result ≢ 64 → result ≡ 128 }
+    ensures { 5 ≤ ch → result ≡ 128 × pif.new ≡ pif.old }
+    ensures { ch < 4 → pif.new.eeprom ≡ pif.old.eeprom }
+    ensures { ch ≡ 4 → pif.new.pak_ram ≡ pif.old.pak_ram }
+    ensures { pif.new.controller_mask ≡ pif.old.controller_mask × pif.new.pak_mask ≡ pif.old.pak_mask × pif.new.eeprom_kind ≡ pif.old.eeprom_kind × pif.new.pads ≡ pif.old.pads }
 {
     if ch < 4 {
         dispatch_with_storage(
@@ -62,6 +69,12 @@ fn dispatch_channel(
 /// Returns `end_offset` (`> 63` signals malformed/truncated packet -> stop loop).
 fn exec_packet(pif: &mut Pif, i: usize, ch: usize, tx_raw: u8) -> usize
     requires { i < 63 }
+    ensures { result ≤ 64 }
+    ensures { i + 1 ≡ 63 → result ≡ 64 × pif.new ≡ pif.old }
+    ensures { get_elem? pif.new.ram 63 ≡ get_elem? pif.old.ram 63 }
+    ensures { pif.new.controller_mask ≡ pif.old.controller_mask × pif.new.pak_mask ≡ pif.old.pak_mask × pif.new.eeprom_kind ≡ pif.old.eeprom_kind × pif.new.pads ≡ pif.old.pads }
+    ensures { (rx_raw : ℕ) → i + 1 < 63 → get_elem? pif.old.ram (i + 1) ≡ Some rx_raw → 63 < i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 → result ≡ 64 }
+    ensures { (rx_raw : ℕ) → i + 1 < 63 → get_elem? pif.old.ram (i + 1) ≡ Some rx_raw → i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 ≤ 63 → result ≡ i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 }
 {
     let rx_pos = i.wrapping_add(1);
     if rx_pos >= 63 {

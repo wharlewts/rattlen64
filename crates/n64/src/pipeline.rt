@@ -10,7 +10,12 @@ use rattlen64_bits::{mips_opcode, mips_rs, mips_rt};
 
 /// The scoreboard compares encoded fields, including integer destinations
 /// and the REGIMM subopcode. COP1 transfers use the integer port separately.
-fn dependency(word: u32, reg: u32) -> bool {
+fn dependency(word: u32, reg: u32) -> bool
+    ensures { (word / 67108864 ≡ 2 → result ≡ false) × (word / 67108864 ≡ 3 → result ≡ false) }
+    ensures { (word / 67108864 ≡ 0x11 → 6 < (word / 2097152) % 32 → result ≡ false) × (word / 67108864 ≡ 0x12 → 6 < (word / 2097152) % 32 → result ≡ false) }
+    ensures { word / 67108864 ≡ 0x11 → (word / 2097152) % 32 ≤ 6 → (word / 65536) % 32 ≡ reg → result ≡ true }
+    ensures { word / 67108864 ≡ 0 → (word / 2097152) % 32 ≡ reg → result ≡ true }
+{
     let rs = mips_rs(word);
     let rt = mips_rt(word);
     match mips_opcode(word) {
@@ -21,7 +26,10 @@ fn dependency(word: u32, reg: u32) -> bool {
     }
 }
 
-pub fn likely(word: u32) -> bool {
+pub fn likely(word: u32) -> bool
+    ensures { 0x14 ≤ word / 67108864 → word / 67108864 ≤ 0x17 → result ≡ true }
+    ensures { (word / 67108864 ≡ 0 → result ≡ false) × (0x18 ≤ word / 67108864 → result ≡ false) }
+{
     match mips_opcode(word) {
         1 => (mips_rt(word) & 0x0E) == 2,
         0x11 => mips_rs(word) == 8 && (mips_rt(word) & 2) != 0,
@@ -30,7 +38,16 @@ pub fn likely(word: u32) -> bool {
     }
 }
 
-pub fn issue(n64: &mut N64, word: u32) {
+pub fn issue(n64: &mut N64, word: u32)
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.power_on ≡ n64.old.power_on × n64.new.bus.rdram ≡ n64.old.bus.rdram
+        × n64.new.cache ≡ n64.old.cache
+        × (word / 67108864 ≡ 0 → n64.new.pending_load ≡ 0)
+        × (word / 67108864 ≡ 0x23 → n64.new.pending_load ≡ (word / 65536) % 32)
+        × (word / 67108864 ≡ 0x2B → n64.new.pending_load ≡ 0)
+    }
+{
     let reg = n64.pending_load;
     if reg != 0 && dependency(word, reg) {
         tick_timers(n64);
@@ -52,7 +69,14 @@ pub fn issue(n64: &mut N64, word: u32) {
     }
 }
 
-pub fn exception(n64: &mut N64) {
+pub fn exception(n64: &mut N64)
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.pending_load ≡ 0 × n64.new.cpu ≡ n64.old.cpu
+        × n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.cache ≡ n64.old.cache
+        × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     n64.pending_load = 0;
     let code = (n64.cop0.cause >> 2) & 31;
     let delay = match code {
@@ -62,7 +86,15 @@ pub fn exception(n64: &mut N64) {
     stall(n64, delay);
 }
 
-pub fn stall(n64: &mut N64, delay: u32) {
+pub fn stall(n64: &mut N64, delay: u32)
+    ensures { delay ≡ 0 → n64.new ≡ n64.old }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
+        × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+        × n64.new.cache ≡ n64.old.cache
+    }
+{
     for _i in 0..delay {
         tick_timers(n64);
     }
@@ -71,7 +103,14 @@ pub fn stall(n64: &mut N64, delay: u32) {
 /// https://n64brew.dev/wiki/VR4300#Cache
 /// UNPINNED base service costs. Tag transfers and I-cache operations
 /// need an extra clock, and creating a dirty line requires tag setup.
-pub fn cache_op(n64: &mut N64, op: u8) {
+pub fn cache_op(n64: &mut N64, op: u8)
+    ensures { 0x1A ≤ op → n64.new ≡ n64.old }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.power_on ≡ n64.old.power_on × n64.new.cpu ≡ n64.old.cpu
+        × n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.cache ≡ n64.old.cache
+    }
+{
     let delay = match op {
         0x04 | 0x08 | 0x0D => 6u32,
         0x00 | 0x05 | 0x09 | 0x10 | 0x14 | 0x18 => 5u32,
@@ -119,7 +158,14 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
 /// UNPINNED RDRAM approximation. A line fill has a longer transfer than
 /// an uncached read. VI fetches contend for the bank containing VI_ORIGIN.
 /// https://n64brew.dev/wiki/RDRAM_Interface
-pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
+pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
+        × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+        × n64.new.cache ≡ n64.old.cache
+    }
+{
     let video = n64.bus.vi.ctrl & 3 >= 2;
     let same_bank = (n64.bus.vi.origin ^ phys) & 0x0070_0000 == 0;
     let mut delay = if fill { 40u32 } else { 31u32 };
@@ -129,7 +175,15 @@ pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
     service(n64, delay);
 }
 
-fn service(n64: &mut N64, base: u32) {
+fn service(n64: &mut N64, base: u32)
+    ensures { base ≡ 0 → n64.old.rdram_service < 1500 → n64.new ≡ n64.old }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
+        × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+        × n64.new.cache ≡ n64.old.cache
+    }
+{
     let mut delay = base;
     // UNPINNED amortized refresh cost, based on occupied bus time.
     // Do not reset the CPU clock phase at transaction completion.

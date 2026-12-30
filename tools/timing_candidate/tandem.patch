@@ -163,9 +163,11 @@ diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
 index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d846f4d0c9 100644
 --- a/crates/n64/src/mem.rt
 +++ b/crates/n64/src/mem.rt
-@@ -177,41 +177,55 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
+@@ -177,49 +177,63 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
  /// Read a 32-bit word from RCP MMIO (`0x0404_0000..0x0490_0000`) routing live DP/VI/AI/SP_SEM.
- fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32 {
+ fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32
+     ensures { n64.old.power_on.pipeline_timing ≡ false → (bit_and phys 0xFFFF_FFFC ≡ 0x0404_001C → result ≡ bit_and n64.old.bus.sp.semaphore 1 × n64.new.bus.sp.semaphore ≡ 1 × get_elem? n64.new.rsp.cop0 7 ≡ Some 1 × n64.new.cpu ≡ n64.old.cpu) × ((bit_and phys 0xFFFF_FFFC) / 1048576 % 16 ≡ 1 → n64.new ≡ n64.old) }
+ {
      let aligned = phys & !3u32;
 +    let bank = (aligned >> 20) & 0x0F;
 +    if n64.power_on.pipeline_timing {
@@ -217,7 +219,13 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
 -/// non-coherent PI/SI/SP DMA engines and MI/VI/AI/DP/PIF state transitions.
 +/// Write a 32-bit word to RCP MMIO (`0x0404_0000..0x0490_0000`), posting IRQ-mutating
 +/// writes through the 4-entry SysAD write buffer in `pipeline_timing` mode.
- fn write_mmio_word(n64: &mut N64, phys: u32, val: u32) {
+ fn write_mmio_word(n64: &mut N64, phys: u32, val: u32)
+     ensures {
+         0 < n64.old.ports.pi_remaining → 0x0460_0000 ≤ bit_and phys 0xFFFF_FFFC → bit_and phys 0xFFFF_FFFC < 0x0460_0010 →
+         n64.new.bus.pi.status ≡ bit_or n64.old.bus.pi.status 4 × n64.new.ports ≡ n64.old.ports
+         × n64.new.bus.pi.dram_addr ≡ n64.old.bus.pi.dram_addr × n64.new.bus.pi.cart_addr ≡ n64.old.bus.pi.cart_addr
+     }
+ {
      let aligned = phys & !3u32;
      if crate::ports::pi_write_blocked(n64, aligned) { return; }
 +    if n64.power_on.pipeline_timing {
@@ -434,7 +442,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
  }
 
  /// Execute COP1 memory operations (`LWC1`, `LDC1`, `SWC1`, `SDC1`) through TLB + D-cache/Bus.
-@@ -1149,28 +1237,55 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+@@ -1149,43 +1237,70 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
      n64.cop0.tag_lo = next_tag;
  }
 
@@ -450,7 +458,22 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
 +///   drives `(lane[0] << 32) | lane[1]` onto `cop2_bus`, and writes the rotated
 +///   `(lane[other] << 32) | lane[hit]` into `GPR[rt]`.
 +/// - `LDC2 rt` updates both lanes, `cop2_bus`, and `GPR[rt]` with the 64-bit word.
- pub(crate) fn cop2_transfer(n64: &mut N64, word: u32, pc: u64, ds: bool) {
+ pub(crate) fn cop2_transfer(n64: &mut N64, word: u32, pc: u64, ds: bool)
+     ensures {
+         (base : ℕ) → n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+         word / 67108864 < 0x32 → gpr_is n64.old.cpu.gpr (base_field word) base →
+         let va = effective base word in
+         bit_and va 3 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → va ≤ 0xFFFF_FFFF_BFFF_FFFF → n64.new ≡ n64.old
+     }
+     ensures {
+         (base : ℕ) → n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+         word / 67108864 ≡ 0x36 → gpr_is n64.old.cpu.gpr (base_field word) base →
+         let va = effective base word in
+         bit_and va 7 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → va ≤ 0xFFFF_FFFF_BFFF_FFFF →
+         bit_and (va - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFF8 + 8 ≤ 0x03F0_0000 →
+         n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.cache ≡ n64.old.cache × n64.new.power_on ≡ n64.old.power_on
+     }
+ {
      let op = mips_opcode(word);
 +    let rt = mips_rt(word);
      let addr = n64.cpu.read_gpr(mips_rs(word)).wrapping_add(sign_ext16(mips_imm16(word) as u16));
@@ -513,7 +536,7 @@ index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240
              service(n64, 46);
          }
      }
-@@ -116,27 +117,245 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
+@@ -116,42 +117,253 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
      }
  }
 
@@ -685,7 +708,15 @@ index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240
 +
 +/// UNPINNED Base RDRAM 8-bank x 2 KiB open-row + HSYNC refresh + discrete active-VI model.
  /// https://n64brew.dev/wiki/RDRAM_Interface
- pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
+-pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
+-    ensures {
+-        n64.old.power_on.pipeline_timing ≡ false →
+-        n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
+-        × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+-        × n64.new.cache ≡ n64.old.cache
+-    }
+-{
++pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
 -    let video = n64.bus.vi.ctrl & 3 >= 2;
 -    let same_bank = (n64.bus.vi.origin ^ phys) & 0x0070_0000 == 0;
 -    let mut delay = if fill { 40u32 } else { 31u32 };
@@ -732,7 +763,15 @@ index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240
 -    service(n64, delay);
  }
 
- fn service(n64: &mut N64, base: u32) {
+ fn service(n64: &mut N64, base: u32)
+     ensures { base ≡ 0 → n64.old.rdram_service < 1500 → n64.new ≡ n64.old }
+     ensures {
+         n64.old.power_on.pipeline_timing ≡ false →
+         n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+         × n64.new.cache ≡ n64.old.cache
+     }
+ {
 -    let mut delay = base;
 -    // UNPINNED amortized refresh cost, based on occupied bus time.
 -    // Do not reset the CPU clock phase at transaction completion.
@@ -779,7 +818,7 @@ diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
 index c848e7d03df2078d6b4022a92114b396eff7def1..f103532b14064415410ee5bfa7af919145b47d91 100644
 --- a/crates/n64/src/rdp_ops.rt
 +++ b/crates/n64/src/rdp_ops.rt
-@@ -260,12 +260,90 @@ pub fn rdp_run_commands(n64: &mut N64) {
+@@ -260,23 +260,101 @@ pub fn rdp_run_commands(n64: &mut N64) {
      sync_rdp_mirrors(n64);
  }
 
@@ -848,7 +887,18 @@ index c848e7d03df2078d6b4022a92114b396eff7def1..f103532b14064415410ee5bfa7af9191
 +}
 +
  /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
- pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
+ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
+     ensures {
+         n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
+         × n64.new.bus.dp.start ≡ n64.new.rdp.start × n64.new.bus.dp.end ≡ n64.new.rdp.end
+         × n64.new.bus.dp.current ≡ n64.new.rdp.current
+     }
+     ensures {
+         (bit_and offset 31) / 4 ≡ 0 →
+         n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
+         × n64.new.rdp.current % 8 ≡ 0
+     }
+ {
      n64.rdp.write_mmio(offset, val);
      let reg = (offset & 0x1F) >> 2;
      if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !n64.rdp.freeze {
@@ -875,8 +925,19 @@ diff --git a/crates/n64/src/rsp_ops.rt b/crates/n64/src/rsp_ops.rt
 index 6a556a660c6268e616ecf8bf02bdb33bd30af49f..aaeb2a4124fb496944ca1cfe408c2cfc3ccdf4f3 100644
 --- a/crates/n64/src/rsp_ops.rt
 +++ b/crates/n64/src/rsp_ops.rt
-@@ -198,6 +198,7 @@ pub fn rcp_edge(cycles: u64) -> bool {
- pub fn tick_rcp(n64: &mut N64) {
+@@ -198,17 +198,18 @@ pub fn rcp_edge(cycles: u64) -> bool {
+ pub fn tick_rcp(n64: &mut N64)
+     ensures { n64.old.cycles % 3 ≡ 1 → n64.new ≡ n64.old }
+     ensures {
+         n64.old.cycles % 3 ≢ 1 → n64.old.ports.pi_remaining ≡ 0 →
+         n64.old.ports.si_remaining ≡ 0 → n64.old.ports.si_io ≡ 0 →
+         n64.old.rdp.freeze ≡ true → n64.old.rsp.halted ≡ true →
+         let next_clk = bit_and ((n64.old.rdp.clock + 1) % 4294967296) 16777215 in
+         n64.new.rdp.clock ≡ next_clk × n64.new.bus.dp.clock ≡ next_clk
+         × get_elem? n64.new.rsp.cop0 12 ≡ Some next_clk
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+     }
+ {
      if !rcp_edge(n64.cycles) { return; }
      crate::ports::tick(n64);
 +    crate::rdp_ops::tick_rdp(n64);

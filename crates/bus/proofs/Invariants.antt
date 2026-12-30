@@ -1,0 +1,12 @@
+-- Loop invariants for `rattlen64_bus`.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattlen64_bus.crate.given use regs-impl-SpRegs-write_status-given
+from Prim.Native.Nat use ◌<◌
+from std.Path use ◌≡◌
+
+abbrev pub regs-impl-SpRegs-write_status {𝓁} : regs-impl-SpRegs-write_status-given {𝓁, _}
+regs-impl-SpRegs-write_status = record {
+  loop-s = λ now. now.val < 512 → now.self.old.status ≡ now.self-initial.old.status;
+}

@@ -4,12 +4,21 @@
 //! Edge samples outside the supplied image are absent. No hidden bits,
 //! fetch anomalies, divot, gamma or dither restoration in this stage.
 #![dialect(Rust)]
-ghost { from native.List use get_elem? };
+ghost { from native.List use get_elem?, length };
 ghost { from Prim.Native.Nat use bit_and };
+ghost { from RattleIntegers.Integer use positive_part, negative_part };
 
 // Track the second extreme on each side of the center. A single
 // full-coverage outlier cannot change a channel.
-fn filtered_channel(data: &[u8], i: usize, stride: usize, channel: usize, weight: i32) -> u8 {
+fn filtered_channel(data: &[u8], i: usize, stride: usize, channel: usize, weight: i32) -> u8
+    ensures { stride < 4 → result ≡ 0 }
+    ensures { length data.now ≤ (i + channel) % 18446744073709551616 → result ≡ 0 }
+    ensures {
+        4 ≤ stride → (i + channel) % 18446744073709551616 < length data.now →
+        positive_part weight ≡ 0 → negative_part weight ≡ 0 →
+        get_elem? data.now ((i + channel) % 18446744073709551616) ≡ Some result
+    }
+{
     let center = i.wrapping_add(channel);
     if center >= data.len() || stride < 4 { return 0; }
     let c = data[center];

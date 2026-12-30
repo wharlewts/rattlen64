@@ -15,7 +15,13 @@ use rattlen64_bits::{mips_funct, mips_rd, mips_rs, mips_rt, sign_ext32};
 ghost { from native.List use get_elem? };
 
 /// Unsigned 64x64 -> 128-bit product returning `(hi, lo)` using pure 64-bit arithmetic.
-fn mul64_wide_u(a: u64, b: u64) -> (u64, u64) {
+fn mul64_wide_u(a: u64, b: u64) -> (u64, u64)
+    ensures {
+        result.0 * 18446744073709551616 + result.1 ≡ a * b
+            × result.0 ≡ (a * b) / 18446744073709551616
+            × result.1 ≡ (a * b) % 18446744073709551616
+    }
+{
     let a_lo = a & 0xFFFF_FFFF;
     let a_hi = a >> 32;
     let b_lo = b & 0xFFFF_FFFF;

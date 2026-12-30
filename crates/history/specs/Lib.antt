@@ -3,13 +3,92 @@
 
 pub mod Lemmas
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and, bit_xor
+from native.Bits use bit_not
 from native.Bool use eqb
-from native.List use drop, get_elem?, length, take
+from native.List use drop, get_elem?, get_or, length, take
 from std.Bool use cond
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
+
+-- ---- Endian Encoding / Decoding
+
+abbrev pub be_u16 : List ℕ → ℕ → ℕ
+be_u16 buf off = get_or buf off 0 * 256 + get_or buf (off + 1) 0
+
+abbrev pub be_u32 : List ℕ → ℕ → ℕ
+be_u32 buf off =
+    get_or buf off 0 * 16777216
+      + get_or buf (off + 1) 0 * 65536
+      + get_or buf (off + 2) 0 * 256
+      + get_or buf (off + 3) 0
+
+abbrev pub be_u64 : List ℕ → ℕ → ℕ
+be_u64 buf off = be_u32 buf off * 4294967296 + be_u32 buf (off + 4)
+
+abbrev pub le_u16 : List ℕ → ℕ → ℕ
+le_u16 buf off = get_or buf off 0 + get_or buf (off + 1) 0 * 256
+
+abbrev pub le_u32 : List ℕ → ℕ → ℕ
+le_u32 buf off =
+    get_or buf off 0
+      + get_or buf (off + 1) 0 * 256
+      + get_or buf (off + 2) 0 * 65536
+      + get_or buf (off + 3) 0 * 16777216
+
+-- ---- FNV-1a 64-bit Hash
+
+abbrev pub fnv1a64_step : ℕ → ℕ → ℕ
+fnv1a64_step h b = (bit_xor h b * 1099511628211) % 18446744073709551616
+
+abbrev pub fnv1a64_n : (n seed : ℕ) (xs : List ℕ) → ℕ
+fnv1a64_n zero seed _ = seed
+fnv1a64_n (suc n) seed xs = fnv1a64_step (fnv1a64_n n seed xs) (get_or xs n 0)
+
+abbrev pub fnv1a64_update : (seed : ℕ) (xs : List ℕ) → ℕ
+fnv1a64_update seed xs = fnv1a64_n (length xs) seed xs
+
+abbrev pub fnv1a64 : List ℕ → ℕ
+fnv1a64 xs = fnv1a64_update 14695981039346656037 xs
+
+-- ---- IEEE 802.3 CRC-32 (reflected polynomial 0xEDB8_8320 = 3988292384)
+
+abbrev pub crc32_bit : ℕ → ℕ
+crc32_bit c = cond (eqb (bit_and c 1) 0) (c / 2) (bit_xor (c / 2) 3988292384)
+
+abbrev pub crc32_bits : (n c : ℕ) → ℕ
+crc32_bits zero c = c
+crc32_bits (suc n) c = crc32_bit (crc32_bits n c)
+
+abbrev pub crc32_step_spec : (crc byte : ℕ) → ℕ
+crc32_step_spec crc byte = crc32_bits 8 (bit_xor crc byte)
+
+abbrev pub crc32_n : (n crc : ℕ) (xs : List ℕ) → ℕ
+crc32_n zero crc _ = crc
+crc32_n (suc n) crc xs = crc32_step_spec (crc32_n n crc xs) (get_or xs n 0)
+
+abbrev pub crc32_update_spec : (crc : ℕ) (xs : List ℕ) → ℕ
+crc32_update_spec crc xs = crc32_n (length xs) crc xs
+
+abbrev pub crc32_spec : List ℕ → ℕ
+crc32_spec xs = bit_not 32 (crc32_update_spec 4294967295 xs)
+
+abbrev pub snapshot_crc : (hdr payload : List ℕ) → ℕ
+snapshot_crc hdr payload = bit_not 32 (crc32_update_spec (crc32_update_spec 4294967295 hdr) payload)
+
+-- ---- Signed 8-bit & M64 Helpers
+
+abbrev pub i8_from_u8 : (b pos neg : ℕ) → Type 0
+i8_from_u8 b pos neg =
+    (b < 128 → pos ≡ b × neg ≡ 0)
+      × (128 ≤ b → pos ≡ 0 × neg ≡ 256 - b)
+
+abbrev pub u8_of_i8 : (pos neg : ℕ) → ℕ
+u8_of_i8 pos neg = (256 + pos - neg) % 256
+
+abbrev pub m64_stride : ℕ → ℕ
+m64_stride c = cond (eqb c 0) 4 (c * 4)
 
 -- ---- 4 KiB RDRAM Pages
 
@@ -95,3 +174,34 @@ Describes (suc rem) idx (dp ∷ rest) base now =
         × Describes rem (suc idx) rest (drop page_size base) (drop page_size now))
       ((take page_size base ≡ take page_size now)
         × Describes rem (suc idx) (dp ∷ rest) (drop page_size base) (drop page_size now))
+
+-- ---- Snapshot & Tape Serialized Sizes
+
+abbrev pub dirty_bytes_n : (n : ℕ) (pages : List DirtyPage) → ℕ
+dirty_bytes_n zero _ = 0
+dirty_bytes_n (suc n) pages =
+    (dirty_bytes_n n pages + length (get_or pages n (dirty_page 0 0 [])).bytes) % 18446744073709551616
+
+abbrev pub dirty_bytes_total : List DirtyPage → ℕ
+dirty_bytes_total pages = dirty_bytes_n (length pages) pages
+
+abbrev pub payload_len_n : (n : ℕ) (pages : List DirtyPage) → ℕ
+payload_len_n zero _ = 0
+payload_len_n (suc n) pages =
+    payload_len_n n pages + 16 + length (get_or pages n (dirty_page 0 0 [])).bytes
+
+abbrev pub payload_len : List DirtyPage → List ℕ → ℕ
+payload_len pages aux = payload_len_n (length pages) pages + length aux
+
+abbrev pub empty_snapshot : Snapshot
+empty_snapshot = snapshot (snapshot_header [] 0 0 0 0 0 0 0 0 0 0 0) [] []
+
+abbrev pub tape_ckpts_len_n : (n : ℕ) (ckpts : List Snapshot) → ℕ
+tape_ckpts_len_n zero _ = 0
+tape_ckpts_len_n (suc n) ckpts =
+    let c = get_or ckpts n empty_snapshot in
+    tape_ckpts_len_n n ckpts + 60 + payload_len c.dirty_pages c.aux
+
+abbrev pub tape_encoded_len : List ℕ → List ℕ → List ℕ → List Snapshot → ℕ
+tape_encoded_len rdram aux inputs ckpts =
+    40 + length rdram + length aux + length inputs * 4 + tape_ckpts_len_n (length ckpts) ckpts

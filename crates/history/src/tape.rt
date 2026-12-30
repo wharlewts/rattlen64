@@ -15,8 +15,9 @@ use crate::hash::{
 };
 use crate::snapshot::{self, N64Snapshot, MAX_SNAPSHOT_BYTES};
 
-ghost { from native.List use get_elem?, length, take };
+ghost { from native.List use drop, get_elem?, get_or, length, take };
 ghost { from std.List use ◌++◌ };
+ghost { from Rattle.rattlen64_history.types use tape-Tape as TapeVal, tape-TapeHeader as TapeHeaderVal };
 
 /// Big-endian magic bytes `"N64T"` for serialized `Tape` containers.
 pub const TAPE_MAGIC: [u8; 4] = [0x4E, 0x36, 0x34, 0x54];
@@ -74,17 +75,23 @@ impl Tape {
     }
 
     /// Reference to the baseline frame-0 RDRAM buffer.
-    pub fn base_rdram(&self) -> &[u8] {
+    pub fn base_rdram(&self) -> &[u8]
+        ensures { result.now ≡ self.now.base_rdram }
+    {
         &self.base_rdram
     }
 
     /// Reference to the baseline frame-0 aux register blob.
-    pub fn base_aux(&self) -> &[u8] {
+    pub fn base_aux(&self) -> &[u8]
+        ensures { result.now ≡ self.now.base_aux }
+    {
         &self.base_aux
     }
 
     /// Recorded 4-byte `OSContPad` input words.
-    pub fn inputs(&self) -> &[u32] {
+    pub fn inputs(&self) -> &[u32]
+        ensures { result.now ≡ self.now.inputs }
+    {
         &self.inputs
     }
 
@@ -113,6 +120,7 @@ impl Tape {
     /// Borrow checkpoint at `idx`.
     pub fn checkpoint(&self, idx: usize) -> &N64Snapshot
         requires { idx < length self.now.checkpoints }
+        ensures { get_elem? self.now.checkpoints idx ≡ Some result.now }
     {
         &self.checkpoints[idx]
     }
@@ -205,6 +213,10 @@ impl Tape {
     /// Reconstruct full RDRAM at checkpoint `idx` from `base_rdram`.
     pub fn restore_checkpoint_rdram(&self, idx: usize) -> Vec<u8>
         requires { idx < length self.now.checkpoints }
+        ensures {
+            (c : specs.Snapshot) → get_elem? self.now.checkpoints idx ≡ Some c →
+            result ≡ specs.restored_pages (specs.page_count (length self.now.base_rdram)) 0 c.dirty_pages self.now.base_rdram
+        }
     {
         snapshot::restore_rdram(&self.checkpoints[idx], &self.base_rdram)
     }
@@ -247,7 +259,9 @@ impl Tape {
     }
 
     /// Serialize the entire `Tape` into big-endian `N64T/v1` wire format with CRC-32.
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn encode(&self) -> Vec<u8>
+        ensures { length result ≡ specs.tape_encoded_len self.now.base_rdram self.now.base_aux self.now.inputs self.now.checkpoints }
+    {
         let mut payload = Vec::new();
         payload.extend_from_slice(&self.base_rdram);
         payload.extend_from_slice(&self.base_aux);
@@ -281,7 +295,17 @@ impl Tape {
     }
 
     /// Deserialize a big-endian `N64T/v1` `Tape` verifying CRC-32 and all `Tape` invariants.
-    pub fn decode(bytes: &[u8]) -> Option<Tape> {
+    pub fn decode(bytes: &[u8]) -> Option<Tape>
+        ensures { length bytes.now < 40 → result ≡ None }
+        ensures {
+            (t : TapeVal _) → result ≡ Some t →
+            40 ≤ length bytes.now
+            × t.position ≡ specs.be_u64 bytes.now 8
+            × length t.base_rdram ≡ specs.be_u32 bytes.now 16 × length t.base_aux ≡ specs.be_u32 bytes.now 20
+            × length t.inputs ≡ specs.be_u32 bytes.now 24 × length t.checkpoints ≡ specs.be_u32 bytes.now 28
+            × specs.be_u32 bytes.now 32 ≡ specs.snapshot_crc (take 32 bytes.now) (drop 40 bytes.now)
+        }
+    {
         decode_tape(bytes)
     }
 }
@@ -297,7 +321,22 @@ struct TapeHeader {
     crc32: u32,
 }
 
-fn decode_tape_header(bytes: &[u8]) -> Option<TapeHeader> {
+fn decode_tape_header(bytes: &[u8]) -> Option<TapeHeader>
+    ensures { length bytes.now < 40 → result ≡ None }
+    ensures {
+        (h : TapeHeaderVal) → result ≡ Some h →
+        40 ≤ length bytes.now
+        × get_or bytes.now 0 0 ≡ 0x4E × get_or bytes.now 1 0 ≡ 0x36
+        × get_or bytes.now 2 0 ≡ 0x34 × get_or bytes.now 3 0 ≡ 0x54
+        × specs.be_u16 bytes.now 4 ≡ 1
+        × h.position ≡ specs.be_u64 bytes.now 8
+        × h.base_rdram_len ≡ specs.be_u32 bytes.now 16 × h.base_aux_len ≡ specs.be_u32 bytes.now 20
+        × h.input_count ≡ specs.be_u32 bytes.now 24 × h.checkpoint_count ≡ specs.be_u32 bytes.now 28
+        × h.crc32 ≡ specs.be_u32 bytes.now 32
+        × h.position ≤ h.input_count × 0 < h.checkpoint_count
+        × h.base_rdram_len ≤ 0x1000_0000 × h.base_aux_len ≤ 0x1000_0000
+    }
+{
     if bytes.len() < TAPE_HEADER_BYTES {
         return None;
     }
@@ -359,7 +398,8 @@ fn decode_checkpoints(
     requires { 0 < count }
     ensures {
         (pair : List specs.Snapshot × ℕ) → result ≡ Some pair →
-        0 < length pair.0
+        length pair.0 ≡ count
+        × 0 < length pair.0
         × ((c : specs.Snapshot) → get_elem? pair.0 0 ≡ Some c → c.header.frame ≡ 0)
         × ((i : ℕ) (j : ℕ) (ci : specs.Snapshot) (cj : specs.Snapshot) →
             i ≤ j → get_elem? pair.0 i ≡ Some ci → get_elem? pair.0 j ≡ Some cj →
@@ -399,7 +439,17 @@ fn decode_checkpoints(
     Some((checkpoints, pos))
 }
 
-fn decode_tape(bytes: &[u8]) -> Option<Tape> {
+fn decode_tape(bytes: &[u8]) -> Option<Tape>
+    ensures { length bytes.now < 40 → result ≡ None }
+    ensures {
+        (t : TapeVal _) → result ≡ Some t →
+        40 ≤ length bytes.now
+        × t.position ≡ specs.be_u64 bytes.now 8
+        × length t.base_rdram ≡ specs.be_u32 bytes.now 16 × length t.base_aux ≡ specs.be_u32 bytes.now 20
+        × length t.inputs ≡ specs.be_u32 bytes.now 24 × length t.checkpoints ≡ specs.be_u32 bytes.now 28
+        × specs.be_u32 bytes.now 32 ≡ specs.snapshot_crc (take 32 bytes.now) (drop 40 bytes.now)
+    }
+{
     if bytes.len() < TAPE_HEADER_BYTES {
         return None;
     }

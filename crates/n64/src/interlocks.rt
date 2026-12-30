@@ -4,6 +4,8 @@
 //! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=230
 #![dialect(Rust)]
 
+ghost { from Prim.Native.Nat use bit_and };
+ghost { from native.List use get_elem?, get_or };
 use rattlen64_bits::{mips_funct, mips_opcode, mips_rd, mips_rs, mips_rt, mips_sa};
 use rattlen64_vr4300::cop0::COP0_STATUS;
 use rattlen64_vr4300::Cpu;
@@ -21,7 +23,13 @@ pub struct Interlocks {
 
 // The entire pipeline stalls, so MFHI/MFLO need no separate waiting period.
 // https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=76
-fn integer_stalls(fun: u32) -> u32 {
+fn integer_stalls(fun: u32) -> u32
+    ensures { (fun ≡ 0x18 → result ≡ 4) × (fun ≡ 0x19 → result ≡ 4) }
+    ensures { (fun ≡ 0x1A → result ≡ 36) × (fun ≡ 0x1B → result ≡ 36) }
+    ensures { (fun ≡ 0x1C → result ≡ 7) × (fun ≡ 0x1D → result ≡ 7) }
+    ensures { (fun ≡ 0x1E → result ≡ 68) × (fun ≡ 0x1F → result ≡ 68) }
+    ensures { (fun < 0x18 → result ≡ 0) × (0x1F < fun → result ≡ 0) × result ≤ 68 }
+{
     match fun {
         0x18 | 0x19 => 4,
         0x1A | 0x1B => 36,
@@ -38,7 +46,12 @@ struct Operand {
     special: bool,
 }
 
-fn classify(raw: u64, double: bool) -> Operand {
+fn classify(raw: u64, double: bool) -> Operand
+    ensures { double ≡ true → result.exp ≡ bit_and (raw / 4503599627370496) 2047 }
+    ensures { double ≡ false → result.exp ≡ bit_and (raw / 8388608) 255 }
+    ensures { result.exp ≡ 0 → result.special ≡ true }
+    ensures { (double ≡ true → result.exp ≡ 2047 → result.special ≡ true) × (double ≡ false → result.exp ≡ 255 → result.special ≡ true) }
+{
     let exp = if double { (raw >> 52) & 2047 } else { (raw >> 23) & 255 };
     let max = if double { 2047 } else { 255 };
     let mask = if double { 0x000F_FFFF_FFFF_FFFFu64 } else { 0x007F_FFFFu64 };
@@ -53,7 +66,12 @@ fn classify(raw: u64, double: bool) -> Operand {
 
 // UNPINNED early exits for zero, exceptional operands and powers of two.
 // https://n64dev.org/p/U10504EJ7V0UMJ1.pdf#page=232
-fn float_cycles(fun: u32, lhs: u64, rhs: u64, double: bool) -> u32 {
+fn float_cycles(fun: u32, lhs: u64, rhs: u64, double: bool) -> u32
+    ensures { 1 ≤ result × result ≤ 58 }
+    ensures { double ≡ false → result ≤ 29 }
+    ensures { (fun ≡ 0x20 → double ≡ true → result ≡ 2) × (fun ≡ 0x20 → double ≡ false → result ≡ 1) }
+    ensures { 0x25 < fun → result ≡ 1 }
+{
     let a = classify(lhs, double);
     let b = classify(rhs, double);
     let special = a.special || b.special;
@@ -81,7 +99,12 @@ fn float_cycles(fun: u32, lhs: u64, rhs: u64, double: bool) -> u32 {
 
 // Long sources outside the implemented range trap early. Use the same bounds
 // as f32_cvt_s_l_ex / f64_cvt_d_l_ex. Timing UNPINNED, manual section 7.5.6.
-fn convert_cycles(fmt: u32, fun: u32, raw: u64) -> u32 {
+fn convert_cycles(fmt: u32, fun: u32, raw: u64) -> u32
+    ensures { 1 ≤ result × result ≤ 5 }
+    ensures { (fun ≤ 4 → result ≡ 2) × (8 ≤ fun → fun ≤ 15 → result ≡ 2) }
+    ensures { (fun ≡ 0x24 → result ≡ 2) × (fun ≡ 0x25 → result ≡ 2) × (0x25 < fun → result ≡ 1) }
+    ensures { (fun ≡ 0x20 → raw ≡ 0 → result ≡ 2) × (fun ≡ 0x21 → raw ≡ 0 → result ≡ 2) }
+{
     // UNPINNED: a decoded multi-cycle operation with a bad format takes
     // the early exit. Reserved function codes fault in the first cycle.
     match fun {
@@ -97,19 +120,31 @@ fn convert_cycles(fmt: u32, fun: u32, raw: u64) -> u32 {
     }
 }
 
-fn read_raw(cpu: &Cpu, index: u32) -> u64 {
+fn read_raw(cpu: &Cpu, index: u32) -> u64
+    ensures { 32 ≤ index → result ≡ 0 }
+    ensures { index < 32 → get_elem? cpu.now.fpr index ≡ Some result }
+{
     let i = index as usize;
     if i < 32 { cpu.fpr[i] } else { 0 }
 }
 
 impl Interlocks {
-    pub fn new() -> Interlocks {
+    pub fn new() -> Interlocks
+        ensures { result.pending ≡ 33 × result.ready_after ≡ 0 }
+    {
         Interlocks { pending: NONE, ready_after: 0 }
     }
 
     /// Extra cycles beyond the caller's normal issue cycle, before execution.
     /// The caller supplies the current COP0 Status in the CPU mirror.
-    pub fn issue(&mut self, word: u32, now: u64, cpu: &Cpu) -> u32 {
+    pub fn issue(&mut self, word: u32, now: u64, cpu: &Cpu) -> u32
+        ensures { result ≤ 68 × self.new.pending ≤ 33 }
+        ensures { word / 67108864 ≡ 0 → self.new.pending ≡ 33 × self.new.ready_after ≡ self.old.ready_after }
+        ensures {
+            word / 67108864 ≢ 0 → bit_and (get_or cpu.now.cop0 12 0) 0x2000_0000 ≡ 0 →
+            result ≡ 0 × self.new.pending ≡ 33 × self.new.ready_after ≡ self.old.ready_after
+        }
+    {
         let prior = if now == self.ready_after { self.pending } else { NONE };
         self.pending = NONE;
         let op = mips_opcode(word);

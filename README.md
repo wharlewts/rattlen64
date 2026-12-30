@@ -6,15 +6,17 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes — Milestone M1 strict verification achieved.** All 12 console crates proved, both independent kernels checked 9,060 modules, the prover rejected all 25 standard mutations, and [Maraca 0.1.17](docs/validation/dependency-coverage.json) passed `strict: true` across **389 / 389 (100.0%)** public dependency names (`0` uncovered). See the [current audit](docs/validation/console-audit.json), [Wave 2 silicon report](docs/validation/wave2-silicon-tiebreak.md), [Wave 1 silicon report](docs/validation/multi-emu-silicon-tiebreak.md), [work plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes — 100.0% workspace contract coverage (`792 / 792` functions) & Milestone M1 strict verification achieved.** All 12 console crates proved with explicit postconditions on every function (`792 / 792 = 100.0%`, `2,495` postconditions, `46` preconditions, `0` unannotated), both independent kernels checked 9,120 modules, the prover rejected all 25 standard mutations, and [Maraca 0.1.17](docs/validation/dependency-coverage.json) passed `strict: true` across **389 / 389 (100.0%)** public dependency names (`0` uncovered). See the [current audit](docs/validation/console-audit.json), [Wave 2 silicon report](docs/validation/wave2-silicon-tiebreak.md), [Wave 1 silicon report](docs/validation/multi-emu-silicon-tiebreak.md), [work plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
-    <img src="assets/contract-coverage-70b61b75.svg" width="800" alt="Contract coverage rose to 76.8% of functions, 100% of strict public dependency names (389/389) and 100% of called dependency names (28/28).">
+    <img src="assets/contract-coverage-6d283c93.svg" width="800" alt="Contract coverage reached 100.0% of workspace functions (792/792, 2,495 postconditions), 100% of strict public dependency names (389/389), and 100% of called dependency names (28/28).">
   </a>
 </p>
 
 ## Current checkpoint
+
+**Full workspace contract coverage (`792 / 792 = 100.0%`) certified with zero executable code changes.** Every remaining unannotated function across all 12 console crates — closing all 106 functions in `crates/n64` (`139/139`), all 37 in `crates/history` (`64/64`), and the final 41 internal helpers across `vr4300`, `pif`, `bus`, `rsp`, `rcp_dma`, `cop0_tlb`, and `vi_ai` — now carries proved explicit postconditions (**`792 / 792 = 100.0%`**, **`2,495`** postconditions, **`46`** preconditions, **`0`** hygiene violations, **`0`** executable code diffs). All 10 dependency crates remain **`389 / 389 (100.0%)`** under [Maraca 0.1.17](docs/validation/dependency-coverage.json) (`strict: true, used_functional: true`, `0` gaps). Fresh clean-room dual-kernel `antt-core` (`new` + `proved`) certification passed across `main` (**`9,120`** modules/kernel including **`2,913`** console modules, `25/25` standard mutations killed) and all four live timing-candidate builds (`overlap`, `overlap-lane`, `wait`, `wait-lane`: **`9,168`** modules/kernel each, `25/25` standard + `13/13` directed timing mutations), while preserving all 55 paired platform probes (**`5,088 / 5,088 = 100%`** in both default and `--pipeline` modes), `13/13` smoke tools, and `8,591` boundary records. Wave 3 physical N64 tie-breaker captures (`next_tiebreak3`, `next_tiebreak4`, `next_tiebreak5`) are complete and their silicon-confirmed findings are queued for the next functional bug-fix wave.
 
 **Milestone M1 (100% strict dependency coverage), `imm6` promotion, and Wave 2 physical N64 silicon fixes.** All 112 remaining uncovered public dependency names across `vr4300`, `cop0_tlb`, `cache`, `pif`, `rcp_dma`, `bits`, and `rsp` were closed with non-vacuous contracts (`389 / 389 = 100.0%` under `strict: true`, `0` gaps), `imm6.patch` was promoted onto `main`, and workspace function coverage rose from **54.4%** (`431/792`) to **76.8%** (`608/792`, `2,063` postconditions). In parallel, a Wave 2 4-emulator differential campaign (`535` fuzz ROMs, `32,944` records across COP0/TLB/Cache, RSP SU/VU/DMA, RCP MMIO, and VR4300i 64-bit/traps) produced the 87-record `next_tiebreak2` probe pack, executed across 6 paired warm physical N64 captures (`self`/`bad`/`self-cp` qualified, `720×480`; see the [Wave 2 silicon tie-breaker report](docs/validation/wave2-silicon-tiebreak.md)). Physical silicon confirmed `rattlen64` already beat Ares, Gopher64, and CEN64 on seven disputed classes (including large-page TLB PFN masking, `CU0=0` vs `RI` precedence, `DPC_STATUS` simultaneous `CLR+SET` no-op, `PI_RD_LEN` unaligned/2 KiB row crossing, `VI_CTRL` bit-16 dedither, `Status.ERL=1` KUSEG direct, and `Config.K0=2` KSEG0 uncached) and confirmed **eight real `rattlen64` bugs**: RSP `BREAK` still raising `MI_INTR_SP` when `BROKE=1`, RSP `SINGLE_STEP` preserving taken branch delay-slot targets across `CLEAR_HALT`, TLB out-of-range `Index >= 32` `TLBWI` and `Wired >= 32` `TLBWR` no-op behavior, uncached `SWL`/`SWR`/`SDL`/`SDR` 32-bit SysAD word writes to SP DMEM (including upper-word byte shifts on `SWL`), Cart ROM `SC`/`SCD` updating `GPR[rt]`, `AI_STATUS` hardwired constant bits `24`/`20` (`0x0110_0000`), `MI_MODE` simultaneous `CLR+SET` no-op on `EBUS` (`0x0600`) and `UPPER` (`0x3000`, where all four emulators disagreed with silicon), and 32-bit User/Supervisor `DMFC0`/`DMTC0` raising `RI`. All eight fixes plus `M1` strict contracts proved across all 12 crates with clean-room dual-kernel `antt-core` replay (**`9,060`** modules/kernel on `main`, **`9,091`** modules/kernel across all four live timing-candidate builds, `25/25` standard + `13/13` directed mutations), lifting `next_silicon2` to **72/72 (100.0%)** and expanding the paired platform suite to **55 packs / 5,088 checks** (`100%` in both default and `--pipeline` modes). Open hardware discoveries from `next_tiebreak2` (RSP `SINGLE_STEP` setting `BROKE=1` & `MTC0 c4` phase, `LL → MFC0 LLAddr` 1-cycle CP0 hazard, OOB `TLBR` floating SRAM bitlines, `AI_STATUS` bit-19 `WC` clock, and `DPC_END < DPC_START` warm-reset pipe wedge) are documented honestly without guessing.
 
@@ -191,12 +193,13 @@ or read the [architecture references](docs/validation/architecture-sources.md).
 
 ## Run the platform regression
 
-Use `make regression` to run **5,016 checks across 54 paired probes** in
+Use `make regression` to run **5,088 checks across 55 paired probes** in
 both default and pipeline timing modes. The probes cover CPU and floating
 point operations, caches, DMA, interrupts, RSP, DP, video, audio and
 controllers, including the 483 silicon-verified expansion checks
-(`next_alu64`, `next_fpext`, `next_tlbext`, `next_rspvu`) and 101
-deterministic tie-breaker checks (`next_silicon`). They build from
+(`next_alu64`, `next_fpext`, `next_tlbext`, `next_rspvu`), 101
+deterministic Wave 1 tie-breaker checks (`next_silicon`), and 72
+deterministic Wave 2 tie-breaker checks (`next_silicon2`). They build from
 source without external cartridge data.
 
 On x86-64 Linux, install GNU big-endian MIPS cross tools, Python 3.10+
@@ -380,35 +383,35 @@ python3 -B -m unittest discover -s tests/hw_probes -p test_campaign.py
 
 | What the audit counts | Earlier | Current | Still uncovered |
 |---|---:|---:|---:|
-| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 608 / 792 (76.8%) | 184 |
-| Public dependency names under `strict` | 241 / 389 (62.0%) | 389 / 389 (100.0%) | 0 |
-| Called dependency names under `used_functional` | 17 / 28 (60.7%) | 28 / 28 (100%) | 0 |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | **792 / 792 (100.0%)** | **0** |
+| Public dependency names under `strict` | 241 / 389 (62.0%) | **389 / 389 (100.0%)** | **0** |
+| Called dependency names under `used_functional` | 17 / 28 (60.7%) | **28 / 28 (100%)** | **0** |
 
-The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28–29 contract patches, using [Maraca 0.1.17](docs/validation/dependency-coverage.json) with explicit sibling dependency paths (`policies: { strict: true, used_functional: true }`). The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
+The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28–30 contract patches, using [Maraca 0.1.17](docs/validation/dependency-coverage.json) with explicit sibling dependency paths (`policies: { strict: true, used_functional: true }`). The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
 
 <details>
-<summary>Coverage by crate, ordered by missing function contracts</summary>
+<summary>Coverage by crate (all 12 crates at 100.0%)</summary>
 
 | Crate | Functions with postconditions | Missing | Strict dependency names covered | Missing |
 |---|---:|---:|---:|---:|
-| `n64` | 33 / 139 (23.7%) | 106 | — | — |
-| `history` | 27 / 64 (42.2%) | 37 | — | — |
-| `vr4300` | 57 / 72 (79.2%) | 15 | 24 / 24 (100.0%) | 0 |
-| `pif` | 39 / 47 (83.0%) | 8 | 37 / 37 (100.0%) | 0 |
-| `bus` | 45 / 52 (86.5%) | 7 | 19 / 19 (100.0%) | 0 |
-| `rsp` | 69 / 75 (92.0%) | 6 | 34 / 34 (100.0%) | 0 |
-| `rcp_dma` | 38 / 41 (92.7%) | 3 | 32 / 32 (100.0%) | 0 |
-| `cop0_tlb` | 44 / 45 (97.8%) | 1 | 38 / 38 (100.0%) | 0 |
-| `vi_ai` | 33 / 34 (97.1%) | 1 | 25 / 25 (100.0%) | 0 |
+| `n64` | 139 / 139 (100.0%) | 0 | — | — |
 | `bits` | 128 / 128 (100.0%) | 0 | 103 / 103 (100.0%) | 0 |
+| `rsp` | 75 / 75 (100.0%) | 0 | 34 / 34 (100.0%) | 0 |
+| `vr4300` | 72 / 72 (100.0%) | 0 | 24 / 24 (100.0%) | 0 |
+| `history` | 64 / 64 (100.0%) | 0 | — | — |
 | `cache` | 59 / 59 (100.0%) | 0 | 54 / 54 (100.0%) | 0 |
+| `bus` | 52 / 52 (100.0%) | 0 | 19 / 19 (100.0%) | 0 |
+| `pif` | 47 / 47 (100.0%) | 0 | 37 / 37 (100.0%) | 0 |
+| `cop0_tlb` | 45 / 45 (100.0%) | 0 | 38 / 38 (100.0%) | 0 |
+| `rcp_dma` | 41 / 41 (100.0%) | 0 | 32 / 32 (100.0%) | 0 |
 | `rdp` | 36 / 36 (100.0%) | 0 | 23 / 23 (100.0%) | 0 |
+| `vi_ai` | 34 / 34 (100.0%) | 0 | 25 / 25 (100.0%) | 0 |
 
 A dash means the crate is outside this dependency report. The counts use the [function inventory](docs/validation/console-functions.csv) and [dependency inventory](docs/validation/dependency-coverage.json) for the same console tree.
 
 </details>
 
-The latest release closes all 112 remaining uncovered public dependency names across `vr4300`, `cop0_tlb`, `cache`, `pif`, `rcp_dma`, `bits`, and `rsp`, promotes the 6-opcode `imm6` step contracts onto `main`, and applies the eight Wave 2 physical-N64-confirmed fixes (RSP `BREAK`/`SINGLE_STEP`, TLB OOB `TLBWI`/`TLBWR`, SP DMEM unaligned word stores, Cart ROM `SC`/`SCD`, `AI_STATUS` hardwired `0x0110_0000`, `MI_MODE` `EBUS`/`UPPER` conflict no-op, and 32-bit `DMFC0`/`DMTC0` `RI`) on top of Wave 1's five silicon fixes. The audit records **2,063 postconditions** (`608 / 792 = 76.8%` of functions). Each independent AnTT kernel checked **9,060 modules**, including **2,853 console modules** (`9,091` modules/kernel across all four live timing-candidate trees). The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The latest release brings workspace contract coverage across all 12 console crates to **`792 / 792 (100.0%)`** (`0` unannotated functions, **`2,495` postconditions**, **`46` preconditions**, `0` executable code changes) while maintaining `389 / 389 (100.0%)` strict Maraca public dependency coverage (`0` gaps) on top of the `imm6` step contracts and Wave 1 + Wave 2 physical-N64-confirmed silicon fixes. Each independent AnTT kernel checked **9,120 modules**, including **2,913 console modules** (**`9,168`** modules/kernel across all four live timing-candidate trees, with `25/25` standard + `13/13` directed timing mutations verified). The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 
@@ -494,7 +497,7 @@ The [model audit](docs/validation/console-audit.json) checks whether the code sa
 
 | Milestone | Status | What remains |
 |---|---|---|
-| M1 · Verify the model against its contracts | **Passed (`strict: true`, 389/389)** | All 10 dependency crates at 100.0% strict public dependency coverage (`0` gaps); deepen `crates/n64` (`33/139`) and `crates/history` (`27/64`) plus blinded mutation hardening. |
+| M1 · Verify the model against its contracts | **Passed (`strict: true`, 389/389; workspace 792/792 = 100.0%)** | All 12 console crates at `100.0%` function coverage (`2,495` postconditions, `0` unannotated) and all 10 dependency crates at `100.0%` strict public coverage (`0` gaps); deepen blinded mutation-kill strength across newly annotated functions. |
 | M2 · Specify hardware behavior independently | In progress | Specify inputs, reset states, undefined values and timing rules for each subsystem. |
 | M3 · Check the specification on physical consoles | In progress | Resolve timer, COP2 and rendering differences. Check held-out predictions separately on warm resets and cold boots. |
 | M4 · Prove each subsystem matches its specification | Open | Show that each transition preserves the relationship between model and reference states. |

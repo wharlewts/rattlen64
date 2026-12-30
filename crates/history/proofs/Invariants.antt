@@ -3,29 +3,77 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, bit_xor
 from Rattle.rattlen64_history.crate.given use
+    hash-crc32_step-given,
+    hash-crc32_update-given,
+    hash-fnv1a_64_update-given,
     m64-encode_m64-given,
+    m64-parse_m64-given,
     snapshot-decode_snapshot-given,
+    snapshot-encode_payload-given,
     snapshot-impl-N64Snapshot-clone_snap-given,
+    snapshot-impl-N64Snapshot-dirty_bytes-given,
     snapshot-pages_equal-given,
     snapshot-restore_rdram-given,
     snapshot-take_diff-given,
     tape-decode_checkpoints-given,
     tape-decode_inputs-given,
+    tape-impl-Tape-encode-given,
     tape-impl-Tape-forget_later-given,
     tape-impl-Tape-nearest_checkpoint-given,
     tape-impl-Tape-thin_out-given
-from Rattle.rattlen64_history.specs use Snapshot, page_count, restored_pages
+from Rattle.rattlen64_history.specs use
+    Snapshot, crc32_bits, crc32_n, dirty_bytes_n, fnv1a64_n, page_count, payload_len_n,
+    restored_pages, tape_ckpts_len_n
 from Rattle.rattlen64_history.specs.Lemmas.Pages use Left
 from native.List use drop, get_elem?, length, take
 from std.List use ◌++◌
 from std.Option use some
 from std.Path use ◌≡◌
 
+abbrev pub hash-fnv1a_64_update {𝓁} : hash-fnv1a_64_update-given {𝓁, _}
+hash-fnv1a_64_update = record {
+  loop-i = λ now. now.h ≡ fnv1a64_n now.i now.args.seed now.args.«data».now;
+}
+
+abbrev pub hash-crc32_step {𝓁} : hash-crc32_step-given {𝓁, _}
+hash-crc32_step = record {
+  loop-_bit = λ now. now.c ≡ crc32_bits now._bit (bit_xor now.args.crc now.args.byte);
+}
+
+abbrev pub hash-crc32_update {𝓁} : hash-crc32_update-given {𝓁, _}
+hash-crc32_update = record {
+  loop-i = λ now. now.c ≡ crc32_n now.i now.args.crc now.args.«data».now;
+}
+
+abbrev pub m64-parse_m64 {𝓁} : m64-parse_m64-given {𝓁, _}
+m64-parse_m64 = record {
+  loop-i = λ now. length now.samples ≡ now.i;
+}
+
 abbrev pub m64-encode_m64 {𝓁} : m64-encode_m64-given {𝓁, _}
 m64-encode_m64 = record {
   loop-i = λ now. length now.buf ≡ 1024 + now.i * 4;
+}
+
+abbrev pub snapshot-impl-N64Snapshot-dirty_bytes {𝓁} : snapshot-impl-N64Snapshot-dirty_bytes-given {𝓁, _}
+snapshot-impl-N64Snapshot-dirty_bytes = record {
+  loop-i = λ now. now.total ≡ dirty_bytes_n now.i now.args.self.now.dirty_pages;
+}
+
+abbrev pub snapshot-encode_payload {𝓁} : snapshot-encode_payload-given {𝓁, _}
+snapshot-encode_payload = record {
+  loop-i = λ now. length now.payload ≡ payload_len_n now.i now.args.dirty_pages.now;
+}
+
+abbrev pub tape-impl-Tape-encode {𝓁} : tape-impl-Tape-encode-given {𝓁, _}
+tape-impl-Tape-encode = record {
+  loop-i = λ now.
+      length now.payload ≡ length now.args.self.now.base_rdram + length now.args.self.now.base_aux + now.i * 4;
+  loop-i-2 = λ now.
+      length now.payload ≡ length now.args.self.now.base_rdram + length now.args.self.now.base_aux
+          + length now.args.self.now.inputs * 4 + tape_ckpts_len_n now.i now.args.self.now.checkpoints;
 }
 
 abbrev pub snapshot-impl-N64Snapshot-clone_snap {𝓁} : snapshot-impl-N64Snapshot-clone_snap-given {𝓁, _}
@@ -135,6 +183,7 @@ tape-decode_checkpoints = record {
       × ((i : ℕ) (c : Snapshot) → get_elem? now.checkpoints i ≡ some c
           → c.header.frame ≤ now.prev_frame)
       × ((i : ℕ) (c : Snapshot) → get_elem? now.checkpoints i ≡ some c
-          → c.header.frame ≤ now.max_frame);
+          → c.header.frame ≤ now.max_frame)
+      × (now.idx ≤ now.count);
   loop-idx-measure = λ now. now.count - now.idx;
 }

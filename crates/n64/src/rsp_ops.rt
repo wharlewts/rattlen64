@@ -9,6 +9,8 @@
 //! - `N64_MiSTer/rtl/RSP.vhd`
 #![dialect(Rust)]
 
+ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from native.List use get_elem?, get_or, length };
 use crate::rdp_ops::{rdp_write_mmio_n64, sync_rdp_mirrors};
 use crate::N64;
 use rattlen64_rcp_dma::{
@@ -18,7 +20,20 @@ use rattlen64_rcp_dma::{
 use rattlen64_rdp::DPC_CTR_MASK;
 use rattlen64_rsp::{COP0_SP_SEMAPHORE, COP0_SP_STATUS};
 
-fn sync_dma_readback(n64: &mut N64) {
+fn sync_dma_readback(n64: &mut N64)
+    ensures {
+        get_elem? n64.new.rsp.cop0 0 ≡ Some n64.old.bus.sp.current_mem
+        × get_elem? n64.new.rsp.cop0 1 ≡ Some n64.old.bus.sp.current_dram
+        × get_elem? n64.new.rsp.cop0 2 ≡ Some n64.old.bus.sp.rd_len
+        × get_elem? n64.new.rsp.cop0 3 ≡ Some n64.old.bus.sp.wr_len
+    }
+    ensures {
+        n64.new.bus ≡ n64.old.bus × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rsp.pc ≡ n64.old.rsp.pc × n64.new.rsp.next_pc ≡ n64.old.rsp.next_pc
+        × n64.new.rsp.halted ≡ n64.old.rsp.halted × n64.new.rsp.broke ≡ n64.old.rsp.broke
+        × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     n64.rsp.cop0[0] = n64.bus.sp.current_mem;
     n64.rsp.cop0[1] = n64.bus.sp.current_dram;
     n64.rsp.cop0[2] = n64.bus.sp.rd_len;
@@ -26,7 +41,19 @@ fn sync_dma_readback(n64: &mut N64) {
 }
 
 /// Copy SP DMEM/IMEM and control registers from `n64.bus` into `n64.rsp`.
-pub fn sync_bus_to_rsp(n64: &mut N64) {
+pub fn sync_bus_to_rsp(n64: &mut N64)
+    ensures {
+        (bit_and n64.old.bus.sp.status 1 ≡ 0 → n64.new.rsp.halted ≡ false)
+        × (bit_and n64.old.bus.sp.status 1 ≢ 0 → n64.new.rsp.halted ≡ true)
+        × (bit_and n64.old.bus.sp.status 2 ≡ 0 → n64.new.rsp.broke ≡ false)
+        × (bit_and n64.old.bus.sp.status 2 ≢ 0 → n64.new.rsp.broke ≡ true)
+    }
+    ensures {
+        n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
+        × n64.new.bus.sp ≡ n64.old.bus.sp × n64.new.cpu ≡ n64.old.cpu
+        × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     for i in 0usize..4096 {
         if i < n64.bus.sp_dmem.len() {
             n64.rsp.dmem[i] = n64.bus.sp_dmem[i];
@@ -50,7 +77,15 @@ pub fn sync_bus_to_rsp(n64: &mut N64) {
 }
 
 /// Copy SP DMEM from `n64.rsp.dmem` into `n64.bus.sp_dmem` (for XBUS RDP reads).
-fn sync_rsp_dmem_to_bus(n64: &mut N64) {
+fn sync_rsp_dmem_to_bus(n64: &mut N64)
+    ensures {
+        n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
+        × n64.new.bus.sp ≡ n64.old.bus.sp × n64.new.bus.sp_imem ≡ n64.old.bus.sp_imem
+        × length n64.new.bus.sp_dmem ≡ length n64.old.bus.sp_dmem
+        × n64.new.rsp ≡ n64.old.rsp × n64.new.cpu ≡ n64.old.cpu
+        × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     for i in 0usize..4096 {
         if i < n64.bus.sp_dmem.len() {
             n64.bus.sp_dmem[i] = n64.rsp.dmem[i];
@@ -59,7 +94,17 @@ fn sync_rsp_dmem_to_bus(n64: &mut N64) {
 }
 
 /// Copy SP DMEM/IMEM and control registers from `n64.rsp` back into `n64.bus`.
-pub fn sync_rsp_to_bus(n64: &mut N64) {
+pub fn sync_rsp_to_bus(n64: &mut N64)
+    ensures {
+        n64.new.bus.sp.pc ≡ bit_and n64.old.rsp.pc 0x0FFC
+        × ((v : ℕ) → get_elem? n64.old.rsp.cop0 7 ≡ Some v → n64.new.bus.sp.semaphore ≡ bit_and v 1)
+    }
+    ensures {
+        n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
+        × n64.new.rsp ≡ n64.old.rsp × n64.new.cpu ≡ n64.old.cpu
+        × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     for i in 0usize..4096 {
         if i < n64.bus.sp_dmem.len() {
             n64.bus.sp_dmem[i] = n64.rsp.dmem[i];
@@ -72,7 +117,22 @@ pub fn sync_rsp_to_bus(n64: &mut N64) {
 }
 
 /// Sync lightweight RSP status/PC/semaphore registers back into `n64.bus.sp`.
-pub fn sync_rsp_regs_to_bus(n64: &mut N64) {
+pub fn sync_rsp_regs_to_bus(n64: &mut N64)
+    ensures {
+        n64.new.bus.sp.pc ≡ bit_and n64.old.rsp.pc 0x0FFC
+        × ((v : ℕ) → get_elem? n64.old.rsp.cop0 7 ≡ Some v → n64.new.bus.sp.semaphore ≡ bit_and v 1)
+    }
+    ensures {
+        (v : ℕ) → get_elem? n64.old.rsp.cop0 4 ≡ Some v →
+        (n64.old.rsp.halted ≡ false → n64.old.rsp.broke ≡ false → n64.new.bus.sp.status ≡ bit_and v 4294967292)
+        × (n64.old.rsp.halted ≡ true → n64.old.rsp.broke ≡ false → n64.new.bus.sp.status ≡ bit_or (bit_and v 4294967292) 1)
+    }
+    ensures {
+        n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
+        × n64.new.rsp ≡ n64.old.rsp × n64.new.cpu ≡ n64.old.cpu
+        × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     let mut st = n64.rsp.cop0[COP0_SP_STATUS] & !0x0003;
     if n64.rsp.halted {
         st |= 0x0001;
@@ -87,7 +147,19 @@ pub fn sync_rsp_regs_to_bus(n64: &mut N64) {
 
 /// Live RSP-initiated DMA: RDRAM -> `rsp.dmem`/`rsp.imem` (`MTC0 SP_RD_LEN`).
 /// Non-coherent (bypasses CPU D-cache) and does NOT raise `MI_INTR_SP`.
-fn rsp_dma_rdram_to_sp_live(n64: &mut N64, rd_len_val: u32) {
+fn rsp_dma_rdram_to_sp_live(n64: &mut N64, rd_len_val: u32)
+    ensures {
+        n64.new.bus.sp.dma_busy ≡ 0 × n64.new.bus.sp.dma_full ≡ 0
+        × n64.new.bus.sp.rd_len ≡ n64.new.bus.sp.wr_len
+        × get_elem? n64.new.rsp.cop0 2 ≡ Some n64.new.bus.sp.rd_len
+        × get_elem? n64.new.rsp.cop0 3 ≡ Some n64.new.bus.sp.wr_len
+    }
+    ensures {
+        n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
+        × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     let row_len = sp_dma_row_len(rd_len_val);
     let count = sp_dma_row_count(rd_len_val);
     let skip = sp_dma_skip(rd_len_val);
@@ -119,7 +191,18 @@ fn rsp_dma_rdram_to_sp_live(n64: &mut N64, rd_len_val: u32) {
 
 /// Live RSP-initiated DMA: `rsp.dmem`/`rsp.imem` -> RDRAM (`MTC0 SP_WR_LEN`).
 /// Non-coherent (records exact `DmaFootprint`) and does NOT raise `MI_INTR_SP`.
-fn rsp_dma_sp_to_rdram_live(n64: &mut N64, wr_len_val: u32) {
+fn rsp_dma_sp_to_rdram_live(n64: &mut N64, wr_len_val: u32)
+    ensures {
+        n64.new.bus.sp.dma_busy ≡ 0 × n64.new.bus.sp.dma_full ≡ 0
+        × n64.new.bus.sp.rd_len ≡ n64.new.bus.sp.wr_len
+        × get_elem? n64.new.rsp.cop0 2 ≡ Some n64.new.bus.sp.rd_len
+        × get_elem? n64.new.rsp.cop0 3 ≡ Some n64.new.bus.sp.wr_len
+    }
+    ensures {
+        n64.new.bus.mi ≡ n64.old.bus.mi × n64.new.cpu ≡ n64.old.cpu
+        × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     let row_len = sp_dma_row_len(wr_len_val);
     let count = sp_dma_row_count(wr_len_val);
     let skip = sp_dma_skip(wr_len_val);
@@ -151,7 +234,13 @@ fn rsp_dma_sp_to_rdram_live(n64: &mut N64, wr_len_val: u32) {
 }
 
 /// Process a side-effecting RSP `MTC0` register write (SP DMA, SP_STATUS IRQ, DP MMIO).
-fn handle_rsp_cop0_write(n64: &mut N64) {
+fn handle_rsp_cop0_write(n64: &mut N64)
+    ensures { n64.old.rsp.cop0_write_reg ≡ 0 → n64.new.bus.sp.mem_addr ≡ bit_and n64.old.rsp.cop0_write_val 0x1FF8 }
+    ensures { n64.old.rsp.cop0_write_reg ≡ 1 → n64.new.bus.sp.dram_addr ≡ bit_and n64.old.rsp.cop0_write_val 0x00FF_FFF8 }
+    ensures { n64.old.rsp.cop0_write_reg ≡ 7 → n64.new.bus.sp.semaphore ≡ 0 × get_elem? n64.new.rsp.cop0 7 ≡ Some 0 }
+    ensures { 12 ≤ n64.old.rsp.cop0_write_reg → n64.new ≡ n64.old }
+    ensures { n64.old.rsp.cop0_write_reg < 8 → n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on }
+{
     let reg = n64.rsp.cop0_write_reg;
     let val = n64.rsp.cop0_write_val;
     match reg {
@@ -194,11 +283,24 @@ fn handle_rsp_cop0_write(n64: &mut N64) {
 /// DPC_CLOCK runs through FREEZE, including CPU stalls and halted RSP.
 /// https://n64brew.dev/wiki/Reality_Display_Processor/Interface
 /// https://n64brew.dev/wiki/Reality_Signal_Processor
-pub fn rcp_edge(cycles: u64) -> bool {
+pub fn rcp_edge(cycles: u64) -> bool
+    ensures { (cycles % 3 ≡ 1 → result ≡ false) × (cycles % 3 ≢ 1 → result ≡ true) }
+{
     cycles % 3 != 1
 }
 
-pub fn tick_rcp(n64: &mut N64) {
+pub fn tick_rcp(n64: &mut N64)
+    ensures { n64.old.cycles % 3 ≡ 1 → n64.new ≡ n64.old }
+    ensures {
+        n64.old.cycles % 3 ≢ 1 → n64.old.ports.pi_remaining ≡ 0 →
+        n64.old.ports.si_remaining ≡ 0 → n64.old.ports.si_io ≡ 0 →
+        n64.old.rdp.freeze ≡ true → n64.old.rsp.halted ≡ true →
+        let next_clk = bit_and ((n64.old.rdp.clock + 1) % 4294967296) 16777215 in
+        n64.new.rdp.clock ≡ next_clk × n64.new.bus.dp.clock ≡ next_clk
+        × get_elem? n64.new.rsp.cop0 12 ≡ Some next_clk
+        × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+    }
+{
     if !rcp_edge(n64.cycles) { return; }
     crate::ports::tick(n64);
     n64.rdp.clock = n64.rdp.clock.wrapping_add(1) & DPC_CTR_MASK;

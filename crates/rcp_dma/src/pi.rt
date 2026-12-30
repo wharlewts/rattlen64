@@ -12,7 +12,7 @@ use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_PI};
 use crate::{DmaFootprint, DmaLog, DmaSource};
 use rattlen64_bus::{Bus, CART_ROM_END, CART_ROM_START};
 
-ghost { from native.List use length };
+ghost { from native.List use length, get_elem? };
 ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 pub const PI_STATUS_DMA_BUSY: u32 = 0x01;
@@ -23,7 +23,12 @@ pub const PI_STATUS_IRQ: u32 = 0x08;
 pub const PI_ROW_SIZE: u32 = 0x0800;
 
 /// Read one byte from Cartridge ROM at physical `cart_addr` (0 if out of range).
-fn read_cart_byte(bus: &Bus, cart_addr: u32) -> u8 {
+fn read_cart_byte(bus: &Bus, cart_addr: u32) -> u8
+    ensures { cart_addr < 0x1000_0000 → result ≡ 0 }
+    ensures { 0x1FBF_FFFF < cart_addr → result ≡ 0 }
+    ensures { 0x1000_0000 ≤ cart_addr → cart_addr ≤ 0x1FBF_FFFF → cart_addr - 0x1000_0000 < length bus.now.rom → get_elem? bus.now.rom (cart_addr - 0x1000_0000) ≡ Some result }
+    ensures { 0x1000_0000 ≤ cart_addr → cart_addr ≤ 0x1FBF_FFFF → length bus.now.rom ≤ cart_addr - 0x1000_0000 → result ≡ 0 }
+{
     if cart_addr >= CART_ROM_START && cart_addr <= CART_ROM_END {
         let off = cart_addr.wrapping_sub(CART_ROM_START) as usize;
         if off < bus.rom.len() {
@@ -66,7 +71,13 @@ pub fn pi_write_status(bus: &mut Bus, val: u32)
 }
 
 /// Compute single PI Cart->RDRAM block length per `PI.vhd:585-591`.
-fn pi_next_block_len(rem: u32, dram: u32, max_block: u32) -> u32 {
+fn pi_next_block_len(rem: u32, dram: u32, max_block: u32) -> u32
+    ensures { 1 ≤ result }
+    ensures { result ≤ 2048 - bit_and dram 0x7FF }
+    ensures { 0 < rem → result ≤ rem }
+    ensures { rem ≡ 0 → result ≡ 1 }
+    ensures { bit_and dram 7 < max_block → result ≤ max_block - bit_and dram 7 }
+{
     let misalign = dram & 7;
     let dist_row = PI_ROW_SIZE.wrapping_sub(dram & 0x7FF);
     let mut blen = if max_block > misalign {

@@ -1,9 +1,22 @@
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, false, Some
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rattlen64_n64.crate.given use load_ipl3_image-given
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
-from native.List use get_elem?, length
+from Rattle.rattlen64_n64.crate.given use
+    load_ipl3_image-given,
+    cop0_ops-exec_emux_xlog-given,
+    pipeline-stall-given,
+    rdp_ops-packed_depth-given,
+    rdp_ops-rdp_exec_fill_rect-given,
+    rdp_ops-zap_span-given,
+    rdp_ops-unshaded_triangle-given,
+    rdp_ops-rdp_run_commands-given,
+    rsp_ops-sync_bus_to_rsp-given,
+    rsp_ops-sync_rsp_dmem_to_bus-given,
+    ports-joybus_clocks-given,
+    mem-repeat_partial_double-given,
+    mem-exec_mi_repeat-given
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌≤◌, ◌<◌, bit_and
+from native.List use get_elem?, get_or, length
 from std.Path use ◌≡◌
 
 abbrev pub load_ipl3_image {𝓁} : load_ipl3_image-given {𝓁, _}
@@ -15,4 +28,136 @@ load_ipl3_image = record {
           get_elem? now.bus.old.rdram i ≡ get_elem? now.args.bus.old.rdram i)
       × ((i : ℕ) → now.phys_base + now.args.max_copy ≤ 18446744073709551616 → i < now.phys_base →
           get_elem? now.bus.old.rdram i ≡ get_elem? now.args.bus.old.rdram i);
+}
+
+abbrev pub cop0_ops-exec_emux_xlog {𝓁} : cop0_ops-exec_emux_xlog-given {𝓁, _}
+cop0_ops-exec_emux_xlog = record {
+  loop-i = λ now. now.i-end ≡ 0 → now.n64.old ≡ now.args.n64.old;
+}
+
+abbrev pub pipeline-stall {𝓁} : pipeline-stall-given {𝓁, _}
+pipeline-stall = record {
+  loop-_i = λ now.
+      (now.args.delay ≡ 0 → now.n64.old ≡ now.args.n64.old)
+      × (now.args.n64.old.power_on.pipeline_timing ≡ false →
+          now.n64.old.power_on ≡ now.args.n64.old.power_on
+          × now.n64.old.pending_load ≡ now.args.n64.old.pending_load
+          × now.n64.old.cpu ≡ now.args.n64.old.cpu
+          × now.n64.old.bus.rdram ≡ now.args.n64.old.bus.rdram
+          × now.n64.old.cache ≡ now.args.n64.old.cache);
+}
+
+abbrev pub rdp_ops-packed_depth {𝓁} : rdp_ops-packed_depth-given {𝓁, _}
+rdp_ops-packed_depth = record {
+  loop-_i = λ now. now.args.z ≡ 0 → now.exp ≡ 0 × now.probe ≡ 0;
+}
+
+abbrev pub rdp_ops-rdp_exec_fill_rect {𝓁} : rdp_ops-rdp_exec_fill_rect-given {𝓁, _}
+rdp_ops-rdp_exec_fill_rect = record {
+  loop-y = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+  loop-x = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+}
+
+abbrev pub rdp_ops-zap_span {𝓁} : rdp_ops-zap_span-given {𝓁, _}
+rdp_ops-zap_span = record {
+  loop-x = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+}
+
+abbrev pub rdp_ops-unshaded_triangle {𝓁} : rdp_ops-unshaded_triangle-given {𝓁, _}
+rdp_ops-unshaded_triangle = record {
+  loop-row = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+}
+
+abbrev pub rdp_ops-rdp_run_commands {𝓁} : rdp_ops-rdp_run_commands-given {𝓁, _}
+rdp_ops-rdp_run_commands = record {
+  loop-_step = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on;
+}
+
+abbrev pub rsp_ops-sync_bus_to_rsp {𝓁} : rsp_ops-sync_bus_to_rsp-given {𝓁, _}
+rsp_ops-sync_bus_to_rsp = record {
+  loop-i = λ now.
+      now.n64.old.bus.rdram ≡ now.args.n64.old.bus.rdram
+      × now.n64.old.bus.mi ≡ now.args.n64.old.bus.mi
+      × now.n64.old.bus.sp ≡ now.args.n64.old.bus.sp
+      × now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on;
+}
+
+abbrev pub rsp_ops-sync_rsp_dmem_to_bus {𝓁} : rsp_ops-sync_rsp_dmem_to_bus-given {𝓁, _}
+rsp_ops-sync_rsp_dmem_to_bus = record {
+  loop-i = λ now.
+      now.n64.old.bus.rdram ≡ now.args.n64.old.bus.rdram
+      × now.n64.old.bus.mi ≡ now.args.n64.old.bus.mi
+      × now.n64.old.bus.sp ≡ now.args.n64.old.bus.sp
+      × now.n64.old.bus.sp_imem ≡ now.args.n64.old.bus.sp_imem
+      × length now.n64.old.bus.sp_dmem ≡ length now.args.n64.old.bus.sp_dmem
+      × now.n64.old.rsp ≡ now.args.n64.old.rsp
+      × now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on;
+}
+
+abbrev pub ports-joybus_clocks {𝓁} : ports-joybus_clocks-given {𝓁, _}
+ports-joybus_clocks = record {
+  loop-_i = λ now.
+      15000 ≤ now.clocks × now.channels ≤ 5 × now.clocks ≤ 15000 + now.channels * 265000
+      × (get_elem? now.args.ram.now 0 ≡ Some 254 → now._i ≡ 0 × now.index ≡ 0 × now.clocks ≡ 15000 × now.channels ≡ 0);
+}
+
+abbrev pub mem-repeat_partial_double {𝓁} : mem-repeat_partial_double-given {𝓁, _}
+mem-repeat_partial_double = record {
+  loop-lane = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.cache ≡ now.args.n64.old.cache
+      × now.n64.old.rsp ≡ now.args.n64.old.rsp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb;
+}
+
+abbrev pub mem-exec_mi_repeat {𝓁} : mem-exec_mi_repeat-given {𝓁, _}
+mem-exec_mi_repeat = record {
+  loop-k = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.cache ≡ now.args.n64.old.cache
+      × now.n64.old.rsp ≡ now.args.n64.old.rsp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb;
+  loop-k-2 = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.cache ≡ now.args.n64.old.cache
+      × now.n64.old.rsp ≡ now.args.n64.old.rsp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × (now.count ≡ 0 → now.n64.old.bus.rdram ≡ now.args.n64.old.bus.rdram × now.n64.old.bus.mi.mode ≡ bit_and now.args.n64.old.bus.mi.mode 4294967167);
 }

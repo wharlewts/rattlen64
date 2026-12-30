@@ -11,6 +11,7 @@ use rattlen64_bits::{mips_imm16, mips_opcode, mips_rs, mips_rt, sign_ext16, sign
 use rattlen64_bus::{kseg_to_phys, Bus};
 
 ghost { from native.List use get_elem?, get_or, set };
+ghost { from Prim.Native.Nat use bit_and };
 
 fn exec_lwl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
     ensures {
@@ -155,7 +156,22 @@ pub fn exec_load(cpu: &mut Cpu, bus: &Bus, word: u32)
     }
 }
 
-fn exec_swl(bus: &mut Bus, phys: u32, val: u32) {
+fn exec_swl(bus: &mut Bus, phys: u32, val: u32)
+    ensures {
+        let base = bit_and phys 0xFFFF_FFFC in
+        base + 4 ≤ 0x03F0_0000 → length bus.new.rdram ≡ length bus.old.rdram
+    }
+    ensures {
+        let base = bit_and phys 0xFFFF_FFFC in
+        let b0 = bit_and (val / 16777216) 255 in let b1 = bit_and (val / 65536) 255 in
+        let b2 = bit_and (val / 256) 255 in let b3 = bit_and val 255 in
+        base + 4 ≤ 0x03F0_0000 → base + 4 ≤ length bus.old.rdram →
+        (bit_and phys 3 ≡ 0 → bus.new.rdram ≡ set (set (set (set bus.old.rdram base b0) (base + 1) b1) (base + 2) b2) (base + 3) b3)
+        × (bit_and phys 3 ≡ 1 → bus.new.rdram ≡ set (set (set bus.old.rdram (base + 1) b0) (base + 2) b1) (base + 3) b2)
+        × (bit_and phys 3 ≡ 2 → bus.new.rdram ≡ set (set bus.old.rdram (base + 2) b0) (base + 3) b1)
+        × (bit_and phys 3 ≡ 3 → bus.new.rdram ≡ set bus.old.rdram (base + 3) b0)
+    }
+{
     let base = phys & !3;
     let b0 = ((val >> 24) & 0xFF) as u8;
     let b1 = ((val >> 16) & 0xFF) as u8;
@@ -181,7 +197,22 @@ fn exec_swl(bus: &mut Bus, phys: u32, val: u32) {
     }
 }
 
-fn exec_swr(bus: &mut Bus, phys: u32, val: u32) {
+fn exec_swr(bus: &mut Bus, phys: u32, val: u32)
+    ensures {
+        let base = bit_and phys 0xFFFF_FFFC in
+        base + 4 ≤ 0x03F0_0000 → length bus.new.rdram ≡ length bus.old.rdram
+    }
+    ensures {
+        let base = bit_and phys 0xFFFF_FFFC in
+        let b0 = bit_and (val / 16777216) 255 in let b1 = bit_and (val / 65536) 255 in
+        let b2 = bit_and (val / 256) 255 in let b3 = bit_and val 255 in
+        base + 4 ≤ 0x03F0_0000 → base + 4 ≤ length bus.old.rdram →
+        (bit_and phys 3 ≡ 0 → bus.new.rdram ≡ set bus.old.rdram base b3)
+        × (bit_and phys 3 ≡ 1 → bus.new.rdram ≡ set (set bus.old.rdram base b2) (base + 1) b3)
+        × (bit_and phys 3 ≡ 2 → bus.new.rdram ≡ set (set (set bus.old.rdram base b1) (base + 1) b2) (base + 2) b3)
+        × (bit_and phys 3 ≡ 3 → bus.new.rdram ≡ set (set (set (set bus.old.rdram base b0) (base + 1) b1) (base + 2) b2) (base + 3) b3)
+    }
+{
     let base = phys & !3;
     let b0 = ((val >> 24) & 0xFF) as u8;
     let b1 = ((val >> 16) & 0xFF) as u8;
@@ -207,7 +238,17 @@ fn exec_swr(bus: &mut Bus, phys: u32, val: u32) {
     }
 }
 
-fn exec_sdl(bus: &mut Bus, phys: u32, val: u64) {
+fn exec_sdl(bus: &mut Bus, phys: u32, val: u64)
+    ensures {
+        let aligned = bit_and phys 0xFFFF_FFF8 in
+        aligned + 8 ≤ 0x03F0_0000 → length bus.new.rdram ≡ length bus.old.rdram
+    }
+    ensures {
+        let aligned = bit_and phys 0xFFFF_FFF8 in
+        bit_and phys 7 ≡ 0 → aligned + 8 ≤ 0x03F0_0000 → aligned + 8 ≤ length bus.old.rdram →
+        bus.new.rdram ≡ set (set (set (set (set (set (set (set bus.old.rdram (aligned + 0) ((val / 72057594037927936) % 256)) (aligned + 1) ((val / 281474976710656) % 256)) (aligned + 2) ((val / 1099511627776) % 256)) (aligned + 3) ((val / 4294967296) % 256)) (aligned + 4) ((val / 16777216) % 256)) (aligned + 5) ((val / 65536) % 256)) (aligned + 6) ((val / 256) % 256)) (aligned + 7) ((val / 1) % 256)
+    }
+{
     let aligned = phys & !7;
     let n = phys & 7;
     let old = bus.read_u64(aligned);
@@ -221,7 +262,17 @@ fn exec_sdl(bus: &mut Bus, phys: u32, val: u64) {
     bus.write_u64(aligned, merged);
 }
 
-fn exec_sdr(bus: &mut Bus, phys: u32, val: u64) {
+fn exec_sdr(bus: &mut Bus, phys: u32, val: u64)
+    ensures {
+        let aligned = bit_and phys 0xFFFF_FFF8 in
+        aligned + 8 ≤ 0x03F0_0000 → length bus.new.rdram ≡ length bus.old.rdram
+    }
+    ensures {
+        let aligned = bit_and phys 0xFFFF_FFF8 in
+        bit_and phys 7 ≡ 7 → aligned + 8 ≤ 0x03F0_0000 → aligned + 8 ≤ length bus.old.rdram →
+        bus.new.rdram ≡ set (set (set (set (set (set (set (set bus.old.rdram (aligned + 0) ((val / 72057594037927936) % 256)) (aligned + 1) ((val / 281474976710656) % 256)) (aligned + 2) ((val / 1099511627776) % 256)) (aligned + 3) ((val / 4294967296) % 256)) (aligned + 4) ((val / 16777216) % 256)) (aligned + 5) ((val / 65536) % 256)) (aligned + 6) ((val / 256) % 256)) (aligned + 7) ((val / 1) % 256)
+    }
+{
     let aligned = phys & !7;
     let n = phys & 7;
     let old = bus.read_u64(aligned);

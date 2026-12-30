@@ -7,6 +7,9 @@
 //! - `N64_MiSTer/rtl/{RDP.vhd, RDP_command.vhd}`
 #![dialect(Rust)]
 
+ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from native.List use get_elem?, length };
+ghost { from RattleIntegers.Integer use positive_part, negative_part };
 use crate::N64;
 use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
 use rattlen64_rdp::{
@@ -14,7 +17,23 @@ use rattlen64_rdp::{
 };
 
 /// Mirror `n64.rdp` DP MMIO state into `n64.bus.dp` and `n64.rsp.cop0[8..16]`.
-pub fn sync_rdp_mirrors(n64: &mut N64) {
+pub fn sync_rdp_mirrors(n64: &mut N64)
+    ensures {
+        n64.new.bus.dp.start ≡ n64.old.rdp.start × n64.new.bus.dp.end ≡ n64.old.rdp.end
+        × n64.new.bus.dp.current ≡ n64.old.rdp.current × n64.new.bus.dp.clock ≡ n64.old.rdp.clock
+        × n64.new.bus.dp.status < 2048
+        × get_elem? n64.new.rsp.cop0 8 ≡ Some n64.old.rdp.start
+        × get_elem? n64.new.rsp.cop0 10 ≡ Some n64.old.rdp.current
+        × get_elem? n64.new.rsp.cop0 12 ≡ Some n64.old.rdp.clock
+    }
+    ensures {
+        n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
+        × n64.new.bus.sp ≡ n64.old.bus.sp × n64.new.cpu ≡ n64.old.cpu
+        × n64.new.cop0 ≡ n64.old.cop0 × n64.new.rdp ≡ n64.old.rdp
+        × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.rsp.halted ≡ n64.old.rsp.halted × n64.new.rsp.broke ≡ n64.old.rsp.broke
+    }
+{
     let st = n64.rdp.read_status();
     n64.bus.dp.start = n64.rdp.start;
     n64.bus.dp.end = n64.rdp.end;
@@ -39,7 +58,12 @@ pub fn sync_rdp_mirrors(n64: &mut N64) {
 }
 
 /// Read a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) from `n64.rdp`.
-pub fn rdp_read_mmio_n64(n64: &N64, offset: u32) -> u32 {
+pub fn rdp_read_mmio_n64(n64: &N64, offset: u32) -> u32
+    ensures { (bit_and offset 31) / 4 ≡ 0 → result ≡ bit_and n64.now.rdp.start 0x00FF_FFF8 }
+    ensures { (bit_and offset 31) / 4 ≡ 1 → result ≡ bit_and n64.now.rdp.end 0x00FF_FFF8 }
+    ensures { (bit_and offset 31) / 4 ≡ 2 → result ≡ bit_and n64.now.rdp.current 0x00FF_FFF8 }
+    ensures { (bit_and offset 31) / 4 ≡ 3 → result < 2048 }
+{
     n64.rdp.read_mmio(offset)
 }
 
@@ -47,7 +71,10 @@ pub fn rdp_read_mmio_n64(n64: &N64, offset: u32) -> u32 {
 // bits 17..3. The RDRAM halfword holds an exponent, 11 mantissa bits and
 // the high two dz bits. Hidden coverage and dz storage remain unmodeled.
 // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_Zbuffer.vhd
-fn packed_depth(z: u32, dz: u16) -> u16 {
+fn packed_depth(z: u32, dz: u16) -> u16
+    ensures { z ≡ 0 → dz < 16 → result ≡ 0 }
+    ensures { z ≡ 0 → 4096 ≤ dz → result ≡ 3 }
+{
     let mut exp = 0u16;
     let mut probe = z;
     for _i in 0u32..7 {
@@ -63,7 +90,14 @@ fn packed_depth(z: u32, dz: u16) -> u16 {
 
 // Opaque, full coverage selects the nearer fragment or the clear value.
 // Quantization rounds stored Z down. Compare before updating either image.
-fn primitive_visible(n64: &mut N64, idx: u32) -> bool {
+fn primitive_visible(n64: &mut N64, idx: u32) -> bool
+    ensures { bit_and n64.old.rdp.other_modes 0x30 ≡ 0 → result ≡ true × n64.new ≡ n64.old }
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
     let modes = n64.rdp.other_modes;
     if modes & 0x30 == 0 { return true; }
     let addr = n64.rdp.depth_image_addr.wrapping_add(idx << 1);
@@ -81,19 +115,37 @@ fn primitive_visible(n64: &mut N64, idx: u32) -> bool {
 // A one-cycle, unblended first input of BLEND uses the blend register RGB.
 // Restrict this path to opaque z-mode without alpha compare or antialias.
 // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_command.vhd
-fn opaque_blend_rect(modes: u64) -> bool {
+fn opaque_blend_rect(modes: u64) -> bool
+    ensures { bit_and (modes / 4503599627370496) 3 ≢ 0 → result ≡ false }
+    ensures { bit_and (modes / 1073741824) 3 ≢ 2 → result ≡ false }
+    ensures { bit_and modes 0x4C0B ≢ 0 → result ≡ false }
+    ensures {
+        bit_and (modes / 4503599627370496) 3 ≡ 0 → bit_and (modes / 1073741824) 3 ≡ 2 →
+        bit_and modes 0x4C0B ≡ 0 → bit_and modes 0x30 ≡ 0 → result ≡ true
+    }
+{
     ((modes >> 52) & 3) == 0 && ((modes >> 30) & 3) == 2
         && (modes & 0x4C0B) == 0 && (modes & 0x30 == 0 || modes & 4 != 0)
 }
 
-fn rect_color(rgb: u32, size: u8) -> u32 {
+fn rect_color(rgb: u32, size: u8) -> u32
+    ensures { size ≡ 3 → result ≡ bit_or (bit_and rgb 0xFFFF_FF00) 0xE0 }
+    ensures { (size ≢ 3 → rgb ≡ 0 → result ≡ 0x0001_0001) × (size ≢ 3 → rgb ≡ 0xFFFF_FFFF → result ≡ 0xFFFF_FFFF) }
+{
     if size == 3 { return (rgb & 0xFFFF_FF00) | 0xE0; }
     let px = ((rgb >> 16) & 0xF800) | ((rgb >> 13) & 0x07C0) | ((rgb >> 10) & 0x003E) | 1;
     (px << 16) | px
 }
 
 /// Write a single pixel inside `FillRectangle` to `bus.rdram` (16-bit RGBA5551 or 32-bit RGBA8888).
-fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool) {
+fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
+    ensures { opaque ≡ false → n64.old.rdp.color_image_size ≢ 2 → n64.old.rdp.color_image_size ≢ 3 → n64.new ≡ n64.old }
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
     let fb_addr = n64.rdp.color_image_addr;
     let fb_w = (n64.rdp.color_image_width as u32).wrapping_add(1);
     let fb_size = n64.rdp.color_image_size;
@@ -119,7 +171,13 @@ fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
 }
 
 /// Execute RDP `FillRectangle` (`0x36`) pixel fills into `bus.rdram`.
-fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64) {
+fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
     let xh = (((cmd >> 44) & 0x0FFF) as u32) >> 2;
     let yh = (((cmd >> 32) & 0x0FFF) as u32) >> 2;
     let xl = (((cmd >> 12) & 0x0FFF) as u32) >> 2;
@@ -149,7 +207,9 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64) {
 // Edge coefficients for a four-word, unshaded triangle.
 // https://hcs64.com/files/RDP_COMMANDS.pdf#page=13
 // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd
-fn edge(n64: &N64, addr: u32) -> (i32, i32) {
+fn edge(n64: &N64, addr: u32) -> (i32, i32)
+    ensures { positive_part result.0 < 134217728 × negative_part result.0 ≤ 134217728 }
+{
     let w = fetch_cmd_word(n64.rdp.xbus_dmem_dma, addr, &n64.bus.rdram, &n64.bus.sp_dmem);
     // Retain the signed 28-bit edge and advance once per quarter scanline.
     let base = ((w >> 32) as i32 & !1) << 4;
@@ -157,7 +217,11 @@ fn edge(n64: &N64, addr: u32) -> (i32, i32) {
     (base >> 4, (slope >> 4) & !1)
 }
 
-fn y_coord(w: u64) -> i32 {
+fn y_coord(w: u64) -> i32
+    ensures { positive_part result < 8192 × negative_part result ≤ 8192 }
+    ensures { w % 16384 < 8192 → positive_part result ≡ w % 16384 × negative_part result ≡ 0 }
+    ensures { 8192 ≤ w % 16384 → positive_part result ≡ 0 × negative_part result ≡ 16384 - w % 16384 }
+{
     ((w as i32) << 18) >> 18
 }
 
@@ -165,7 +229,13 @@ fn y_coord(w: u64) -> i32 {
 // eight staggered positions. CVG_DST_ZAP makes a repeated write of
 // the same forced blend color idempotent. See docs/window31.md and
 // https://n64brew.dev/wiki/Reality_Display_Processor
-fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32) {
+fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
     let aa = n64.rdp.other_modes & 8 != 0;
     if !aa && y & 3 != 0 { return; }
     let clip = (n64.rdp.scissor_xh as i32).wrapping_add(3) & !3;
@@ -190,7 +260,14 @@ fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32) {
     }
 }
 
-fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64) {
+fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
+    ensures { n64.old.rdp.color_image_format ≢ 0 → n64.new ≡ n64.old }
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
     let m = n64.rdp.other_modes;
     if !opaque_blend_rect(m & !8) || m & 0x330 != 0x200 || n64.rdp.color_image_format != 0 { return; }
     let color = rect_color(n64.rdp.blend_color, n64.rdp.color_image_size);
@@ -221,7 +298,18 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64) {
 
 /// Drain all complete queued RDP commands from `[rdp.current, rdp.end)` (bounded for totality),
 /// executing `FillRectangle` pixel fills and raising `MI_INTR_DP` on `SyncFull` (`0x29`).
-pub fn rdp_run_commands(n64: &mut N64) {
+pub fn rdp_run_commands(n64: &mut N64)
+    ensures {
+        n64.old.rdp.freeze ≡ true →
+        n64.new.rdp ≡ n64.old.rdp × n64.new.bus.rdram ≡ n64.old.bus.rdram
+        × n64.new.bus.mi ≡ n64.old.bus.mi
+    }
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.bus.dp.start ≡ n64.new.rdp.start × n64.new.bus.dp.end ≡ n64.new.rdp.end
+        × n64.new.bus.dp.current ≡ n64.new.rdp.current
+    }
+{
     if n64.rdp.freeze {
         sync_rdp_mirrors(n64);
         return;
@@ -261,7 +349,18 @@ pub fn rdp_run_commands(n64: &mut N64) {
 }
 
 /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
-pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32) {
+pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.bus.dp.start ≡ n64.new.rdp.start × n64.new.bus.dp.end ≡ n64.new.rdp.end
+        × n64.new.bus.dp.current ≡ n64.new.rdp.current
+    }
+    ensures {
+        (bit_and offset 31) / 4 ≡ 0 →
+        n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
+        × n64.new.rdp.current % 8 ≡ 0
+    }
+{
     n64.rdp.write_mmio(offset, val);
     let reg = (offset & 0x1F) >> 2;
     if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !n64.rdp.freeze {

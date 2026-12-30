@@ -7,7 +7,10 @@
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu.vhd
 //! - https://github.com/CTSRD-CHERI/sail-cheri-mips/blob/master/mips/mips_tlb.sail
 #![dialect(Rust)]
-ghost { from Rattle.rattlen64_cop0_tlb.types use Fault, Mapped, AddressError };
+ghost { from Rattle.rattlen64_cop0_tlb.types use Fault, Mapped, AddressError, TlbRefill, TlbInvalid, TlbMod };
+ghost { from Rattle.rattlen64_cop0_tlb.specs use entry_matches_spec };
+ghost { from native.List use get_elem? };
+ghost { from std.Option use some };
 ghost { from Prim.Native.Nat use bit_and };
 
 use crate::cop0::{Cop0, MODE_KERNEL, MODE_SUPERVISOR, MODE_USER, STATUS_ERL};
@@ -87,7 +90,17 @@ pub fn translate_kseg1(vaddr: u64) -> Translation
 }
 
 /// Resolve a TLB-mapped address through the 32-entry joint TLB.
-fn translate_via_tlb(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool) -> TranslateResult {
+fn translate_via_tlb(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool) -> TranslateResult
+    ensures { result ≢ Fault AddressError }
+    ensures { is_write ≡ false → result ≢ Fault TlbMod }
+    ensures {
+        let r = bit_and (vaddr / 4611686018427387904) 3 in
+        let v = bit_and (vaddr / 8192) 0x07FF_FFFF in
+        let a = bit_and cop0.now.entry_hi 255 in
+        (result ≡ Fault TlbRefill →
+            (j : ℕ) → j < 32 → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e r v a))
+    }
+{
     let asid = (cop0.entry_hi & 0xFF) as u8;
     match tlb_lookup(tlb, vaddr, asid) {
         TlbLookup::Miss => TranslateResult::Fault(TranslateError::TlbRefill),

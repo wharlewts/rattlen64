@@ -49,9 +49,9 @@ def retired_proof(name, base):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         shutil.copytree(base, root / 'crates', ignore=shutil.ignore_patterns('target'))
-        patches = ['tandem.patch']
+        patches = ['dp-retirement/tandem-base.patch']
         if name == 'wait':
-            patches.append('drain.patch')
+            patches.append('dp-retirement/drain-base.patch')
         for patch in (*patches, 'lane.patch'):
             subprocess.run(['git', 'apply', '--no-index', '--include=crates/*', HERE / patch],
                            cwd=root, check=True)

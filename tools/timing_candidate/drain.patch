@@ -2,12 +2,14 @@ diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
 index d0cf0f64b6265ef1de311a68eec109d846f4d0c9..0c4a00ce4397f013a7856792f7e58a787fbc88f4 100644
 --- a/crates/n64/src/mem.rt
 +++ b/crates/n64/src/mem.rt
-@@ -174,35 +174,64 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
+@@ -174,37 +174,66 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
      }
  }
 
  /// Read a 32-bit word from RCP MMIO (`0x0404_0000..0x0490_0000`) routing live DP/VI/AI/SP_SEM.
- fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32 {
+ fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32
+     ensures { n64.old.power_on.pipeline_timing ≡ false → (bit_and phys 0xFFFF_FFFC ≡ 0x0404_001C → result ≡ bit_and n64.old.bus.sp.semaphore 1 × n64.new.bus.sp.semaphore ≡ 1 × get_elem? n64.new.rsp.cop0 7 ≡ Some 1 × n64.new.cpu ≡ n64.old.cpu) × ((bit_and phys 0xFFFF_FFFC) / 1048576 % 16 ≡ 1 → n64.new ≡ n64.old) }
+ {
 -    let aligned = phys & !3u32;
 -    let bank = (aligned >> 20) & 0x0F;
 -    if n64.power_on.pipeline_timing {

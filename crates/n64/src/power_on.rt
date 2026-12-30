@@ -47,7 +47,16 @@ pub struct PowerOn {
 
 impl PowerOn {
     /// Canonical NTSC CIC-6102 post-IPL3 state with configurable RDRAM size.
-    pub fn ntsc_cic6102(rdram_size: usize, boot_pc_32: u32) -> PowerOn {
+    pub fn ntsc_cic6102(rdram_size: usize, boot_pc_32: u32) -> PowerOn
+        ensures {
+            result.rdram_size ≡ rdram_size × result.tv_type ≡ 1 × result.cic_seed ≡ 0x3F
+            × result.status_init ≡ 0x2410_00E0 × result.cause_init ≡ 0x3000_0000
+            × result.fcsr_init ≡ 0x0100_0000 × result.ipl3_copy_bytes ≡ 0x0010_0000
+            × result.pipeline_timing ≡ false × result.count_step ≡ 1 × result.vi_line_period ≡ 512
+            × result.sp_init ≡ 0xFFFF_FFFF_A400_1FF0
+            × result.boot_pc ≡ boot_pc_32 + (boot_pc_32 / 2147483648) * 18446744069414584320
+        }
+    {
         PowerOn {
             rdram_size,
             boot_pc: sign_ext32(boot_pc_32),
@@ -80,19 +89,37 @@ impl PowerOn {
     }
 
     /// Canonical NTSC CIC-6102 8 MiB Expansion Pak post-IPL3 configuration.
-    pub fn ntsc_8mb(boot_pc_32: u32) -> PowerOn {
+    pub fn ntsc_8mb(boot_pc_32: u32) -> PowerOn
+        ensures {
+            result.rdram_size ≡ 8388608 × result.pipeline_timing ≡ false
+            × result.ipl3_copy_bytes ≡ 0x0010_0000 × result.status_init ≡ 0x2410_00E0
+            × result.boot_pc ≡ boot_pc_32 + (boot_pc_32 / 2147483648) * 18446744069414584320
+        }
+    {
         PowerOn::ntsc_cic6102(RDRAM_8MB, boot_pc_32)
     }
 
     /// Canonical NTSC CIC-6102 4 MiB base console post-IPL3 configuration.
-    pub fn ntsc_4mb(boot_pc_32: u32) -> PowerOn {
+    pub fn ntsc_4mb(boot_pc_32: u32) -> PowerOn
+        ensures {
+            result.rdram_size ≡ 4194304 × result.pipeline_timing ≡ false
+            × result.ipl3_copy_bytes ≡ 0x0010_0000 × result.status_init ≡ 0x2410_00E0
+            × result.boot_pc ≡ boot_pc_32 + (boot_pc_32 / 2147483648) * 18446744069414584320
+        }
+    {
         PowerOn::ntsc_cic6102(RDRAM_4MB, boot_pc_32)
     }
 
     /// Cold-boot directly at IPL3 (`0xA400_0040`) with 8 MiB Expansion Pak, CIC-6102 (`0x3F`),
     /// and `RI_SELECT=0x14`. Suitable for both commercial CIC-6102 ROMs and open-source
     /// libdragon IPL3 ROMs (such as `nemu64-test.z64`).
-    pub fn ipl3_8mb() -> PowerOn {
+    pub fn ipl3_8mb() -> PowerOn
+        ensures {
+            result.rdram_size ≡ 8388608 × result.boot_pc ≡ 0xFFFF_FFFF_A400_0040
+            × result.status_init ≡ 0x3400_0000 × result.fcsr_init ≡ 0
+            × result.ipl3_copy_bytes ≡ 0 × result.pipeline_timing ≡ false
+        }
+    {
         let mut p = PowerOn::ntsc_cic6102(RDRAM_8MB, 0xA400_0040);
         p.status_init = 0x3400_0000;
         p.fcsr_init = 0x0000_0000;
@@ -101,7 +128,13 @@ impl PowerOn {
     }
 
     /// Cold-boot directly at IPL3 (`0xA400_0040`) with 4 MiB base console RDRAM and CIC-6102 (`0x3F`).
-    pub fn ipl3_4mb() -> PowerOn {
+    pub fn ipl3_4mb() -> PowerOn
+        ensures {
+            result.rdram_size ≡ 4194304 × result.boot_pc ≡ 0xFFFF_FFFF_A400_0040
+            × result.status_init ≡ 0x3400_0000 × result.fcsr_init ≡ 0
+            × result.ipl3_copy_bytes ≡ 0 × result.pipeline_timing ≡ false
+        }
+    {
         let mut p = PowerOn::ntsc_cic6102(RDRAM_4MB, 0xA400_0040);
         p.status_init = 0x3400_0000;
         p.fcsr_init = 0x0000_0000;

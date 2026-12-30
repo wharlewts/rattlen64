@@ -5,12 +5,16 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 import dp_device_contracts as device
 import dp_queue as queue
 import dp_queue_mmio as mmio
+
+sys.path.insert(0, str(queue.HERE.parents[1] / "tools/lw_sw_witness"))
+from prove_repeat_lw import sources
 
 
 def check_report(panel, raw, source):
@@ -33,10 +37,11 @@ class QueueReports(unittest.TestCase):
     def test_public_reports(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
+            base, _ = sources(root / "base")
             src = Path("crates")/queue.runner.FILE
             (root/src).parent.mkdir(parents=True)
-            shutil.copyfile(queue.HERE.parents[1]/src,root/src)
-            stages = ("tandem","lane","dp-retirement","dp_device","dp_device_boundaries",
+            shutil.copyfile(base/queue.runner.FILE,root/src)
+            stages = ("dp-retirement/tandem-base","lane","dp-retirement","dp_device","dp_device_boundaries",
                       "dp_device_contracts","dp_queue","dp_queue_mmio")
             panels = {"dp_device_contracts":device, "dp_queue":queue, "dp_queue_mmio":mmio}
             for name in stages:

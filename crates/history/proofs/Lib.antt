@@ -5,18 +5,23 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_or
+from RattleLanguage.Target use address_space
 from Rattle.core.specs.Lemmas.Auto use with_elements
 use Rattle.rattlen64_history.crate.needs as needs
 from Rattle.rattlen64_history.specs use
-    DirtyPage, Snapshot, dirty_page, page_count, page_size, restored_pages
+    DirtyPage, Snapshot, crc32_n, crc32_step_spec, dirty_bytes_n, dirty_page, empty_snapshot,
+    fnv1a64_n, fnv1a64_step, page_count, page_size, payload_len, payload_len_n, restored_pages,
+    tape_ckpts_len_n
 from Rattle.rattlen64_history.specs.Lemmas.Pages use
     AllFrom, Left, all_pages, drop_all, one_page, page_count_step, restored_empty, restored_hit,
     restored_miss, step_clean, step_dirty, take_step_eq
 from Rattle.rattlen64_history.specs.Lemmas.Tape use
     all_of, inside, last_or_before, removed, sorted_after_push, sorted_after_remove
+from native.Bits use bit_and-eq-zero, bit_and-two-pow-sub-one, bit_or-eq-add, bit_or_comm
 from native.List use
-    drop, get_elem?, length, length-append, length-drop, length-take_of_le, take, take-suc
+    drop, get_elem?, get_elem?-eq-get_or, get_or, length, length-append, length-drop,
+    length-take_of_le, take, take-suc
 from std.List use [], ◌++◌
 from std.Logic use inl, inr
 from std.Option use some
@@ -332,4 +337,172 @@ tape-decode_checkpoints-loop-idx-preserved known =
       new_root,
       λ i j ci cj le gi gj. new_sorted i j ci cj le (grind (gi)) (grind (gj)),
       new_le_prev,
-      new_le_max)
+      new_le_max,
+      grind)
+
+-- ---- Endian Readers, FNV-1a, CRC-32, M64, and Container Serialization Proofs
+
+be16_or : (a b : ℕ) → a < 256 → b < 256 →
+    bit_or ((a * 256) % 65536) b ≡ a * 256 + b
+be16_or a b pa pb =
+    let x = (a * 256) % 65536 in
+    let h = bit_or-eq-add x b (bit_and-eq-zero 8 x b (omega) (omega)) in
+    omega
+
+be32_or : (a b c d : ℕ) → a < 256 → b < 256 → c < 256 → d < 256 →
+    bit_or (bit_or (bit_or ((a * 16777216) % 4294967296) ((b * 65536) % 4294967296))
+        ((c * 256) % 4294967296)) d
+      ≡ a * 16777216 + b * 65536 + c * 256 + d
+be32_or a b c d pa pb pc pd =
+    let x0 = (a * 16777216) % 4294967296 in
+    let x1 = (b * 65536) % 4294967296 in
+    let x2 = (c * 256) % 4294967296 in
+    let y01 = bit_or x0 x1 in
+    let y012 = bit_or y01 x2 in
+    let h1 = bit_or-eq-add x0 x1 (bit_and-eq-zero 24 x0 x1 (omega) (omega)) in
+    let h2 = bit_or-eq-add y01 x2 (bit_and-eq-zero 16 y01 x2 (omega) (omega)) in
+    let h3 = bit_or-eq-add y012 d (bit_and-eq-zero 8 y012 d (omega) (omega)) in
+    omega
+
+be64_or : (hi lo : ℕ) → hi < 4294967296 → lo < 4294967296 →
+    bit_or ((hi * 4294967296) % 18446744073709551616) lo ≡ hi * 4294967296 + lo
+be64_or hi lo phi plo =
+    let x = (hi * 4294967296) % 18446744073709551616 in
+    let h = bit_or-eq-add x lo (bit_and-eq-zero 32 x lo (omega) (omega)) in
+    omega
+
+le16_or : (a b : ℕ) → a < 256 → b < 256 →
+    bit_or a ((b * 256) % 65536) ≡ a + b * 256
+le16_or a b pa pb =
+    let x = (b * 256) % 65536 in
+    let c = bit_or_comm a x in
+    let h = bit_or-eq-add x a (bit_and-eq-zero 8 x a (omega) (omega)) in
+    omega
+
+le32_or : (a b c d : ℕ) → a < 256 → b < 256 → c < 256 → d < 256 →
+    bit_or (bit_or (bit_or a ((b * 256) % 4294967296))
+        ((c * 65536) % 4294967296)) ((d * 16777216) % 4294967296)
+      ≡ a + b * 256 + c * 65536 + d * 16777216
+le32_or a b c d pa pb pc pd =
+    let x1 = (b * 256) % 4294967296 in
+    let x2 = (c * 65536) % 4294967296 in
+    let x3 = (d * 16777216) % 4294967296 in
+    let y01 = bit_or a x1 in
+    let y012 = bit_or y01 x2 in
+    let c1 = bit_or_comm a x1 in
+    let h1 = bit_or-eq-add x1 a (bit_and-eq-zero 8 x1 a (omega) (omega)) in
+    let c2 = bit_or_comm y01 x2 in
+    let h2 = bit_or-eq-add x2 y01 (bit_and-eq-zero 16 x2 y01 (omega) (omega)) in
+    let c3 = bit_or_comm y012 x3 in
+    let h3 = bit_or-eq-add x3 y012 (bit_and-eq-zero 24 x3 y012 (omega) (omega)) in
+    omega
+
+pad32_or : (btn x y : ℕ) → btn < 65536 → x < 256 → y < 256 →
+    bit_or (bit_or ((btn * 65536) % 4294967296) ((x * 256) % 4294967296)) y
+      ≡ btn * 65536 + x * 256 + y
+pad32_or btn x y pbtn px py =
+    let x0 = (btn * 65536) % 4294967296 in
+    let x1 = (x * 256) % 4294967296 in
+    let y01 = bit_or x0 x1 in
+    let h1 = bit_or-eq-add x0 x1 (bit_and-eq-zero 16 x0 x1 (omega) (omega)) in
+    let h2 = bit_or-eq-add y01 y (bit_and-eq-zero 8 y01 y (omega) (omega)) in
+    omega
+
+pub hash-read_be_u16-returns {𝓁} : needs.hash-read_be_u16-returns-goal {𝓁}
+hash-read_be_u16-returns known =
+    let h = be16_or known.element-buf.value known.element-buf-2.value (omega) (omega) in
+    grind (default_tactic, get_elem?-eq-get_or, h)
+
+pub hash-read_be_u32-returns {𝓁} : needs.hash-read_be_u32-returns-goal {𝓁}
+hash-read_be_u32-returns known =
+    let h = be32_or known.element-buf.value known.element-buf-2.value
+        known.element-buf-3.value known.element-buf-4.value (omega) (omega) (omega) (omega) in
+    grind (default_tactic, get_elem?-eq-get_or, h)
+
+pub hash-read_be_u64-returns {𝓁} : needs.hash-read_be_u64-returns-goal {𝓁}
+hash-read_be_u64-returns known =
+    let h = be64_or known.hi.result known.lo.result (omega) (omega) in
+    grind (default_tactic, h)
+
+pub hash-read_le_u16-returns {𝓁} : needs.hash-read_le_u16-returns-goal {𝓁}
+hash-read_le_u16-returns known =
+    let h = le16_or known.element-buf.value known.element-buf-2.value (omega) (omega) in
+    grind (default_tactic, get_elem?-eq-get_or, h)
+
+pub hash-read_le_u32-returns {𝓁} : needs.hash-read_le_u32-returns-goal {𝓁}
+hash-read_le_u32-returns known =
+    let h = le32_or known.element-buf.value known.element-buf-2.value
+        known.element-buf-3.value known.element-buf-4.value (omega) (omega) (omega) (omega) in
+    grind (default_tactic, get_elem?-eq-get_or, h)
+
+pub hash-fnv1a_64_update-loop-i-preserved {𝓁} : needs.hash-fnv1a_64_update-loop-i-preserved-goal {𝓁}
+hash-fnv1a_64_update-loop-i-preserved known =
+    let step : (known.loop-i.i + 1) % address_space known.target ≡ suc known.loop-i.i = grind default_tactic in
+    let u : fnv1a64_n (suc known.loop-i.i) known.args.seed known.args.«data».now
+        ≡ fnv1a64_step (fnv1a64_n known.loop-i.i known.args.seed known.args.«data».now)
+            (get_or known.args.«data».now known.loop-i.i 0) = refl in
+    grind (default_tactic, get_elem?-eq-get_or, step, u)
+
+pub hash-crc32_update-loop-i-preserved {𝓁} : needs.hash-crc32_update-loop-i-preserved-goal {𝓁}
+hash-crc32_update-loop-i-preserved known =
+    let step : (known.loop-i.i + 1) % address_space known.target ≡ suc known.loop-i.i = grind default_tactic in
+    let u : crc32_n (suc known.loop-i.i) known.args.crc known.args.«data».now
+        ≡ crc32_step_spec (crc32_n known.loop-i.i known.args.crc known.args.«data».now)
+            (get_or known.args.«data».now known.loop-i.i 0) = refl in
+    grind (default_tactic, get_elem?-eq-get_or, step, u)
+
+pub m64-impl-OSContPad-from_bytes-returns {𝓁} : needs.m64-impl-OSContPad-from_bytes-returns-goal {𝓁}
+m64-impl-OSContPad-from_bytes-returns known =
+    let h = be16_or known.args.b0 known.args.b1 (omega) (omega) in
+    grind (default_tactic, h)
+
+pub m64-impl-OSContPad-to_bytes-returns {𝓁} : needs.m64-impl-OSContPad-to_bytes-returns-goal {𝓁}
+m64-impl-OSContPad-to_bytes-returns known =
+    let m1 = bit_and-two-pow-sub-one 8 (known.args.self.buttons / 256) in
+    let m2 = bit_and-two-pow-sub-one 8 known.args.self.buttons in
+    grind (default_tactic, m1, m2)
+
+pub m64-impl-OSContPad-to_u32-returns {𝓁} : needs.m64-impl-OSContPad-to_u32-returns-goal {𝓁}
+m64-impl-OSContPad-to_u32-returns known =
+    grind (default_tactic, pad32_or)
+
+pub m64-impl-OSContPad-from_u32-returns {𝓁} : needs.m64-impl-OSContPad-from_u32-returns-goal {𝓁}
+m64-impl-OSContPad-from_u32-returns known =
+    let m1 = bit_and-two-pow-sub-one 16 (known.args.word / 65536) in
+    let m2 = bit_and-two-pow-sub-one 8 (known.args.word / 256) in
+    let m3 = bit_and-two-pow-sub-one 8 known.args.word in
+    grind (default_tactic, m1, m2, m3)
+
+pub m64-parse_m64_header-returns-clause-unnamed-2 {𝓁} : needs.m64-parse_m64_header-returns-clause-unnamed-2-goal {𝓁}
+m64-parse_m64_header-returns-clause-unnamed-2 known =
+    grind (default_tactic, get_elem?-eq-get_or)
+
+pub snapshot-impl-N64Snapshot-dirty_bytes-loop-i-preserved {𝓁} : needs.snapshot-impl-N64Snapshot-dirty_bytes-loop-i-preserved-goal {𝓁}
+snapshot-impl-N64Snapshot-dirty_bytes-loop-i-preserved known =
+    let step : (known.loop-i.i + 1) % address_space known.target ≡ suc known.loop-i.i = grind default_tactic in
+    let u : dirty_bytes_n (suc known.loop-i.i) known.args.self.now.dirty_pages
+        ≡ (dirty_bytes_n known.loop-i.i known.args.self.now.dirty_pages
+            + length (get_or known.args.self.now.dirty_pages known.loop-i.i (dirty_page 0 0 [])).bytes)
+            % 18446744073709551616 = refl in
+    grind (default_tactic, with_elements, get_elem?-eq-get_or, step, u)
+
+pub snapshot-encode_payload-loop-i-preserved {𝓁} : needs.snapshot-encode_payload-loop-i-preserved-goal {𝓁}
+snapshot-encode_payload-loop-i-preserved known =
+    let step : (known.loop-i.i + 1) % address_space known.target ≡ suc known.loop-i.i = grind default_tactic in
+    let u : payload_len_n (suc known.loop-i.i) known.args.dirty_pages.now
+        ≡ payload_len_n known.loop-i.i known.args.dirty_pages.now
+            + 16 + length (get_or known.args.dirty_pages.now known.loop-i.i (dirty_page 0 0 [])).bytes = refl in
+    grind (default_tactic, with_elements, get_elem?-eq-get_or, step, u)
+
+pub tape-impl-Tape-encode-loop-i-2-preserved {𝓁} : needs.tape-impl-Tape-encode-loop-i-2-preserved-goal {𝓁}
+tape-impl-Tape-encode-loop-i-2-preserved known =
+    let step : (known.loop-i-2.i + 1) % address_space known.target ≡ suc known.loop-i-2.i = grind default_tactic in
+    let c = get_or known.args.self.now.checkpoints known.loop-i-2.i empty_snapshot in
+    let u : tape_ckpts_len_n (suc known.loop-i-2.i) known.args.self.now.checkpoints
+        ≡ tape_ckpts_len_n known.loop-i-2.i known.args.self.now.checkpoints
+            + 60 + payload_len c.dirty_pages c.aux = refl in
+    grind (default_tactic, with_elements, get_elem?-eq-get_or, step, u)
+
+pub tape-decode_tape_header-returns-clause-unnamed-2 {𝓁} : needs.tape-decode_tape_header-returns-clause-unnamed-2-goal {𝓁}
+tape-decode_tape_header-returns-clause-unnamed-2 known =
+    grind (default_tactic, get_elem?-eq-get_or)

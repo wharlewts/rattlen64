@@ -100,7 +100,12 @@ pub fn eeprom_write_block(
 }
 
 /// Write up to `reply.len()` bytes into `ram[rx_start .. rx_start + rx_len]`.
-fn write_rx_slice(ram: &mut [u8; 64], rx_start: usize, rx_len: usize, reply: &[u8]) {
+fn write_rx_slice(ram: &mut [u8; 64], rx_start: usize, rx_len: usize, reply: &[u8])
+    ensures { length ram.new ≡ length ram.old }
+    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 }
+    ensures { rx_len ≡ 0 → ram.new ≡ ram.old }
+    ensures { (i : ℕ) → i < rx_len → i < length reply.now → rx_start + i < 63 → get_elem? ram.new (rx_start + i) ≡ get_elem? reply.now i }
+{
     let limit = if rx_len < reply.len() { rx_len } else { reply.len() };
     for i in 0usize..limit {
         let dst = rx_start.wrapping_add(i);
@@ -122,6 +127,11 @@ pub fn dispatch_eeprom(
 ) -> u8
     requires { tx_start < 63 }
     requires { tx_len ≥ 1 }
+    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 × length eeprom.new ≡ length eeprom.old }
+    ensures { (result ≢ 0 → result ≢ 64 → result ≡ 128) × (result ≡ 128 → ram.new ≡ ram.old × eeprom.new ≡ eeprom.old) }
+    ensures { get_elem? ram.old tx_start ≡ Some 0 → eeprom.new ≡ eeprom.old × result ≢ 64 }
+    ensures { get_elem? ram.old tx_start ≡ Some 4 → eeprom.new ≡ eeprom.old × (tx_len < 2 → result ≢ 0 × ram.new ≡ ram.old) }
+    ensures { get_elem? ram.old tx_start ≡ Some 5 → tx_len < 10 → result ≢ 0 × ram.new ≡ ram.old × eeprom.new ≡ eeprom.old }
 {
     if kind == EepromKind::None {
         return JOYBUS_ERR_NO_DEVICE;

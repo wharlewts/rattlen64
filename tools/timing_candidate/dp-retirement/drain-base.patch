@@ -1,0 +1,86 @@
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index d0cf0f64b6265ef1de311a68eec109d846f4d0c9..0c4a00ce4397f013a7856792f7e58a787fbc88f4 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -174,35 +174,64 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
+     }
+ }
+
+ /// Read a 32-bit word from RCP MMIO (`0x0404_0000..0x0490_0000`) routing live DP/VI/AI/SP_SEM.
+ fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32 {
+-    let aligned = phys & !3u32;
+-    let bank = (aligned >> 20) & 0x0F;
+-    if n64.power_on.pipeline_timing {
+-        // UNPINNED: overlap the read service with normal posted-write retirement.
+-        // Keep the existing SP semaphore fast path and RCP-edge synchronization.
+-        // https://n64brew.dev/wiki/Reality_Display_Processor
+-        // https://n64brew.dev/wiki/Video_Interface
+-        if aligned != 0x0404_001C {
+-            if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
+-            let delay = if bank == 3 { 14 } else { 21 };
+-            crate::pipeline::stall(n64, delay);
+-        }
++    if n64.power_on.pipeline_timing && n64.write_buf.len > 0 {
+         crate::write_buf::flush_all(n64);
+     }
++    let aligned = phys & !3u32;
+     if aligned == 0x0404_001C {
+         let prev = n64.bus.sp.semaphore & 1;
+         n64.bus.sp.semaphore = 1;
+         n64.rsp.cop0[7] = 1;
+         return prev;
+     }
+-    match bank {
+-        0x1 => rdp_read_mmio_n64(n64, aligned & 0x1F),
+-        0x4 => n64.vi.read_mmio(aligned & 0x3F),
+-        0x5 => n64.ai.read_mmio(aligned & 0x1F),
+-        _ => n64.bus.read_u32(aligned),
++    match (aligned >> 20) & 0x0F {
++        0x1 => {
++            // UNPINNED: DP MMIO reads synchronize to an RCP edge, then block
++            // for 14 RCP clocks (= 15 DPC ticks; count-restore-hardware.md).
++            // https://n64brew.dev/wiki/Reality_Display_Processor
++            if n64.power_on.pipeline_timing {
++                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
++                crate::pipeline::stall(n64, 21);
++            }
++            rdp_read_mmio_n64(n64, aligned & 0x1F)
++        }
++        0x3 => {
++            // UNPINNED: local MI MMIO reads take ~15 PClocks (Accu64 docs_cpu.md L8136; Apache-2.0).
++            if n64.power_on.pipeline_timing {
++                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
++                crate::pipeline::stall(n64, 14);
++            }
++            n64.bus.read_u32(aligned)
++        }
++        0x4 => {
++            // UNPINNED: VI reads synchronize to an RCP edge, then block
++            // for 14 RCP clocks. https://n64brew.dev/wiki/Video_Interface
++            if n64.power_on.pipeline_timing {
++                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
++                crate::pipeline::stall(n64, 21);
++            }
++            n64.vi.read_mmio(aligned & 0x3F)
++        }
++        0x5 => {
++            // UNPINNED: AI MMIO reads traverse RCP C-Bus (~14 RCP clocks; Accu64 docs_cpu.md).
++            if n64.power_on.pipeline_timing {
++                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
++                crate::pipeline::stall(n64, 21);
++            }
++            n64.ai.read_mmio(aligned & 0x1F)
++        }
++        _ => {
++            // UNPINNED: remaining RCP C-Bus peripherals (SP/PI/RI/SI) block ~14 RCP clocks.
++            if n64.power_on.pipeline_timing {
++                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
++                crate::pipeline::stall(n64, 21);
++            }
++            n64.bus.read_u32(aligned)
++        }
+     }
+ }
+
+ /// Write a 32-bit word to RCP MMIO (`0x0404_0000..0x0490_0000`), posting IRQ-mutating
+ /// writes through the 4-entry SysAD write buffer in `pipeline_timing` mode.

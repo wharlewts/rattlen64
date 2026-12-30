@@ -237,3 +237,19 @@ valu-set_bit_u8-returns known =
            test_bit-bit_and known.args.mask (bit_not 8 flag),
            test_bit-bit_or known.args.mask flag, test_bit-bit_not 8 flag,
            test_bit-two-pow idx)
+
+pub vls-sign_ext7_i32-returns {𝓁} : needs.vls-sign_ext7_i32-returns-goal {𝓁}
+vls-sign_ext7_i32-returns known =
+    let m7 = bit_and-two-pow-sub-one 7 known.args.word in
+    let m6 = bit_and-two-pow-sub-one 6 known.raw.result in
+    let mhi = bit_and-bit_not-add 7 known.raw.result 63 in
+    grind (default_tactic, m7, m6, mhi)
+
+pub vls-sign_ext7_i32-returns-clause-unnamed-2 {𝓁} : needs.vls-sign_ext7_i32-returns-clause-unnamed-2-goal {𝓁}
+vls-sign_ext7_i32-returns-clause-unnamed-2 known =
+    let m7 = bit_and-two-pow-sub-one 7 known.args.word in
+    let m6 = bit_and-two-pow-sub-one 6 known.raw.result in
+    let mhi = bit_and-bit_not-add 7 known.raw.result 63 in
+    let disj = bit_and-eq-zero 7 4294967168 known.raw.result (omega) (omega) in
+    let hor = bit_or-eq-add 4294967168 known.raw.result disj in
+    grind (default_tactic, m7, m6, mhi, bit_or_comm known.raw.result 4294967168, hor)

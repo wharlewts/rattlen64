@@ -14,6 +14,7 @@ pub const CRC32_POLY: u32 = 0xEDB8_8320;
 /// Read a big-endian `u16` from `buf[off..off+2]`.
 pub fn read_be_u16(buf: &[u8], off: usize) -> u16
     requires { off + 2 ≤ length buf.now }
+    ensures { result ≡ specs.be_u16 buf.now off }
 {
     ((buf[off] as u16) << 8) | (buf[off + 1] as u16)
 }
@@ -21,6 +22,7 @@ pub fn read_be_u16(buf: &[u8], off: usize) -> u16
 /// Read a big-endian `u32` from `buf[off..off+4]`.
 pub fn read_be_u32(buf: &[u8], off: usize) -> u32
     requires { off + 4 ≤ length buf.now }
+    ensures { result ≡ specs.be_u32 buf.now off }
 {
     ((buf[off] as u32) << 24)
         | ((buf[off + 1] as u32) << 16)
@@ -31,6 +33,7 @@ pub fn read_be_u32(buf: &[u8], off: usize) -> u32
 /// Read a big-endian `u64` from `buf[off..off+8]`.
 pub fn read_be_u64(buf: &[u8], off: usize) -> u64
     requires { off + 8 ≤ length buf.now }
+    ensures { result ≡ specs.be_u64 buf.now off }
 {
     let hi = read_be_u32(buf, off) as u64;
     let lo = read_be_u32(buf, off + 4) as u64;
@@ -66,6 +69,7 @@ pub fn write_be_u64(out: &mut Vec<u8>, v: u64)
 /// Read a little-endian `u16` from `buf[off..off+2]` (used for `.m64` headers).
 pub fn read_le_u16(buf: &[u8], off: usize) -> u16
     requires { off + 2 ≤ length buf.now }
+    ensures { result ≡ specs.le_u16 buf.now off }
 {
     (buf[off] as u16) | ((buf[off + 1] as u16) << 8)
 }
@@ -73,6 +77,7 @@ pub fn read_le_u16(buf: &[u8], off: usize) -> u16
 /// Read a little-endian `u32` from `buf[off..off+4]` (used for `.m64` headers).
 pub fn read_le_u32(buf: &[u8], off: usize) -> u32
     requires { off + 4 ≤ length buf.now }
+    ensures { result ≡ specs.le_u32 buf.now off }
 {
     (buf[off] as u32)
         | ((buf[off + 1] as u32) << 8)
@@ -101,12 +106,16 @@ pub fn put_le_u32(buf: &mut [u8], off: usize, v: u32)
 }
 
 /// Single-byte FNV-1a 64-bit mixing step.
-pub fn fnv1a_64_step(hash: u64, byte: u8) -> u64 {
+pub fn fnv1a_64_step(hash: u64, byte: u8) -> u64
+    ensures { result ≡ specs.fnv1a64_step hash byte }
+{
     (hash ^ (byte as u64)).wrapping_mul(FNV1A64_PRIME)
 }
 
 /// Update an ongoing FNV-1a 64-bit hash over `data`.
-pub fn fnv1a_64_update(seed: u64, data: &[u8]) -> u64 {
+pub fn fnv1a_64_update(seed: u64, data: &[u8]) -> u64
+    ensures { result ≡ specs.fnv1a64_update seed data.now }
+{
     let mut h = seed;
     for i in 0usize..data.len() {
         h = fnv1a_64_step(h, data[i]);
@@ -115,12 +124,16 @@ pub fn fnv1a_64_update(seed: u64, data: &[u8]) -> u64 {
 }
 
 /// Compute the deterministic FNV-1a 64-bit content hash of `data`.
-pub fn fnv1a_64(data: &[u8]) -> u64 {
+pub fn fnv1a_64(data: &[u8]) -> u64
+    ensures { result ≡ specs.fnv1a64 data.now }
+{
     fnv1a_64_update(FNV1A64_OFFSET_BASIS, data)
 }
 
 /// Single-byte IEEE 802.3 CRC-32 mixing step (reflected polynomial `0xEDB8_8320`).
-pub fn crc32_step(crc: u32, byte: u8) -> u32 {
+pub fn crc32_step(crc: u32, byte: u8) -> u32
+    ensures { result ≡ specs.crc32_step_spec crc byte }
+{
     let mut c = crc ^ (byte as u32);
     for _bit in 0u32..8 {
         if (c & 1) != 0 {
@@ -133,7 +146,9 @@ pub fn crc32_step(crc: u32, byte: u8) -> u32 {
 }
 
 /// Update an ongoing (unfinalized, starting at `0xFFFF_FFFF`) IEEE CRC-32 over `data`.
-pub fn crc32_update(crc: u32, data: &[u8]) -> u32 {
+pub fn crc32_update(crc: u32, data: &[u8]) -> u32
+    ensures { result ≡ specs.crc32_update_spec crc data.now }
+{
     let mut c = crc;
     for i in 0usize..data.len() {
         c = crc32_step(c, data[i]);
@@ -142,6 +157,8 @@ pub fn crc32_update(crc: u32, data: &[u8]) -> u32 {
 }
 
 /// Compute the finalized IEEE 802.3 CRC-32 checksum of `data`.
-pub fn crc32(data: &[u8]) -> u32 {
+pub fn crc32(data: &[u8]) -> u32
+    ensures { result ≡ specs.crc32_spec data.now }
+{
     !crc32_update(0xFFFF_FFFF, data)
 }

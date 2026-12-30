@@ -673,7 +673,7 @@ count_fixed_step pre post =
 abbrev pub untimed_device_frame : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
 untimed_device_frame pre post =
     pre.power_on.pipeline_timing ≡ false →
-    post.tlb ≡ pre.tlb × post.rsp ≡ pre.rsp × post.cop0.config ≡ pre.cop0.config
+    post.tlb ≡ pre.tlb × post.rsp ≡ pre.rsp × post.cop0.config ≡ pre.cop0.config × post.power_on ≡ pre.power_on
 
 abbrev pub random_wrap : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
 random_wrap pre post =
@@ -1305,3 +1305,13 @@ step_imm6_fetch_uncached pre post =
         × post.tlb ≡ pre.tlb × post.rsp ≡ pre.rsp
         × post.cop0.status ≡ pre.cop0.status × post.cop0.config ≡ pre.cop0.config
         × post.cpu.exc_raised ≡ 0 × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
+
+abbrev pub sdl_aligned_uncached : ⦃this_target : ThisTarget⦄ →
+    (pre post : N64) (vaddr val : ℕ) (is_right : Bool) → Type 0
+sdl_aligned_uncached pre post vaddr val is_right =
+    pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
+    bit_and pre.bus.mi.mode 128 ≢ 0 →
+    0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
+    bit_and (vaddr - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFF8 < 0x03F0_0000 →
+    post.cpu ≡ pre.cpu × post.cop0 ≡ pre.cop0 × post.cache ≡ pre.cache
+        × post.rsp ≡ pre.rsp × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb

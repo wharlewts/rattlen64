@@ -12,7 +12,9 @@ use rattlen64_bits::{mips_funct, mips_imm16, mips_opcode, mips_rd, mips_rs, mips
 ghost { from native.List use get_elem? };
 ghost { from Prim.Native.Nat use bit_and, bit_or, bit_xor };
 
-fn sign_ext16_u32(imm: u32) -> u32 {
+fn sign_ext16_u32(imm: u32) -> u32
+    ensures { result ≡ imm % 65536 + ((imm % 65536) / 32768) * 4294901760 }
+{
     ((imm as u16) as i16) as i32 as u32
 }
 

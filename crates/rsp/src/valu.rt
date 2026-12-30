@@ -12,8 +12,14 @@ use crate::{vtable, Rsp};
 ghost { from Prim.Native.Nat use ◌^◌ };
 ghost { from native.Bits use test_bit };
 ghost { from native.List use get_elem?, replicate };
+ghost { from RattleIntegers.Integer use positive_part, negative_part };
 
-fn clamp_i32_to_i16(x: i32) -> u16 {
+fn clamp_i32_to_i16(x: i32) -> u16
+    ensures { 32768 ≤ positive_part x → result ≡ 0x7FFF }
+    ensures { 32768 ≤ negative_part x → result ≡ 0x8000 }
+    ensures { positive_part x < 32768 → negative_part x ≡ 0 → result ≡ positive_part x }
+    ensures { positive_part x ≡ 0 → 0 < negative_part x → negative_part x < 32768 → result ≡ 65536 - negative_part x }
+{
     if x > 32767 {
         0x7FFF
     } else if x < -32768 {
@@ -646,7 +652,11 @@ fn exec_vzero(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
 // https://n64brew.dev/wiki/Reality_Signal_Processor/CPU_Core
 // step has advanced pc to the next issue slot, including branch targets.
 // Model the observed read timing without executing the following transfer.
-fn early_sum(rsp: &Rsp, funct: u32, vt: u32, vd: usize) -> bool {
+fn early_sum(rsp: &Rsp, funct: u32, vt: u32, vd: usize) -> bool
+    ensures { (funct ≡ 0x1C → result ≡ true) × (funct ≡ 0x1E → result ≡ true) × (funct ≡ 0x1F → result ≡ true) }
+    ensures { funct ≢ 0x1C → funct ≢ 0x1E → funct ≢ 0x1F → (funct < 0x3C → result ≡ false) × (0x3E < funct → result ≡ false) }
+    ensures { 0x3C ≤ funct → funct ≤ 0x3E → rsp.now.recent.reg ≡ vt → vd < 32 → vt ≢ vd → result ≡ true }
+{
     if funct != 0x1C && funct != 0x1E && funct != 0x1F
         && (funct < 0x3C || funct > 0x3E) {
         return false;

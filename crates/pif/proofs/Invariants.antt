@@ -5,17 +5,21 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.rattlen64_pif.crate.given use
     cic-cic_nus_6105_challenge-given,
+    controller-pak_transfer-given,
+    controller-write_rx_bytes-given,
     crc-crc8_byte-given,
     crc-joybus_crc8-given,
     crc-joybus_crc8_slice-given,
     eeprom-eeprom_read_block-given,
-    eeprom-eeprom_write_block-given
+    eeprom-eeprom_write_block-given,
+    eeprom-write_rx_slice-given
 from Rattle.rattlen64_pif.specs use
     cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
     crc8_array_n, crc8_byte_n, crc8_slice_n
 from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
 from native.List use get_elem?
 from std.Option use some
+from std.Bool use false
 from std.Path use ◌≡◌
 
 abbrev pub eeprom-eeprom_read_block {𝓁} : eeprom-eeprom_read_block-given {𝓁, _}
@@ -61,4 +65,29 @@ cic-cic_nus_6105_challenge = record {
       × ((j : ℕ) → j < 46 → get_elem? now.ram.old j ≡ get_elem? now.args.ram.old j)
       × get_elem? now.ram.old 63 ≡ get_elem? now.args.ram.old 63
       × ((j : ℕ) → j < now.i → get_elem? now.ram.old (48 + j) ≡ some (cic6105_byte now.args.ram.old j));
+}
+
+abbrev pub controller-write_rx_bytes {𝓁} : controller-write_rx_bytes-given {𝓁, _}
+controller-write_rx_bytes = record {
+  loop-i = λ now.
+      get_elem? now.ram.old 63 ≡ get_elem? now.args.ram.old 63
+      × (now.i ≡ 0 → now.ram.old ≡ now.args.ram.old)
+      × ((j : ℕ) → j < now.i → now.args.rx_start + j < 63 →
+          get_elem? now.ram.old (now.args.rx_start + j) ≡ get_elem? now.args.reply.now j);
+}
+
+abbrev pub eeprom-write_rx_slice {𝓁} : eeprom-write_rx_slice-given {𝓁, _}
+eeprom-write_rx_slice = record {
+  loop-i = λ now.
+      get_elem? now.ram.old 63 ≡ get_elem? now.args.ram.old 63
+      × (now.i ≡ 0 → now.ram.old ≡ now.args.ram.old)
+      × ((j : ℕ) → j < now.i → now.args.rx_start + j < 63 →
+          get_elem? now.ram.old (now.args.rx_start + j) ≡ get_elem? now.args.reply.now j);
+}
+
+abbrev pub controller-pak_transfer {𝓁} : controller-pak_transfer-given {𝓁, _}
+controller-pak_transfer = record {
+  loop-i = λ now.
+      get_elem? now.ram.old 63 ≡ get_elem? now.args.ram.old 63
+      × (now.args.write ≡ false → now.storage.old ≡ now.args.storage.old);
 }

@@ -3,6 +3,7 @@
 //! https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/PI.vhd
 #![dialect(Rust)]
 ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from native.List use get_elem? };
 use crate::N64;
 use crate::mem::{si_read_dma_n64, si_write_dma_n64};
 use rattlen64_pif::{JOYBUS_END_MARKER, JOYBUS_PADDING, JOYBUS_RESET_CH, JOYBUS_SKIP_CH};
@@ -24,7 +25,13 @@ pub struct Ports {
 }
 
 impl Ports {
-    pub fn new() -> Ports {
+    pub fn new() -> Ports
+        ensures {
+            result.pi_remaining ≡ 0 × result.pi_length ≡ 0 × result.pi_to_ram ≡ false
+            × result.si_remaining ≡ 0 × result.si_addr ≡ 0 × result.si_dram ≡ 0
+            × result.si_to_ram ≡ false × result.si_io ≡ 0
+        }
+    {
         Ports {
             pi_remaining: 0, pi_length: 0, pi_to_ram: false,
             si_remaining: 0, si_addr: 0, si_dram: 0, si_to_ram: false, si_io: 0,
@@ -34,7 +41,10 @@ impl Ports {
 
 /// Single-page Domain 1 word transaction, rounded to PClocks. Header
 /// fields are zero-based and the bus transfers one halfword per strobe.
-pub fn cart_clocks(pi: &PiRegs) -> u32 {
+pub fn cart_clocks(pi: &PiRegs) -> u32
+    ensures { 47 ≤ result × result ≤ 1203 }
+    ensures { pi.now.bsd_dom1_lat ≡ 0 → pi.now.bsd_dom1_pwd ≡ 0 → pi.now.bsd_dom1_rls ≡ 0 → result ≡ 47 }
+{
     let pulse = (pi.bsd_dom1_pwd & 255).wrapping_add(1);
     let release = (pi.bsd_dom1_rls & 3).wrapping_add(1);
     let setup = (pi.bsd_dom1_lat & 255).wrapping_add(27);
@@ -45,7 +55,9 @@ pub fn cart_clocks(pi: &PiRegs) -> u32 {
 /// Estimate address setup per page, 16-bit transfers and buffer handoffs.
 /// The programmed domains control timing independently. The low address
 /// bits determine whether even a short transfer crosses a page boundary.
-fn dma_clocks(pi: &PiRegs, length: u32) -> u64 {
+fn dma_clocks(pi: &PiRegs, length: u32) -> u64
+    ensures { 45 ≤ result }
+{
     let addr = pi.cart_addr & 0xFFFF_FFFE;
     let dom2 = (addr >= 0x0500_0000 && addr < 0x0600_0000)
         || (addr >= 0x0800_0000 && addr < 0x1000_0000);
@@ -66,7 +78,15 @@ fn dma_clocks(pi: &PiRegs, length: u32) -> u64 {
         .wrapping_add((buffers as u64).wrapping_mul(28))
 }
 
-fn finish_pi(n64: &mut N64, to_ram: bool, val: u32) {
+fn finish_pi(n64: &mut N64, to_ram: bool, val: u32)
+    ensures { n64.new.pi_dma_count ≡ (n64.old.pi_dma_count + 1) % 18446744073709551616 }
+    ensures { n64.new.bus.pi.status ≡ bit_or (bit_and n64.old.bus.pi.status 4294967294) 8 }
+    ensures { n64.new.bus.mi.intr ≡ (bit_or n64.old.bus.mi.intr 16) % 64 }
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.ports ≡ n64.old.ports × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     if to_ram {
         let _ = pi_dma_cart_to_rdram(&mut n64.bus, &mut n64.dma_log, val);
     } else {
@@ -75,7 +95,20 @@ fn finish_pi(n64: &mut N64, to_ram: bool, val: u32) {
     n64.pi_dma_count = n64.pi_dma_count.wrapping_add(1);
 }
 
-pub fn start_pi(n64: &mut N64, to_ram: bool, val: u32) {
+pub fn start_pi(n64: &mut N64, to_ram: bool, val: u32)
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.pi_dma_count ≡ (n64.old.pi_dma_count + 1) % 18446744073709551616
+        × n64.new.bus.mi.intr ≡ (bit_or n64.old.bus.mi.intr 16) % 64
+    }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ true →
+        n64.new.ports.pi_length ≡ val × n64.new.ports.pi_to_ram ≡ to_ram
+        × n64.new.bus.pi.status ≡ bit_or n64.old.bus.pi.status 1
+        × n64.new.pi_dma_count ≡ n64.old.pi_dma_count × 45 ≤ n64.new.ports.pi_remaining
+    }
+    ensures { n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on }
+{
     if !n64.power_on.pipeline_timing {
         finish_pi(n64, to_ram, val);
         return;
@@ -115,11 +148,22 @@ pub fn pi_write_blocked(n64: &mut N64, addr: u32) -> bool
     false
 }
 
-pub fn reset_pi(n64: &mut N64) {
+pub fn reset_pi(n64: &mut N64)
+    ensures {
+        n64.new.ports.pi_remaining ≡ 0 × n64.new.bus ≡ n64.old.bus
+        × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     n64.ports.pi_remaining = 0;
 }
 
-pub fn tick(n64: &mut N64) {
+pub fn tick(n64: &mut N64)
+    ensures { n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 → n64.old.ports.si_io ≡ 0 → n64.new ≡ n64.old }
+    ensures { n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≢ 1 → n64.new.ports.pi_remaining ≡ 0 × n64.new.pi_dma_count ≡ n64.old.pi_dma_count }
+    ensures { 1 < n64.old.ports.pi_remaining → n64.old.ports.si_remaining ≢ 1 → n64.new.ports.pi_remaining + 1 ≡ n64.old.ports.pi_remaining × n64.new.pi_dma_count ≡ n64.old.pi_dma_count }
+    ensures { n64.old.ports.pi_remaining ≡ 1 → n64.old.ports.si_remaining ≢ 1 → n64.new.ports.pi_remaining ≡ 0 × n64.new.pi_dma_count ≡ (n64.old.pi_dma_count + 1) % 18446744073709551616 }
+{
     tick_si(n64);
     if n64.ports.pi_remaining != 0 {
         n64.ports.pi_remaining = n64.ports.pi_remaining.wrapping_sub(1);
@@ -135,7 +179,10 @@ pub fn tick(n64: &mut N64) {
 /// for five channels at most. A requested byte occupies eight 4 us bits
 /// at 62.5 MHz. Timeout and response times are approximated by packet size.
 /// https://n64brew.dev/wiki/Joybus_Protocol
-fn joybus_clocks(ram: &[u8; 64]) -> u32 {
+fn joybus_clocks(ram: &[u8; 64]) -> u32
+    ensures { 15000 ≤ result × result ≤ 1340000 }
+    ensures { get_elem? ram.now 0 ≡ Some 254 → result ≡ 15000 }
+{
     // UNPINNED. Consecutive 1..4 controller polls cost about 20k per
     // packet plus 18k per active list. Empty lists cost about 15k.
     // https://github.com/rasky/n64-systembench/blob/main/src/main.c
@@ -169,7 +216,15 @@ fn joybus_clocks(ram: &[u8; 64]) -> u32 {
     clocks
 }
 
-fn finish_si(n64: &mut N64, to_ram: bool, addr: u32) {
+fn finish_si(n64: &mut N64, to_ram: bool, addr: u32)
+    ensures { n64.new.si_dma_count ≡ (n64.old.si_dma_count + 1) % 18446744073709551616 }
+    ensures { n64.new.bus.si.status ≡ bit_or n64.old.bus.si.status 4096 }
+    ensures { n64.new.bus.mi.intr ≡ (bit_or n64.old.bus.mi.intr 2) % 64 }
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.ports ≡ n64.old.ports × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     if to_ram {
         si_read_dma_n64(n64, addr);
     } else {
@@ -180,7 +235,24 @@ fn finish_si(n64: &mut N64, to_ram: bool, addr: u32) {
 /// SI completion is a distinct RCP event from direct PIF RAM access.
 /// UNPINNED transfer and setup times estimated from n64-systembench.
 /// https://n64brew.dev/wiki/Serial_Interface
-pub fn start_si(n64: &mut N64, to_ram: bool, addr: u32) {
+pub fn start_si(n64: &mut N64, to_ram: bool, addr: u32)
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.si_dma_count ≡ (n64.old.si_dma_count + 1) % 18446744073709551616
+        × n64.new.bus.mi.intr ≡ (bit_or n64.old.bus.mi.intr 2) % 64
+    }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ true → 0 < n64.old.ports.si_remaining →
+        n64.new.bus.si.status ≡ bit_or n64.old.bus.si.status 8 × n64.new.ports ≡ n64.old.ports
+    }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ true → n64.old.ports.si_remaining ≡ 0 →
+        n64.new.ports.si_to_ram ≡ to_ram × n64.new.ports.si_addr ≡ addr
+        × n64.new.ports.si_dram ≡ n64.old.bus.si.dram_addr
+        × n64.new.bus.si.status ≡ bit_or n64.old.bus.si.status 1
+    }
+    ensures { n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on }
+{
     if !n64.power_on.pipeline_timing {
         finish_si(n64, to_ram, addr);
         return;
@@ -204,7 +276,14 @@ pub fn start_si(n64: &mut N64, to_ram: bool, addr: u32) {
     n64.bus.si.status |= 1;
 }
 
-pub fn direct_pif(n64: &mut N64, write: bool) {
+pub fn direct_pif(n64: &mut N64, write: bool)
+    ensures {
+        write ≡ true →
+        n64.new.ports.si_io ≡ 2150 × n64.new.bus.si.status ≡ bit_or n64.old.bus.si.status 2
+        × n64.new.cycles ≡ n64.old.cycles × n64.new.cpu ≡ n64.old.cpu
+        × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
+    }
+{
     if write {
         n64.ports.si_io = 2150;
         n64.bus.si.status |= 2;
@@ -234,7 +313,9 @@ fn tick_si(n64: &mut N64)
         n64.old.ports.si_remaining ≢ 1 →
         n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi ×
         n64.new.pif ≡ n64.old.pif × n64.new.ports.si_dram ≡ n64.old.ports.si_dram ×
-        n64.new.ports.si_addr ≡ n64.old.ports.si_addr × n64.new.ports.si_to_ram ≡ n64.old.ports.si_to_ram
+        n64.new.ports.si_addr ≡ n64.old.ports.si_addr × n64.new.ports.si_to_ram ≡ n64.old.ports.si_to_ram ×
+        n64.new.ports.pi_remaining ≡ n64.old.ports.pi_remaining × n64.new.pi_dma_count ≡ n64.old.pi_dma_count ×
+        n64.new.ports.pi_to_ram ≡ n64.old.ports.pi_to_ram × n64.new.ports.pi_length ≡ n64.old.ports.pi_length
     }
 {
     if n64.ports.si_io != 0 {

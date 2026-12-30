@@ -13,7 +13,7 @@ use crate::hash::{
     write_be_u32, write_be_u64,
 };
 
-ghost { from native.List use length };
+ghost { from native.List use drop, length, take };
 
 /// Big-endian magic bytes `"N64S"`.
 pub const SNAPSHOT_MAGIC: [u8; 4] = [0x4E, 0x36, 0x34, 0x53];
@@ -45,7 +45,9 @@ impl Model for DirtyPage {
 
 impl DirtyPage {
     /// Deep copy of this dirty page.
-    pub fn clone_page(&self) -> DirtyPage {
+    pub fn clone_page(&self) -> DirtyPage
+        ensures { result ≡ self.now }
+    {
         DirtyPage {
             page_index: self.page_index,
             page_hash: self.page_hash,
@@ -114,7 +116,9 @@ impl N64Snapshot {
     }
 
     /// Total dirty RDRAM payload bytes held in memory by this snapshot.
-    pub fn dirty_bytes(&self) -> usize {
+    pub fn dirty_bytes(&self) -> usize
+        ensures { result ≡ specs.dirty_bytes_total self.now.dirty_pages }
+    {
         let mut total: usize = 0;
         for i in 0usize..self.dirty_pages.len() {
             total = total.wrapping_add(self.dirty_pages[i].bytes.len());
@@ -139,24 +143,39 @@ impl N64Snapshot {
     }
 
     /// Encode this snapshot into its big-endian `N64S/v1` wire representation.
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn encode(&self) -> Vec<u8>
+        ensures { length result ≡ 56 + specs.payload_len self.now.dirty_pages self.now.aux }
+    {
         encode_snapshot(self)
     }
 
     /// Decode a big-endian `N64S/v1` byte slice with full magic, bounds, CRC-32, and page-hash verification.
-    pub fn decode(bytes: &[u8]) -> Option<N64Snapshot> {
+    pub fn decode(bytes: &[u8]) -> Option<N64Snapshot>
+        ensures { length bytes.now < 56 → result ≡ None }
+        ensures {
+            (s : specs.Snapshot) → result ≡ Some s →
+            56 ≤ length bytes.now × s.header.version ≡ 1 × s.header.page_size ≡ 4096
+            × length s.dirty_pages ≡ s.header.dirty_page_count
+            × length s.aux ≡ s.header.aux_len
+            × s.header.crc32 ≡ specs.snapshot_crc (take 48 bytes.now) (drop 56 bytes.now)
+        }
+    {
         decode_snapshot(bytes)
     }
 }
 
 /// Compute the deterministic FNV-1a 64-bit state content hash over `(rdram, aux)`.
-pub fn state_content_hash(rdram: &[u8], aux: &[u8]) -> u64 {
+pub fn state_content_hash(rdram: &[u8], aux: &[u8]) -> u64
+    ensures { result ≡ specs.fnv1a64_update (specs.fnv1a64 rdram.now) aux.now }
+{
     let h = fnv1a_64(rdram);
     fnv1a_64_update(h, aux)
 }
 
 /// Compute the CRC-32 checksum covering the `N64S/v1` header prefix (`0..48`) and payload.
-fn compute_snapshot_crc(header_prefix: &[u8], payload: &[u8]) -> u32 {
+fn compute_snapshot_crc(header_prefix: &[u8], payload: &[u8]) -> u32
+    ensures { result ≡ specs.snapshot_crc header_prefix.now payload.now }
+{
     let c1 = crc32_update(0xFFFF_FFFF, header_prefix);
     !crc32_update(c1, payload)
 }
@@ -183,7 +202,9 @@ fn encode_header_prefix(h: &N64SnapshotHeader) -> Vec<u8>
 }
 
 /// Encode dirty pages + aux payload into big-endian bytes.
-fn encode_payload(dirty_pages: &[DirtyPage], aux: &[u8]) -> Vec<u8> {
+fn encode_payload(dirty_pages: &[DirtyPage], aux: &[u8]) -> Vec<u8>
+    ensures { length result ≡ specs.payload_len dirty_pages.now aux.now }
+{
     let mut payload = Vec::new();
     for i in 0usize..dirty_pages.len() {
         let dp = &dirty_pages[i];
@@ -298,7 +319,9 @@ pub fn restore_rdram(snap: &N64Snapshot, base_rdram: &[u8]) -> Vec<u8>
 }
 
 /// Serialize `snap` into a self-verifying big-endian `N64S/v1` byte vector.
-pub fn encode_snapshot(snap: &N64Snapshot) -> Vec<u8> {
+pub fn encode_snapshot(snap: &N64Snapshot) -> Vec<u8>
+    ensures { length result ≡ 56 + specs.payload_len snap.now.dirty_pages snap.now.aux }
+{
     let prefix = encode_header_prefix(&snap.header);
     let payload = encode_payload(&snap.dirty_pages, &snap.aux);
     let crc = compute_snapshot_crc(&prefix, &payload);
@@ -312,6 +335,7 @@ pub fn encode_snapshot(snap: &N64Snapshot) -> Vec<u8> {
 
 /// Decode and validate the fixed 56-byte big-endian `N64S/v1` header.
 fn decode_header(bytes: &[u8]) -> Option<N64SnapshotHeader>
+    ensures { length bytes.now < 56 → result ≡ None }
     ensures {
         (h : specs.SnapshotHeader) → result ≡ Some h →
         56 ≤ length bytes.now × h.version ≡ 1 × h.page_size ≡ 4096
@@ -349,7 +373,17 @@ fn decode_header(bytes: &[u8]) -> Option<N64SnapshotHeader>
 }
 
 /// Decode one dirty page starting at `cursor`, returning `(DirtyPage, next_cursor)`.
-fn decode_one_page(bytes: &[u8], cursor: usize) -> Option<(DirtyPage, usize)> {
+fn decode_one_page(bytes: &[u8], cursor: usize) -> Option<(DirtyPage, usize)>
+    ensures {
+        (pair : specs.DirtyPage × ℕ) → result ≡ Some pair →
+        cursor + 16 ≤ pair.1 × pair.1 ≤ length bytes.now
+        × length pair.0.bytes ≤ 4096
+        × pair.1 ≡ cursor + 16 + length pair.0.bytes
+        × pair.0.page_index ≡ specs.be_u32 bytes.now cursor
+        × pair.0.page_hash ≡ specs.be_u64 bytes.now (cursor + 8)
+        × specs.fnv1a64 pair.0.bytes ≡ pair.0.page_hash
+    }
+{
     if bytes.len() < cursor || bytes.len() - cursor < 16 {
         return None;
     }
@@ -372,7 +406,16 @@ fn decode_one_page(bytes: &[u8], cursor: usize) -> Option<(DirtyPage, usize)> {
 }
 
 /// Deserialize a big-endian `N64S/v1` byte slice with full CRC-32 and per-page hash verification.
-pub fn decode_snapshot(bytes: &[u8]) -> Option<N64Snapshot> {
+pub fn decode_snapshot(bytes: &[u8]) -> Option<N64Snapshot>
+    ensures { length bytes.now < 56 → result ≡ None }
+    ensures {
+        (s : specs.Snapshot) → result ≡ Some s →
+        56 ≤ length bytes.now × s.header.version ≡ 1 × s.header.page_size ≡ 4096
+        × length s.dirty_pages ≡ s.header.dirty_page_count
+        × length s.aux ≡ s.header.aux_len
+        × s.header.crc32 ≡ specs.snapshot_crc (take 48 bytes.now) (drop 56 bytes.now)
+    }
+{
     let header = match decode_header(bytes) {
         Some(h) => h,
         None => return None,

@@ -2,20 +2,25 @@
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 import dp_queue_combined as panel
 from test_dp_queue_reports import check_report
 
+sys.path.insert(0, str(panel.HERE.parents[1] / "tools/lw_sw_witness"))
+from prove_repeat_lw import sources
+
 
 def source_text():
     with TemporaryDirectory() as directory:
         root = Path(directory)
+        base, _ = sources(root / "base")
         src = Path("crates")/panel.runner.FILE
         (root/src).parent.mkdir(parents=True)
-        shutil.copyfile(panel.HERE.parents[1]/src,root/src)
-        stages = ("tandem","lane","dp-retirement","dp_device","dp_device_boundaries",
+        shutil.copyfile(base/panel.runner.FILE,root/src)
+        stages = ("dp-retirement/tandem-base","lane","dp-retirement","dp_device","dp_device_boundaries",
                   "dp_device_contracts","dp_queue","dp_queue_mmio","dp_queue_bits",
                   "dp_queue_opcode","dp_queue_terminal","dp_queue_backpressure")
         for name in stages:

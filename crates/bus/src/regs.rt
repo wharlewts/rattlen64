@@ -829,7 +829,19 @@ impl SpRegs {
         }
     }
 
-    fn write_status(&mut self, val: u32) {
+    fn write_status(&mut self, val: u32)
+        ensures {
+            self.new.current_mem ≡ self.old.current_mem × self.new.current_dram ≡ self.old.current_dram
+            × self.new.mem_addr ≡ self.old.mem_addr × self.new.dram_addr ≡ self.old.dram_addr
+            × self.new.rd_len ≡ self.old.rd_len × self.new.wr_len ≡ self.old.wr_len
+            × self.new.dma_full ≡ self.old.dma_full × self.new.dma_busy ≡ self.old.dma_busy
+            × self.new.semaphore ≡ self.old.semaphore × self.new.pc ≡ self.old.pc
+        }
+        ensures { val ≡ 0 → self.new.status ≡ self.old.status }
+        ensures { val ≡ 1 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFE }
+        ensures { val ≡ 2 → self.new.status ≡ bit_or self.old.status 1 }
+        ensures { val ≡ 4 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFD }
+    {
         if (val & (1 << 0)) != 0 && (val & (1 << 1)) == 0 { self.status &= !(1 << 0); }
         if (val & (1 << 1)) != 0 && (val & (1 << 0)) == 0 { self.status |= 1 << 0; }
         if (val & (1 << 2)) != 0 { self.status &= !(1 << 1); }

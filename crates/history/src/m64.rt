@@ -24,6 +24,10 @@
 
 use crate::hash::{put_le_u16, put_le_u32, read_le_u16, read_le_u32};
 
+ghost { from RattleIntegers.Integer use positive_part, negative_part };
+ghost { from Rattle.rattlen64_history.types use m64-M64Header as M64HeaderVal, m64-M64Movie as M64MovieVal };
+ghost { from native.List use get_elem?, get_or, length };
+
 /// Magic signature `"M64\x1a"`.
 pub const M64_MAGIC: [u8; 4] = [0x4D, 0x36, 0x34, 0x1A];
 /// Fixed `.m64` v3 header size in bytes.
@@ -58,18 +62,37 @@ pub struct OSContPad {
 
 impl OSContPad {
     /// Neutral (all buttons released, centered stick) pad state.
-    pub fn neutral() -> OSContPad {
+    pub fn neutral() -> OSContPad
+        ensures {
+            result.buttons ≡ 0
+            × positive_part result.stick_x ≡ 0 × negative_part result.stick_x ≡ 0
+            × positive_part result.stick_y ≡ 0 × negative_part result.stick_y ≡ 0
+        }
+    {
         OSContPad { buttons: 0, stick_x: 0, stick_y: 0 }
     }
 
     /// Construct from the 4 wire bytes `[b0, b1, stick_x, stick_y]`.
-    pub fn from_bytes(b0: u8, b1: u8, b2: u8, b3: u8) -> OSContPad {
+    pub fn from_bytes(b0: u8, b1: u8, b2: u8, b3: u8) -> OSContPad
+        ensures {
+            result.buttons ≡ b0 * 256 + b1
+            × specs.i8_from_u8 b2 (positive_part result.stick_x) (negative_part result.stick_x)
+            × specs.i8_from_u8 b3 (positive_part result.stick_y) (negative_part result.stick_y)
+        }
+    {
         let buttons = ((b0 as u16) << 8) | (b1 as u16);
         OSContPad { buttons, stick_x: b2 as i8, stick_y: b3 as i8 }
     }
 
     /// Serialize into the 4 wire bytes `[b0, b1, stick_x, stick_y]`.
-    pub fn to_bytes(self) -> [u8; 4] {
+    pub fn to_bytes(self) -> [u8; 4]
+        ensures {
+            get_elem? result 0 ≡ Some (self.buttons / 256)
+            × get_elem? result 1 ≡ Some (self.buttons % 256)
+            × get_elem? result 2 ≡ Some (specs.u8_of_i8 (positive_part self.stick_x) (negative_part self.stick_x))
+            × get_elem? result 3 ≡ Some (specs.u8_of_i8 (positive_part self.stick_y) (negative_part self.stick_y))
+        }
+    {
         [
             ((self.buttons >> 8) & 0xFF) as u8,
             (self.buttons & 0xFF) as u8,
@@ -79,14 +102,26 @@ impl OSContPad {
     }
 
     /// Pack into a big-endian `u32` matching N64 PIF / `.m64` wire order.
-    pub fn to_u32(self) -> u32 {
+    pub fn to_u32(self) -> u32
+        ensures {
+            result ≡ self.buttons * 65536
+                + specs.u8_of_i8 (positive_part self.stick_x) (negative_part self.stick_x) * 256
+                + specs.u8_of_i8 (positive_part self.stick_y) (negative_part self.stick_y)
+        }
+    {
         ((self.buttons as u32) << 16)
             | (((self.stick_x as u8) as u32) << 8)
             | ((self.stick_y as u8) as u32)
     }
 
     /// Unpack from a big-endian `u32` matching N64 PIF / `.m64` wire order.
-    pub fn from_u32(word: u32) -> OSContPad {
+    pub fn from_u32(word: u32) -> OSContPad
+        ensures {
+            result.buttons ≡ word / 65536
+            × specs.i8_from_u8 ((word / 256) % 256) (positive_part result.stick_x) (negative_part result.stick_x)
+            × specs.i8_from_u8 (word % 256) (positive_part result.stick_y) (negative_part result.stick_y)
+        }
+    {
         OSContPad {
             buttons: ((word >> 16) & 0xFFFF) as u16,
             stick_x: ((word >> 8) & 0xFF) as u8 as i8,
@@ -117,6 +152,7 @@ impl M64Header {
     pub fn sample_stride(&self) -> usize
         ensures { 4 ≤ result }
         ensures { result ≤ 1020 }
+        ensures { result ≡ specs.m64_stride self.now.controllers }
     {
         let c = if self.controllers == 0 { 1usize } else { self.controllers as usize };
         c * 4
@@ -133,7 +169,21 @@ pub struct M64Movie {
 }
 
 /// Parse only the 1024-byte `.m64` header. Returns `None` if truncated or bad magic.
-pub fn parse_m64_header(data: &[u8]) -> Option<M64Header> {
+pub fn parse_m64_header(data: &[u8]) -> Option<M64Header>
+    ensures { length data.now < 1024 → result ≡ None }
+    ensures {
+        (h : M64HeaderVal) → result ≡ Some h →
+        1024 ≤ length data.now
+        × get_or data.now 0 0 ≡ 0x4D × get_or data.now 1 0 ≡ 0x36
+        × get_or data.now 2 0 ≡ 0x34 × get_or data.now 3 0 ≡ 0x1A
+        × h.version ≡ specs.le_u32 data.now 4 × h.uid ≡ specs.le_u32 data.now 8
+        × h.vi_frames ≡ specs.le_u32 data.now 12 × h.rerecord_count ≡ specs.le_u32 data.now 16
+        × h.fps ≡ get_or data.now 20 0 × h.controllers ≡ get_or data.now 21 0
+        × h.declared_samples ≡ specs.le_u32 data.now 24 × h.start_type ≡ specs.le_u16 data.now 28
+        × h.controller_flags ≡ specs.le_u32 data.now 32
+        × h.rom_crc32 ≡ specs.le_u32 data.now 228 × h.rom_country ≡ specs.le_u16 data.now 232
+    }
+{
     if data.len() < M64_HEADER_BYTES {
         return None;
     }
@@ -162,7 +212,16 @@ pub fn parse_m64_header(data: &[u8]) -> Option<M64Header> {
 
 /// Parse a complete `.m64` movie, extracting controller 1's `OSContPad` records.
 /// Treats on-disk payload length as authoritative (matching `m64.py` S1.4).
-pub fn parse_m64(data: &[u8]) -> Option<M64Movie> {
+pub fn parse_m64(data: &[u8]) -> Option<M64Movie>
+    ensures { length data.now < 1024 → result ≡ None }
+    ensures {
+        (m : M64MovieVal) → result ≡ Some m →
+        1024 ≤ length data.now
+        × m.header.version ≡ specs.le_u32 data.now 4
+        × m.on_disk_samples ≡ (length data.now - 1024) / specs.m64_stride m.header.controllers
+        × length m.samples ≡ m.on_disk_samples
+    }
+{
     if data.len() < M64_HEADER_BYTES {
         return None;
     }

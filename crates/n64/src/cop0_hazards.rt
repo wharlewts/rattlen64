@@ -18,14 +18,19 @@ pub struct Cop0Hazards {
 }
 
 impl Cop0Hazards {
-    pub fn new() -> Cop0Hazards {
+    pub fn new() -> Cop0Hazards
+        ensures { result.wired_steps ≡ 0 × result.random_forward ≡ 0 × result.defer_sw ≡ 0 }
+    {
         Cop0Hazards { wired_steps: 0, random_forward: 0, defer_sw: 0 }
     }
 }
 
 /// Six-bit Random readback for out-of-range Wired. The TLB index remains
 /// the independently bounded five-bit value in Cop0 (UNPINNED).
-fn next_visible_random(cop0: &Cop0, reset_pending: bool) -> u32 {
+fn next_visible_random(cop0: &Cop0, reset_pending: bool) -> u32
+    ensures { result < 64 }
+    ensures { reset_pending ≡ true → result ≡ 31 }
+{
     let r = cop0.read_reg(COP0_RANDOM) as u32;
     let w = cop0.read_reg(COP0_WIRED) as u32;
     if reset_pending || r == w {
@@ -37,7 +42,18 @@ fn next_visible_random(cop0: &Cop0, reset_pending: bool) -> u32 {
 
 /// Forward the next Random using the previous Wired setting for the first
 /// MFC0 after MTC0 Wired (UNPINNED). See tools/cop0_hazards_smoke.
-pub fn before_write(state: &mut Cop0Hazards, cop0: &Cop0, rd: u32, val: u64) {
+pub fn before_write(state: &mut Cop0Hazards, cop0: &Cop0, rd: u32, val: u64)
+    ensures {
+        rd ≡ 6 → state.new.wired_steps ≡ 2 × state.new.defer_sw ≡ state.old.defer_sw
+        × state.new.random_forward < 64
+    }
+    ensures {
+        rd ≡ 13 → state.new.wired_steps ≡ state.old.wired_steps
+        × state.new.random_forward ≡ state.old.random_forward
+        × state.new.defer_sw ≡ bit_and (bit_and (val % 4294967296) (bit_not 32 cop0.now.cause)) 768
+    }
+    ensures { rd ≢ 6 → rd ≢ 13 → state.new ≡ state.old }
+{
     if rd == COP0_WIRED {
         state.random_forward = next_visible_random(cop0, state.wired_steps != 0);
         state.wired_steps = WIRED_RESET_STEPS;
@@ -46,7 +62,15 @@ pub fn before_write(state: &mut Cop0Hazards, cop0: &Cop0, rd: u32, val: u64) {
     }
 }
 
-pub fn read(n64: &N64, rd: u32) -> u64 {
+pub fn read(n64: &N64, rd: u32) -> u64
+    ensures {
+        n64.now.power_on.pipeline_timing ≡ true → rd ≡ 1 → 0 < n64.now.cop0_hazards.wired_steps →
+        result ≡ n64.now.cop0_hazards.random_forward
+    }
+    ensures { rd ≡ 12 → result ≡ n64.now.cop0.status }
+    ensures { rd ≡ 13 → result ≡ n64.now.cop0.cause }
+    ensures { rd ≡ 14 → result ≡ n64.now.cop0.epc }
+{
     if n64.power_on.pipeline_timing && rd == COP0_RANDOM && n64.cop0_hazards.wired_steps != 0 {
         n64.cop0_hazards.random_forward as u64
     } else {
@@ -54,7 +78,19 @@ pub fn read(n64: &N64, rd: u32) -> u64 {
     }
 }
 
-pub fn tick_random(n64: &mut N64) {
+pub fn tick_random(n64: &mut N64)
+    ensures {
+        0 < n64.old.cop0_hazards.wired_steps →
+        n64.new.cop0_hazards.wired_steps + 1 ≡ n64.old.cop0_hazards.wired_steps
+        × n64.new.cop0 ≡ n64.old.cop0
+    }
+    ensures { n64.old.cop0_hazards.wired_steps ≡ 0 → 31 < n64.old.cop0.wired → n64.new ≡ n64.old }
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.cycles ≡ n64.old.cycles
+        × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb
+        × n64.new.cache ≡ n64.old.cache × n64.new.rsp ≡ n64.old.rsp
+    }
+{
     if n64.cop0_hazards.wired_steps != 0 {
         n64.cop0_hazards.wired_steps = n64.cop0_hazards.wired_steps.wrapping_sub(1);
     } else if n64.cop0.wired <= 31 {

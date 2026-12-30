@@ -63,6 +63,7 @@ ghost { from Rattle.rattlen64_n64.specs use step_lw_fetch_hit_data_hit, step_sw_
 ghost { from Rattle.rattlen64_n64.specs use step_lw_fetch_miss_data_uncached, step_sw_fetch_miss_data_uncached };
 ghost { from Rattle.rattlen64_n64.specs use step_lw_fetch_miss_data_hit, step_sw_fetch_miss_data_hit };
 ghost { from Rattle.rattlen64_n64.specs use count_first_half, count_second_half, count_fixed_step };
+ghost { from Rattle.rattlen64_cop0_tlb.types use Syscall, Breakpoint, CoprocessorUnusable, ArithmeticOverflow, Trap, FloatingPoint, ReservedInstruction };
 ghost { from Rattle.rattlen64_n64.specs use untimed_device_frame, random_wrap, random_decrement };
 ghost { from native.List use get_elem?, get_or, length, set };
 ghost { from Prim.Native.Nat use bit_and, bit_or };
@@ -172,7 +173,12 @@ pub fn raise_n64_exc(n64: &mut N64, pc: u64, in_ds: bool, exc: ExcCode, bad_vadd
 }
 
 /// Map a 5-bit `vr4300` synchronous `exc_raised` code to `cop0_tlb::ExcCode`.
-fn code_to_exc(code: u32) -> ExcCode {
+fn code_to_exc(code: u32) -> ExcCode
+    ensures { (code ≡ 8 → result ≡ Syscall) × (code ≡ 9 → result ≡ Breakpoint) }
+    ensures { (code ≡ 11 → result ≡ CoprocessorUnusable) × (code ≡ 12 → result ≡ ArithmeticOverflow) }
+    ensures { (code ≡ 13 → result ≡ Trap) × (code ≡ 15 → result ≡ FloatingPoint) }
+    ensures { (code < 8 → result ≡ ReservedInstruction) × (15 < code → result ≡ ReservedInstruction) }
+{
     match code {
         8 => ExcCode::Syscall,
         9 => ExcCode::Breakpoint,
@@ -232,7 +238,12 @@ fn load_ipl3_image(bus: &mut Bus, boot_pc: u64, max_copy: usize)
 }
 
 /// Compute VI/AI CPU cycle increment per `N64::step` from `vi_line_period`.
-fn vi_step_cycles(vi_line_period: u32) -> u32 {
+fn vi_step_cycles(vi_line_period: u32) -> u32
+    ensures { vi_line_period ≡ 0 → result ≡ 0 }
+    ensures { 2976 ≤ vi_line_period → result ≡ 1 }
+    ensures { 0 < vi_line_period → vi_line_period < 2976 → result ≡ 2976 / vi_line_period }
+    ensures { result ≤ 2976 }
+{
     if vi_line_period == 0 {
         0
     } else if vi_line_period >= VI_NTSC_CYCLES_PER_HALFLINE {
@@ -369,7 +380,12 @@ fn try_interrupt(n64: &mut N64) -> bool
 }
 
 /// True iff `word` is a 64-bit integer/memory instruction reserved in 32-bit non-kernel mode.
-fn is_64bit_insn(word: u32) -> bool {
+fn is_64bit_insn(word: u32) -> bool
+    ensures { (word / 67108864 ≡ 0x18 → result ≡ true) × (word / 67108864 ≡ 0x19 → result ≡ true) }
+    ensures { (word / 67108864 ≡ 0x37 → result ≡ true) × (word / 67108864 ≡ 0x3F → result ≡ true) }
+    ensures { (word / 67108864 ≡ 0x23 → result ≡ false) × (word / 67108864 ≡ 0x2B → result ≡ false) }
+    ensures { (word / 67108864 ≡ 0x08 → result ≡ false) × (word / 67108864 ≡ 0x09 → result ≡ false) }
+{
     let op = mips_opcode(word);
     match op {
         0x00 => {
@@ -468,7 +484,16 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
 }
 
 /// Initialize `Cop0` from explicit `PowerOn` parameters.
-fn init_cop0(power_on: PowerOn) -> Cop0 {
+fn init_cop0(power_on: PowerOn) -> Cop0
+    ensures {
+        result.status ≡ power_on.status_init × result.cause ≡ power_on.cause_init
+        × result.epc ≡ power_on.epc_init × result.error_epc ≡ power_on.error_epc_init
+        × result.bad_vaddr ≡ power_on.bad_vaddr_init × result.context ≡ power_on.context_init
+        × result.xcontext ≡ power_on.xcontext_init × result.lladdr ≡ power_on.lladdr_init
+        × result.watch_lo ≡ power_on.watch_lo_init × result.watch_hi ≡ power_on.watch_hi_init
+        × result.wired ≤ 31 × result.wired ≤ result.random × result.random ≤ 31
+    }
+{
     let mut cop0 = Cop0::new();
     // UNPINNED post-IPL3 assumption: Compare has just been acknowledged.
     // Avoid synthesizing IP7 from the initial zero timer pair. An explicit
@@ -490,7 +515,12 @@ fn init_cop0(power_on: PowerOn) -> Cop0 {
 }
 
 /// Initialize memory and the PI handoff registers before PIF setup.
-fn init_bus(rom: Vec<u8>, power_on: PowerOn) -> Bus {
+fn init_bus(rom: Vec<u8>, power_on: PowerOn) -> Bus
+    ensures {
+        result.pi.dram_addr ≡ power_on.pi_dram_init × result.pi.cart_addr ≡ power_on.pi_cart_init
+        × result.pi.rd_len ≡ power_on.pi_rd_len_init × result.pi.wr_len ≡ power_on.pi_wr_len_init
+    }
+{
     let mut bus = Bus::new(power_on.rdram_size, rom);
     load_ipl3_image(&mut bus, power_on.boot_pc, power_on.ipl3_copy_bytes);
     bus.pi.dram_addr = power_on.pi_dram_init;

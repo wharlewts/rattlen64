@@ -39,7 +39,12 @@ pub fn sp_dma_skip(val: u32) -> u32
 }
 
 /// Read one byte from SP DMEM (`bank == 0`) or SP IMEM (`bank != 0`), wrapped to 4 KiB.
-fn read_sp_bank_u8(bus: &Bus, is_imem: bool, off: u32) -> u8 {
+fn read_sp_bank_u8(bus: &Bus, is_imem: bool, off: u32) -> u8
+    ensures { is_imem ≡ true → bit_and off 0x0FFF < length bus.now.sp_imem → get_elem? bus.now.sp_imem (bit_and off 0x0FFF) ≡ Some result }
+    ensures { is_imem ≡ true → length bus.now.sp_imem ≤ bit_and off 0x0FFF → result ≡ 0 }
+    ensures { is_imem ≡ false → bit_and off 0x0FFF < length bus.now.sp_dmem → get_elem? bus.now.sp_dmem (bit_and off 0x0FFF) ≡ Some result }
+    ensures { is_imem ≡ false → length bus.now.sp_dmem ≤ bit_and off 0x0FFF → result ≡ 0 }
+{
     let idx = (off & 0x0FFF) as usize;
     if is_imem {
         if idx < bus.sp_imem.len() { bus.sp_imem[idx] } else { 0 }

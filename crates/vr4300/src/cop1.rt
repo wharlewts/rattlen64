@@ -154,23 +154,33 @@ pub fn write_fpr_u64(cpu: &mut Cpu, reg: u32, val: u64)
 }
 
 /// Read `fs` operand for arithmetic/compare/convert: ignores LSB in half mode (`FR=0`).
-fn read_fs_u32(cpu: &Cpu, fs: u32) -> u32 {
+fn read_fs_u32(cpu: &Cpu, fs: u32) -> u32
+    ensures { ¬(bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0) → result ≡ bit_and (get_or cpu.now.fpr (bit_and fs 31) 0) 0xFFFFFFFF }
+    ensures { bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0 → result ≡ bit_and (get_or cpu.now.fpr (bit_and fs 30) 0) 0xFFFFFFFF }
+{
     let idx = if fr_mode(cpu) { (fs & 0x1F) as usize } else { (fs & 0x1E) as usize };
     if idx < 32 { (cpu.fpr[idx] & 0xFFFF_FFFF) as u32 } else { 0 }
 }
 
-fn read_fs_u64(cpu: &Cpu, fs: u32) -> u64 {
+fn read_fs_u64(cpu: &Cpu, fs: u32) -> u64
+    ensures { ¬(bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0) → result ≡ get_or cpu.now.fpr (bit_and fs 31) 0 }
+    ensures { bit_and (get_or cpu.now.cop0 12 0) 0x04000000 ≡ 0 → result ≡ get_or cpu.now.fpr (bit_and fs 30) 0 }
+{
     let idx = if fr_mode(cpu) { (fs & 0x1F) as usize } else { (fs & 0x1E) as usize };
     if idx < 32 { cpu.fpr[idx] } else { 0 }
 }
 
 /// Read `ft` operand for arithmetic/compare: uses raw 5-bit register index (`ares` `fgr_t`).
-fn read_ft_u32(cpu: &Cpu, ft: u32) -> u32 {
+fn read_ft_u32(cpu: &Cpu, ft: u32) -> u32
+    ensures { result ≡ bit_and (get_or cpu.now.fpr (bit_and ft 31) 0) 0xFFFFFFFF }
+{
     let idx = (ft & 0x1F) as usize;
     if idx < 32 { (cpu.fpr[idx] & 0xFFFF_FFFF) as u32 } else { 0 }
 }
 
-fn read_ft_u64(cpu: &Cpu, ft: u32) -> u64 {
+fn read_ft_u64(cpu: &Cpu, ft: u32) -> u64
+    ensures { result ≡ get_or cpu.now.fpr (bit_and ft 31) 0 }
+{
     let idx = (ft & 0x1F) as usize;
     if idx < 32 { cpu.fpr[idx] } else { 0 }
 }

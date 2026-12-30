@@ -20,7 +20,7 @@ pub mod vtable;
 
 use rattlen64_bits::mips_opcode;
 
-ghost { from native.List use get_elem?, get_or, length };
+ghost { from native.List use get_elem?, get_or, length, replicate };
 ghost { from RattleIntegers.Integer use positive_part, negative_part };
 
 /// RSP COP0 register index: `SP_STATUS` (bit 0 = HALT, bit 1 = BROKE).
@@ -39,7 +39,9 @@ struct Load {
     before: [u16; 8],
 }
 
-fn no_load() -> Load {
+fn no_load() -> Load
+    ensures { result.reg ≡ 32 × result.before ≡ replicate 8 0 }
+{
     Load { reg: 32, before: [0u16; 8] }
 }
 

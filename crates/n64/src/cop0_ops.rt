@@ -6,6 +6,8 @@
 //! - https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/cpu_cop0.vhd
 #![dialect(Rust)]
 
+ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from native.List use get_elem? };
 use crate::cop0_hazards;
 use crate::mem::phys_read_u8;
 use crate::{raise_n64_exc, N64};
@@ -25,7 +27,9 @@ const EMUX_XIOCTL_EXIT: u32 = 0x4200_006C;
 const EMUX_XIOCTL_FAST: u32 = 0x4200_00AC;
 
 /// Copy up to 4096 bytes of an EMUX `XLOG` string from virtual address `$8` into `n64.emux_log`.
-fn exec_emux_xlog(n64: &mut N64) {
+fn exec_emux_xlog(n64: &mut N64)
+    ensures { get_elem? n64.old.cpu.gpr 9 ≡ Some 0 → n64.new ≡ n64.old }
+{
     let ptr = n64.cpu.read_gpr(8);
     let raw_len = n64.cpu.read_gpr(9);
     let len: u64 = if raw_len > 4096 { 4096 } else { raw_len };
@@ -42,7 +46,13 @@ fn exec_emux_xlog(n64: &mut N64) {
 /// Execute COP0 TLB/ERET sub-instructions (`rs >= 0x10`).
 /// Per VR4300i silicon (`nemu64-test` `reserved.rs`), `funct = 0x10` (old R3000 RFE)
 /// raises `ReservedInstruction`, while all other undefined CO functs are silent no-ops.
-fn exec_cop0_co(n64: &mut N64, funct: u32, cur_pc: u64, was_ds: bool) {
+fn exec_cop0_co(n64: &mut N64, funct: u32, cur_pc: u64, was_ds: bool)
+    ensures { funct ≡ 0x18 → n64.new.cpu.ll_bit ≡ false × n64.new.cpu.in_delay_slot ≡ false × n64.new.bus ≡ n64.old.bus × n64.new.tlb ≡ n64.old.tlb }
+    ensures { funct ≡ 0x01 → n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.tlb ≡ n64.old.tlb }
+    ensures { funct ≡ 0x02 → n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 }
+    ensures { funct ≡ 0x08 → n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.tlb ≡ n64.old.tlb }
+    ensures { 0x19 ≤ funct → n64.new ≡ n64.old }
+{
     match funct {
         0x01 => tlb_read(&mut n64.cop0, &n64.tlb),
         0x02 => tlb_write_index(&n64.cop0, &mut n64.tlb),
@@ -74,7 +84,15 @@ fn exec_cop0_co(n64: &mut N64, funct: u32, cur_pc: u64, was_ds: bool) {
 }
 
 /// Write a COP0 register preserving the `wired <= random <= 31` invariant.
-fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64) {
+fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64)
+    ensures { 31 < n64.old.cop0.wired → n64.new ≡ n64.old }
+    ensures {
+        n64.old.cop0.wired ≤ 31 → n64.old.cop0.wired ≤ n64.old.cop0.random → n64.old.cop0.random ≤ 31 →
+        n64.new.cop0.latch ≡ val × (rd % 32 ≡ 9 → n64.new.cop0.count ≡ val % 4294967296)
+        × n64.new.cop0.wired ≤ 31 × n64.new.cop0.wired ≤ n64.new.cop0.random × n64.new.cop0.random ≤ 31
+    }
+    ensures { n64.new.cpu ≡ n64.old.cpu × n64.new.bus ≡ n64.old.bus × n64.new.tlb ≡ n64.old.tlb × n64.new.power_on ≡ n64.old.power_on }
+{
     if n64.cop0.wired <= 31
         && n64.cop0.wired <= n64.cop0.random
         && n64.cop0.random <= 31
@@ -87,7 +105,12 @@ fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64) {
 }
 
 /// Dispatch primary opcode `0x10` (COP0) against `n64.cop0` and `n64.tlb`.
-pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+    ensures { word ≡ 0x4280_0060 → get_elem? n64.new.cpu.gpr 8 ≡ Some 0x20 × n64.new.cop0 ≡ n64.old.cop0 × n64.new.bus ≡ n64.old.bus }
+    ensures { word ≡ 0x4200_006C → n64.new.emux_exit ≡ true × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 }
+    ensures { word ≡ 0x4200_00AC → n64.new ≡ n64.old }
+    ensures { (n64.old.cop0.status / 8) % 4 ≡ 0 → word ≢ 0x4280_0060 → word ≢ 0x4284_8065 → word ≢ 0x4200_006C → word ≢ 0x4200_00AC → (word / 2097152) % 32 ≡ 2 → n64.new ≡ n64.old }
+{
     if word == EMUX_XDETECT {
         n64.cpu.write_gpr(8, 0x20);
         return;
@@ -136,7 +159,24 @@ pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
 /// Dispatch COP2 (`0x12`, `0x32`, `0x36`, `0x3A`, `0x3E`): VR4300i has no COP2
 /// unit, only a single 64-bit internal latch for `MFC2`/`DMFC2`/`CFC2`/`MTC2`/`DMTC2`/`CTC2`.
 /// Reference: `nemu64-test/src/tests/cop_unusable/mod.rs`.
-pub fn exec_cop2_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+pub fn exec_cop2_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+    ensures {
+        bit_and n64.old.cop0.status 0x4000_0000 ≡ 0 → n64.old.power_on.pipeline_timing ≡ false →
+        n64.new.cpu.in_delay_slot ≡ false × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.cycles ≡ n64.old.cycles × n64.new.pending_load ≡ n64.old.pending_load
+    }
+    ensures {
+        bit_and n64.old.cop0.status 0x4000_0000 ≢ 0 → n64.old.power_on.pipeline_timing ≡ false → word / 67108864 ≡ 0x12 →
+        (word / 2097152) % 32 ≡ 1 →
+        (0 < (word / 65536) % 32 → get_elem? n64.new.cpu.gpr ((word / 65536) % 32) ≡ Some n64.old.cop2_latch)
+        × n64.new.cop0 ≡ n64.old.cop0 × n64.new.bus ≡ n64.old.bus
+    }
+    ensures {
+        bit_and n64.old.cop0.status 0x4000_0000 ≢ 0 → n64.old.power_on.pipeline_timing ≡ false → word / 67108864 ≡ 0x12 →
+        (word / 2097152) % 32 ≡ 4 →
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.bus ≡ n64.old.bus
+    }
+{
     if (n64.cop0.status & 0x4000_0000) == 0 {
         raise_n64_exc(n64, cur_pc, was_ds, ExcCode::CoprocessorUnusable, 0);
         n64.cop0.cause = (n64.cop0.cause & !0x3000_0000) | 0x2000_0000;

@@ -4,7 +4,9 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
 from native.List use elements, lengths, get_elem?-eq-get_or, get_or-eq_default
 from native.Bits use bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero, mul-two-pow-bit_or, bit_and-bit_not-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_and-two-pow-sub-one
-from Prim.Native.Nat use ◌*◌, ◌%◌, ◌/◌, bit_or
+from Prim.Native.Nat use ℕ, ◌*◌, ◌%◌, ◌/◌, ◌^◌, ◌+◌, ◌<◌, bit_or, bit_and
+from native.Nat use pow-add
+from std.Path use ◌≡◌
 use Rattle.rattlen64_bus.crate.needs as needs
 pub ruleset default_tactic = (auto, elements, lengths)
 
@@ -95,3 +97,23 @@ kseg_to_phys-returns known =
     let segment = bit_and-bit_not-two-pow-sub-one 32 30 known.v32.result (omega) in
     let phys = bit_and-two-pow-sub-one 29 known.v32.result in
     grind default_tactic
+
+bit_and-lt-pow9 : (v k : ℕ) → v < 512 → k < 23 →
+    bit_and v ((1 * (2 ^ (9 + k))) % 4294967296) ≡ 0
+bit_and-lt-pow9 v k hv hk =
+    let m = (1 * (2 ^ (9 + k))) % 4294967296 in
+    let p = pow-add 2 9 k in
+    let hm : m % 512 ≡ 0 = omega p in
+    let d = bit_and-div-two-pow 9 v m in
+    let r = bit_and-mod-two-pow 9 v m in
+    let z = bit_and-zero (v % 512) in
+    grind (default_tactic, d, r, hm, z)
+
+pub regs-impl-SpRegs-write_status-loop-s-preserved {𝓁} : needs.regs-impl-SpRegs-write_status-loop-s-preserved-goal {𝓁}
+regs-impl-SpRegs-write_status-loop-s-preserved known =
+    let s = known.loop-s.s in
+    let m1 = bit_and-two-pow-sub-one 5 known.wrapping_add.result in
+    let m2 = bit_and-two-pow-sub-one 5 known.wrapping_add-2.result in
+    grind (default_tactic, m1, m2,
+           bit_and-lt-pow9 known.args.val (2 * s),
+           bit_and-lt-pow9 known.args.val (1 + 2 * s))

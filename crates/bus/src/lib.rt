@@ -10,6 +10,7 @@
 #![targets("x86_64-linux")]
 #![total]
 ghost { from native.List use get_elem?, set, get_or };
+ghost { from Prim.Native.Nat use bit_and };
 
 pub mod regs;
 
@@ -166,7 +167,10 @@ impl Bus {
     }
 
     /// Read one byte from Cartridge ROM (`0x1000_0000..=0x1FBF_FFFF`).
-    fn read_rom_u8(&self, phys: u32) -> u8 {
+    fn read_rom_u8(&self, phys: u32) -> u8
+        ensures { 0x1000_0000 ≤ phys → phys - 0x1000_0000 < length self.now.rom → get_elem? self.now.rom (phys - 0x1000_0000) ≡ Some result }
+        ensures { 0x1000_0000 ≤ phys → length self.now.rom ≤ phys - 0x1000_0000 → result ≡ 0 }
+    {
         let off = phys.wrapping_sub(CART_ROM_START) as usize;
         if off < self.rom.len() {
             self.rom[off]
@@ -176,7 +180,12 @@ impl Bus {
     }
 
     /// Read one byte from SP DMEM (`0x0400_0000..=0x0400_0FFF`) or IMEM (`0x0400_1000..=0x0400_1FFF`).
-    fn read_sp_mem_u8(&self, phys: u32) -> u8 {
+    fn read_sp_mem_u8(&self, phys: u32) -> u8
+        ensures { bit_and phys 0x1000 ≡ 0 → bit_and phys 0x0FFF < length self.now.sp_dmem → get_elem? self.now.sp_dmem (bit_and phys 0x0FFF) ≡ Some result }
+        ensures { bit_and phys 0x1000 ≡ 0 → length self.now.sp_dmem ≤ bit_and phys 0x0FFF → result ≡ 0 }
+        ensures { ¬(bit_and phys 0x1000 ≡ 0) → bit_and phys 0x0FFF < length self.now.sp_imem → get_elem? self.now.sp_imem (bit_and phys 0x0FFF) ≡ Some result }
+        ensures { ¬(bit_and phys 0x1000 ≡ 0) → length self.now.sp_imem ≤ bit_and phys 0x0FFF → result ≡ 0 }
+    {
         let off = (phys & 0x0FFF) as usize;
         if (phys & 0x1000) == 0 {
             if off < self.sp_dmem.len() { self.sp_dmem[off] } else { 0 }
@@ -188,7 +197,13 @@ impl Bus {
     }
 
     /// Write one byte to SP DMEM or SP IMEM.
-    fn write_sp_mem_u8(&mut self, phys: u32, val: u8) {
+    fn write_sp_mem_u8(&mut self, phys: u32, val: u8)
+        ensures { bit_and phys 0x1000 ≡ 0 → bit_and phys 0x0FFF < length self.old.sp_dmem → self.new.sp_dmem ≡ set self.old.sp_dmem (bit_and phys 0x0FFF) val }
+        ensures { bit_and phys 0x1000 ≡ 0 → self.new.sp_imem ≡ self.old.sp_imem }
+        ensures { ¬(bit_and phys 0x1000 ≡ 0) → bit_and phys 0x0FFF < length self.old.sp_imem → self.new.sp_imem ≡ set self.old.sp_imem (bit_and phys 0x0FFF) val }
+        ensures { ¬(bit_and phys 0x1000 ≡ 0) → self.new.sp_dmem ≡ self.old.sp_dmem }
+        ensures { self.new.rdram ≡ self.old.rdram × self.new.rom ≡ self.old.rom × length self.new.sp_dmem ≡ length self.old.sp_dmem × length self.new.sp_imem ≡ length self.old.sp_imem }
+    {
         let off = (phys & 0x0FFF) as usize;
         if (phys & 0x1000) == 0 {
             if off < self.sp_dmem.len() { self.sp_dmem[off] = val; }
@@ -198,7 +213,14 @@ impl Bus {
     }
 
     /// Read a 32-bit RCP MMIO register word.
-    fn read_mmio_u32(&self, phys: u32) -> u32 {
+    fn read_mmio_u32(&self, phys: u32) -> u32
+        ensures { bit_and (phys / 1048576) 15 ≡ 0 → ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x10 → result ≡ self.now.sp.status }
+        ensures { bit_and (phys / 1048576) 15 ≡ 3 → bit_and phys 0x0F ≡ 0x04 → result ≡ self.now.mi.version }
+        ensures { bit_and (phys / 1048576) 15 ≡ 4 → bit_and phys 0x3F ≡ 0x0C → result ≡ self.now.vi.v_intr }
+        ensures { bit_and (phys / 1048576) 15 ≡ 6 → bit_and phys 0x3F ≡ 0x10 → result ≡ self.now.pi.status }
+        ensures { bit_and (phys / 1048576) 15 ≡ 2 → result ≡ 0 }
+        ensures { 9 ≤ bit_and (phys / 1048576) 15 → result ≡ 0 }
+    {
         match (phys >> 20) & 0x0F {
             0x0 => self.sp.read(phys),
             0x1 => self.dp.read(phys),
@@ -213,7 +235,18 @@ impl Bus {
     }
 
     /// Write a 32-bit RCP MMIO register word.
-    fn write_mmio_u32(&mut self, phys: u32, val: u32) {
+    fn write_mmio_u32(&mut self, phys: u32, val: u32)
+        ensures { self.new.rdram ≡ self.old.rdram × self.new.rom ≡ self.old.rom × self.new.sp_dmem ≡ self.old.sp_dmem × self.new.sp_imem ≡ self.old.sp_imem }
+        ensures { bit_and (phys / 1048576) 15 ≢ 0 → self.new.sp ≡ self.old.sp }
+        ensures { bit_and (phys / 1048576) 15 ≢ 1 → self.new.dp ≡ self.old.dp }
+        ensures { bit_and (phys / 1048576) 15 ≢ 3 → self.new.mi ≡ self.old.mi }
+        ensures { bit_and (phys / 1048576) 15 ≢ 4 → self.new.vi ≡ self.old.vi }
+        ensures { bit_and (phys / 1048576) 15 ≢ 5 → self.new.ai ≡ self.old.ai }
+        ensures { bit_and (phys / 1048576) 15 ≢ 6 → self.new.pi ≡ self.old.pi }
+        ensures { bit_and (phys / 1048576) 15 ≢ 7 → self.new.ri ≡ self.old.ri }
+        ensures { bit_and (phys / 1048576) 15 ≢ 8 → self.new.si ≡ self.old.si }
+        ensures { bit_and (phys / 1048576) 15 ≡ 0 → ¬(bit_and phys 0x000C_0000 ≡ 0x0008_0000) → bit_and phys 0x1F ≡ 0x1C → self.new.sp.semaphore ≡ 0 }
+    {
         match (phys >> 20) & 0x0F {
             0x0 => self.sp.write(phys, val),
             0x1 => self.dp.write(phys, val),
@@ -228,7 +261,12 @@ impl Bus {
     }
 
     /// Read RDRAM chip configuration register (`0x03F0_0000..0x0400_0000`, repeating 16-word block).
-    fn read_rdram_reg_u32(phys: u32) -> u32 {
+    fn read_rdram_reg_u32(phys: u32) -> u32
+        ensures { bit_and (phys / 4) 15 ≡ 0 → result ≡ 0xB419_0010 }
+        ensures { bit_and (phys / 4) 15 ≡ 2 → result ≡ 0x2B3B_1A0B }
+        ensures { bit_and (phys / 4) 15 ≡ 6 → result ≡ 0x101C_0A04 }
+        ensures { bit_and (phys / 4) 15 ≢ 0 → bit_and (phys / 4) 15 ≢ 2 → bit_and (phys / 4) 15 ≢ 6 → result ≡ 0 }
+    {
         match (phys >> 2) & 0x0F {
             0 => 0xB419_0010,
             2 => 0x2B3B_1A0B,

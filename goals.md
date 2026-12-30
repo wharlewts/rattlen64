@@ -10,7 +10,15 @@ Use fast multi-emulator differential sweeps (`rattlen64`, Ares, Gopher64, CEN64)
 2. **Backtrack through physical N64 silicon (never trust emulators alone):** Pack all candidate bug leads and disputed tie-breakers into hardware-safe paired ROMs (normal + silent, bounded polls, full teardown, pre-run manifest, echoed host nonce, warm/cold separation). Execute `3 normal + 3 silent` captures per pack after passing `self`/`bad`/`self-cp` controls and audit via `tests/hw_probes/audit_pair.py`.
 3. **Fix ONLY hardware-confirmed bugs, prove with dual-kernel `antt-core`, and lock with regression probes:** Apply minimal `#![total]` fixes + explicit contracts in `crates/`, wire a reversible version-chain patch in `tools/lw_sw_witness/prove_repeat_lw.py`, pass the fast functional regression gate (both timing modes + `tools/boundaries/check.py`), promote deterministic silicon-verified checks into `tests/hw_probes/`, and re-certify the live console tree plus all four live timing-candidate trees with fresh clean-room dual-kernel `antt-core` (`new` + `proved`) + `25/25` standard mutations + directed panels.
 
-### Latest cycle results (December 29, 2026 — Wave 2 & M1 Strict Sprint)
+### Latest cycle results (December 30, 2026 — 100.0% Workspace Contract Coverage Certification)
+
+| Stage | Scope & Result | Verdict |
+|---|---|---|
+| Full workspace contract coverage (`792 / 792`) | Closed all 184 remaining unannotated functions across `crates/n64` (`106`), `crates/history` (`37`), `vr4300` (`15`), `pif` (`8`), `bus` (`7`), `rsp` (`6`), `rcp_dma` (`3`), `cop0_tlb` (`1`), and `vi_ai` (`1`) with zero executable code changes and zero hygiene violations | **`792 / 792 (100.0%)`** workspace functions covered (**`2,495`** postconditions, **`46`** preconditions); **`389 / 389 (100.0%)`** strict Maraca `0.1.17` public dependency coverage (`strict: true, used_functional: true`, `0` gaps) |
+| Clean-room 5-tree dual-kernel `antt-core` certification | Fresh `new` + `proved` kernel replay + `25/25` standard mutations + `13/13` directed timing mutations across `main` and all four live timing-candidate trees (`overlap`, `overlap-lane`, `wait`, `wait-lane`); reversible version patch `full-100pct-contracts.patch` wired into `prove_repeat_lw.py` | **`9,120`** modules/kernel on `main` (`2,913` console modules), **`9,168`** modules/kernel across all 4 live timing builds (`12/12` timing proofs, `24/24` recorded, `33/33` mutation, `84/84` witness, `82/82` timing_candidate, `7/7` slot_trace); `55` packs / `5,088` checks (`100%` default & `--pipeline`), `13/13` smoke, `8,591` boundaries |
+| Wave 3 physical N64 tie-breaks (`next_tiebreak3` / `next_tiebreak4` / `next_tiebreak5`) | Paired physical N64 silicon captures completed for RSP `SINGLE_STEP` / `LL->MFC0`, PIF/Joybus/SI, and RDP rasterizer/triangle tie-breakers | Silicon-confirmed findings queued for the next functional bug-fix and `next_silicon3..5` probe integration wave |
+
+### Previous cycle results (December 29, 2026 — Wave 2 & M1 Strict Sprint)
 
 | Stage | Scope & Result | Verdict |
 |---|---|---|
