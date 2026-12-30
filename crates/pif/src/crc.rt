@@ -54,6 +54,7 @@ pub fn joybus_crc8_slice(buf: &[u8], start: usize, len: usize) -> u8
 /// Compute exact N64 Joybus 5-bit Controller Pak address CRC (`0x15` polynomial).
 pub fn joybus_addr_crc5(addr: u16) -> u8
     ensures { result < 32 }
+    ensures { result ≡ specs.crc5_address_n 16 addr }
 {
     let mut a = addr & 0xFFE0;
     let mut crc: u8 = 0;

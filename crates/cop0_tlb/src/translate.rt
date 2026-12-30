@@ -161,6 +161,7 @@ fn translate_32bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
     }
     ensures { mode ≡ 1 → vaddr ≡ 0xFFFF_FFFF_E000_0000 → result ≡ Fault AddressError }
+    ensures { bit_and vaddr 0x8000_0000 ≡ 0 → 0 < bit_and cop0.now.status 4 → result ≡ Mapped (record { phys = bit_and vaddr 2147483647; cached = false }) }
 {
     if (vaddr & 0x8000_0000) == 0 {
         // KUSEG / USEG: unmapped & uncached when Status.ERL == 1, else TLB-mapped.

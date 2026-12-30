@@ -8,7 +8,7 @@ from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 import unittest
 
-from prove_repeat_lw import BASE, EXTENDED, FULL_100PCT_CONTRACTS, HERE, M1_STRICT_WAVE2, MASKED, PATCHED, ROOT, SILICON_FIXES, WAVE4_HARDENED, apply_paths, sources, tree_digest
+from prove_repeat_lw import BASE, EXTENDED, FULL_100PCT_CONTRACTS, HERE, M1_STRICT_WAVE2, MASKED, PATCHED, ROOT, SILICON_FIXES, WAVE5, apply_paths, sources, tree_digest
 from prove_repeat_paths import LEGACY, report, verdict
 from repeat_program import manifest, program
 from run_repeat_paths import FAULTS, ROWS, validate
@@ -44,7 +44,7 @@ class Paths(unittest.TestCase):
             self.assertEqual((tree_digest(base), tree_digest(single)), (BASE, PATCHED))
             apply_paths(single)
             self.assertEqual(tree_digest(single), EXTENDED)
-            self.assertEqual(tree_digest(ROOT / 'crates'), WAVE4_HARDENED)
+            self.assertEqual(tree_digest(ROOT / 'crates'), WAVE5)
             check_additions(base, single)
         patch = (HERE / 'repeat-paths.patch').read_text()
         self.assertNotRegex(patch, r'\b(axiom|sorry|admit|unsafe|postulate)\b')

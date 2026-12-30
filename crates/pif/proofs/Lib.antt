@@ -6,11 +6,11 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from Rattle.rattlen64_pif.specs use
     cic6105_lut_spec, cic6105_next_lut_spec, cic6105_state, cic6105_step_r,
-    crc8_array_n, crc8_byte, crc8_slice_elem, crc8_slice_n
+    crc8_array_n, crc8_byte, crc8_slice_elem, crc8_slice_n, crc5_address_n, crc5_shifted, crc5_step
 from RattleLanguage.Target use address_space
 from native.List use elements, get_elem?, get_or, lengths, get_elem?-eq-get_or
 from native.Bits use bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add
-from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌*◌, ◌%◌, ◌/◌, ◌<◌, bit_or
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌*◌, ◌%◌, ◌/◌, ◌<◌, bit_or, bit_and, bit_xor
 from std.Path use refl
 use Rattle.rattlen64_pif.crate.needs as needs
 
@@ -114,3 +114,15 @@ cic-cic_nus_6105_challenge-loop-i-2-preserved known =
     let u1 : (cic6105_state known.args.ram.old (suc known.loop-i-2.i)).key ≡ cic6105_lut_spec st.lut_sel r = refl in
     let u2 : (cic6105_state known.args.ram.old (suc known.loop-i-2.i)).lut_sel ≡ cic6105_next_lut_spec st.lut_sel r = refl in
     grind (default_tactic, get_elem?-eq-get_or, h, step, u1, u2)
+
+pub controller-rumble_transfer-returns-clause-unnamed-3 {𝓁} : needs.controller-rumble_transfer-returns-clause-unnamed-3-goal {𝓁}
+controller-rumble_transfer-returns-clause-unnamed-3 known = grind_qf steps 12800000
+
+pub crc-joybus_addr_crc5-loop-_i-preserved {𝓁} : needs.crc-joybus_addr_crc5-loop-_i-preserved-goal {𝓁}
+crc-joybus_addr_crc5-loop-_i-preserved known =
+    let n = known.loop-_i._i in
+    let addr = known.args.addr in
+    let a : crc5_shifted (suc n) addr ≡ (crc5_shifted n addr * 2) % 65536 = refl in
+    let crc : crc5_address_n (suc n) addr ≡ crc5_step (crc5_address_n n addr) (crc5_shifted n addr) = refl in
+    let clipped = bit_xor known.if-a-ne0.crc known.if-crc-ne0.xor_tap in
+    grind (default_tactic, a, crc, bit_and-two-pow-sub-one 5 clipped, bit_and-two-pow-sub-one 5 (clipped % 32))

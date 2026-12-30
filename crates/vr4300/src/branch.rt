@@ -140,6 +140,7 @@ pub fn exec_regimm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
           × (sub ≡ 12 → (a ≡ imm_se → cpu.new.exc_raised ≡ 13 × cpu.new.in_delay_slot ≡ false) × (a ≢ imm_se → cpu.new ≡ cpu.old))
           × (sub ≡ 14 → (a ≢ imm_se → cpu.new.exc_raised ≡ 13 × cpu.new.in_delay_slot ≡ false) × (a ≡ imm_se → cpu.new ≡ cpu.old)))
     }
+    ensures { (a : ℕ) → (word / 65536) % 32 ≡ 11 → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) → (a < word % 65536 + (word % 65536 / 32768) * 18446744073709486080 → cpu.new.exc_raised ≡ 13) × (word % 65536 + (word % 65536 / 32768) * 18446744073709486080 ≤ a → cpu.new ≡ cpu.old) }
 {
     let sub = mips_rt(word);
     let rs = cpu.read_gpr(mips_rs(word));

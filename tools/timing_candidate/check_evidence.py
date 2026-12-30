@@ -89,7 +89,7 @@ def check_wave4_replays():
         for field in ("crates", "allowed_axioms", "allowed_native", "kernels", "step_limit"):
             require(replay[field] == baseline[field], f"{variant} replay {field} differs")
         validate_modules(replay)
-        print(variant, replay["checked"], "Wave 4 modules per kernel")
+        print(variant, replay["checked"], "current modules per kernel")
 
 
 ARCHIVED_TIMING_BASE = "b4d6bb1"

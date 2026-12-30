@@ -65,6 +65,7 @@ pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16, in_ds: bool)
             × ((rsp.old.pc < 4096 × rsp.old.pc % 4 ≡ 0) → rsp.new.pc < 4096 × rsp.new.pc % 4 ≡ 0)
             × ((rsp.old.next_pc < 4096 × rsp.old.next_pc % 4 ≡ 0) → rsp.new.next_pc < 4096 × rsp.new.next_pc % 4 ≡ 0)
     }
+    ensures { (status : ℕ) → word % 64 ≡ 13 → get_elem? rsp.old.cop0 4 ≡ Some status → get_elem? rsp.new.cop0 4 ≡ Some (bit_or status 3) }
 {
     let funct = mips_funct(word);
     let rs = rsp.read_gpr(mips_rs(word));

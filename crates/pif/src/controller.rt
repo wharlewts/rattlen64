@@ -13,7 +13,7 @@ use crate::{
 };
 
 ghost { from native.List use get_elem?, length };
-ghost { from Prim.Native.Nat use ◌^◌, bit_and };
+ghost { from Prim.Native.Nat use ◌^◌, bit_and, bit_or };
 
 /// Standard N64 gamepad device ID byte 0 (`0x05`: absolute joystick + pak port).
 pub const CONT_TYPE_LO: u8 = 0x05;
@@ -88,6 +88,7 @@ fn rumble_transfer(
     requires { ch < 4 }
     ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 }
     ensures { result ≢ 0 → result ≡ 64 × ram.new ≡ ram.old × rumble_active.new ≡ rumble_active.old }
+    ensures { (payload : ℕ) → result ≡ 0 → write ≡ true → ch ≡ 0 → get_elem? ram.old (tx + 1) ≡ Some 192 → get_elem? ram.old (tx + 2) ≡ Some 0 → get_elem? ram.old (tx + 3) ≡ Some payload → 0 < payload → rumble_active.new ≡ bit_or rumble_active.old 1 }
 {
     let request = if write { 35usize } else { 3usize };
     let reply = if write { 1usize } else { 33usize };

@@ -166,6 +166,7 @@ fn exec_vabs(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
             × rsp.new.cop0 ≡ rsp.old.cop0
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
+    ensures { (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → 0 < a → a < 32768 → get_elem? rsp.new.acc_lo 0 ≡ Some b }
 {
     let mut out = [0u16; 8];
     for i in 0u32..8 {

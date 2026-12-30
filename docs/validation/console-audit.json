@@ -1,6 +1,6 @@
 {
   "replay": {
-    "crates_sha256": "74a4bc9583727d12fc7597d25fbbb7a9d2c8605ea763dc529dd5d5f5afbc8e54",
+    "crates_sha256": "d36136f8f2fc646ac8d0fde0bf4e99d10efc320cd5014aa1e404ebfad761a9d1",
     "crates": [
       "bits",
       "bus",
@@ -60,16 +60,16 @@
       "rattlen64_bus.theorem.cache": 221,
       "rattlen64_bus.typing.cache": 1,
       "rattlen64_cop0_tlb.contracts.cache": 44,
-      "rattlen64_cop0_tlb.theorem.cache": 208,
+      "rattlen64_cop0_tlb.theorem.cache": 210,
       "rattlen64_cop0_tlb.typing.cache": 1,
       "rattlen64_cache.contracts.cache": 26,
       "rattlen64_cache.theorem.cache": 200,
       "rattlen64_cache.typing.cache": 1,
       "rattlen64_rdp.contracts.cache": 20,
-      "rattlen64_rdp.theorem.cache": 180,
+      "rattlen64_rdp.theorem.cache": 181,
       "rattlen64_rdp.typing.cache": 1,
       "rattlen64_pif.contracts.cache": 25,
-      "rattlen64_pif.theorem.cache": 185,
+      "rattlen64_pif.theorem.cache": 204,
       "rattlen64_pif.typing.cache": 1,
       "rattlen64_vi_ai.contracts.cache": 21,
       "rattlen64_vi_ai.theorem.cache": 175,
@@ -87,16 +87,16 @@
       "rattlen64_rsp.theorem.cache": 245,
       "rattlen64_rsp.typing.cache": 1,
       "rattlen64_n64.contracts.cache": 62,
-      "rattlen64_n64.theorem.cache": 330,
+      "rattlen64_n64.theorem.cache": 331,
       "rattlen64_n64.typing.cache": 1
     },
-    "checked": 9188,
-    "elapsed_seconds": 875.37
+    "checked": 9211,
+    "elapsed_seconds": 988.72
   },
   "inventory": {
-    "tree": "74a4bc9583727d12fc7597d25fbbb7a9d2c8605ea763dc529dd5d5f5afbc8e54",
+    "tree": "d36136f8f2fc646ac8d0fde0bf4e99d10efc320cd5014aa1e404ebfad761a9d1",
     "functions": 819,
-    "postconditions": 2593,
+    "postconditions": 2609,
     "annotated": 819
   },
   "audit": {
@@ -111,8 +111,8 @@
     "antt_core_passed": true,
     "mutants_killed": 25,
     "mutants_total": 25,
-    "total_cleanroom_prove_sec": 374.878,
-    "total_mutation_sec": 762.168
+    "total_cleanroom_prove_sec": 543.44,
+    "total_mutation_sec": 802.665
   },
   "rejected": [
     "M01_bits_shift_bounds",

@@ -47,14 +47,18 @@ WAVE4_PATCH = 'f3c9c863bc6285856fddc07294be333a821eaa1c7ec673d5c6fa4ccd30efd283'
 WAVE4_HARDENED = '74a4bc9583727d12fc7597d25fbbb7a9d2c8605ea763dc529dd5d5f5afbc8e54'
 WAVE4_HARDENED_PATCH = 'c2006bbaf6bd44c6e326c2f66da8facea0c18fd6efd2516a0ef418f8ad6ffdbb'
 
-VERSIONS = (BASE, PATCHED, EXTENDED, PRESERVED, MASKED, SILICON_FIXES, M1_STRICT_WAVE2, FULL_100PCT_CONTRACTS, WAVE3_SILICON_TIER1_MUT, WAVE4, WAVE4_HARDENED)
+WAVE5 = 'd36136f8f2fc646ac8d0fde0bf4e99d10efc320cd5014aa1e404ebfad761a9d1'
+WAVE5_PATCH = '8e79bf0d26f1220677d715c28403847c500f925f329f137a760c1e98e020ec23'
+
+VERSIONS = (BASE, PATCHED, EXTENDED, PRESERVED, MASKED, SILICON_FIXES, M1_STRICT_WAVE2, FULL_100PCT_CONTRACTS, WAVE3_SILICON_TIER1_MUT, WAVE4, WAVE4_HARDENED, WAVE5)
 DIFFS = (('repeat-step', OVERLAY), ('repeat-paths', PATHS),
          ('repeat-preserve', PRESERVE_PATCH), ('repeat-mask', MASK_PATCH),
          ('silicon-fixes', SILICON_PATCH), ('m1-strict-wave2', M1_STRICT_WAVE2_PATCH),
          ('full-100pct-contracts', FULL_100PCT_CONTRACTS_PATCH),
          ('wave3-silicon-tier1-mut', WAVE3_SILICON_TIER1_MUT_PATCH),
          ('wave4-cic6105-watchlo-rdpbounds', WAVE4_PATCH),
-         ('wave4-functional-contracts', WAVE4_HARDENED_PATCH))
+         ('wave4-functional-contracts', WAVE4_HARDENED_PATCH),
+         ('wave5-functional-contracts', WAVE5_PATCH))
 
 
 def change_version(tree, start, end):

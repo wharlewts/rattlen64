@@ -385,6 +385,7 @@ impl Bus {
         ensures { phys < 0x03F00000 → phys < length self.old.rdram → self.new.rdram ≡ set self.old.rdram phys val }
         ensures { phys < 0x03F00000 → length self.old.rdram ≤ phys → self.new.rdram ≡ self.old.rdram }
         ensures { 0x13FF_0000 ≤ phys → phys < 0x13FF_0220 → phys - 0x13FF_0000 < length self.old.isv_buf → self.new.isv_buf ≡ set self.old.isv_buf (phys - 0x13FF_0000) val }
+        ensures { 0x1FC0_07FF < phys → self.new.pif_ram ≡ self.old.pif_ram }
     {
         if phys < RDRAM_REGION_END {
             self.write_rdram_u8(phys, val);
@@ -428,6 +429,7 @@ impl Bus {
             self.new.rdram ≡ (set (set (set (set self.old.rdram (phys + 0) ((val / 16777216) % 256)) (phys + 1) ((val / 65536) % 256)) (phys + 2) ((val / 256) % 256)) (phys + 3) ((val / 1) % 256))
         }
         ensures { phys + 4 ≤ 0x03F00000 → length self.new.rdram ≡ length self.old.rdram }
+        ensures { 0x0404_0000 ≤ phys → phys < 0x0490_0000 → bit_and (phys / 1048576) 15 ≢ 3 → self.new.mi ≡ self.old.mi }
     {
         if phys >= 0x0404_0000 && phys < 0x0490_0000 {
             self.write_mmio_u32(phys, val);

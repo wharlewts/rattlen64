@@ -16,7 +16,7 @@ use crate::{
 };
 
 ghost { from native.List use get_elem? };
-ghost { from Prim.Native.Nat use bit_and };
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 /// Dispatch one parsed Joybus packet on channel `ch` (`0..=3` controllers, `4` EEPROM).
 fn dispatch_channel(
@@ -76,6 +76,7 @@ fn exec_packet(pif: &mut Pif, i: usize, ch: usize, tx_raw: u8) -> usize
     ensures { pif.new.controller_mask ≡ pif.old.controller_mask × pif.new.pak_mask ≡ pif.old.pak_mask × pif.new.eeprom_kind ≡ pif.old.eeprom_kind × pif.new.pads ≡ pif.old.pads }
     ensures { (rx_raw : ℕ) → i + 1 < 63 → get_elem? pif.old.ram (i + 1) ≡ Some rx_raw → 63 < i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 → result ≡ 64 }
     ensures { (rx_raw : ℕ) → i + 1 < 63 → get_elem? pif.old.ram (i + 1) ≡ Some rx_raw → i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 ≤ 63 → result ≡ i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 }
+    ensures { (rx_raw : ℕ) → 5 ≤ ch → i + 1 < 63 → bit_and tx_raw 192 ≡ 0 → 0 < bit_and tx_raw 63 → get_elem? pif.old.ram (i + 1) ≡ Some rx_raw → i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 ≤ 63 → get_elem? pif.new.ram (i + 1) ≡ Some (bit_or (bit_and rx_raw 63) 128) }
 {
     let rx_pos = i.wrapping_add(1);
     if rx_pos >= 63 {

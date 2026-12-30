@@ -6,11 +6,12 @@
 //! cleanly on EMUX `XIOCTL_EXIT` (`0x4200_006C`) or step budget.
 //!
 //! Usage:
-//!   nemu64_runner [rom_path] [max_steps] [--pipeline [--timer-trace]]
+//!   nemu64_runner [rom_path] [max_steps] [--pipeline [--timer-trace]] [--eeprom-16k] [--pal-handoff]
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
 use rattlen64_n64::{PowerOn, N64};
+use rattlen64_pif::EepromKind;
 use std::env;
 use std::fs;
 use std::io::Write;
@@ -83,17 +84,34 @@ fn main() {
     };
 
     let mut config = PowerOn::ipl3_8mb_for_rom(&rom);
-    let trace = args.len() == 5 && args[4].as_str() == "--timer-trace";
-    if (args.len() > 4 && !trace) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
-        println!("NEMU64_ERROR unknown option");
-        return;
+    let mut pipeline = false;
+    let mut trace = false;
+    let mut eeprom_16k = false;
+    let mut pal_handoff = false;
+    for i in 3usize..args.len() {
+        match args[i].as_str() {
+            "--pipeline" if !pipeline => pipeline = true,
+            "--timer-trace" if pipeline && !trace => trace = true,
+            "--eeprom-16k" if !eeprom_16k => eeprom_16k = true,
+            "--pal-handoff" if !pal_handoff => pal_handoff = true,
+            _ => {
+                println!("NEMU64_ERROR unknown option");
+                return;
+            }
+        }
     }
-    if args.len() >= 4 {
+    if pipeline {
         println!("RATTLEN64_PIPELINE enabled");
         config.pipeline_timing = true;
         config.count_step = 0;
     }
+    if pal_handoff {
+        config.tv_type = 0;
+    }
     let mut n64 = N64::power_on(rom, config);
+    if eeprom_16k {
+        n64.pif.set_eeprom_kind(EepromKind::Eeprom16k);
+    }
     let mut steps: usize = 0;
     let mut reason = "budget";
 

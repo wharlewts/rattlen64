@@ -1,0 +1,44 @@
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -237,7 +237,7 @@
+     }
+ }
+ 
+-fn vi_burst_target(n64: &N64) -> (bool, usize, u16)
++fn vi_burst_target(n64: &N64, burst: u8) -> (bool, usize, u16)
+     ensures { result.1 < 8 }
+     ensures { result.2 < 512 }
+     ensures { bit_and n64.now.vi.ctrl 3 < 2 → result.0 ≡ false }
+@@ -260,7 +260,11 @@
+     let bpp = if typ == 3 { 4u32 } else { 2u32 };
+     let row_stride = n64.vi.width.wrapping_mul(bpp);
+     let line_idx = hl.wrapping_sub(v_start) >> 1;
+-    let pa = n64.vi.origin.wrapping_add(line_idx.wrapping_mul(row_stride));
++    let column = (burst as u32).wrapping_mul(64);
++    if column >= row_stride {
++        return (false, 0, 0);
++    }
++    let pa = n64.vi.origin.wrapping_add(line_idx.wrapping_mul(row_stride)).wrapping_add(column);
+     let bank = ((pa >> 20) & 7) as usize;
+     let row = ((pa >> 11) & 0x01FF) as u16;
+     (true, bank, row)
+@@ -278,7 +282,7 @@
+             }
+         }
+     }
+-    let (active, vi_bank, vi_row) = vi_burst_target(n64);
++    let (active, vi_bank, vi_row) = vi_burst_target(n64, ev_idx);
+     if active && vi_bank < 8 {
+         // UNPINNED: VI 64-byte burst = 11 MClocks hit, 16 MClocks row miss (+5 MClocks).
+         let start = max_u64(
+@@ -290,7 +294,9 @@
+         let end = start.wrapping_add(dur);
+         n64.rdram_timing.open_row[vi_bank] = vi_row;
+         n64.rdram_timing.bus_free = end;
+-        n64.rdram_timing.bank_free[vi_bank] = end;
++        // Candidate: a row miss holds this bank after the VI burst leaves the bus.
++        let bank_clocks = if hit { 11u64 } else { 24u64 };
++        n64.rdram_timing.bank_free[vi_bank] = start.wrapping_add(bank_clocks.wrapping_mul(MCLK_562));
+     }
+ }
+ 

@@ -6,18 +6,20 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.rattlen64_pif.crate.given use
     cic-cic_nus_6105_challenge-given,
     controller-pak_transfer-given,
+    controller-rumble_transfer-given,
     controller-write_rx_bytes-given,
     crc-crc8_byte-given,
     crc-joybus_crc8-given,
     crc-joybus_crc8_slice-given,
+    crc-joybus_addr_crc5-given,
     eeprom-eeprom_read_block-given,
     eeprom-eeprom_write_block-given,
     eeprom-write_rx_slice-given,
     joybus-process_joybus-given
 from Rattle.rattlen64_pif.specs use
     cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
-    crc8_array_n, crc8_byte_n, crc8_slice_n
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+    crc8_array_n, crc8_byte_n, crc8_slice_n, crc5_address_n, crc5_shifted
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌, bit_and
 from native.List use get_elem?
 from std.Option use some
 from std.Bool use false
@@ -97,4 +99,19 @@ controller-pak_transfer = record {
   loop-i = λ now.
       get_elem? now.ram.old 63 ≡ get_elem? now.args.ram.old 63
       × (now.args.write ≡ false → now.storage.old ≡ now.args.storage.old);
+}
+
+abbrev pub controller-rumble_transfer {𝓁} : controller-rumble_transfer-given {𝓁, _}
+controller-rumble_transfer = record {
+  loop-i = λ now.
+    now.ram.old ≡ now.args.ram.old
+    × (0 < now.i → get_elem? now.block 0 ≡ get_elem? now.args.ram.old (now.args.tx + 3));
+}
+
+abbrev pub crc-joybus_addr_crc5 {𝓁} : crc-joybus_addr_crc5-given {𝓁, _}
+crc-joybus_addr_crc5 = record {
+  loop-_i = λ now.
+    now.a ≡ crc5_shifted now._i now.args.addr
+    × now.crc ≡ crc5_address_n now._i now.args.addr
+    × bit_and now.crc 31 ≡ now.crc;
 }

@@ -44,6 +44,22 @@ crc8_slice_n (suc n) buf start len =
 abbrev pub joybus_crc8_slice : (buf : List ℕ) (start len : ℕ) → ℕ
 joybus_crc8_slice buf start len = crc8_byte (crc8_slice_n 32 buf start len) 0
 
+-- Joybus address CRC, with the unshifted five low address bits cleared.
+abbrev pub crc5_shifted : ℕ → ℕ → ℕ
+crc5_shifted zero addr = bit_and addr 65504
+crc5_shifted (suc n) addr = (crc5_shifted n addr * 2) % 65536
+
+abbrev pub crc5_step : ℕ → ℕ → ℕ
+crc5_step crc shifted =
+    let tap = cond (eqb (bit_and crc 16) 0) 0 21 in
+    let sh = bit_and ((crc * 2) % 256) 31 in
+    let value = cond (eqb (bit_and shifted 32768) 0) sh (bit_or sh 1) in
+    bit_and (bit_xor value tap) 31
+
+abbrev pub crc5_address_n : ℕ → ℕ → ℕ
+crc5_address_n zero _ = 0
+crc5_address_n (suc n) addr = crc5_step (crc5_address_n n addr) (crc5_shifted n addr)
+
 -- ---- CIC-NUS-6105 30-nibble challenge/response (X-Scale algorithm)
 
 abbrev pub cic6105_lut0 : List ℕ

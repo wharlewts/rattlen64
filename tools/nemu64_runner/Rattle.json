@@ -8,7 +8,8 @@
         "std",
         "rattlen64_bits",
         "rattlen64_bus",
-        "rattlen64_n64"
+        "rattlen64_n64",
+        "rattlen64_pif"
       ]
     }
   },

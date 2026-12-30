@@ -19,6 +19,13 @@ index 2c939c3..23179ad 100644
          }
          n64.cop0.write_reg(rd, val);
      }
+@@ -113,5 +123,5 @@ pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+     ensures { word ≡ 0x4200_00AC → n64.new ≡ n64.old }
+     ensures { (n64.old.cop0.status / 8) % 4 ≡ 0 → word ≢ 0x4280_0060 → word ≢ 0x4284_8065 → word ≢ 0x4200_006C → word ≢ 0x4200_00AC → (word / 2097152) % 32 ≡ 2 → n64.new ≡ n64.old }
+-    ensures { word / 67108864 ≡ 16 → (word / 2097152) % 32 ≡ 1 → (n64.old.cop0.status / 8) % 4 ≡ 0 → n64.new.cop0 ≡ n64.old.cop0 × n64.new.cpu.pc ≡ n64.old.cpu.pc }
++    ensures { n64.old.power_on.pipeline_timing ≡ false → word / 67108864 ≡ 16 → (word / 2097152) % 32 ≡ 1 → (n64.old.cop0.status / 8) % 4 ≡ 0 → n64.new.cop0 ≡ n64.old.cop0 × n64.new.cpu.pc ≡ n64.old.cpu.pc }
+ {
+     if word == EMUX_XDETECT {
 @@ -146,6 +156,9 @@ pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
          exec_cop0_co(n64, mips_funct(word), cur_pc, was_ds);
          return;

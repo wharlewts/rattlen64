@@ -349,6 +349,7 @@ pub fn step_one_cmd(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u8
 /// Returns the number of complete commands executed.
 pub fn step_dp_bounded(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8], max_cmds: u32) -> u32
     ensures { (rdp.new.current % 8) ≡ 0 }
+    ensures { rdp.new.commands_executed ≡ (rdp.old.commands_executed + result) % 18446744073709551616 }
 {
     rdp.current = align_dp_addr(rdp.current);
     let mut executed: u32 = 0;

@@ -240,6 +240,7 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32)
     ensures { n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on }
     ensures { bit_and val 0x08 ≢ 0 → bit_and val 0x10 ≡ 0 → n64.new.bus.mi.intr < 64 }
     ensures { bit_and val 0x10 ≢ 0 → bit_and val 0x08 ≡ 0 → n64.new.bus.mi.intr < 64 }
+    ensures { bit_and val 0x08 ≡ 0 → bit_and val 0x10 ≡ 0 → n64.new.bus.mi.intr ≡ n64.old.bus.mi.intr }
 {
     let was_halted = (n64.bus.sp.status & 0x0001) != 0;
     n64.bus.write_u32(0x0404_0010, val);

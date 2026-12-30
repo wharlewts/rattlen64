@@ -6,15 +6,17 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The Wave 4 audit proved 819 of 819 functions across all 12 console crates.** The audited source contains 2,593 postconditions and 49 preconditions. The independent `new` and `proved` kernels each checked 9,188 modules on main, and the prover rejected all 25 standard mutations. Maraca 0.1.17 reported 402/402 strict public dependency functions and 29/29 called dependency functions covered. [Console audit](docs/validation/console-audit.json) · [Maraca coverage](docs/validation/dependency-coverage.json)
+**The Wave 5 audit proved 819 of 819 functions across all 12 console crates.** The audited source contains 2,609 postconditions and 49 preconditions. The independent `new` and `proved` kernels each checked 9,211 modules on main, and the prover rejected all 25 standard mutations. Maraca 0.1.17 reported 402/402 strict public dependency functions and 29/29 called dependency functions covered. [Console audit](docs/validation/console-audit.json) · [Maraca coverage](docs/validation/dependency-coverage.json)
 
 <p align="center">
   <a href="#console-update">
-    <img src="assets/contract-coverage-wave4.svg" width="800" alt="Wave 4 postconditions cover 819 of 819 functions. Maraca covers 402 of 402 public dependency functions and 29 of 29 called dependency functions.">
+    <img src="assets/contract-coverage-wave4.svg" width="800" alt="Workspace postconditions cover 819 of 819 functions. Maraca covers 402 of 402 public dependency functions and 29 of 29 called dependency functions.">
   </a>
 </p>
 
 ## Current checkpoint
+
+Wave 5 killed 16 additional mutants on the frozen panel. The fresh seed killed 81/107 valid mutants (75.7%). Explicit PAL handoff and EEPROM options recovered five commercial titles. The VI bank-conflict overlay remains experimental. [Mutation panel](docs/validation/wave5-mutation-hardening.md) · [Commercial rerun](docs/validation/wave5-commercial.md) · [VI timing projection](docs/validation/wave5-vi-bank-conflict.md)
 
 The contract-hardening follow-up raised the targeted mutation score in RSP, N64, and VR4300 from 9/25 to 21/25. The frozen 108-mutant holdout killed 85/106 valid mutants (80.2%). [Mutation hardening results](docs/validation/wave4-mutation-hardening.md)
 
@@ -323,13 +325,14 @@ remains unresolved.
 
 | Measure | Recorded result | Rate |
 |---|---:|---:|
-| [Wave 4 workspace function postconditions](docs/validation/console-functions.csv) | 819 / 819 | 100.0% |
-| [Wave 4 strict public dependency coverage](docs/validation/dependency-coverage.json) (`Maraca 0.1.17`) | 402 / 402 | 100.0% |
-| [Wave 4 dual-kernel standard mutations killed](docs/validation/console-audit.json) (`9,188` modules/kernel) | 25 / 25 | 100.0% |
-| [Wave 4 frozen 108-mutant holdout](docs/validation/wave4-mutation-hardening.md) (`valid mutants`) | 85 / 106 | 80.2% |
+| [Wave 5 workspace function postconditions](docs/validation/console-functions.csv) | 819 / 819 | 100.0% |
+| [Wave 5 strict public dependency coverage](docs/validation/dependency-coverage.json) (`Maraca 0.1.17`) | 402 / 402 | 100.0% |
+| [Wave 5 dual-kernel standard mutations killed](docs/validation/console-audit.json) (`9,211` modules/kernel) | 25 / 25 | 100.0% |
+| [Wave 5 frozen 108-mutant panel](docs/validation/wave5-mutation-hardening.md) (`valid mutants`) | 101 / 106 | 95.3% |
+| [Wave 5 fresh 108-mutant panel](docs/validation/wave5-mutation-hardening.md) (`valid mutants`) | 81 / 107 | 75.7% |
 | [Wave 4 targeted RSP/N64/VR4300 mutation panel](docs/validation/wave4-mutation-hardening.md) | 21 / 25 | 84.0% |
-| [Commercial N64 library active SP + VI](docs/validation/wave4-commercial.md) (`317` ROMs, post-Wave 4) | 308 / 317 | 97.2% |
-| [Commercial N64 library clean runs](docs/validation/wave4-commercial.md) (`317` ROMs, post-Wave 4) | 282 / 317 | 89.0% |
+| [Commercial N64 library active SP + VI](docs/validation/wave5-commercial.md) (`317` ROMs, post-Wave 5) | 313 / 317 | 98.7% |
+| [Commercial N64 library clean runs](docs/validation/wave5-commercial.md) (`317` ROMs, post-Wave 5) | 286 / 317 | 90.2% |
 | [Platform paired regression suite](tests/hw_probes/README.md) (`55` packs, default & `--pipeline`) | 5,088 / 5,088 | 100.0% |
 | [Wave 1 & 2 physical N64 deterministic tie-breakers](docs/validation/wave2-silicon-tiebreak.md) (`alu64`/`fpext`/`tlbext`/`rspvu`/`silicon`/`silicon2`) | 656 / 656 | 100.0% |
 | [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 30 / 30 | 100.0% |
@@ -376,7 +379,7 @@ python3 -B -m unittest discover -s tests/hw_probes -p test_campaign.py
 
 ### Contract coverage
 
-| What the audit counts | Earlier | Current (Wave 4) | Still uncovered |
+| What the audit counts | Earlier | Current (Wave 5) | Still uncovered |
 |---|---:|---:|---:|
 | [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | **819 / 819 (100.0%)** | **0** |
 | Public dependency names under `strict` | 241 / 389 (62.0%) | **402 / 402 (100.0%)** | **0** |
@@ -496,7 +499,7 @@ The [model audit](docs/validation/console-audit.json) checks whether the code sa
 
 | Milestone | Status | What remains |
 |---|---|---|
-| M1 · Verify the model against its contracts | **Passed (`strict: true`, 402/402; workspace 819/819 = 100.0%)** | All 12 console crates at `100.0%` function coverage (`2,593` postconditions, `0` unannotated) and all 10 dependency crates at `100.0%` strict public coverage (`0` gaps); deepen blinded mutation-kill strength across newly annotated functions. |
+| M1 · Verify the model against its contracts | **Passed (`strict: true`, 402/402; workspace 819/819 = 100.0%)** | All 12 console crates at `100.0%` function coverage (`2,609` postconditions, `0` unannotated) and all 10 dependency crates at `100.0%` strict public coverage (`0` gaps); deepen blinded mutation-kill strength across newly annotated functions. |
 | M2 · Specify hardware behavior independently | In progress | Specify inputs, reset states, undefined values and timing rules for each subsystem. |
 | M3 · Check the specification on physical consoles | In progress | Resolve timer, COP2 and rendering differences. Check held-out predictions separately on warm resets and cold boots. |
 | M4 · Prove each subsystem matches its specification | Open | Show that each transition preserves the relationship between model and reference states. |

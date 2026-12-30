@@ -1,0 +1,375 @@
+diff --git a/crates/bus/src/lib.rt b/crates/bus/src/lib.rt
+index e24fde2..9675b25 100644
+--- a/crates/bus/src/lib.rt
++++ b/crates/bus/src/lib.rt
+@@ -385,6 +385,7 @@ impl Bus {
+         ensures { phys < 0x03F00000 → phys < length self.old.rdram → self.new.rdram ≡ set self.old.rdram phys val }
+         ensures { phys < 0x03F00000 → length self.old.rdram ≤ phys → self.new.rdram ≡ self.old.rdram }
+         ensures { 0x13FF_0000 ≤ phys → phys < 0x13FF_0220 → phys - 0x13FF_0000 < length self.old.isv_buf → self.new.isv_buf ≡ set self.old.isv_buf (phys - 0x13FF_0000) val }
++        ensures { 0x1FC0_07FF < phys → self.new.pif_ram ≡ self.old.pif_ram }
+     {
+         if phys < RDRAM_REGION_END {
+             self.write_rdram_u8(phys, val);
+@@ -428,6 +429,7 @@ impl Bus {
+             self.new.rdram ≡ (set (set (set (set self.old.rdram (phys + 0) ((val / 16777216) % 256)) (phys + 1) ((val / 65536) % 256)) (phys + 2) ((val / 256) % 256)) (phys + 3) ((val / 1) % 256))
+         }
+         ensures { phys + 4 ≤ 0x03F00000 → length self.new.rdram ≡ length self.old.rdram }
++        ensures { 0x0404_0000 ≤ phys → phys < 0x0490_0000 → bit_and (phys / 1048576) 15 ≢ 3 → self.new.mi ≡ self.old.mi }
+     {
+         if phys >= 0x0404_0000 && phys < 0x0490_0000 {
+             self.write_mmio_u32(phys, val);
+diff --git a/crates/cop0_tlb/src/exception.rt b/crates/cop0_tlb/src/exception.rt
+index 1e0c605..edf7b29 100644
+--- a/crates/cop0_tlb/src/exception.rt
++++ b/crates/cop0_tlb/src/exception.rt
+@@ -269,6 +269,7 @@ pub fn raise_exception(
+     }
+     ensures { exc_code ≡ TlbRefillLoad → cop0.new.bad_vaddr ≡ bad_vaddr × cop0.new.entry_hi ≡ bit_or (bit_and cop0.old.entry_hi 255) (bit_and bad_vaddr 0xC000_00FF_FFFF_E000) }
+     ensures { exc_code ≡ AddressErrorLoad → 0 < bit_and cop0.old.status 2 → cop0.old.cause ≡ 0 → cop0.new.cause ≡ 16 }
++    ensures { exc_code ≡ TlbRefillLoad → cop0.new.xcontext ≡ bit_or (bit_or (bit_and cop0.old.xcontext 0xFFFF_FFFE_0000_0000) (bit_and (bad_vaddr / 4611686018427387904) 3 * 2147483648)) (bit_and (bad_vaddr / 8192) 0x07FF_FFFF * 16) }
+ {
+     let exl_was_set = (cop0.status & STATUS_EXL) != 0;
+     let bev = (cop0.status & STATUS_BEV) != 0;
+diff --git a/crates/cop0_tlb/src/translate.rt b/crates/cop0_tlb/src/translate.rt
+index 93913ac..61e5289 100644
+--- a/crates/cop0_tlb/src/translate.rt
++++ b/crates/cop0_tlb/src/translate.rt
+@@ -161,6 +161,7 @@ fn translate_32bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
+         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
+     }
+     ensures { mode ≡ 1 → vaddr ≡ 0xFFFF_FFFF_E000_0000 → result ≡ Fault AddressError }
++    ensures { bit_and vaddr 0x8000_0000 ≡ 0 → 0 < bit_and cop0.now.status 4 → result ≡ Mapped (record { phys = bit_and vaddr 2147483647; cached = false }) }
+ {
+     if (vaddr & 0x8000_0000) == 0 {
+         // KUSEG / USEG: unmapped & uncached when Status.ERL == 1, else TLB-mapped.
+diff --git a/crates/n64/src/cop0_ops.rt b/crates/n64/src/cop0_ops.rt
+index 2c939c3..3fe0fe2 100644
+--- a/crates/n64/src/cop0_ops.rt
++++ b/crates/n64/src/cop0_ops.rt
+@@ -110,6 +110,7 @@ pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+     ensures { word ≡ 0x4200_006C → n64.new.emux_exit ≡ true × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 }
+     ensures { word ≡ 0x4200_00AC → n64.new ≡ n64.old }
+     ensures { (n64.old.cop0.status / 8) % 4 ≡ 0 → word ≢ 0x4280_0060 → word ≢ 0x4284_8065 → word ≢ 0x4200_006C → word ≢ 0x4200_00AC → (word / 2097152) % 32 ≡ 2 → n64.new ≡ n64.old }
++    ensures { word / 67108864 ≡ 16 → (word / 2097152) % 32 ≡ 1 → (n64.old.cop0.status / 8) % 4 ≡ 0 → n64.new.cop0 ≡ n64.old.cop0 × n64.new.cpu.pc ≡ n64.old.cpu.pc }
+ {
+     if word == EMUX_XDETECT {
+         n64.cpu.write_gpr(8, 0x20);
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index 009b0a6..f232b11 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -240,6 +240,7 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32)
+     ensures { n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on }
+     ensures { bit_and val 0x08 ≢ 0 → bit_and val 0x10 ≡ 0 → n64.new.bus.mi.intr < 64 }
+     ensures { bit_and val 0x10 ≢ 0 → bit_and val 0x08 ≡ 0 → n64.new.bus.mi.intr < 64 }
++    ensures { bit_and val 0x08 ≡ 0 → bit_and val 0x10 ≡ 0 → n64.new.bus.mi.intr ≡ n64.old.bus.mi.intr }
+ {
+     let was_halted = (n64.bus.sp.status & 0x0001) != 0;
+     n64.bus.write_u32(0x0404_0010, val);
+diff --git a/crates/pif/proofs/Invariants.antt b/crates/pif/proofs/Invariants.antt
+index 43a0bf9..423d858 100644
+--- a/crates/pif/proofs/Invariants.antt
++++ b/crates/pif/proofs/Invariants.antt
+@@ -6,18 +6,20 @@ mod invariants ⦃this_target : ThisTarget⦄ where
+ from Rattle.rattlen64_pif.crate.given use
+     cic-cic_nus_6105_challenge-given,
+     controller-pak_transfer-given,
++    controller-rumble_transfer-given,
+     controller-write_rx_bytes-given,
+     crc-crc8_byte-given,
+     crc-joybus_crc8-given,
+     crc-joybus_crc8_slice-given,
++    crc-joybus_addr_crc5-given,
+     eeprom-eeprom_read_block-given,
+     eeprom-eeprom_write_block-given,
+     eeprom-write_rx_slice-given,
+     joybus-process_joybus-given
+ from Rattle.rattlen64_pif.specs use
+     cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
+-    crc8_array_n, crc8_byte_n, crc8_slice_n
+-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
++    crc8_array_n, crc8_byte_n, crc8_slice_n, crc5_address_n, crc5_shifted
++from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌, bit_and
+ from native.List use get_elem?
+ from std.Option use some
+ from std.Bool use false
+@@ -98,3 +100,18 @@ controller-pak_transfer = record {
+       get_elem? now.ram.old 63 ≡ get_elem? now.args.ram.old 63
+       × (now.args.write ≡ false → now.storage.old ≡ now.args.storage.old);
+ }
++
++abbrev pub controller-rumble_transfer {𝓁} : controller-rumble_transfer-given {𝓁, _}
++controller-rumble_transfer = record {
++  loop-i = λ now.
++    now.ram.old ≡ now.args.ram.old
++    × (0 < now.i → get_elem? now.block 0 ≡ get_elem? now.args.ram.old (now.args.tx + 3));
++}
++
++abbrev pub crc-joybus_addr_crc5 {𝓁} : crc-joybus_addr_crc5-given {𝓁, _}
++crc-joybus_addr_crc5 = record {
++  loop-_i = λ now.
++    now.a ≡ crc5_shifted now._i now.args.addr
++    × now.crc ≡ crc5_address_n now._i now.args.addr
++    × bit_and now.crc 31 ≡ now.crc;
++}
+diff --git a/crates/pif/proofs/Lib.antt b/crates/pif/proofs/Lib.antt
+index 85ee9b3..668922b 100644
+--- a/crates/pif/proofs/Lib.antt
++++ b/crates/pif/proofs/Lib.antt
+@@ -6,11 +6,11 @@ from Rattle.core.specs.Lemmas.Auto use auto
+ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+ from Rattle.rattlen64_pif.specs use
+     cic6105_lut_spec, cic6105_next_lut_spec, cic6105_state, cic6105_step_r,
+-    crc8_array_n, crc8_byte, crc8_slice_elem, crc8_slice_n
++    crc8_array_n, crc8_byte, crc8_slice_elem, crc8_slice_n, crc5_address_n, crc5_shifted, crc5_step
+ from RattleLanguage.Target use address_space
+ from native.List use elements, get_elem?, get_or, lengths, get_elem?-eq-get_or
+ from native.Bits use bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add
+-from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌*◌, ◌%◌, ◌/◌, ◌<◌, bit_or
++from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌*◌, ◌%◌, ◌/◌, ◌<◌, bit_or, bit_and, bit_xor
+ from std.Path use refl
+ use Rattle.rattlen64_pif.crate.needs as needs
+ 
+@@ -114,3 +114,15 @@ cic-cic_nus_6105_challenge-loop-i-2-preserved known =
+     let u1 : (cic6105_state known.args.ram.old (suc known.loop-i-2.i)).key ≡ cic6105_lut_spec st.lut_sel r = refl in
+     let u2 : (cic6105_state known.args.ram.old (suc known.loop-i-2.i)).lut_sel ≡ cic6105_next_lut_spec st.lut_sel r = refl in
+     grind (default_tactic, get_elem?-eq-get_or, h, step, u1, u2)
++
++pub controller-rumble_transfer-returns-clause-unnamed-3 {𝓁} : needs.controller-rumble_transfer-returns-clause-unnamed-3-goal {𝓁}
++controller-rumble_transfer-returns-clause-unnamed-3 known = grind_qf steps 12800000
++
++pub crc-joybus_addr_crc5-loop-_i-preserved {𝓁} : needs.crc-joybus_addr_crc5-loop-_i-preserved-goal {𝓁}
++crc-joybus_addr_crc5-loop-_i-preserved known =
++    let n = known.loop-_i._i in
++    let addr = known.args.addr in
++    let a : crc5_shifted (suc n) addr ≡ (crc5_shifted n addr * 2) % 65536 = refl in
++    let crc : crc5_address_n (suc n) addr ≡ crc5_step (crc5_address_n n addr) (crc5_shifted n addr) = refl in
++    let clipped = bit_xor known.if-a-ne0.crc known.if-crc-ne0.xor_tap in
++    grind (default_tactic, a, crc, bit_and-two-pow-sub-one 5 clipped, bit_and-two-pow-sub-one 5 (clipped % 32))
+diff --git a/crates/pif/specs/Lib.antt b/crates/pif/specs/Lib.antt
+index 2f4b42c..c993b1c 100644
+--- a/crates/pif/specs/Lib.antt
++++ b/crates/pif/specs/Lib.antt
+@@ -44,6 +44,22 @@ crc8_slice_n (suc n) buf start len =
+ abbrev pub joybus_crc8_slice : (buf : List ℕ) (start len : ℕ) → ℕ
+ joybus_crc8_slice buf start len = crc8_byte (crc8_slice_n 32 buf start len) 0
+ 
++-- Joybus address CRC, with the unshifted five low address bits cleared.
++abbrev pub crc5_shifted : ℕ → ℕ → ℕ
++crc5_shifted zero addr = bit_and addr 65504
++crc5_shifted (suc n) addr = (crc5_shifted n addr * 2) % 65536
++
++abbrev pub crc5_step : ℕ → ℕ → ℕ
++crc5_step crc shifted =
++    let tap = cond (eqb (bit_and crc 16) 0) 0 21 in
++    let sh = bit_and ((crc * 2) % 256) 31 in
++    let value = cond (eqb (bit_and shifted 32768) 0) sh (bit_or sh 1) in
++    bit_and (bit_xor value tap) 31
++
++abbrev pub crc5_address_n : ℕ → ℕ → ℕ
++crc5_address_n zero _ = 0
++crc5_address_n (suc n) addr = crc5_step (crc5_address_n n addr) (crc5_shifted n addr)
++
+ -- ---- CIC-NUS-6105 30-nibble challenge/response (X-Scale algorithm)
+ 
+ abbrev pub cic6105_lut0 : List ℕ
+diff --git a/crates/pif/src/controller.rt b/crates/pif/src/controller.rt
+index f1dcce5..80362bb 100644
+--- a/crates/pif/src/controller.rt
++++ b/crates/pif/src/controller.rt
+@@ -13,7 +13,7 @@ use crate::{
+ };
+ 
+ ghost { from native.List use get_elem?, length };
+-ghost { from Prim.Native.Nat use ◌^◌, bit_and };
++ghost { from Prim.Native.Nat use ◌^◌, bit_and, bit_or };
+ 
+ /// Standard N64 gamepad device ID byte 0 (`0x05`: absolute joystick + pak port).
+ pub const CONT_TYPE_LO: u8 = 0x05;
+@@ -88,6 +88,7 @@ fn rumble_transfer(
+     requires { ch < 4 }
+     ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 }
+     ensures { result ≢ 0 → result ≡ 64 × ram.new ≡ ram.old × rumble_active.new ≡ rumble_active.old }
++    ensures { (payload : ℕ) → result ≡ 0 → write ≡ true → ch ≡ 0 → get_elem? ram.old (tx + 1) ≡ Some 192 → get_elem? ram.old (tx + 2) ≡ Some 0 → get_elem? ram.old (tx + 3) ≡ Some payload → 0 < payload → rumble_active.new ≡ bit_or rumble_active.old 1 }
+ {
+     let request = if write { 35usize } else { 3usize };
+     let reply = if write { 1usize } else { 33usize };
+diff --git a/crates/pif/src/crc.rt b/crates/pif/src/crc.rt
+index 98aa6b9..b6f2407 100644
+--- a/crates/pif/src/crc.rt
++++ b/crates/pif/src/crc.rt
+@@ -54,6 +54,7 @@ pub fn joybus_crc8_slice(buf: &[u8], start: usize, len: usize) -> u8
+ /// Compute exact N64 Joybus 5-bit Controller Pak address CRC (`0x15` polynomial).
+ pub fn joybus_addr_crc5(addr: u16) -> u8
+     ensures { result < 32 }
++    ensures { result ≡ specs.crc5_address_n 16 addr }
+ {
+     let mut a = addr & 0xFFE0;
+     let mut crc: u8 = 0;
+diff --git a/crates/pif/src/joybus.rt b/crates/pif/src/joybus.rt
+index 5c6801a..770f83d 100644
+--- a/crates/pif/src/joybus.rt
++++ b/crates/pif/src/joybus.rt
+@@ -16,7 +16,7 @@ use crate::{
+ };
+ 
+ ghost { from native.List use get_elem? };
+-ghost { from Prim.Native.Nat use bit_and };
++ghost { from Prim.Native.Nat use bit_and, bit_or };
+ 
+ /// Dispatch one parsed Joybus packet on channel `ch` (`0..=3` controllers, `4` EEPROM).
+ fn dispatch_channel(
+@@ -76,6 +76,7 @@ fn exec_packet(pif: &mut Pif, i: usize, ch: usize, tx_raw: u8) -> usize
+     ensures { pif.new.controller_mask ≡ pif.old.controller_mask × pif.new.pak_mask ≡ pif.old.pak_mask × pif.new.eeprom_kind ≡ pif.old.eeprom_kind × pif.new.pads ≡ pif.old.pads }
+     ensures { (rx_raw : ℕ) → i + 1 < 63 → get_elem? pif.old.ram (i + 1) ≡ Some rx_raw → 63 < i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 → result ≡ 64 }
+     ensures { (rx_raw : ℕ) → i + 1 < 63 → get_elem? pif.old.ram (i + 1) ≡ Some rx_raw → i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 ≤ 63 → result ≡ i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 }
++    ensures { (rx_raw : ℕ) → 5 ≤ ch → i + 1 < 63 → bit_and tx_raw 192 ≡ 0 → 0 < bit_and tx_raw 63 → get_elem? pif.old.ram (i + 1) ≡ Some rx_raw → i + 2 + bit_and tx_raw 63 + bit_and rx_raw 63 ≤ 63 → get_elem? pif.new.ram (i + 1) ≡ Some (bit_or (bit_and rx_raw 63) 128) }
+ {
+     let rx_pos = i.wrapping_add(1);
+     if rx_pos >= 63 {
+diff --git a/crates/rdp/src/cmd.rt b/crates/rdp/src/cmd.rt
+index 5455000..03728cd 100644
+--- a/crates/rdp/src/cmd.rt
++++ b/crates/rdp/src/cmd.rt
+@@ -349,6 +349,7 @@ pub fn step_one_cmd(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u8
+ /// Returns the number of complete commands executed.
+ pub fn step_dp_bounded(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8], max_cmds: u32) -> u32
+     ensures { (rdp.new.current % 8) ≡ 0 }
++    ensures { rdp.new.commands_executed ≡ (rdp.old.commands_executed + result) % 18446744073709551616 }
+ {
+     rdp.current = align_dp_addr(rdp.current);
+     let mut executed: u32 = 0;
+diff --git a/crates/rdp/src/lib.rt b/crates/rdp/src/lib.rt
+index 16a6535..f644fa6 100644
+--- a/crates/rdp/src/lib.rt
++++ b/crates/rdp/src/lib.rt
+@@ -409,6 +409,7 @@ pub fn image_write_bounds(
+     scissor_yl: u16,
+ ) -> RdramBounds
+     ensures { result.min_addr ≤ result.max_addr }
++    ensures { bpp ≡ 1 → bit_and scissor_yh 4095 / 4 ≡ 0 → bit_and scissor_yl 4095 / 4 ≡ 1 → bit_and scissor_xh 4095 / 4 < bit_and scissor_xl 4095 / 4 → result.min_addr ≡ bit_and base 67108863 + bit_and scissor_xh 4095 / 4 }
+ {
+     let b = base & 0x03FF_FFFF;
+     let x_min = ((scissor_xh & 0x0FFF) >> 2) as u32;
+diff --git a/crates/rsp/proofs/Invariants.antt b/crates/rsp/proofs/Invariants.antt
+index d810321..5b1fec2 100644
+--- a/crates/rsp/proofs/Invariants.antt
++++ b/crates/rsp/proofs/Invariants.antt
+@@ -14,6 +14,7 @@ from Rattle.rattlen64_rsp.crate.given use
+     valu-exec_vcmp_vmrg-given,
+     valu-exec_vmul-given,
+     valu-exec_vadd_sub-given,
++    valu-exec_vabs-given,
+     valu-exec_vcr-given,
+     valu-exec_vch-given,
+     valu-exec_vrnd-given,
+@@ -372,3 +373,11 @@ valu-exec_vch = record {
+     (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
+     bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit now.new_vco 8 ≡ false;
+ }
++
++abbrev pub valu-exec_vabs {𝓁} : valu-exec_vabs-given {𝓁, _}
++valu-exec_vabs = record {
++  loop-i = λ now.
++    0 < now.i →
++    (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
++    0 < a → a < 32768 → get_elem? now.rsp.old.acc_lo 0 ≡ Some b;
++}
+diff --git a/crates/rsp/src/lib.rt b/crates/rsp/src/lib.rt
+index 32d434a..972fe49 100644
+--- a/crates/rsp/src/lib.rt
++++ b/crates/rsp/src/lib.rt
+@@ -686,6 +686,7 @@ impl Rsp {
+                 × ((self.old.next_pc < 4096 × self.old.next_pc % 4 ≡ 0) → self.new.next_pc < 4096 × self.new.next_pc % 4 ≡ 0)
+         }
+         ensures { self.old.halted ≡ false → word / 67108864 ≡ 63 → self.new.older ≡ self.old.recent × self.new.oldest ≡ self.old.older }
++        ensures { (word / 67108864 ≢ 50 → self.new.recent.reg ≡ 32) × (bit_and (word / 2048) 31 ≢ 4 → self.new.recent.reg ≡ 32) }
+     {
+         let op = mips_opcode(word);
+         let rt = (word >> 16) & 31;
+diff --git a/crates/rsp/src/scalar.rt b/crates/rsp/src/scalar.rt
+index f728128..2db2bf3 100644
+--- a/crates/rsp/src/scalar.rt
++++ b/crates/rsp/src/scalar.rt
+@@ -65,6 +65,7 @@ pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16, in_ds: bool)
+             × ((rsp.old.pc < 4096 × rsp.old.pc % 4 ≡ 0) → rsp.new.pc < 4096 × rsp.new.pc % 4 ≡ 0)
+             × ((rsp.old.next_pc < 4096 × rsp.old.next_pc % 4 ≡ 0) → rsp.new.next_pc < 4096 × rsp.new.next_pc % 4 ≡ 0)
+     }
++    ensures { (status : ℕ) → word % 64 ≡ 13 → get_elem? rsp.old.cop0 4 ≡ Some status → get_elem? rsp.new.cop0 4 ≡ Some (bit_or status 3) }
+ {
+     let funct = mips_funct(word);
+     let rs = rsp.read_gpr(mips_rs(word));
+diff --git a/crates/rsp/src/valu.rt b/crates/rsp/src/valu.rt
+index aa12008..a12fcbf 100644
+--- a/crates/rsp/src/valu.rt
++++ b/crates/rsp/src/valu.rt
+@@ -166,6 +166,7 @@ fn exec_vabs(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+             × rsp.new.cop0 ≡ rsp.old.cop0
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+     }
++    ensures { (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → 0 < a → a < 32768 → get_elem? rsp.new.acc_lo 0 ≡ Some b }
+ {
+     let mut out = [0u16; 8];
+     for i in 0u32..8 {
+diff --git a/crates/vr4300/proofs/Lib.antt b/crates/vr4300/proofs/Lib.antt
+index 0ebde70..1869917 100644
+--- a/crates/vr4300/proofs/Lib.antt
++++ b/crates/vr4300/proofs/Lib.antt
+@@ -156,3 +156,6 @@ pub mem-exec_ldl-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_ldl-returns-cl
+ mem-exec_ldl-returns-clause-unnamed-2 known =
+     grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.phys,
+            bit_and-bit_not-add 32 known.args.phys 7, bit_or-zero, bit_or_comm)
++
++pub mem-exec_lwr-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_lwr-returns-clause-unnamed-2-goal {𝓁}
++mem-exec_lwr-returns-clause-unnamed-2 known = grind_qf
+diff --git a/crates/vr4300/src/branch.rt b/crates/vr4300/src/branch.rt
+index eda0f81..34a3258 100644
+--- a/crates/vr4300/src/branch.rt
++++ b/crates/vr4300/src/branch.rt
+@@ -140,6 +140,7 @@ pub fn exec_regimm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
+           × (sub ≡ 12 → (a ≡ imm_se → cpu.new.exc_raised ≡ 13 × cpu.new.in_delay_slot ≡ false) × (a ≢ imm_se → cpu.new ≡ cpu.old))
+           × (sub ≡ 14 → (a ≢ imm_se → cpu.new.exc_raised ≡ 13 × cpu.new.in_delay_slot ≡ false) × (a ≡ imm_se → cpu.new ≡ cpu.old)))
+     }
++    ensures { (a : ℕ) → (word / 65536) % 32 ≡ 11 → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) → (a < word % 65536 + (word % 65536 / 32768) * 18446744073709486080 → cpu.new.exc_raised ≡ 13) × (word % 65536 + (word % 65536 / 32768) * 18446744073709486080 ≤ a → cpu.new ≡ cpu.old) }
+ {
+     let sub = mips_rt(word);
+     let rs = cpu.read_gpr(mips_rs(word));
+diff --git a/crates/vr4300/src/mem.rt b/crates/vr4300/src/mem.rt
+index bb91607..7bffda0 100644
+--- a/crates/vr4300/src/mem.rt
++++ b/crates/vr4300/src/mem.rt
+@@ -11,7 +11,7 @@ use rattlen64_bits::{mips_imm16, mips_opcode, mips_rs, mips_rt, sign_ext16, sign
+ use rattlen64_bus::{kseg_to_phys, Bus};
+ 
+ ghost { from native.List use get_elem?, get_or, set };
+-ghost { from Prim.Native.Nat use bit_and };
++ghost { from Prim.Native.Nat use bit_and, bit_or };
+ 
+ fn exec_lwl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
+     ensures {
+@@ -47,6 +47,7 @@ fn exec_lwr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
+             × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+             × cpu.new.exc_raised ≡ cpu.old.exc_raised
+     }
++    ensures { (old : ℕ) → bit_and phys 3 ≡ 1 → bit_and phys 0xFFFFFFFC + 4 ≤ 0x03F00000 → 0 < rt % 32 → get_elem? cpu.old.gpr (rt % 32) ≡ Some old → let p = bit_and phys 0xFFFFFFFC in get_elem? cpu.new.gpr (rt % 32) ≡ Some (bit_or (bit_and old 0xFFFFFFFFFFFF0000) ((get_or bus.now.rdram p 0 * 16777216 + get_or bus.now.rdram (p + 1) 0 * 65536 + get_or bus.now.rdram (p + 2) 0 * 256 + get_or bus.now.rdram (p + 3) 0) / 65536)) }
+ {
+     let old = cpu.read_gpr(rt);
+     let word = bus.read_u32(phys & !3);
+diff --git a/crates/rdp/proofs/Invariants.antt b/crates/rdp/proofs/Invariants.antt
+new file mode 100644
+index 0000000..59c871e
+--- /dev/null
++++ b/crates/rdp/proofs/Invariants.antt
+@@ -0,0 +1,12 @@
++from RattleGenerated.Prelude use ThisTarget, ◌≡◌
++from Prim.Native.Nat use ◌+◌, ◌%◌, ◌≤◌
++from Rattle.rattlen64_rdp.crate.given use cmd-step_dp_bounded-given
++
++mod invariants ⦃this_target : ThisTarget⦄ where
++
++abbrev pub cmd-step_dp_bounded {𝓁} : cmd-step_dp_bounded-given {𝓁, _}
++cmd-step_dp_bounded = record {
++  loop-_i = λ now.
++    now.executed ≤ now._i
++    × now.rdp.old.commands_executed ≡ (now.args.rdp.old.commands_executed + now.executed) % 18446744073709551616;
++}

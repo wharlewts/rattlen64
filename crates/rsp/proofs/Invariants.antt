@@ -14,6 +14,7 @@ from Rattle.rattlen64_rsp.crate.given use
     valu-exec_vcmp_vmrg-given,
     valu-exec_vmul-given,
     valu-exec_vadd_sub-given,
+    valu-exec_vabs-given,
     valu-exec_vcr-given,
     valu-exec_vch-given,
     valu-exec_vrnd-given,
@@ -371,4 +372,12 @@ valu-exec_vch = record {
     0 < now.i →
     (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
     bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit now.new_vco 8 ≡ false;
+}
+
+abbrev pub valu-exec_vabs {𝓁} : valu-exec_vabs-given {𝓁, _}
+valu-exec_vabs = record {
+  loop-i = λ now.
+    0 < now.i →
+    (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
+    0 < a → a < 32768 → get_elem? now.rsp.old.acc_lo 0 ≡ Some b;
 }
