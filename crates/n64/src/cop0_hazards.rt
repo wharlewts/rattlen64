@@ -15,13 +15,16 @@ pub struct Cop0Hazards {
     wired_steps: u32,
     random_forward: u32,
     defer_sw: u32,
+    pub lladdr_valid: bool,
+    pub lladdr_cycle: u64,
+    pub lladdr_stale: u32,
 }
 
 impl Cop0Hazards {
     pub fn new() -> Cop0Hazards
         ensures { result.wired_steps ≡ 0 × result.random_forward ≡ 0 × result.defer_sw ≡ 0 }
     {
-        Cop0Hazards { wired_steps: 0, random_forward: 0, defer_sw: 0 }
+        Cop0Hazards { wired_steps: 0, random_forward: 0, defer_sw: 0, lladdr_valid: false, lladdr_cycle: 0, lladdr_stale: 0 }
     }
 }
 
@@ -71,7 +74,9 @@ pub fn read(n64: &N64, rd: u32) -> u64
     ensures { rd ≡ 13 → result ≡ n64.now.cop0.cause }
     ensures { rd ≡ 14 → result ≡ n64.now.cop0.epc }
 {
-    if n64.power_on.pipeline_timing && rd == COP0_RANDOM && n64.cop0_hazards.wired_steps != 0 {
+    if rd == 17 && n64.cop0_hazards.lladdr_valid && n64.cycles == n64.cop0_hazards.lladdr_cycle.wrapping_add(1) {
+        n64.cop0_hazards.lladdr_stale as u64
+    } else if n64.power_on.pipeline_timing && rd == COP0_RANDOM && n64.cop0_hazards.wired_steps != 0 {
         n64.cop0_hazards.random_forward as u64
     } else {
         n64.cop0.read_reg(rd)

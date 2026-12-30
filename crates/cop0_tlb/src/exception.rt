@@ -267,6 +267,8 @@ pub fn raise_exception(
         cop0.new.wired ≡ cop0.old.wired
             × cop0.new.random ≡ cop0.old.random
     }
+    ensures { exc_code ≡ TlbRefillLoad → cop0.new.bad_vaddr ≡ bad_vaddr × cop0.new.entry_hi ≡ bit_or (bit_and cop0.old.entry_hi 255) (bit_and bad_vaddr 0xC000_00FF_FFFF_E000) }
+    ensures { exc_code ≡ AddressErrorLoad → 0 < bit_and cop0.old.status 2 → cop0.old.cause ≡ 0 → cop0.new.cause ≡ 16 }
 {
     let exl_was_set = (cop0.status & STATUS_EXL) != 0;
     let bev = (cop0.status & STATUS_BEV) != 0;

@@ -1,7 +1,7 @@
 -- Loop invariants for `rattlen64_rsp`:
 -- broadcast lane mapping, `run` step counter/halt/frame preservation,
 -- and VU/VLS loop frame preservation.
-from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌≢◌
+from RattleGenerated.Prelude use ThisTarget, Some, ◌≡◌, ◌≢◌
 from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
 from native.List use get_elem?, length
 from std.Bool use true
@@ -9,6 +9,7 @@ from std.Bool use true
 from Rattle.rattlen64_rsp.crate.given use
     impl-Rsp-broadcast-given,
     impl-Rsp-run-given,
+    scalar-write_sp_status-given,
     valu-exec_vmul-given,
     valu-exec_vrnd-given,
     vls-load_linear-given,
@@ -25,6 +26,11 @@ from Rattle.rattlen64_rsp.crate.given use
     vls-store_swv-given
 
 mod invariants ⦃this_target : ThisTarget⦄ where
+
+abbrev pub scalar-write_sp_status {𝓁} : scalar-write_sp_status-given {𝓁, _}
+scalar-write_sp_status = record {
+    loop-s = λ now. (now.args.val ≡ 0 → get_elem? now.args.rsp.old.cop0 4 ≡ Some now.st);
+}
 
 abbrev pub impl-Rsp-broadcast {𝓁} : impl-Rsp-broadcast-given {𝓁, _}
 impl-Rsp-broadcast = record {

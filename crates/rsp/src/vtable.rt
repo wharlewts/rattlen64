@@ -149,6 +149,7 @@ pub const RSP_RSQ_TABLE: [u16; 512] = [
 fn div_calc(input: i32, is_rsq: bool) -> i32
     ensures { positive_part input ≡ 0 → negative_part input ≡ 0 → positive_part result ≡ 0x7FFF_FFFF × negative_part result ≡ 0 }
     ensures { positive_part input ≡ 0 → negative_part input ≡ 32768 → positive_part result ≡ 0 × negative_part result ≡ 65536 }
+    ensures { positive_part input ≡ 0 → negative_part input ≡ 1 → is_rsq ≡ false → positive_part result ≡ 0 × negative_part result ≡ 2147467265 }
 {
     let mask = input >> 31;
     let mut data = input ^ mask;

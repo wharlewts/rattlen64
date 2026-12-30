@@ -26,6 +26,8 @@ pub const RDRAM_REGION_END: u32 = 0x03F0_0000;
 pub const CART_ROM_START: u32 = 0x1000_0000;
 /// End (inclusive) of Cartridge Domain 1 Address 2 (ROM).
 pub const CART_ROM_END: u32 = 0x1FBF_FFFF;
+/// Start (inclusive) of IS-Viewer register window (physical `0x13FF_0000`, `"IS64"` magic).
+pub const ISV_REG_START: u32 = 0x13FF_0000;
 /// IS-Viewer write-length trigger register (physical `0x13FF_0014`).
 pub const ISV_WRITE_LEN: u32 = 0x13FF_0014;
 /// Start (inclusive) of IS-Viewer 512-byte text buffer (physical `0x13FF_0020`).
@@ -83,7 +85,7 @@ impl Bus {
         ensures { result.rom ≡ rom }
         ensures { length result.sp_dmem ≡ 4096 }
         ensures { length result.sp_imem ≡ 4096 }
-        ensures { length result.isv_buf ≡ 512 }
+        ensures { length result.isv_buf ≡ 544 }
         ensures { length result.isv_log ≡ 0 }
         ensures { result.mi.version ≡ 0x0202_0102 }
         ensures { result.sp.status ≡ 1 }
@@ -95,7 +97,7 @@ impl Bus {
             sp_dmem: vec![0u8; 4096],
             sp_imem: vec![0u8; 4096],
             pif_ram: [0u8; 64],
-            isv_buf: vec![0u8; 512],
+            isv_buf: vec![0u8; 544],
             isv_log: Vec::new(),
             mi: MiRegs::new(),
             pi: PiRegs::new(),
@@ -114,7 +116,7 @@ impl Bus {
         ensures { result.rom ≡ rom }
         ensures { length result.sp_dmem ≡ 4096 }
         ensures { length result.sp_imem ≡ 4096 }
-        ensures { length result.isv_buf ≡ 512 }
+        ensures { length result.isv_buf ≡ 544 }
         ensures { length result.isv_log ≡ 0 }
         ensures { result.mi.version ≡ 0x0202_0102 }
         ensures { result.sp.status ≡ 1 }
@@ -129,7 +131,7 @@ impl Bus {
         ensures { result.rom ≡ rom }
         ensures { length result.sp_dmem ≡ 4096 }
         ensures { length result.sp_imem ≡ 4096 }
-        ensures { length result.isv_buf ≡ 512 }
+        ensures { length result.isv_buf ≡ 544 }
         ensures { length result.isv_log ≡ 0 }
         ensures { result.mi.version ≡ 0x0202_0102 }
         ensures { result.sp.status ≡ 1 }
@@ -293,8 +295,13 @@ impl Bus {
             let word = self.read_mmio_u32(phys & !3);
             let shift = (3u32.wrapping_sub(phys & 3)) << 3;
             ((word >> shift) & 0xFF) as u8
-        } else if phys >= ISV_BUF_START && phys < ISV_BUF_END {
-            let off = phys.wrapping_sub(ISV_BUF_START) as usize;
+        } else if phys >= 0x0500_0000 && phys < 0x0600_0000 {
+            // Physical N64 silicon (next_tiebreak7 5101): unmapped 64DD/Domain2
+            // open-bus returns ((base & 0xFFFF) << 16) | (base & 0xFFFF) for word base.
+            let base = phys & !3;
+            if (phys & 1) == 0 { ((base >> 8) & 0xFF) as u8 } else { (base & 0xFF) as u8 }
+        } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
+            let off = phys.wrapping_sub(ISV_REG_START) as usize;
             if off < self.isv_buf.len() { self.isv_buf[off] } else { 0 }
         } else if phys >= CART_ROM_START && phys <= CART_ROM_END {
             self.read_rom_u8(phys)
@@ -346,6 +353,7 @@ impl Bus {
         ensures { phys < 0x03F00000 → length self.new.rdram ≡ length self.old.rdram }
         ensures { phys < 0x03F00000 → phys < length self.old.rdram → self.new.rdram ≡ set self.old.rdram phys val }
         ensures { phys < 0x03F00000 → length self.old.rdram ≤ phys → self.new.rdram ≡ self.old.rdram }
+        ensures { 0x13FF_0000 ≤ phys → phys < 0x13FF_0220 → phys - 0x13FF_0000 < length self.old.isv_buf → self.new.isv_buf ≡ set self.old.isv_buf (phys - 0x13FF_0000) val }
     {
         if phys < RDRAM_REGION_END {
             self.write_rdram_u8(phys, val);
@@ -359,8 +367,8 @@ impl Bus {
         } else if phys >= 0x0404_0000 && phys < 0x0490_0000 {
             let shift = (3u32.wrapping_sub(phys & 3)) << 3;
             self.write_mmio_u32(phys & !3, (val as u32) << shift);
-        } else if phys >= ISV_BUF_START && phys < ISV_BUF_END {
-            let off = phys.wrapping_sub(ISV_BUF_START) as usize;
+        } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
+            let off = phys.wrapping_sub(ISV_REG_START) as usize;
             if off < self.isv_buf.len() { self.isv_buf[off] = val; }
         } else if phys >= PIF_RAM_START && phys <= PIF_RAM_END {
             let off = (phys.wrapping_sub(PIF_RAM_START) & 0x3F) as usize;
@@ -395,8 +403,9 @@ impl Bus {
         if phys == ISV_WRITE_LEN {
             let n = if val > 512 { 512usize } else { val as usize };
             for i in 0usize..n {
-                if i < self.isv_buf.len() {
-                    self.isv_log.push(self.isv_buf[i]);
+                let idx = 32usize.wrapping_add(i);
+                if idx < self.isv_buf.len() {
+                    self.isv_log.push(self.isv_buf[idx]);
                 }
             }
             return;

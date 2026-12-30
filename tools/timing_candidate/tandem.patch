@@ -1,8 +1,8 @@
 diff --git a/crates/n64/src/cop0_ops.rt b/crates/n64/src/cop0_ops.rt
-index ea863974e0d0d212e665fa45522cfcb28b7c610c..7bd34c3634e1ed9dc9aa8a22bdcf09b5d317a174 100644
+index 2c939c3..23179ad 100644
 --- a/crates/n64/src/cop0_ops.rt
 +++ b/crates/n64/src/cop0_ops.rt
-@@ -73,6 +73,16 @@ fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64) {
+@@ -99,6 +99,16 @@ fn write_cop0_checked(n64: &mut N64, rd: u32, val: u64)
      {
          if n64.power_on.pipeline_timing {
              cop0_hazards::before_write(&mut n64.cop0_hazards, &n64.cop0, rd, val);
@@ -19,7 +19,7 @@ index ea863974e0d0d212e665fa45522cfcb28b7c610c..7bd34c3634e1ed9dc9aa8a22bdcf09b5
          }
          n64.cop0.write_reg(rd, val);
      }
-@@ -106,6 +116,9 @@ pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+@@ -146,6 +156,9 @@ pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
          exec_cop0_co(n64, mips_funct(word), cur_pc, was_ds);
          return;
      }
@@ -29,7 +29,7 @@ index ea863974e0d0d212e665fa45522cfcb28b7c610c..7bd34c3634e1ed9dc9aa8a22bdcf09b5
      match rs {
          0x00 => n64.cpu.write_gpr(rt, sign_ext32(cop0_hazards::read(n64, rd) as u32)),
          0x01 => n64.cpu.write_gpr(rt, cop0_hazards::read(n64, rd)),
-@@ -137,6 +150,20 @@ pub fn exec_cop2_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+@@ -194,6 +207,20 @@ pub fn exec_cop2_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
      }
      let rs = mips_rs(word);
      let rt = mips_rt(word);
@@ -51,7 +51,7 @@ index ea863974e0d0d212e665fa45522cfcb28b7c610c..7bd34c3634e1ed9dc9aa8a22bdcf09b5
          0x00 | 0x02 => n64.cpu.write_gpr(rt, sign_ext32(n64.cop2_latch as u32)),
          0x01 => n64.cpu.write_gpr(rt, n64.cop2_latch),
 diff --git a/crates/n64/src/lib.rt b/crates/n64/src/lib.rt
-index 8f324046f66cb9e05d5be02509ea9130ce5090e1..2983f174f81200a78746114f3e47250a962ab306 100644
+index c5edfad..77edda1 100644
 --- a/crates/n64/src/lib.rt
 +++ b/crates/n64/src/lib.rt
 @@ -24,6 +24,7 @@ mod ports;
@@ -59,10 +59,10 @@ index 8f324046f66cb9e05d5be02509ea9130ce5090e1..2983f174f81200a78746114f3e47250a
  pub mod rdp_ops;
  pub mod rsp_ops;
 +pub mod write_buf;
-
+ 
  pub use power_on::PowerOn;
-
-@@ -97,9 +98,14 @@ pub struct N64 {
+ 
+@@ -101,9 +102,14 @@ pub struct N64 {
      pub emux_exit: bool,
      pub emux_log: Vec<u8>,
      pub cop2_latch: u64,
@@ -77,7 +77,7 @@ index 8f324046f66cb9e05d5be02509ea9130ce5090e1..2983f174f81200a78746114f3e47250a
      pub interlocks: interlocks::Interlocks,
      pub decoded_valid: bool,
      pub decoded_pc: u64,
-@@ -268,6 +274,8 @@ fn tick_timers(n64: &mut N64)
+@@ -284,6 +290,8 @@ fn tick_timers(n64: &mut N64)
  {
      n64.cycles = n64.cycles.wrapping_add(1);
      if n64.power_on.pipeline_timing {
@@ -86,7 +86,7 @@ index 8f324046f66cb9e05d5be02509ea9130ce5090e1..2983f174f81200a78746114f3e47250a
          rsp_ops::tick_rcp(n64);
      }
      if !n64.power_on.pipeline_timing && n64.cop0.wired <= 31 {
-@@ -282,16 +290,11 @@ fn tick_timers(n64: &mut N64)
+@@ -298,16 +306,11 @@ fn tick_timers(n64: &mut N64)
      }
      let step_cyc = vi_step_cycles(n64.power_on.vi_line_period);
      if step_cyc > 0 {
@@ -107,9 +107,9 @@ index 8f324046f66cb9e05d5be02509ea9130ce5090e1..2983f174f81200a78746114f3e47250a
      }
      if n64.bus.pi.io_busy_ticks > 0 {
          n64.bus.pi.io_busy_ticks = n64.bus.pi.io_busy_ticks.wrapping_sub(1);
-@@ -524,38 +527,22 @@ impl N64 {
+@@ -566,38 +569,22 @@ impl N64 {
          cpu.gpr[0] = 0;
-
+ 
          N64 {
 -            cpu,
 -            cop0,
@@ -158,14 +158,12 @@ index 8f324046f66cb9e05d5be02509ea9130ce5090e1..2983f174f81200a78746114f3e47250a
 +            decoded_valid: false, decoded_pc: 0, decoded_word: 0,
          }
      }
-
+ 
 diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
-index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d846f4d0c9 100644
+index 247f948..7dfb7c6 100644
 --- a/crates/n64/src/mem.rt
 +++ b/crates/n64/src/mem.rt
-@@ -177,49 +177,63 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32) {
- /// Read a 32-bit word from RCP MMIO (`0x0404_0000..0x0490_0000`) routing live DP/VI/AI/SP_SEM.
- fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32
+@@ -264,38 +264,35 @@ fn read_mmio_word_n64(n64: &mut N64, phys: u32) -> u32
      ensures { n64.old.power_on.pipeline_timing ≡ false → (bit_and phys 0xFFFF_FFFC ≡ 0x0404_001C → result ≡ bit_and n64.old.bus.sp.semaphore 1 × n64.new.bus.sp.semaphore ≡ 1 × get_elem? n64.new.rsp.cop0 7 ≡ Some 1 × n64.new.cpu ≡ n64.old.cpu) × ((bit_and phys 0xFFFF_FFFC) / 1048576 % 16 ≡ 1 → n64.new ≡ n64.old) }
  {
      let aligned = phys & !3u32;
@@ -214,7 +212,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
          _ => n64.bus.read_u32(aligned),
      }
  }
-
+ 
 -/// Write a 32-bit word to RCP MMIO (`0x0404_0000..0x0490_0000`), triggering
 -/// non-coherent PI/SI/SP DMA engines and MI/VI/AI/DP/PIF state transitions.
 +/// Write a 32-bit word to RCP MMIO (`0x0404_0000..0x0490_0000`), posting IRQ-mutating
@@ -222,9 +220,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
  fn write_mmio_word(n64: &mut N64, phys: u32, val: u32)
      ensures {
          0 < n64.old.ports.pi_remaining → 0x0460_0000 ≤ bit_and phys 0xFFFF_FFFC → bit_and phys 0xFFFF_FFFC < 0x0460_0010 →
-         n64.new.bus.pi.status ≡ bit_or n64.old.bus.pi.status 4 × n64.new.ports ≡ n64.old.ports
-         × n64.new.bus.pi.dram_addr ≡ n64.old.bus.pi.dram_addr × n64.new.bus.pi.cart_addr ≡ n64.old.bus.pi.cart_addr
-     }
+@@ -305,6 +302,23 @@ fn write_mmio_word(n64: &mut N64, phys: u32, val: u32)
  {
      let aligned = phys & !3u32;
      if crate::ports::pi_write_blocked(n64, aligned) { return; }
@@ -248,7 +244,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
      let region = (aligned >> 20) & 0x0F;
      if region == 0x1 {
          rdp_write_mmio_n64(n64, aligned & 0x1F, val);
-@@ -604,12 +618,7 @@ fn translate_data(
+@@ -784,12 +798,7 @@ fn translate_data(
          return (false, Translation { phys: 0, cached: false });
      }
      match translate_vaddr(&n64.cop0, &n64.tlb, vaddr, is_write, false) {
@@ -262,7 +258,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
          TranslateResult::Fault(err) => {
              let fva = fault_vaddr(&n64.cop0, vaddr);
              raise_n64_exc(n64, cur_pc, was_ds, translate_err_to_exc(err, is_write), fva);
-@@ -639,6 +648,10 @@ fn translate_access(
+@@ -819,6 +828,10 @@ fn translate_access(
      }
  {
      let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
@@ -270,13 +266,13 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
 +        cycle::before_uncached_store(n64, t.phys);
 +        crate::write_buf::note_uncached_store(n64);
 +    }
-     if ok && n64.power_on.pipeline_timing && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
-         crate::ports::direct_pif(n64, write);
+     if ok && n64.power_on.pipeline_timing && !write && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
+         crate::ports::direct_pif(n64, false);
      }
-@@ -711,6 +724,81 @@ fn exec_ldl_ldr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
+@@ -919,6 +932,81 @@ fn exec_ldl_ldr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
      n64.cpu.write_gpr(rt, merged);
  }
-
+ 
 +/// Update VR4300i internal read-path 32-bit lanes and shared 64-bit bus on CPU loads
 +/// (`pipeline_timing` only; Accu64 ID 2242 & next_cop2_rcp silicon captures).
 +fn record_cop2_load32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool)
@@ -355,7 +351,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
  fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cached: bool)
      ensures { aligned_lw_uncached n64.old n64.new op rt vaddr phys cached }
      ensures { aligned_lw_hit n64.old n64.new op rt vaddr phys cached }
-@@ -732,6 +820,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+@@ -941,6 +1029,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
          0x23 => {
              let p = if re { phys ^ 4 } else { phys };
              let v = vi_read_u32(n64, vaddr, p, cached);
@@ -363,7 +359,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
              n64.cpu.write_gpr(rt, sign_ext32(v));
          }
          0x24 => {
-@@ -747,6 +836,7 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+@@ -956,20 +1045,17 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
          0x27 => {
              let p = if re { phys ^ 4 } else { phys };
              let v = vi_read_u32(n64, vaddr, p, cached);
@@ -371,31 +367,25 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
              n64.cpu.write_gpr(rt, v as u64);
          }
          0x30 => {
-@@ -754,16 +844,16 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
-             n64.cpu.ll_bit = true;
-             n64.cop0.lladdr = phys >> 4;
-             let v = vi_read_u32(n64, vaddr, p, cached);
-+            record_cop2_after_load(n64, op, v as u64, vaddr, p, cached);
-             n64.cpu.write_gpr(rt, sign_ext32(v));
+             let p = if re { phys ^ 4 } else { phys };
+             n64.cpu.ll_bit = true; n64.cop0_hazards.lladdr_stale = n64.cop0.lladdr; n64.cop0_hazards.lladdr_cycle = n64.cycles; n64.cop0_hazards.lladdr_valid = true; n64.cop0.lladdr = phys >> 4;
+-            let v = vi_read_u32(n64, vaddr, p, cached); n64.cpu.write_gpr(rt, sign_ext32(v));
++            let v = vi_read_u32(n64, vaddr, p, cached); record_cop2_after_load(n64, op, v as u64, vaddr, p, cached); n64.cpu.write_gpr(rt, sign_ext32(v));
          }
 -        0x34 => {
--            n64.cpu.ll_bit = true;
--            n64.cop0.lladdr = phys >> 4;
--            let v = vi_read_u64(n64, vaddr, phys, cached);
--            n64.cpu.write_gpr(rt, v);
+-            n64.cpu.ll_bit = true; n64.cop0_hazards.lladdr_stale = n64.cop0.lladdr; n64.cop0_hazards.lladdr_cycle = n64.cycles; n64.cop0_hazards.lladdr_valid = true; n64.cop0.lladdr = phys >> 4;
+-            let v = vi_read_u64(n64, vaddr, phys, cached); n64.cpu.write_gpr(rt, v);
 -        }
 -        0x37 => {
+-            let v = vi_read_u64(n64, vaddr, phys, cached);
+-            n64.cpu.write_gpr(rt, v);
 +        0x34 | 0x37 => {
-+            if op == 0x34 {
-+                n64.cpu.ll_bit = true;
-+                n64.cop0.lladdr = phys >> 4;
-+            }
-             let v = vi_read_u64(n64, vaddr, phys, cached);
-+            record_cop2_after_load(n64, op, v, vaddr, phys, cached);
-             n64.cpu.write_gpr(rt, v);
++            if op == 0x34 { n64.cpu.ll_bit = true; n64.cop0_hazards.lladdr_stale = n64.cop0.lladdr; n64.cop0_hazards.lladdr_cycle = n64.cycles; n64.cop0_hazards.lladdr_valid = true; n64.cop0.lladdr = phys >> 4; }
++            let v = vi_read_u64(n64, vaddr, phys, cached); record_cop2_after_load(n64, op, v, vaddr, phys, cached); n64.cpu.write_gpr(rt, v);
          }
          _ => {}
-@@ -1053,6 +1143,13 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+     }
+@@ -1303,6 +1389,13 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
          0x3C | 0x3F => 7,
          _ => 0,
      };
@@ -409,7 +399,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
      let (ok, t) = translate_access(n64, vaddr, align, true, cur_pc, was_ds);
      if !ok { return; }
      let re = n64.cop0.is_reverse_endian();
-@@ -1069,25 +1166,16 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+@@ -1319,25 +1412,16 @@ pub fn exec_store_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
          0x28 => vi_write_u8(n64, vaddr, p, (val & 0xFF) as u8, t.cached),
          0x29 => vi_write_u16(n64, vaddr, p, (val & 0xFFFF) as u16, t.cached),
          0x2B => vi_write_u32(n64, vaddr, p, val as u32, t.cached),
@@ -440,12 +430,12 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
      }
 +    if n64.power_on.pipeline_timing { record_cop2_store(n64, op, p, val); }
  }
-
+ 
  /// Execute COP1 memory operations (`LWC1`, `LDC1`, `SWC1`, `SDC1`) through TLB + D-cache/Bus.
-@@ -1149,43 +1237,70 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
+@@ -1426,11 +1510,13 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
      n64.cop0.tag_lo = next_tag;
  }
-
+ 
 -/// Experimental CU2-enabled memory transfers. Check alignment on the
 -/// requested address before sampling the containing doubleword. The latch
 -/// width and low-word SWC2 source (especially offset zero) are UNPINNED.
@@ -461,17 +451,7 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
  pub(crate) fn cop2_transfer(n64: &mut N64, word: u32, pc: u64, ds: bool)
      ensures {
          (base : ℕ) → n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
-         word / 67108864 < 0x32 → gpr_is n64.old.cpu.gpr (base_field word) base →
-         let va = effective base word in
-         bit_and va 3 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → va ≤ 0xFFFF_FFFF_BFFF_FFFF → n64.new ≡ n64.old
-     }
-     ensures {
-         (base : ℕ) → n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
-         word / 67108864 ≡ 0x36 → gpr_is n64.old.cpu.gpr (base_field word) base →
-         let va = effective base word in
-         bit_and va 7 ≡ 0 → 0xFFFF_FFFF_A000_0000 ≤ va → va ≤ 0xFFFF_FFFF_BFFF_FFFF →
-         bit_and (va - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFF8 + 8 ≤ 0x03F0_0000 →
-         n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.cache ≡ n64.old.cache × n64.new.power_on ≡ n64.old.power_on
+@@ -1448,21 +1534,46 @@ pub(crate) fn cop2_transfer(n64: &mut N64, word: u32, pc: u64, ds: bool)
      }
  {
      let op = mips_opcode(word);
@@ -525,10 +505,10 @@ index ce23d84c818833e991777fe1ce91579279015ef3..d0cf0f64b6265ef1de311a68eec109d8
      }
  }
 diff --git a/crates/n64/src/pipeline.rt b/crates/n64/src/pipeline.rt
-index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240c7f0993d 100644
+index 74cb3e1..3b6ddc0 100644
 --- a/crates/n64/src/pipeline.rt
 +++ b/crates/n64/src/pipeline.rt
-@@ -95,6 +95,7 @@ pub fn fetch(n64: &mut N64, vaddr: u64, phys: u32)
+@@ -134,6 +134,7 @@ pub fn fetch(n64: &mut N64, vaddr: u64, phys: u32)
      if idx < n64.cache.icache.len() {
          let line = n64.cache.icache[idx];
          if !line.valid || line.tag != icache_tag(phys) {
@@ -536,12 +516,19 @@ index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240
              service(n64, 46);
          }
      }
-@@ -116,42 +117,253 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
+@@ -155,24 +156,211 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
      }
  }
-
+ 
 -/// UNPINNED RDRAM approximation. A line fill has a longer transfer than
 -/// an uncached read. VI fetches contend for the bank containing VI_ORIGIN.
+-/// https://n64brew.dev/wiki/RDRAM_Interface
+-pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
+-    ensures {
+-        n64.old.power_on.pipeline_timing ≡ false →
+-        n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
+-        × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+-        × n64.new.cache ≡ n64.old.cache
 +/// UNPINNED 562.5 MHz integer tick model (PClock = 6, MClock = 9, NTSC line = 35,750).
 +/// All microarchitectural latencies remain UNPINNED pending full silicon sweep.
 +/// References:
@@ -606,12 +593,17 @@ index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240
 +    } else {
 +        let period = ((raw.wrapping_add(1) as u64).wrapping_mul(NTSC_LINE_562)) / 3094;
 +        if period < 1000 { 1000 } else { period }
-+    }
+     }
 +}
 +
 +fn ev_offset_562(idx: u8) -> u64
 +    ensures { idx ≡ 0 → result ≡ 2958 }
-+{
+ {
+-    let video = n64.bus.vi.ctrl & 3 >= 2;
+-    let same_bank = (n64.bus.vi.origin ^ phys) & 0x0070_0000 == 0;
+-    let mut delay = if fill { 40u32 } else { 31u32 };
+-    if video && !fill && same_bank {
+-        delay = delay.wrapping_add(4);
 +    if idx == 0 {
 +        REF_DOT_562
 +    } else {
@@ -707,21 +699,8 @@ index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240
 +}
 +
 +/// UNPINNED Base RDRAM 8-bank x 2 KiB open-row + HSYNC refresh + discrete active-VI model.
- /// https://n64brew.dev/wiki/RDRAM_Interface
--pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
--    ensures {
--        n64.old.power_on.pipeline_timing ≡ false →
--        n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
--        × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
--        × n64.new.cache ≡ n64.old.cache
--    }
--{
++/// https://n64brew.dev/wiki/RDRAM_Interface
 +pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
--    let video = n64.bus.vi.ctrl & 3 >= 2;
--    let same_bank = (n64.bus.vi.origin ^ phys) & 0x0070_0000 == 0;
--    let mut delay = if fill { 40u32 } else { 31u32 };
--    if video && !fill && same_bank {
--        delay = delay.wrapping_add(4);
 +    let bank = ((phys >> 20) & 7) as usize;
 +    let row = ((phys >> 11) & 0x01FF) as u16;
 +    let t_arb = ceil_mclk(n64.rdram_timing.tick_562).wrapping_add(6u64.wrapping_mul(MCLK_562));
@@ -762,13 +741,9 @@ index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240
      }
 -    service(n64, delay);
  }
-
+ 
  fn service(n64: &mut N64, base: u32)
-     ensures { base ≡ 0 → n64.old.rdram_service < 1500 → n64.new ≡ n64.old }
-     ensures {
-         n64.old.power_on.pipeline_timing ≡ false →
-         n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
-         × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+@@ -184,13 +372,37 @@ fn service(n64: &mut N64, base: u32)
          × n64.new.cache ≡ n64.old.cache
      }
  {
@@ -815,13 +790,13 @@ index 4cd51cc80e2cd42d4e58bbba59e29bc075b0d151..7c051731b49658aa9939fa47435d0240
 -    stall(n64, delay);
  }
 diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
-index c848e7d03df2078d6b4022a92114b396eff7def1..f103532b14064415410ee5bfa7af919145b47d91 100644
+index 97d312d..5bdcd5f 100644
 --- a/crates/n64/src/rdp_ops.rt
 +++ b/crates/n64/src/rdp_ops.rt
-@@ -260,23 +260,101 @@ pub fn rdp_run_commands(n64: &mut N64) {
+@@ -425,6 +425,70 @@ pub fn rdp_run_commands(n64: &mut N64)
      sync_rdp_mirrors(n64);
  }
-
+ 
 +/// Advance one streaming RDP command on an RCP clock edge (`pipeline_timing` mode).
 +/// Keeps `DMA_BUSY | CMD_BUSY | PIPE_BUSY` live while RDRAM/XBUS commands drain and
 +/// honors `DPC_SET_FLUSH` as a non-aborting status latch (next_flush / Accu64 docs_rdp.md).
@@ -889,16 +864,7 @@ index c848e7d03df2078d6b4022a92114b396eff7def1..f103532b14064415410ee5bfa7af9191
  /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
  pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
      ensures {
-         n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on
-         × n64.new.bus.dp.start ≡ n64.new.rdp.start × n64.new.bus.dp.end ≡ n64.new.rdp.end
-         × n64.new.bus.dp.current ≡ n64.new.rdp.current
-     }
-     ensures {
-         (bit_and offset 31) / 4 ≡ 0 →
-         n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
-         × n64.new.rdp.current % 8 ≡ 0
-     }
- {
+@@ -441,7 +505,21 @@ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
      n64.rdp.write_mmio(offset, val);
      let reg = (offset & 0x1F) >> 2;
      if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !n64.rdp.freeze {
@@ -922,21 +888,10 @@ index c848e7d03df2078d6b4022a92114b396eff7def1..f103532b14064415410ee5bfa7af9191
          sync_rdp_mirrors(n64);
      }
 diff --git a/crates/n64/src/rsp_ops.rt b/crates/n64/src/rsp_ops.rt
-index 6a556a660c6268e616ecf8bf02bdb33bd30af49f..aaeb2a4124fb496944ca1cfe408c2cfc3ccdf4f3 100644
+index 7d33018..9f2ef61 100644
 --- a/crates/n64/src/rsp_ops.rt
 +++ b/crates/n64/src/rsp_ops.rt
-@@ -198,17 +198,18 @@ pub fn rcp_edge(cycles: u64) -> bool {
- pub fn tick_rcp(n64: &mut N64)
-     ensures { n64.old.cycles % 3 ≡ 1 → n64.new ≡ n64.old }
-     ensures {
-         n64.old.cycles % 3 ≢ 1 → n64.old.ports.pi_remaining ≡ 0 →
-         n64.old.ports.si_remaining ≡ 0 → n64.old.ports.si_io ≡ 0 →
-         n64.old.rdp.freeze ≡ true → n64.old.rsp.halted ≡ true →
-         let next_clk = bit_and ((n64.old.rdp.clock + 1) % 4294967296) 16777215 in
-         n64.new.rdp.clock ≡ next_clk × n64.new.bus.dp.clock ≡ next_clk
-         × get_elem? n64.new.rsp.cop0 12 ≡ Some next_clk
-         × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
-     }
+@@ -303,6 +303,7 @@ pub fn tick_rcp(n64: &mut N64)
  {
      if !rcp_edge(n64.cycles) { return; }
      crate::ports::tick(n64);
@@ -946,7 +901,7 @@ index 6a556a660c6268e616ecf8bf02bdb33bd30af49f..aaeb2a4124fb496944ca1cfe408c2cfc
      n64.rsp.cop0[12] = n64.rdp.clock;
 diff --git a/crates/n64/src/write_buf.rt b/crates/n64/src/write_buf.rt
 new file mode 100644
-index 0000000000000000000000000000000000000000..6474bf03efe756863e046172063ecaf241e0736d
+index 0000000..6474bf0
 --- /dev/null
 +++ b/crates/n64/src/write_buf.rt
 @@ -0,0 +1,250 @@
@@ -1201,10 +1156,10 @@ index 0000000000000000000000000000000000000000..6474bf03efe756863e046172063ecaf2
 +    retire_due(n64);
 +}
 diff --git a/crates/vi_ai/src/ai.rt b/crates/vi_ai/src/ai.rt
-index 3d6347128166627c3746a5dd3d001ef3269d7b34..87d791840ba38dc23ec5e59c7bc9e701ce35f37c 100644
+index bcf4416..39df5a0 100644
 --- a/crates/vi_ai/src/ai.rt
 +++ b/crates/vi_ai/src/ai.rt
-@@ -45,6 +45,10 @@ pub const AI_STATUS_FIFO_FULL: u32 = 1 << 31;
+@@ -48,6 +48,10 @@ pub const AI_STATUS_FIFO_FULL: u32 = 1 << 31;
  pub const AI_FIFO_CAPACITY: u8 = 2;
  /// Stereo 16-bit PCM sample width in bytes (2 bytes L + 2 bytes R).
  pub const AI_BYTES_PER_SAMPLE: u32 = 4;
@@ -1214,8 +1169,8 @@ index 3d6347128166627c3746a5dd3d001ef3269d7b34..87d791840ba38dc23ec5e59c7bc9e701
 +pub const AI_PREFETCH_BEAT_CYCLES: u16 = 38;
  /// NTSC VI clock driving the AI DAC (48.681812 MHz; UNPINNED for PAL 49.656530 MHz).
  pub const AI_VI_CLOCK_NTSC_HZ: u64 = 48_681_812;
-
-@@ -105,6 +109,61 @@ pub struct Ai {
+ 
+@@ -108,6 +112,61 @@ pub struct Ai {
      pub cycle_accum: u32,
      pub bytes_consumed: u64,
      pub buffers_completed: u64,
@@ -1275,9 +1230,9 @@ index 3d6347128166627c3746a5dd3d001ef3269d7b34..87d791840ba38dc23ec5e59c7bc9e701
 +    }
 +    false
  }
-
+ 
  /// Drain up to `bytes_avail` bytes from the active FIFO head (slot 0).
-@@ -189,6 +248,7 @@ impl Ai {
+@@ -192,6 +251,7 @@ impl Ai {
          ensures { result.cycle_accum ≡ 0 }
          ensures { result.bytes_consumed ≡ 0 }
          ensures { result.buffers_completed ≡ 0 }
@@ -1285,7 +1240,7 @@ index 3d6347128166627c3746a5dd3d001ef3269d7b34..87d791840ba38dc23ec5e59c7bc9e701
      {
          Ai {
              next_addr: 0,
-@@ -202,6 +262,8 @@ impl Ai {
+@@ -205,6 +265,8 @@ impl Ai {
              cycle_accum: 0,
              bytes_consumed: 0,
              buffers_completed: 0,
@@ -1293,8 +1248,8 @@ index 3d6347128166627c3746a5dd3d001ef3269d7b34..87d791840ba38dc23ec5e59c7bc9e701
 +            prefetch_timer: AI_PREFETCH_BEAT_CYCLES,
          }
      }
-
-@@ -351,6 +413,7 @@ impl Ai {
+ 
+@@ -355,6 +417,7 @@ impl Ai {
              self.fifo_len[0] = len;
              self.fifo_count = 1;
              self.ai_irq = true;
@@ -1302,7 +1257,7 @@ index 3d6347128166627c3746a5dd3d001ef3269d7b34..87d791840ba38dc23ec5e59c7bc9e701
              true
          } else {
              self.fifo_addr[1] = addr;
-@@ -387,7 +450,13 @@ impl Ai {
+@@ -391,7 +454,13 @@ impl Ai {
              1 => {
                  let _ = self.enqueue(val);
              }
@@ -1317,7 +1272,7 @@ index 3d6347128166627c3746a5dd3d001ef3269d7b34..87d791840ba38dc23ec5e59c7bc9e701
              3 => self.ai_irq = false,
              4 => self.dacrate = val & AI_DACRATE_MASK,
              5 => self.bitrate = val & AI_BITRATE_MASK,
-@@ -461,4 +530,71 @@ impl Ai {
+@@ -465,4 +534,71 @@ impl Ai {
          let (_left2, raised2) = ai_drain_active_slot(self, left1);
          raised1 || raised2
      }
@@ -1390,7 +1345,7 @@ index 3d6347128166627c3746a5dd3d001ef3269d7b34..87d791840ba38dc23ec5e59c7bc9e701
 +    }
  }
 diff --git a/crates/vi_ai/src/vi.rt b/crates/vi_ai/src/vi.rt
-index 42bf4bf503b766bf8ee89d5c5f5ac3165d9e6751..d8bfe955a29806951f08822b05f9d0963294256b 100644
+index 42bf4bf..d8bfe95 100644
 --- a/crates/vi_ai/src/vi.rt
 +++ b/crates/vi_ai/src/vi.rt
 @@ -49,6 +49,11 @@ pub const VI_NTSC_FRAME_CYCLES: u32 = 1_562_500;
@@ -1408,7 +1363,7 @@ index 42bf4bf503b766bf8ee89d5c5f5ac3165d9e6751..d8bfe955a29806951f08822b05f9d096
 @@ -104,6 +109,16 @@ pub fn vi_cycles_per_halfline(v_sync: u32) -> u32
      if c == 0 { 1 } else { c }
  }
-
+ 
 +/// Compute exact 562.5 MHz ticks per half-line from `v_sync` (`>= 1` always).
 +/// For NTSC `v_sync = 525` (or default `0`), yields exact `17_875` (`2979.1667` PClks).
 +pub fn vi_ticks_562_per_halfline(v_sync: u32) -> u32
@@ -1504,7 +1459,7 @@ index 42bf4bf503b766bf8ee89d5c5f5ac3165d9e6751..d8bfe955a29806951f08822b05f9d096
 +    }
  }
 diff --git a/tools/cycle_smoke/src/main.rt b/tools/cycle_smoke/src/main.rt
-index cf27bba7f31cb2d777d98d84ad47c9974bf35ef3..480ec2d917ea5c6107d9e10f2dd309475c0354f4 100644
+index cf27bba..480ec2d 100644
 --- a/tools/cycle_smoke/src/main.rt
 +++ b/tools/cycle_smoke/src/main.rt
 @@ -96,7 +96,15 @@ fn dp_reads() -> bool {
@@ -1522,7 +1477,7 @@ index cf27bba7f31cb2d777d98d84ad47c9974bf35ef3..480ec2d917ea5c6107d9e10f2dd30947
 +    distinct && n.rdp.commands_executed == 1
 +        && n.bus.dp.clock >= clock && n.bus.dp.clock <= clock.wrapping_add(elapsed_rcp).wrapping_add(1)
  }
-
+ 
  // Two independent VI_CURRENT reads straddle the transition from half-line
 @@ -109,11 +117,12 @@ fn vi_reads(pipeline: bool) -> bool {
      n.bus.write_u32(4, 0x8C23_0000); // lw v1, 0(at)
@@ -1540,7 +1495,7 @@ index cf27bba7f31cb2d777d98d84ad47c9974bf35ef3..480ec2d917ea5c6107d9e10f2dd30947
      } else {
          n.cycles == 2 && n.vi.cycle_accum == 2964 && n.cpu.gpr[2] == 0
 diff --git a/tools/pipeline_smoke/src/main.rt b/tools/pipeline_smoke/src/main.rt
-index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f927be878d4 100644
+index feaafa4..726ada8 100644
 --- a/tools/pipeline_smoke/src/main.rt
 +++ b/tools/pipeline_smoke/src/main.rt
 @@ -44,17 +44,19 @@ fn subnormal_input(fs: u32, pipeline: bool) -> bool {
@@ -1555,7 +1510,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
 +    miss && n.cycles == c1.wrapping_add(1).wrapping_add(delay) && n.cpu.gpr[2] == value
          && n.cpu.gpr[0] == 0 && n.cop0.cause & 0x8000 == 0
  }
-
+ 
  fn zero_and_legacy() -> bool {
      let mut n = setup(0x8C20_0000, 0, true); // lw zero,0(at)
      n.step();
@@ -1569,7 +1524,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
 @@ -83,34 +85,50 @@ fn exception() -> bool {
          && m.cop0.bad_vaddr == DATA.wrapping_add(1) && m.rdram_service == 0
  }
-
+ 
 -fn load_cost(base: u64, ctrl: u32, origin: u32, expected: u64) -> bool {
 -    let mut n = setup(LW, 0, true);
 -    n.cpu.gpr[1] = base;
@@ -1600,7 +1555,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
 +        && n.rdram_timing.open_row[0] == 5 && n.rdram_timing.open_row[1] == 4
 +        && n.cpu.gpr[2] == 0x9ABC
  }
-
+ 
  fn refresh() -> bool {
      let mut n = setup(0, 0, true);
      n.cpu.gpr[1] = DATA | UC;
@@ -1612,7 +1567,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
 -    n.cycles == 1660 && n.rdram_service == 50 && n.cop0.count == 830
 +    n.cycles > 1600 && n.rdram_timing.inited && n.cop0.count == (n.cycles >> 1) as u32
  }
-
+ 
  fn cache_control() -> bool {
      let mut n = setup(LW, 0xBC31_0000, true); // Hit Invalidate D
      n.bus.write_u32(0x1008, LW);
@@ -1626,7 +1581,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
 +    let c3 = n.cycles.wrapping_sub(c1.wrapping_add(5));
 +    invalidate && c3 >= 33 && c3 <= 42 && n.cpu.gpr[2] == 0x1234
  }
-
+ 
  // Exercise both length aliases and a strided transfer across bank wrap.
 @@ -148,10 +166,18 @@ fn instruction_fill() -> bool {
      let warm = n.cycles == 48 && n.cpu.gpr[2] == 3;
@@ -1643,7 +1598,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
 +        n.step();
 +    }
  }
-
+ 
 -// I_synthetic, no CPU steps. Drive complete DP words through the MMIO path.
 +// I_synthetic, drive complete DP words through the MMIO path.
  // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_command.vhd
@@ -1655,7 +1610,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
      rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 4, 0x3008);
 +    drain_dp(n);
  }
-
+ 
  // A programmed empty region differs from booting without a SetScissor.
 @@ -169,6 +196,7 @@ fn scissor(n: &mut N64, bounds: u32) {
      n.bus.write_u32(0x3024, bounds);
@@ -1663,12 +1618,12 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
      rattlen64_n64::rdp_ops::rdp_write_mmio_n64(n, 4, 0x3028);
 +    drain_dp(n);
  }
-
+ 
  fn empty_scissor(pipeline: bool, size: u8) -> bool {
 @@ -219,49 +247,66 @@ fn rectangles() -> bool {
          && n.bus.read_u16(0x4006) == 0x5678 && n.bus.read_u16(0x4012) == 0x5678
  }
-
+ 
 -// I_synthetic COP2 latch hypothesis. Check that fault paths preserve
 -// the latch and memory, including disabled CU2 and a branch delay slot.
 +// I_synthetic VR4300i COP2 shared_bus + GPR transfer checks (silicon-verified
@@ -1687,7 +1642,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
 +        && n.cop2_bus == 0x1122_3344_5566_7788 && n.bus.read_u32(0x2000) == 0x1234
          && (!enabled || n.cop0.bad_vaddr == (DATA | UC).wrapping_add((word & 7) as u64))
  }
-
+ 
  fn cop2_memory() -> bool {
 -    let mut n = setup(0xC829_0004, 0xF82A_0008, true); // lwc2 +4, sdc2 +8
 +    // lwc2 $9,+0 -> writes GPR[$9] & updates read_lane[0]; lwc2 $10,+4 -> swaps lanes into GPR[$10]
@@ -1721,7 +1676,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
          && transfer_fault(0xF829_0004, true, true, 0x8000_0014)
          && transfer_fault(0xF829_0004, false, false, 0x2000_002C)
  }
-
+ 
 +fn async_dp_and_writebuf() -> bool {
 +    let mut n = setup(0, 0, true);
 +    n.bus.write_u32(0x3000, 0x2900_0000); // SyncFull
@@ -1750,7 +1705,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
      n.rdp.color_image_size = 3;
 @@ -288,10 +333,10 @@ fn triangles() -> bool {
  }
-
+ 
  fn main() {
 -    let mut dp = setup(0, 0, true);
 +    let mut dp = setup(0, 0, false);
@@ -1773,7 +1728,7 @@ index feaafa43c9cdb89491257ea10d265fe3f4afc4d7..726ada874b5be8b8cac5729958397f92
      let branch = likely();
      let fault = exception();
 diff --git a/tools/ports_smoke/src/main.rt b/tools/ports_smoke/src/main.rt
-index 61fbf63a1119f9238600aad188df9ce7a7cd50e6..365e8eac406c1fd914b322bbdd4f7949b9f4f3b2 100644
+index 61fbf63..365e8ea 100644
 --- a/tools/ports_smoke/src/main.rt
 +++ b/tools/ports_smoke/src/main.rt
 @@ -53,7 +53,11 @@ fn pi_completion() -> bool {
@@ -1787,5 +1742,5 @@ index 61fbf63a1119f9238600aad188df9ce7a7cd50e6..365e8eac406c1fd914b322bbdd4f7949
 +    busy && rejected && complete && posted_still_set
 +        && n.bus.pi.status & 8 == 0 && n.bus.mi.intr & 16 == 0
  }
-
+ 
  fn pi_reset() -> bool {

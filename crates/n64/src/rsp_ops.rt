@@ -77,7 +77,7 @@ pub fn sync_bus_to_rsp(n64: &mut N64)
 }
 
 /// Copy SP DMEM from `n64.rsp.dmem` into `n64.bus.sp_dmem` (for XBUS RDP reads).
-fn sync_rsp_dmem_to_bus(n64: &mut N64)
+pub fn sync_rsp_dmem_to_bus(n64: &mut N64)
     ensures {
         n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
         × n64.new.bus.sp ≡ n64.old.bus.sp × n64.new.bus.sp_imem ≡ n64.old.bus.sp_imem
@@ -321,7 +321,8 @@ pub fn step_rsp_n64(n64: &mut N64)
     }
     let insn = n64.rsp.read_imem_u32(n64.rsp.pc as u32);
     let is_break = (insn >> 26) == 0 && (insn & 0x3F) == 0x0D;
-    let single_step = (n64.rsp.cop0[COP0_SP_STATUS] & 0x0020) != 0;
+    let single_step = (n64.rsp.cop0[COP0_SP_STATUS] & 0x0020) != 0 && n64.rsp.sstep_skid == 0;
+    let halt_now = n64.rsp.halt_skid == 1;
     n64.rsp.cop0[COP0_SP_SEMAPHORE] = n64.bus.sp.semaphore & 1;
     let _ = n64.rsp.step();
     if n64.rsp.cop0_read_sem {
@@ -330,14 +331,22 @@ pub fn step_rsp_n64(n64: &mut N64)
     if n64.rsp.cop0_write_pending {
         handle_rsp_cop0_write(n64);
     }
-    if single_step {
+    if halt_now {
         n64.rsp.halted = true;
         n64.rsp.cop0[COP0_SP_STATUS] |= 0x0001;
     }
+    if n64.rsp.halt_skid > 0 { n64.rsp.halt_skid = n64.rsp.halt_skid.wrapping_sub(1); }
+    if n64.rsp.sstep_skid > 0 { n64.rsp.sstep_skid = n64.rsp.sstep_skid.wrapping_sub(1); }
+    if single_step {
+        // Physical N64 silicon (next_tiebreak3 4600): SINGLE_STEP sets BROKE=1 and fires MI_INTR_SP if IOB=1.
+        n64.rsp.halted = true;
+        n64.rsp.broke = true;
+        n64.rsp.cop0[COP0_SP_STATUS] |= 0x0003;
+    }
     sync_rsp_regs_to_bus(n64);
-    // Physical N64 silicon (next_tiebreak2 4500.3): BREAK with INT_ON_BREAK=1
-    // raises MI_INTR_SP even when SP_STATUS.BROKE was already set.
-    if is_break && (n64.bus.sp.status & 0x0040) != 0 {
+    // Physical N64 silicon (next_tiebreak2 4500.3 & next_tiebreak3 4600): BREAK or SINGLE_STEP
+    // with INT_ON_BREAK=1 raises MI_INTR_SP even when SP_STATUS.BROKE was already set.
+    if (is_break || single_step) && (n64.bus.sp.status & 0x0040) != 0 {
         mi_raise_intr(&mut n64.bus.mi, MI_INTR_SP);
     }
     if n64.rsp.halted {

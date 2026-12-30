@@ -1,0 +1,1005 @@
+diff --git a/crates/bus/src/lib.rt b/crates/bus/src/lib.rt
+index ad5579e..ed773c5 100644
+--- a/crates/bus/src/lib.rt
++++ b/crates/bus/src/lib.rt
+@@ -26,6 +26,8 @@ pub const RDRAM_REGION_END: u32 = 0x03F0_0000;
+ pub const CART_ROM_START: u32 = 0x1000_0000;
+ /// End (inclusive) of Cartridge Domain 1 Address 2 (ROM).
+ pub const CART_ROM_END: u32 = 0x1FBF_FFFF;
++/// Start (inclusive) of IS-Viewer register window (physical `0x13FF_0000`, `"IS64"` magic).
++pub const ISV_REG_START: u32 = 0x13FF_0000;
+ /// IS-Viewer write-length trigger register (physical `0x13FF_0014`).
+ pub const ISV_WRITE_LEN: u32 = 0x13FF_0014;
+ /// Start (inclusive) of IS-Viewer 512-byte text buffer (physical `0x13FF_0020`).
+@@ -83,7 +85,7 @@ impl Bus {
+         ensures { result.rom ≡ rom }
+         ensures { length result.sp_dmem ≡ 4096 }
+         ensures { length result.sp_imem ≡ 4096 }
+-        ensures { length result.isv_buf ≡ 512 }
++        ensures { length result.isv_buf ≡ 544 }
+         ensures { length result.isv_log ≡ 0 }
+         ensures { result.mi.version ≡ 0x0202_0102 }
+         ensures { result.sp.status ≡ 1 }
+@@ -95,7 +97,7 @@ impl Bus {
+             sp_dmem: vec![0u8; 4096],
+             sp_imem: vec![0u8; 4096],
+             pif_ram: [0u8; 64],
+-            isv_buf: vec![0u8; 512],
++            isv_buf: vec![0u8; 544],
+             isv_log: Vec::new(),
+             mi: MiRegs::new(),
+             pi: PiRegs::new(),
+@@ -114,7 +116,7 @@ impl Bus {
+         ensures { result.rom ≡ rom }
+         ensures { length result.sp_dmem ≡ 4096 }
+         ensures { length result.sp_imem ≡ 4096 }
+-        ensures { length result.isv_buf ≡ 512 }
++        ensures { length result.isv_buf ≡ 544 }
+         ensures { length result.isv_log ≡ 0 }
+         ensures { result.mi.version ≡ 0x0202_0102 }
+         ensures { result.sp.status ≡ 1 }
+@@ -129,7 +131,7 @@ impl Bus {
+         ensures { result.rom ≡ rom }
+         ensures { length result.sp_dmem ≡ 4096 }
+         ensures { length result.sp_imem ≡ 4096 }
+-        ensures { length result.isv_buf ≡ 512 }
++        ensures { length result.isv_buf ≡ 544 }
+         ensures { length result.isv_log ≡ 0 }
+         ensures { result.mi.version ≡ 0x0202_0102 }
+         ensures { result.sp.status ≡ 1 }
+@@ -293,8 +295,13 @@ impl Bus {
+             let word = self.read_mmio_u32(phys & !3);
+             let shift = (3u32.wrapping_sub(phys & 3)) << 3;
+             ((word >> shift) & 0xFF) as u8
+-        } else if phys >= ISV_BUF_START && phys < ISV_BUF_END {
+-            let off = phys.wrapping_sub(ISV_BUF_START) as usize;
++        } else if phys >= 0x0500_0000 && phys < 0x0600_0000 {
++            // Physical N64 silicon (next_tiebreak7 5101): unmapped 64DD/Domain2
++            // open-bus returns ((base & 0xFFFF) << 16) | (base & 0xFFFF) for word base.
++            let base = phys & !3;
++            if (phys & 1) == 0 { ((base >> 8) & 0xFF) as u8 } else { (base & 0xFF) as u8 }
++        } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
++            let off = phys.wrapping_sub(ISV_REG_START) as usize;
+             if off < self.isv_buf.len() { self.isv_buf[off] } else { 0 }
+         } else if phys >= CART_ROM_START && phys <= CART_ROM_END {
+             self.read_rom_u8(phys)
+@@ -346,6 +353,7 @@ impl Bus {
+         ensures { phys < 0x03F00000 → length self.new.rdram ≡ length self.old.rdram }
+         ensures { phys < 0x03F00000 → phys < length self.old.rdram → self.new.rdram ≡ set self.old.rdram phys val }
+         ensures { phys < 0x03F00000 → length self.old.rdram ≤ phys → self.new.rdram ≡ self.old.rdram }
++        ensures { 0x13FF_0000 ≤ phys → phys < 0x13FF_0220 → phys - 0x13FF_0000 < length self.old.isv_buf → self.new.isv_buf ≡ set self.old.isv_buf (phys - 0x13FF_0000) val }
+     {
+         if phys < RDRAM_REGION_END {
+             self.write_rdram_u8(phys, val);
+@@ -359,8 +367,8 @@ impl Bus {
+         } else if phys >= 0x0404_0000 && phys < 0x0490_0000 {
+             let shift = (3u32.wrapping_sub(phys & 3)) << 3;
+             self.write_mmio_u32(phys & !3, (val as u32) << shift);
+-        } else if phys >= ISV_BUF_START && phys < ISV_BUF_END {
+-            let off = phys.wrapping_sub(ISV_BUF_START) as usize;
++        } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
++            let off = phys.wrapping_sub(ISV_REG_START) as usize;
+             if off < self.isv_buf.len() { self.isv_buf[off] = val; }
+         } else if phys >= PIF_RAM_START && phys <= PIF_RAM_END {
+             let off = (phys.wrapping_sub(PIF_RAM_START) & 0x3F) as usize;
+@@ -395,8 +403,9 @@ impl Bus {
+         if phys == ISV_WRITE_LEN {
+             let n = if val > 512 { 512usize } else { val as usize };
+             for i in 0usize..n {
+-                if i < self.isv_buf.len() {
+-                    self.isv_log.push(self.isv_buf[i]);
++                let idx = 32usize.wrapping_add(i);
++                if idx < self.isv_buf.len() {
++                    self.isv_log.push(self.isv_buf[idx]);
+                 }
+             }
+             return;
+diff --git a/crates/bus/src/regs.rt b/crates/bus/src/regs.rt
+index 19608ce..73f0392 100644
+--- a/crates/bus/src/regs.rt
++++ b/crates/bus/src/regs.rt
+@@ -940,6 +940,8 @@ impl DpRegs {
+         ensures { bit_and offset 31 ≡ 0 → bit_and self.old.status 1024 ≡ 0 → self.new.start ≡ bit_and val 0x00FF_FFF8 }
+         ensures { bit_and offset 31 ≡ 4 → self.new.end ≡ bit_and val 0x00FF_FFF8 }
+         ensures { bit_and offset 31 ≡ 4 → ¬(bit_and self.old.status 1024 ≡ 0) → self.new.current ≡ self.old.start }
++        ensures { bit_and offset 31 ≡ 12 → (bit_and val 512 ≢ 0 → self.new.clock ≡ 0) × (bit_and val 512 ≡ 0 → self.new.clock ≡ self.old.clock) }
++        ensures { bit_and offset 31 ≡ 12 → (bit_and val 64 ≢ 0 → self.new.tmem ≡ 0) × (bit_and val 128 ≢ 0 → self.new.pipebusy ≡ 0) × (bit_and val 256 ≢ 0 → self.new.bufbusy ≡ 0) }
+     {
+         match offset & 0x1F {
+             0x00 => {
+diff --git a/crates/cache/src/ops.rt b/crates/cache/src/ops.rt
+index c47cf2f..7f2d046 100644
+--- a/crates/cache/src/ops.rt
++++ b/crates/cache/src/ops.rt
+@@ -6,7 +6,7 @@
+ //! - `ares/ares/n64/cpu/interpreter-ipu.cpp` (`CPU::CACHE`)
+ #![dialect(Rust)]
+ 
+-ghost { from native.List use get_elem?, length };
++ghost { from native.List use get_elem?, length, set };
+ 
+ use crate::dcache::{dcache_writeback_index_mi, dcache_writeback_keep_dirty_mi};
+ use crate::icache::{icache_fill_line_vi, icache_writeback_index};
+@@ -34,19 +34,9 @@ fn cache_op_icache(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, padd
+     ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
+     ensures { cache.new.dcache ≡ cache.old.dcache }
+     ensures { ¬ (op % 32 ≡ 4) → result ≡ tag_lo }
+-    ensures {
+-        op ≡ 4 → ((vaddr % 4294967296) / 32) % 512 ≥ length cache.old.icache →
+-        result ≡ tag_lo × cache.new ≡ cache.old × rdram.new ≡ rdram.old
+-    }
+-    ensures {
+-        op ≡ 4 →
+-        let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache →
+-        (line : _) → get_elem? cache.old.icache idx ≡ Some line →
+-        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
+-        (result / 256 ≡ line.tag % 1048576) × (result % 128 ≡ 0) ×
+-        (line.valid ≡ false → (result / 128) % 2 ≡ 0) ×
+-        (line.valid ≡ true → (result / 128) % 2 ≡ 1)
+-    }
++    ensures { op ≡ 4 → ((vaddr % 4294967296) / 32) % 512 ≥ length cache.old.icache → result ≡ tag_lo × cache.new ≡ cache.old × rdram.new ≡ rdram.old }
++    ensures { op ≡ 4 → let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache → (line : _) → get_elem? cache.old.icache idx ≡ Some line → cache.new ≡ cache.old × rdram.new ≡ rdram.old × (result / 256 ≡ line.tag % 1048576) × (result % 128 ≡ 0) × (line.valid ≡ false → (result / 128) % 2 ≡ 0) × (line.valid ≡ true → (result / 128) % 2 ≡ 1) }
++    ensures { op ≡ 16 → let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache → (line : _) → get_elem? cache.old.icache idx ≡ Some line → line.valid ≡ true → line.tag ≡ paddr / 4096 → cache.new.inval_count ≡ (cache.old.inval_count + 1) % 0x1_0000_0000_0000_0000 }
+ {
+     let idx = icache_index(vaddr as u32);
+     if idx >= cache.icache.len() {
+@@ -98,6 +88,7 @@ fn cache_op_dcache_index(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64
+     ensures { ¬ (op % 32 ≡ 5) → result ≡ tag_lo }
+     ensures { op ≡ 5 → ((vaddr % 4294967296) / 16) % 512 ≥ length cache.old.dcache → result ≡ tag_lo × cache.new ≡ cache.old × rdram.new ≡ rdram.old × mode.new ≡ mode.old }
+     ensures { op ≡ 5 → let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache → (line : _) → get_elem? cache.old.dcache idx ≡ Some line → cache.new ≡ cache.old × rdram.new ≡ rdram.old × mode.new ≡ mode.old × (result / 256 ≡ line.tag % 1048576) × (result % 64 ≡ 0) × (line.valid ≡ false → (result / 128) % 2 ≡ 0 × (result / 64) % 2 ≡ 0) × (line.valid ≡ true → (result / 128) % 2 ≡ 1 × (result / 64) % 2 ≡ 1) }
++    ensures { op ≡ 1 → let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache → (cur : _) → get_elem? cache.old.dcache idx ≡ Some cur → cur.valid ≡ false → cache.new.dcache ≡ set cache.old.dcache idx cur }
+ {
+     let idx = dcache_index(vaddr as u32);
+     if idx >= cache.dcache.len() {
+@@ -157,6 +148,7 @@ fn cache_op_dcache_hit(
+ )
+     ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
+     ensures { cache.new.icache ≡ cache.old.icache }
++    ensures { op ≡ 25 → let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache → (cur : _) → get_elem? cache.old.dcache idx ≡ Some cur → cur.dirty ≡ false → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+ {
+     let idx = dcache_index(vaddr as u32);
+     if idx >= cache.dcache.len() {
+diff --git a/crates/cop0_tlb/src/cop0.rt b/crates/cop0_tlb/src/cop0.rt
+index 147370c..8449c08 100644
+--- a/crates/cop0_tlb/src/cop0.rt
++++ b/crates/cop0_tlb/src/cop0.rt
+@@ -481,6 +481,7 @@ impl Cop0 {
+         ensures { reg % 32 ≡ 11 → self.new.cause ≡ (self.old.cause / 65536) * 65536 + self.old.cause % 32768 }
+         ensures { ¬ (reg % 32 ≡ 11) → ¬ (reg % 32 ≡ 13) → self.new.cause ≡ self.old.cause }
+         ensures { reg % 32 ≡ 13 → self.new.cause ≡ bit_or (bit_and self.old.cause 4294966527) (bit_and (val % 4294967296) 768) }
++        ensures { bit_and reg 31 ≡ 4 → self.new.context ≡ bit_or (bit_and self.old.context 0x007F_FFF0) (bit_and val 0xFFFF_FFFF_FF80_0000) }
+         ensures { self.new.wired ≤ 31 × self.new.wired ≤ self.new.random × self.new.random ≤ 31 }
+     {
+         self.latch = val;
+diff --git a/crates/cop0_tlb/src/exception.rt b/crates/cop0_tlb/src/exception.rt
+index e310f33..1e0c605 100644
+--- a/crates/cop0_tlb/src/exception.rt
++++ b/crates/cop0_tlb/src/exception.rt
+@@ -267,6 +267,8 @@ pub fn raise_exception(
+         cop0.new.wired ≡ cop0.old.wired
+             × cop0.new.random ≡ cop0.old.random
+     }
++    ensures { exc_code ≡ TlbRefillLoad → cop0.new.bad_vaddr ≡ bad_vaddr × cop0.new.entry_hi ≡ bit_or (bit_and cop0.old.entry_hi 255) (bit_and bad_vaddr 0xC000_00FF_FFFF_E000) }
++    ensures { exc_code ≡ AddressErrorLoad → 0 < bit_and cop0.old.status 2 → cop0.old.cause ≡ 0 → cop0.new.cause ≡ 16 }
+ {
+     let exl_was_set = (cop0.status & STATUS_EXL) != 0;
+     let bev = (cop0.status & STATUS_BEV) != 0;
+diff --git a/crates/cop0_tlb/src/translate.rt b/crates/cop0_tlb/src/translate.rt
+index 7e522e2..34e70a1 100644
+--- a/crates/cop0_tlb/src/translate.rt
++++ b/crates/cop0_tlb/src/translate.rt
+@@ -158,6 +158,7 @@ fn translate_32bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
+         mode ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF → cop0.now.config % 8 ≢ 2 →
+         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
+     }
++    ensures { mode ≡ 1 → vaddr ≡ 0xFFFF_FFFF_E000_0000 → result ≡ Fault AddressError }
+ {
+     if (vaddr & 0x8000_0000) == 0 {
+         // KUSEG / USEG: unmapped & uncached when Status.ERL == 1, else TLB-mapped.
+diff --git a/crates/history/src/snapshot.rt b/crates/history/src/snapshot.rt
+index e50190e..21383a6 100644
+--- a/crates/history/src/snapshot.rt
++++ b/crates/history/src/snapshot.rt
+@@ -244,6 +244,8 @@ pub fn take_diff(frame: u64, base_rdram: &[u8], now_rdram: &[u8], aux: Vec<u8>)
+     ensures framed { result.header.frame ≡ frame }
+     ensures same_len { result.header.rdram_len ≡ length base_rdram.now }
+     ensures same_ram { specs.Describes (specs.page_count (length base_rdram.now)) 0 result.dirty_pages base_rdram.now now_rdram.now }
++    ensures { 0x0080_0000 ≤ length base_rdram.now → result.header.flags ≡ 3 }
++    ensures { length base_rdram.now < 0x0080_0000 → result.header.flags ≡ 1 }
+ {
+     let mut dirty_pages: Vec<DirtyPage> = Vec::new();
+     let mut old = base_rdram;
+diff --git a/crates/n64/src/cop0_hazards.rt b/crates/n64/src/cop0_hazards.rt
+index dc8f677..371d128 100644
+--- a/crates/n64/src/cop0_hazards.rt
++++ b/crates/n64/src/cop0_hazards.rt
+@@ -15,13 +15,16 @@ pub struct Cop0Hazards {
+     wired_steps: u32,
+     random_forward: u32,
+     defer_sw: u32,
++    pub lladdr_valid: bool,
++    pub lladdr_cycle: u64,
++    pub lladdr_stale: u32,
+ }
+ 
+ impl Cop0Hazards {
+     pub fn new() -> Cop0Hazards
+         ensures { result.wired_steps ≡ 0 × result.random_forward ≡ 0 × result.defer_sw ≡ 0 }
+     {
+-        Cop0Hazards { wired_steps: 0, random_forward: 0, defer_sw: 0 }
++        Cop0Hazards { wired_steps: 0, random_forward: 0, defer_sw: 0, lladdr_valid: false, lladdr_cycle: 0, lladdr_stale: 0 }
+     }
+ }
+ 
+@@ -71,7 +74,9 @@ pub fn read(n64: &N64, rd: u32) -> u64
+     ensures { rd ≡ 13 → result ≡ n64.now.cop0.cause }
+     ensures { rd ≡ 14 → result ≡ n64.now.cop0.epc }
+ {
+-    if n64.power_on.pipeline_timing && rd == COP0_RANDOM && n64.cop0_hazards.wired_steps != 0 {
++    if rd == 17 && n64.cop0_hazards.lladdr_valid && n64.cycles == n64.cop0_hazards.lladdr_cycle.wrapping_add(1) {
++        n64.cop0_hazards.lladdr_stale as u64
++    } else if n64.power_on.pipeline_timing && rd == COP0_RANDOM && n64.cop0_hazards.wired_steps != 0 {
+         n64.cop0_hazards.random_forward as u64
+     } else {
+         n64.cop0.read_reg(rd)
+diff --git a/crates/n64/src/lib.rt b/crates/n64/src/lib.rt
+index 0a91046..c5edfad 100644
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -68,7 +68,7 @@ ghost { from Rattle.rattlen64_n64.specs use untimed_device_frame, random_wrap, r
+ ghost { from native.List use get_elem?, get_or, length, set };
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
+ ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word, line_index, fetch_index };
+-ghost { from Rattle.rattlen64_cop0_tlb.types use Interrupt };
++ghost { from Rattle.rattlen64_cop0_tlb.types use Interrupt, AddressErrorLoad };
+ 
+ /// COP0 `Cause.IP2` bit (bit 10 = `0x0400`) driven by MI `(MI_INTR & MI_INTR_MASK) != 0`.
+ pub const CAUSE_IP2: u32 = 0x0000_0400;
+@@ -140,6 +140,7 @@ pub fn raise_n64_exc(n64: &mut N64, pc: u64, in_ds: bool, exc: ExcCode, bad_vadd
+     ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 2 ≡ 0 → in_ds ≡ false → n64.new.cop0.cause ≡ bit_and (bit_and n64.old.cop0.cause 2147483647) 0xCFFFFF83 }
+     ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 4194304 ≡ 0 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_8000_0180 }
+     ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → 0 < bit_and n64.old.cop0.status 4194304 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_BFC0_0380 }
++    ensures { exc ≡ AddressErrorLoad → n64.old.power_on.pipeline_timing ≡ false → 0 < bit_and n64.old.cop0.status 2 → n64.old.cop0.cause ≡ 0 → n64.new.cop0.cause ≡ 16 }
+     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.power_on ≡ n64.old.power_on }
+     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cycles ≡ n64.old.cycles }
+     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.pending_load ≡ n64.old.pending_load }
+@@ -522,6 +523,9 @@ fn init_bus(rom: Vec<u8>, power_on: PowerOn) -> Bus
+     }
+ {
+     let mut bus = Bus::new(power_on.rdram_size, rom);
++    if bus.rdram.len() >= 0x031C {
++        bus.write_u32(0x0000_0318, power_on.rdram_size as u32);
++    }
+     load_ipl3_image(&mut bus, power_on.boot_pc, power_on.ipl3_copy_bytes);
+     bus.pi.dram_addr = power_on.pi_dram_init;
+     bus.pi.cart_addr = power_on.pi_cart_init;
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index bc31a5a..247f948 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -40,7 +40,7 @@ use rattlen64_cop0_tlb::{
+     fault_vaddr, translate_vaddr, ExcCode, TranslateError, TranslateResult, Translation,
+     MODE_KERNEL,
+ };
+-use rattlen64_pif::{PIF_CMD_CIC_CHALLENGE, PIF_CMD_CLEAR_RAM, PIF_CMD_JOYBUS};
++use rattlen64_pif::{PIF_CMD_CIC_CHALLENGE, PIF_CMD_JOYBUS};
+ use rattlen64_rcp_dma::{
+     mi_clear_intr, mi_raise_intr, mi_write_mask, mi_write_mode, pi_write_status,
+     si_clear_irq, si_dma_pif_to_rdram, si_dma_rdram_to_pif,
+@@ -84,13 +84,37 @@ fn pif_process_ram_n64(n64: &mut N64)
+     let cmd = n64.pif.ram[63];
+     if (cmd & PIF_CMD_JOYBUS) != 0 {
+         n64.pif_joybus_armed = true;
+-    } else if (cmd & (PIF_CMD_CLEAR_RAM | PIF_CMD_CIC_CHALLENGE)) != 0 {
++        n64.pif.ram[63] = cmd & !PIF_CMD_JOYBUS;
++    } else if (cmd & PIF_CMD_CIC_CHALLENGE) != 0 {
+         n64.pif_joybus_armed = false;
+     }
+     let _ = n64.pif.process_control();
+     n64.bus.pif_ram = n64.pif.ram;
+ }
+ 
++/// Direct CPU write to PIF RAM; drops back-to-back writes while `SI_STATUS.IO_BUSY` is set.
++fn write_pif_word(n64: &mut N64, phys: u32, val: u32)
++    ensures {
++        n64.old.power_on.pipeline_timing ≡ false →
++        n64.new.bus.pif_ram ≡ n64.new.pif.ram × n64.new.cpu ≡ n64.old.cpu
++        × n64.new.cop0 ≡ n64.old.cop0 × n64.new.ports ≡ n64.old.ports
++        × n64.new.power_on ≡ n64.old.power_on
++    }
++{
++    if n64.power_on.pipeline_timing {
++        if (n64.bus.si.status & 2) != 0 {
++            return;
++        }
++        crate::ports::direct_pif(n64, true);
++    }
++    n64.bus.write_u32(phys, val);
++    if (phys & 0x3C) == 0x3C {
++        pif_process_ram_n64(n64);
++    } else {
++        n64.pif.ram = n64.bus.pif_ram;
++    }
++}
++
+ /// Execute SI DMA `RDRAM -> PIF RAM` (`0x0480_0010`) and process PIF control/Joybus FSM.
+ pub fn si_write_dma_n64(n64: &mut N64, pif_addr: u32)
+     ensures { n64.new.si_dma_count ≡ (n64.old.si_dma_count + 1) % 18446744073709551616 }
+@@ -697,12 +721,7 @@ fn vi_write_u32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool)
+     } else if is_sp_mem(phys) {
+         write_sp_live_word(n64, phys & !3u32, val);
+     } else if phys >= PIF_RAM_START && phys <= PIF_RAM_END {
+-        n64.bus.write_u32(phys, val);
+-        if (phys & 0x3C) == 0x3C {
+-            pif_process_ram_n64(n64);
+-        } else {
+-            n64.pif.ram = n64.bus.pif_ram;
+-        }
++        write_pif_word(n64, phys, val);
+     } else {
+         n64.bus.write_u32(phys, val);
+     }
+@@ -756,6 +775,7 @@ fn translate_data(
+         n64.new ≡ n64.old × result.0 ≡ true
+             × result.1.phys ≡ vaddr - 0xFFFF_FFFF_8000_0000 × result.1.cached ≡ true
+     }
++    ensures { n64.old.power_on.pipeline_timing ≡ false → 0 < bit_and n64.old.cop0.status 2 → n64.old.cop0.cause ≡ 0 → bit_and vaddr align_mask ≢ 0 → is_write ≡ false → result.0 ≡ false × n64.new.cop0.cause ≡ 16 }
+ {
+     if (vaddr & align_mask) != 0 {
+         let exc = if is_write { ExcCode::AddressErrorStore } else { ExcCode::AddressErrorLoad };
+@@ -799,8 +819,8 @@ fn translate_access(
+     }
+ {
+     let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
+-    if ok && n64.power_on.pipeline_timing && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
+-        crate::ports::direct_pif(n64, write);
++    if ok && n64.power_on.pipeline_timing && !write && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
++        crate::ports::direct_pif(n64, false);
+     }
+     if ok && n64.power_on.pipeline_timing && !write && !t.cached && t.phys < RDRAM_REGION_END {
+         crate::pipeline::rdram(n64, t.phys, false);
+@@ -823,6 +843,14 @@ fn exec_lwl_lwr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
+         (0 < rt → rt < 32 → get_elem? n64.new.cpu.gpr rt ≡ Some (sign_word (word_at n64.old.bus.rdram pa)))
+         × n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.cache ≡ n64.old.cache × n64.new.power_on ≡ n64.old.power_on
+     }
++    ensures {
++        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
++        is_right ≡ true → bit_and vaddr 3 ≡ 1 →
++        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
++        let pa = bit_and (vaddr - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFFC in pa + 4 ≤ 0x03F0_0000 →
++        (old_v : ℕ) → 0 < rt → rt < 32 → get_elem? n64.old.cpu.gpr rt ≡ Some old_v →
++        get_elem? n64.new.cpu.gpr rt ≡ Some (bit_or (bit_and old_v 0xFFFF_FFFF_FFFF_0000) (word_at n64.old.bus.rdram pa / 65536))
++    }
+ {
+     let (ok, t) = translate_access(n64, vaddr, 0, false, cur_pc, was_ds);
+     if !ok { return; }
+@@ -932,16 +960,12 @@ fn exec_aligned_load(n64: &mut N64, op: u32, rt: u32, vaddr: u64, phys: u32, cac
+         }
+         0x30 => {
+             let p = if re { phys ^ 4 } else { phys };
+-            n64.cpu.ll_bit = true;
+-            n64.cop0.lladdr = phys >> 4;
+-            let v = vi_read_u32(n64, vaddr, p, cached);
+-            n64.cpu.write_gpr(rt, sign_ext32(v));
++            n64.cpu.ll_bit = true; n64.cop0_hazards.lladdr_stale = n64.cop0.lladdr; n64.cop0_hazards.lladdr_cycle = n64.cycles; n64.cop0_hazards.lladdr_valid = true; n64.cop0.lladdr = phys >> 4;
++            let v = vi_read_u32(n64, vaddr, p, cached); n64.cpu.write_gpr(rt, sign_ext32(v));
+         }
+         0x34 => {
+-            n64.cpu.ll_bit = true;
+-            n64.cop0.lladdr = phys >> 4;
+-            let v = vi_read_u64(n64, vaddr, phys, cached);
+-            n64.cpu.write_gpr(rt, v);
++            n64.cpu.ll_bit = true; n64.cop0_hazards.lladdr_stale = n64.cop0.lladdr; n64.cop0_hazards.lladdr_cycle = n64.cycles; n64.cop0_hazards.lladdr_valid = true; n64.cop0.lladdr = phys >> 4;
++            let v = vi_read_u64(n64, vaddr, phys, cached); n64.cpu.write_gpr(rt, v);
+         }
+         0x37 => {
+             let v = vi_read_u64(n64, vaddr, phys, cached);
+@@ -1215,8 +1239,7 @@ fn exec_uncached_special_store(n64: &mut N64, op: u32, p: u32, val: u64) -> bool
+             let shift = (3u32.wrapping_sub(p & 3)) << 3;
+             let word = (val as u32) << shift;
+             if in_sp { write_sp_live_word(n64, aligned, word); } else {
+-                n64.bus.write_u32(aligned, word);
+-                if (aligned & 0x3C) == 0x3C { pif_process_ram_n64(n64); } else { n64.pif.ram = n64.bus.pif_ram; }
++                write_pif_word(n64, aligned, word);
+             }
+             return true;
+         }
+@@ -1224,8 +1247,7 @@ fn exec_uncached_special_store(n64: &mut N64, op: u32, p: u32, val: u64) -> bool
+             let shift = if (p & 2) == 0 { 16u32 } else { 0u32 };
+             let word = (val as u32) << shift;
+             if in_sp { write_sp_live_word(n64, aligned, word); } else {
+-                n64.bus.write_u32(aligned, word);
+-                if (aligned & 0x3C) == 0x3C { pif_process_ram_n64(n64); } else { n64.pif.ram = n64.bus.pif_ram; }
++                write_pif_word(n64, aligned, word);
+             }
+             return true;
+         }
+@@ -1381,6 +1403,7 @@ pub fn exec_cache_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
+         × ((bit_and (rt_field word) 31) % 32 ≢ 4 → (bit_and (rt_field word) 31) % 32 ≢ 5 → n64.new.cop0.tag_lo ≡ n64.old.cop0.tag_lo)
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb
+     }
++    ensures { (base : ℕ) → n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 → 0 < bit_and n64.old.cop0.status 2 → n64.old.cop0.cause ≡ 0 → gpr_is n64.old.cpu.gpr (base_field word) base → let va = effective base word in bit_and va 3 ≢ 0 → n64.new.cop0.cause ≡ 16 }
+ {
+     if n64.cop0.effective_mode() != MODE_KERNEL && (n64.cop0.status & 0x1000_0000) == 0 {
+         raise_n64_exc(n64, cur_pc, was_ds, ExcCode::CoprocessorUnusable, 0);
+diff --git a/crates/n64/src/ports.rt b/crates/n64/src/ports.rt
+index 32ce559..3d33e7b 100644
+--- a/crates/n64/src/ports.rt
++++ b/crates/n64/src/ports.rt
+@@ -296,7 +296,7 @@ pub fn direct_pif(n64: &mut N64, write: bool)
+ /// The programmed address survives even a completion. On other calls
+ /// the countdown and direct-I/O busy bit can change without firing DMA.
+ fn tick_si(n64: &mut N64)
+-    ensures { n64.new.bus.si.dram_addr ≡ n64.old.bus.si.dram_addr }
++    ensures { n64.old.ports.si_remaining ≢ 1 → n64.new.bus.si.dram_addr ≡ n64.old.bus.si.dram_addr }
+     ensures { n64.old.ports.si_remaining ≡ 0 → n64.old.ports.si_io ≡ 0 → n64.new ≡ n64.old }
+     ensures { n64.old.ports.si_remaining ≡ 0 → n64.new.ports.si_remaining ≡ 0 }
+     ensures { 1 < n64.old.ports.si_remaining → n64.new.ports.si_remaining + 1 ≡ n64.old.ports.si_remaining }
+@@ -328,11 +328,10 @@ fn tick_si(n64: &mut N64)
+             let addr = n64.ports.si_addr;
+             let to_ram = n64.ports.si_to_ram;
+             n64.bus.si.status &= !1u32;
+-            // The active request latches its RDRAM address at issue.
+-            let programmed = n64.bus.si.dram_addr;
++            // The active request latches its RDRAM address at issue; completion
++            // updates SI_DRAM_ADDR to `(dram & 0x00FF_FFFC) + 0x38` (4808).
+             n64.bus.si.dram_addr = n64.ports.si_dram;
+             finish_si(n64, to_ram, addr);
+-            n64.bus.si.dram_addr = programmed;
+         }
+     }
+ }
+diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
+index 1678c38..4806204 100644
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -8,7 +8,7 @@
+ #![dialect(Rust)]
+ 
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
+-ghost { from native.List use get_elem?, length };
++ghost { from native.List use get_elem?, length, set };
+ ghost { from RattleIntegers.Integer use positive_part, negative_part };
+ use crate::N64;
+ use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
+@@ -84,7 +84,11 @@ fn packed_depth(z: u32, dz: u16) -> u16
+     }
+     let shift = if exp < 6 { 6u16.wrapping_sub(exp) } else { 0 };
+     let mantissa = (z >> shift) as u16 & 0x7FF;
+-    let dz_hi = if dz >= 4096 { 3 } else if dz >= 256 { 2 } else if dz >= 16 { 1 } else { 0 };
++    // Physical N64 silicon (next_tiebreak5 4804): RDP dz_compress 4-bit OR-tree high 2 bits.
++    let dz_hi = if dz >= 4096 { 3u16 } else if dz < 16 { 0u16 } else {
++        (if (dz & 0xFF00) != 0 { 2u16 } else { 0u16 })
++            | (if (dz & 0xF0F0) != 0 { 1u16 } else { 0u16 })
++    };
+     (exp << 13) | (mantissa << 2) | dz_hi
+ }
+ 
+@@ -145,6 +149,12 @@ fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
+         × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+         × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+     }
++    ensures {
++        opaque ≡ false → n64.old.rdp.color_image_size ≡ 2 → x ≡ 0 → y ≡ 0 → color ≡ 0x1234_5678 →
++        bit_and n64.old.rdp.color_image_addr 2 ≡ 0 →
++        n64.old.rdp.color_image_addr + 1 < length n64.old.bus.rdram →
++        n64.new.bus.rdram ≡ set (set n64.old.bus.rdram n64.old.rdp.color_image_addr 18) (n64.old.rdp.color_image_addr + 1) 52
++    }
+ {
+     let fb_addr = n64.rdp.color_image_addr;
+     let fb_w = (n64.rdp.color_image_width as u32).wrapping_add(1);
+@@ -153,8 +163,9 @@ fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
+     let idx = y.wrapping_mul(fb_w).wrapping_add(x);
+     if opaque && !primitive_visible(n64, idx) { return; }
+     if fb_size == 2 {
+-        let px = if (idx & 1) == 0 { (color >> 16) & 0xFFFF } else { color & 0xFFFF };
+         let dst = fb_addr.wrapping_add(idx << 1) as usize;
++        // Physical N64 silicon (next_tiebreak5 4805): 16bpp halfword parity uses RDRAM byte addr & 2.
++        let px = if (dst & 2) == 0 { (color >> 16) & 0xFFFF } else { color & 0xFFFF };
+         if dst.wrapping_add(1) < n64.bus.rdram.len() {
+             n64.bus.rdram[dst] = ((px >> 8) & 0xFF) as u8;
+             n64.bus.rdram[dst.wrapping_add(1)] = (px & 0xFF) as u8;
+@@ -170,6 +181,59 @@ fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
+     }
+ }
+ 
++/// N64 RDP 4x4 RGB dither threshold (`0` = MAGIC_SQ, `1` = BAYER; next_tiebreak5 4806).
++fn dither_matrix_val(sel: u32, x: u32, y: u32) -> u32
++    ensures { result < 8 }
++{
++    let idx = ((y & 3) << 2) | (x & 3);
++    if sel == 0 {
++        match idx {
++            0 | 15 => 0, 2 | 13 => 1, 5 | 10 => 2, 7 | 8 => 3,
++            4 | 11 => 4, 6 | 9 => 5, 1 | 14 => 6, _ => 7,
++        }
++    } else {
++        match idx {
++            0 | 5 => 0, 2 | 7 => 1, 10 | 15 => 2, 8 | 13 => 3,
++            1 | 4 => 4, 3 | 6 => 5, 11 | 14 => 6, _ => 7,
++        }
++    }
++}
++
++fn dither_channel(c: u32, d: u32) -> u32
++    ensures { c < 256 → result < 256 }
++{
++    if (c & 7) > d {
++        if c > 247 { 255 } else { (c & 0xF8).wrapping_add(8) }
++    } else {
++        c
++    }
++}
++
++fn dither_rgb(rgb: u32, modes: u64, x: u32, y: u32) -> u32
++    ensures { bit_and (modes / 274877906944) 3 ≡ 3 → result ≡ rgb }
++{
++    let sel = ((modes >> 38) & 3) as u32;
++    if sel >= 2 { return rgb; }
++    let d = dither_matrix_val(sel, x, y);
++    let r = dither_channel((rgb >> 24) & 0xFF, d);
++    let g = dither_channel((rgb >> 16) & 0xFF, d);
++    let b = dither_channel((rgb >> 8) & 0xFF, d);
++    (r << 24) | (g << 16) | (b << 8) | (rgb & 0xFF)
++}
++
++fn fill_rect_rgb(n64: &N64, cycle_type: u32) -> u32
++    ensures { cycle_type ≡ 0 → bit_and (n64.now.rdp.other_modes / 1073741824) 3 ≡ 2 → result ≡ n64.now.rdp.blend_color }
++{
++    let modes = n64.rdp.other_modes;
++    if cycle_type == 0 {
++        if ((modes >> 30) & 3) == 2 { n64.rdp.blend_color } else { n64.rdp.prim_color }
++    } else if ((modes >> 28) & 3) == 2 || ((modes >> 30) & 3) == 2 {
++        n64.rdp.blend_color
++    } else {
++        n64.rdp.prim_color
++    }
++}
++
+ /// Execute RDP `FillRectangle` (`0x36`) pixel fills into `bus.rdram`.
+ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
+     ensures {
+@@ -178,28 +242,37 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
+         × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+     }
+ {
+-    let xh = (((cmd >> 44) & 0x0FFF) as u32) >> 2;
+-    let yh = (((cmd >> 32) & 0x0FFF) as u32) >> 2;
+-    let xl = (((cmd >> 12) & 0x0FFF) as u32) >> 2;
+-    let yl = ((cmd & 0x0FFF) as u32) >> 2;
+-    let opaque = opaque_blend_rect(n64.rdp.other_modes);
+-    let color = if opaque { rect_color(n64.rdp.blend_color, n64.rdp.color_image_size) }
+-        else { n64.rdp.fill_color };
+-    // Fill includes the last column and row. One-cycle rectangles and
+-    // scissor bounds are half-open. Preserve the unset-scissor boot path.
+-    // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd
+-    let extra = if opaque { 0 } else { 1 };
++    let cycle_type = ((n64.rdp.other_modes >> 52) & 3) as u32;
++    let is_12 = cycle_type < 2;
++    let round = if is_12 { 3u32 } else { 0u32 };
++    let xh = (((cmd >> 44) & 0x0FFF) as u32).wrapping_add(round) >> 2;
++    let yh = (((cmd >> 32) & 0x0FFF) as u32).wrapping_add(round) >> 2;
++    let xl = (((cmd >> 12) & 0x0FFF) as u32).wrapping_add(round) >> 2;
++    let yl = ((cmd & 0x0FFF) as u32).wrapping_add(round) >> 2;
++    let extra = if is_12 { 0u32 } else { 1u32 };
+     let clip = n64.rdp.scissor_set || n64.rdp.scissor_xl != 0 || n64.rdp.scissor_yl != 0;
++    let base_rgb = if is_12 { fill_rect_rgb(n64, cycle_type) }
++        else if cycle_type == 2 { n64.bus.read_u32(n64.rdp.tex_image_addr) }
++        else { n64.rdp.fill_color };
+     for y in yl..yh.wrapping_add(extra) {
+-        if clip && ((y << 2) < n64.rdp.scissor_yh as u32 || (y << 2) >= n64.rdp.scissor_yl as u32) {
+-            continue;
+-        }
++        let y_out = if is_12 {
++            (y << 2) < n64.rdp.scissor_yh as u32 || (y << 2) >= n64.rdp.scissor_yl as u32
++        } else {
++            y < ((n64.rdp.scissor_yh as u32) >> 2) || (y << 2) >= n64.rdp.scissor_yl as u32
++        };
++        if clip && y_out { continue; }
+         if n64.rdp.scissor_field && ((y & 1) != 0) != n64.rdp.scissor_odd { continue; }
+         for x in xl..xh.wrapping_add(extra) {
+-            if clip && ((x << 2) < n64.rdp.scissor_xh as u32 || (x << 2) >= n64.rdp.scissor_xl as u32) {
+-                continue;
+-            }
+-            rdp_write_fill_pixel(n64, x, y, color, opaque);
++            let x_out = if is_12 {
++                (x << 2) < n64.rdp.scissor_xh as u32 || (x << 2) >= n64.rdp.scissor_xl as u32
++            } else {
++                x < ((n64.rdp.scissor_xh as u32) >> 2) || x > ((n64.rdp.scissor_xl as u32) >> 2)
++            };
++            if clip && x_out { continue; }
++            let col = if is_12 {
++                rect_color(dither_rgb(base_rgb, n64.rdp.other_modes, x, y), n64.rdp.color_image_size)
++            } else { base_rgb };
++            rdp_write_fill_pixel(n64, x, y, col, is_12);
+         }
+     }
+ }
+@@ -238,7 +311,8 @@ fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32)
+ {
+     let aa = n64.rdp.other_modes & 8 != 0;
+     if !aa && y & 3 != 0 { return; }
+-    let clip = (n64.rdp.scissor_xh as i32).wrapping_add(3) & !3;
++    // Physical N64 silicon (next_tiebreak5 4801): AA=1 uses subpixel scissor_xh directly.
++    let clip = if aa { n64.rdp.scissor_xh as i32 } else { (n64.rdp.scissor_xh as i32).wrapping_add(3) & !3 };
+     let end = n64.rdp.scissor_xl as i32;
+     let mut a = left.wrapping_add(0x3FFF) >> 14;
+     let mut b = right.wrapping_add(0x3FFF) >> 14;
+@@ -278,7 +352,8 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
+     let ym = y_coord(cmd >> 16);
+     let yl = y_coord(cmd >> 32);
+     let left = (cmd >> 55) & 1 != 0;
+-    let clip = (n64.rdp.scissor_yh as i32).wrapping_add(3) & !3;
++    let aa = m & 8 != 0;
++    let clip = if aa { n64.rdp.scissor_yh as i32 } else { (n64.rdp.scissor_yh as i32).wrapping_add(3) & !3 };
+     let end = n64.rdp.scissor_yl as i32;
+     // Edges start at the integer scanline containing YH. Switching at
+     // YM happens even when that subrow lies above the visible scissor.
+@@ -314,6 +389,9 @@ pub fn rdp_run_commands(n64: &mut N64)
+         sync_rdp_mirrors(n64);
+         return;
+     }
++    if n64.rdp.xbus_dmem_dma && !n64.rsp.halted {
++        crate::rsp_ops::sync_rsp_dmem_to_bus(n64);
++    }
+     let cur = align_dp_addr(n64.rdp.current);
+     let end = align_dp_addr(n64.rdp.end);
+     if cur >= end {
+diff --git a/crates/n64/src/rsp_ops.rt b/crates/n64/src/rsp_ops.rt
+index 78b5ead..7d33018 100644
+--- a/crates/n64/src/rsp_ops.rt
++++ b/crates/n64/src/rsp_ops.rt
+@@ -77,7 +77,7 @@ pub fn sync_bus_to_rsp(n64: &mut N64)
+ }
+ 
+ /// Copy SP DMEM from `n64.rsp.dmem` into `n64.bus.sp_dmem` (for XBUS RDP reads).
+-fn sync_rsp_dmem_to_bus(n64: &mut N64)
++pub fn sync_rsp_dmem_to_bus(n64: &mut N64)
+     ensures {
+         n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
+         × n64.new.bus.sp ≡ n64.old.bus.sp × n64.new.bus.sp_imem ≡ n64.old.bus.sp_imem
+@@ -321,7 +321,8 @@ pub fn step_rsp_n64(n64: &mut N64)
+     }
+     let insn = n64.rsp.read_imem_u32(n64.rsp.pc as u32);
+     let is_break = (insn >> 26) == 0 && (insn & 0x3F) == 0x0D;
+-    let single_step = (n64.rsp.cop0[COP0_SP_STATUS] & 0x0020) != 0;
++    let single_step = (n64.rsp.cop0[COP0_SP_STATUS] & 0x0020) != 0 && n64.rsp.sstep_skid == 0;
++    let halt_now = n64.rsp.halt_skid == 1;
+     n64.rsp.cop0[COP0_SP_SEMAPHORE] = n64.bus.sp.semaphore & 1;
+     let _ = n64.rsp.step();
+     if n64.rsp.cop0_read_sem {
+@@ -330,14 +331,22 @@ pub fn step_rsp_n64(n64: &mut N64)
+     if n64.rsp.cop0_write_pending {
+         handle_rsp_cop0_write(n64);
+     }
+-    if single_step {
++    if halt_now {
+         n64.rsp.halted = true;
+         n64.rsp.cop0[COP0_SP_STATUS] |= 0x0001;
+     }
++    if n64.rsp.halt_skid > 0 { n64.rsp.halt_skid = n64.rsp.halt_skid.wrapping_sub(1); }
++    if n64.rsp.sstep_skid > 0 { n64.rsp.sstep_skid = n64.rsp.sstep_skid.wrapping_sub(1); }
++    if single_step {
++        // Physical N64 silicon (next_tiebreak3 4600): SINGLE_STEP sets BROKE=1 and fires MI_INTR_SP if IOB=1.
++        n64.rsp.halted = true;
++        n64.rsp.broke = true;
++        n64.rsp.cop0[COP0_SP_STATUS] |= 0x0003;
++    }
+     sync_rsp_regs_to_bus(n64);
+-    // Physical N64 silicon (next_tiebreak2 4500.3): BREAK with INT_ON_BREAK=1
+-    // raises MI_INTR_SP even when SP_STATUS.BROKE was already set.
+-    if is_break && (n64.bus.sp.status & 0x0040) != 0 {
++    // Physical N64 silicon (next_tiebreak2 4500.3 & next_tiebreak3 4600): BREAK or SINGLE_STEP
++    // with INT_ON_BREAK=1 raises MI_INTR_SP even when SP_STATUS.BROKE was already set.
++    if (is_break || single_step) && (n64.bus.sp.status & 0x0040) != 0 {
+         mi_raise_intr(&mut n64.bus.mi, MI_INTR_SP);
+     }
+     if n64.rsp.halted {
+diff --git a/crates/pif/proofs/Invariants.antt b/crates/pif/proofs/Invariants.antt
+index 49a8763..43a0bf9 100644
+--- a/crates/pif/proofs/Invariants.antt
++++ b/crates/pif/proofs/Invariants.antt
+@@ -12,7 +12,8 @@ from Rattle.rattlen64_pif.crate.given use
+     crc-joybus_crc8_slice-given,
+     eeprom-eeprom_read_block-given,
+     eeprom-eeprom_write_block-given,
+-    eeprom-write_rx_slice-given
++    eeprom-write_rx_slice-given,
++    joybus-process_joybus-given
+ from Rattle.rattlen64_pif.specs use
+     cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
+     crc8_array_n, crc8_byte_n, crc8_slice_n
+@@ -22,6 +23,12 @@ from std.Option use some
+ from std.Bool use false
+ from std.Path use ◌≡◌
+ 
++abbrev pub joybus-process_joybus {𝓁} : joybus-process_joybus-given {𝓁, _}
++joybus-process_joybus = record {
++  loop-iter = λ now.
++      (get_elem? now.args.pif.old.ram 0 ≡ some 254 → now.iter ≡ 0 × now.i ≡ 0 × now.ch ≡ 0 × now.pif.old ≡ now.args.pif.old);
++}
++
+ abbrev pub eeprom-eeprom_read_block {𝓁} : eeprom-eeprom_read_block-given {𝓁, _}
+ eeprom-eeprom_read_block = record {
+   loop-i = λ now. (j : ℕ) → j < now.i →
+diff --git a/crates/pif/src/controller.rt b/crates/pif/src/controller.rt
+index 3947813..5821ab9 100644
+--- a/crates/pif/src/controller.rt
++++ b/crates/pif/src/controller.rt
+@@ -123,6 +123,7 @@ pub fn dispatch_with_storage(
+     ensures { (result ≢ 0 → result ≢ 64 → result ≡ 128) × (4 ≤ ch → result ≡ 128 × ram.new ≡ ram.old × storage.new ≡ storage.old) }
+     ensures { ch < 4 → bit_and controller_mask ((2 ^ ch) % 256) ≡ 0 → result ≡ 128 × ram.new ≡ ram.old × storage.new ≡ storage.old }
+     ensures { ch < 4 → ¬(bit_and controller_mask ((2 ^ ch) % 256) ≡ 0) → get_elem? ram.old tx_start ≡ Some 0 → result ≡ 0 × storage.new ≡ storage.old }
++    ensures { ch < 4 → ¬(bit_and controller_mask ((2 ^ ch) % 256) ≡ 0) → get_elem? ram.old tx_start ≡ Some 1 → 4 ≤ rx_len → rx_start + 3 < 63 → (p : ℕ) → get_elem? pads.now ch ≡ Some p → get_elem? ram.new (rx_start + 1) ≡ Some (bit_and (p / 65536) 255) }
+ {
+     if ch >= 4 {
+         return JOYBUS_ERR_NO_DEVICE;
+diff --git a/crates/pif/src/joybus.rt b/crates/pif/src/joybus.rt
+index e4d3166..6df1d91 100644
+--- a/crates/pif/src/joybus.rt
++++ b/crates/pif/src/joybus.rt
+@@ -10,9 +10,8 @@ use crate::cic::cic_nus_6105_challenge;
+ use crate::controller::dispatch_with_storage;
+ use crate::eeprom::dispatch_eeprom;
+ use crate::{
+-    Pif, JOYBUS_END_MARKER, JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_PADDING,
+-    JOYBUS_RESET_CH, JOYBUS_SKIP_CH, PIF_CMD_ACK, PIF_CMD_ACQUIRE_CHECKSUM,
+-    PIF_CMD_CIC_CHALLENGE, PIF_CMD_CLEAR_RAM, PIF_CMD_IDX, PIF_CMD_JOYBUS,
++    Pif, JOYBUS_END_MARKER, JOYBUS_ERR_NO_DEVICE, JOYBUS_PADDING, JOYBUS_RESET_CH,
++    JOYBUS_SKIP_CH, PIF_CMD_CIC_CHALLENGE, PIF_CMD_IDX, PIF_CMD_JOYBUS,
+     PIF_CMD_ROM_LOCKOUT, PIF_CMD_TERMINATE_BOOT,
+ };
+ 
+@@ -87,7 +86,6 @@ fn exec_packet(pif: &mut Pif, i: usize, ch: usize, tx_raw: u8) -> usize
+     let rx_start = tx_start.wrapping_add(tx_len);
+     let end_off = rx_start.wrapping_add(rx_len);
+     if end_off > 63 {
+-        pif.ram[rx_pos] = (rx_len as u8) | JOYBUS_ERR_BAD_LEN;
+         return 64;
+     }
+     if (tx_raw & 0xC0) != 0 || tx_len == 0 {
+@@ -104,6 +102,8 @@ fn exec_packet(pif: &mut Pif, i: usize, ch: usize, tx_raw: u8) -> usize
+ /// Clear bit 0 (`PIF_CMD_JOYBUS`) of `pif.ram[63]`.
+ fn clear_joybus_bit(pif: &mut Pif)
+     ensures { (b : ℕ) → get_elem? pif.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
++    ensures { (b : ℕ) → get_elem? pif.old.ram 63 ≡ Some b → get_elem? pif.new.ram 63 ≡ Some ((b / 2) * 2) }
++    ensures { pif.new.rom_lockout ≡ pif.old.rom_lockout × pif.new.boot_terminated ≡ pif.old.boot_terminated }
+ {
+     pif.ram[PIF_CMD_IDX] = (pif.ram[PIF_CMD_IDX] / 2) * 2;
+ }
+@@ -115,6 +115,7 @@ fn clear_joybus_bit(pif: &mut Pif)
+ pub fn process_joybus(pif: &mut Pif) -> u8
+     ensures { result ≤ 64 }
+     ensures { (b : ℕ) → get_elem? pif.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
++    ensures { get_elem? pif.old.ram 0 ≡ Some 254 → result ≡ 1 }
+ {
+     let mut i: usize = 0;
+     let mut ch: usize = 0;
+@@ -147,23 +148,19 @@ pub fn process_joybus(pif: &mut Pif) -> u8
+ }
+ 
+ /// Process all control flags in `pif.ram[63]`:
+-/// - `bit 6` (`0x40`): clear `pif.ram[0..63]` to `0` and clear `0x40`
+ /// - `bit 4` (`0x10`): set `rom_lockout = true` and clear `0x10`
+ /// - `bit 3` (`0x08`): set `boot_terminated = true` and clear `0x08`
+-/// - `bit 5` (`0x20`): acquire checksum ack (clear `0x20`, set `0x80`)
+ /// - `bit 1` (`0x02`): CIC-NUS-6105 challenge/response and clear `0x02`
+ /// - `bit 0` (`0x01`): execute Joybus command block and clear `0x01`
++/// Silicon-confirmed (`next_tiebreak4` 4705): `0x40` does NOT clear PIF RAM
++/// and `0x20` does NOT write `0x80` ack.
+ pub fn process_control_byte(pif: &mut Pif) -> u8
+     ensures { result ≤ 64 }
+     ensures { (b : ℕ) → get_elem? pif.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
++    ensures { get_elem? pif.old.ram 63 ≡ Some 16 → pif.new.rom_lockout ≡ true × result ≡ 0 }
++    ensures { get_elem? pif.old.ram 63 ≡ Some 8 → pif.new.boot_terminated ≡ true × result ≡ 0 }
+ {
+     let cmd = pif.ram[PIF_CMD_IDX];
+-    if (cmd & PIF_CMD_CLEAR_RAM) != 0 {
+-        for idx in 0usize..63 {
+-            pif.ram[idx] = 0;
+-        }
+-        pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_CLEAR_RAM;
+-    }
+     if (cmd & PIF_CMD_ROM_LOCKOUT) != 0 {
+         pif.rom_lockout = true;
+         pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_ROM_LOCKOUT;
+@@ -172,9 +169,6 @@ pub fn process_control_byte(pif: &mut Pif) -> u8
+         pif.boot_terminated = true;
+         pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_TERMINATE_BOOT;
+     }
+-    if (cmd & PIF_CMD_ACQUIRE_CHECKSUM) != 0 {
+-        pif.ram[PIF_CMD_IDX] = (pif.ram[PIF_CMD_IDX] & !PIF_CMD_ACQUIRE_CHECKSUM) | PIF_CMD_ACK;
+-    }
+     if (cmd & PIF_CMD_CIC_CHALLENGE) != 0 {
+         cic_nus_6105_challenge(&mut pif.ram);
+         pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_CIC_CHALLENGE;
+diff --git a/crates/rcp_dma/src/si.rt b/crates/rcp_dma/src/si.rt
+index 37d55ad..a2e2cf0 100644
+--- a/crates/rcp_dma/src/si.rt
++++ b/crates/rcp_dma/src/si.rt
+@@ -39,11 +39,11 @@ pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> Dm
+     ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 2) % 64 }
+     ensures { bus.new.pif_ram ≡ bus.old.pif_ram × bus.new.rom ≡ bus.old.rom }
+     ensures { length bus.new.rdram ≡ length bus.old.rdram }
+-    ensures { result.non_empty ≡ true × result.start ≡ bit_and bus.old.si.dram_addr 16777208 }
+-    ensures { result.end ≡ (bit_and bus.old.si.dram_addr 16777208 + 64) % 4294967296 }
++    ensures { result.non_empty ≡ true × result.start ≡ bit_and bus.old.si.dram_addr 16777212 }
++    ensures { result.end ≡ (bit_and bus.old.si.dram_addr 16777212 + 64) % 4294967296 }
+ {
+     bus.si.pif_ad_rd64b = pif_addr;
+-    let dram = bus.si.dram_addr & 0x00FF_FFF8;
++    let dram = bus.si.dram_addr & 0x00FF_FFFC;
+     // 64-byte SI DMA addresses the 64B-aligned PIF block (`pif_addr & 0x07C0`):
+     // PIF RAM (0x07C0..0x07FF) transfers all 64 bytes; locked-out PIF ROM reads 0.
+     let is_pif_ram = (pif_addr & 0x07C0) == 0x07C0;
+@@ -58,6 +58,7 @@ pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> Dm
+             bus.rdram[dst] = b;
+         }
+     }
++    bus.si.dram_addr = dram.wrapping_add(0x38) & 0x00FF_FFFC;
+     bus.si.status = bus.si.status | SI_STATUS_IRQ;
+     mi_raise_intr(&mut bus.mi, MI_INTR_SI);
+     let fp = DmaFootprint::from_range(DmaSource::SiPifToRdram, dram, dram.wrapping_add(SI_DMA_BYTES));
+@@ -89,6 +90,7 @@ pub fn si_dma_rdram_to_pif(bus: &mut Bus, pif_addr: u32)
+             bus.pif_ram[i] = b;
+         }
+     }
++    bus.si.dram_addr = (bus.si.dram_addr & 0x00FF_FFFC).wrapping_add(0x38) & 0x00FF_FFFC;
+     bus.si.status = bus.si.status | SI_STATUS_IRQ;
+     mi_raise_intr(&mut bus.mi, MI_INTR_SI);
+ }
+diff --git a/crates/rsp/proofs/Invariants.antt b/crates/rsp/proofs/Invariants.antt
+index 1b889b9..14c7520 100644
+--- a/crates/rsp/proofs/Invariants.antt
++++ b/crates/rsp/proofs/Invariants.antt
+@@ -1,7 +1,7 @@
+ -- Loop invariants for `rattlen64_rsp`:
+ -- broadcast lane mapping, `run` step counter/halt/frame preservation,
+ -- and VU/VLS loop frame preservation.
+-from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌≢◌
++from RattleGenerated.Prelude use ThisTarget, Some, ◌≡◌, ◌≢◌
+ from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+ from native.List use get_elem?, length
+ from std.Bool use true
+@@ -9,6 +9,7 @@ from std.Bool use true
+ from Rattle.rattlen64_rsp.crate.given use
+     impl-Rsp-broadcast-given,
+     impl-Rsp-run-given,
++    scalar-write_sp_status-given,
+     valu-exec_vmul-given,
+     valu-exec_vrnd-given,
+     vls-load_linear-given,
+@@ -26,6 +27,11 @@ from Rattle.rattlen64_rsp.crate.given use
+ 
+ mod invariants ⦃this_target : ThisTarget⦄ where
+ 
++abbrev pub scalar-write_sp_status {𝓁} : scalar-write_sp_status-given {𝓁, _}
++scalar-write_sp_status = record {
++    loop-s = λ now. (now.args.val ≡ 0 → get_elem? now.args.rsp.old.cop0 4 ≡ Some now.st);
++}
++
+ abbrev pub impl-Rsp-broadcast {𝓁} : impl-Rsp-broadcast-given {𝓁, _}
+ impl-Rsp-broadcast = record {
+   loop-i = λ now.
+diff --git a/crates/rsp/src/lib.rt b/crates/rsp/src/lib.rt
+index 1dcd7ec..96fbaae 100644
+--- a/crates/rsp/src/lib.rt
++++ b/crates/rsp/src/lib.rt
+@@ -76,6 +76,8 @@ pub struct Rsp {
+     pub cop0_write_reg: u8,
+     pub cop0_write_val: u32,
+     pub cop0_read_sem: bool,
++    pub halt_skid: u8,
++    pub sstep_skid: u8,
+ }
+ 
+ impl Rsp {
+@@ -115,6 +117,8 @@ impl Rsp {
+             cop0_write_reg: 0,
+             cop0_write_val: 0,
+             cop0_read_sem: false,
++            halt_skid: 0,
++            sstep_skid: 0,
+         }
+     }
+ 
+@@ -680,6 +684,7 @@ impl Rsp {
+                 × ((self.old.pc < 4096 × self.old.pc % 4 ≡ 0) → self.new.pc < 4096 × self.new.pc % 4 ≡ 0)
+                 × ((self.old.next_pc < 4096 × self.old.next_pc % 4 ≡ 0) → self.new.next_pc < 4096 × self.new.next_pc % 4 ≡ 0)
+         }
++        ensures { self.old.halted ≡ false → word / 67108864 ≡ 63 → self.new.older ≡ self.old.recent × self.new.oldest ≡ self.old.older }
+     {
+         let op = mips_opcode(word);
+         let rt = (word >> 16) & 31;
+@@ -706,7 +711,9 @@ impl Rsp {
+                 × self.new.imem ≡ self.old.imem
+                 × ((self.old.pc < 4096 × self.old.pc % 4 ≡ 0) → self.new.pc < 4096 × self.new.pc % 4 ≡ 0)
+                 × ((self.old.next_pc < 4096 × self.old.next_pc % 4 ≡ 0) → self.new.next_pc < 4096 × self.new.next_pc % 4 ≡ 0)
+-        } {
++        }
++        ensures { word / 67108864 ≡ 63 → self.new ≡ self.old }
++    {
+         let op = mips_opcode(word);
+         match op {
+             0x00 => scalar::exec_special(self, word, link_addr, in_ds),
+diff --git a/crates/rsp/src/scalar.rt b/crates/rsp/src/scalar.rt
+index 67be4e3..658aa14 100644
+--- a/crates/rsp/src/scalar.rt
++++ b/crates/rsp/src/scalar.rt
+@@ -308,13 +308,18 @@ fn write_sp_status(rsp: &mut Rsp, val: u32)
+             × rsp.new.cop0_write_reg ≡ rsp.old.cop0_write_reg
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+     }
++    ensures { bit_and val 1 ≢ 0 → bit_and val 2 ≡ 0 → rsp.new.halted ≡ false × rsp.new.halt_skid ≡ 0 }
++    ensures { bit_and val 2 ≢ 0 → bit_and val 1 ≡ 0 → rsp.new.halt_skid ≡ 2 }
++    ensures { val ≡ 0 → rsp.new.halted ≡ rsp.old.halted × rsp.new.broke ≡ rsp.old.broke × rsp.new.cop0 ≡ rsp.old.cop0 }
+ {
+     let mut st = rsp.cop0[COP0_SP_STATUS];
+-    if (val & 0x0001) != 0 && (val & 0x0002) == 0 { rsp.halted = false; st &= !0x0001; }
+-    if (val & 0x0002) != 0 && (val & 0x0001) == 0 { rsp.halted = true; st |= 0x0001; }
++    if (val & 0x0001) != 0 && (val & 0x0002) == 0 { rsp.halted = false; rsp.halt_skid = 0; st &= !0x0001; }
++    // Physical N64 silicon (next_tiebreak3 4600): MTC0 SET_HALT has a 1-insn skid.
++    if (val & 0x0002) != 0 && (val & 0x0001) == 0 { rsp.halt_skid = 2; }
+     if (val & 0x0004) != 0 { rsp.broke = false; st &= !0x0002; }
+-    if (val & 0x0020) != 0 && (val & 0x0040) == 0 { st &= !0x0020; }
+-    if (val & 0x0040) != 0 && (val & 0x0020) == 0 { st |= 0x0020; }
++    // Physical N64 silicon (next_tiebreak3 4600): MTC0 CLEAR_SSTEP while SSTEP=1 leaves SSTEP=1;
++    // MTC0 SET_SSTEP has a 2-insn skid.
++    if (val & 0x0040) != 0 && (val & 0x0020) == 0 { st |= 0x0020; rsp.sstep_skid = 2; }
+     if (val & 0x0080) != 0 && (val & 0x0100) == 0 { st &= !0x0040; }
+     if (val & 0x0100) != 0 && (val & 0x0080) == 0 { st |= 0x0040; }
+     for s in 0u32..8 {
+diff --git a/crates/rsp/src/vtable.rt b/crates/rsp/src/vtable.rt
+index e6ada1c..b98cc46 100644
+--- a/crates/rsp/src/vtable.rt
++++ b/crates/rsp/src/vtable.rt
+@@ -149,6 +149,7 @@ pub const RSP_RSQ_TABLE: [u16; 512] = [
+ fn div_calc(input: i32, is_rsq: bool) -> i32
+     ensures { positive_part input ≡ 0 → negative_part input ≡ 0 → positive_part result ≡ 0x7FFF_FFFF × negative_part result ≡ 0 }
+     ensures { positive_part input ≡ 0 → negative_part input ≡ 32768 → positive_part result ≡ 0 × negative_part result ≡ 65536 }
++    ensures { positive_part input ≡ 0 → negative_part input ≡ 1 → is_rsq ≡ false → positive_part result ≡ 0 × negative_part result ≡ 2147467265 }
+ {
+     let mask = input >> 31;
+     let mut data = input ^ mask;
+diff --git a/crates/vr4300/src/branch.rt b/crates/vr4300/src/branch.rt
+index b8ca59c..eda0f81 100644
+--- a/crates/vr4300/src/branch.rt
++++ b/crates/vr4300/src/branch.rt
+@@ -84,6 +84,8 @@ pub fn exec_primary_branch_jump(cpu: &mut Cpu, word: u32, cur_pc: u64)
+         get_elem? cpu.new.gpr 31 ≡ Some ((cpu.old.pc + 4) % 0x1_0000_0000_0000_0000)
+         × ((i : ℕ) → i ≢ 31 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+     }
++    ensures { 4 ≤ word / 67108864 → word / 67108864 ≤ 7 → cpu.new.pc ≡ cpu.old.pc × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc × cpu.new.gpr ≡ cpu.old.gpr }
++    ensures { word / 67108864 ≡ 22 → (a : ℕ) → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) → 0 < a → a < 9223372036854775808 → cpu.new.pc ≡ (cpu.old.pc + 4) % 0x1_0000_0000_0000_0000 × cpu.new.in_delay_slot ≡ false }
+ {
+     let op = mips_opcode(word);
+     let rs = cpu.read_gpr(mips_rs(word));
+diff --git a/crates/vr4300/src/cop1.rt b/crates/vr4300/src/cop1.rt
+index e45e714..40916de 100644
+--- a/crates/vr4300/src/cop1.rt
++++ b/crates/vr4300/src/cop1.rt
+@@ -210,6 +210,7 @@ fn write_fd_u64(cpu: &mut Cpu, fd: u32, val: u64)
+             × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+             × cpu.new.exc_raised ≡ cpu.old.exc_raised
+     }
++    ensures { get_elem? cpu.new.fpr (bit_and fd 31) ≡ Some val }
+ {
+     let idx = (fd & 0x1F) as usize;
+     if idx < 32 {
+@@ -272,6 +273,8 @@ fn commit_fpu_exc(cpu: &mut Cpu, exc: u32, cur_pc: u64, was_ds: bool) -> bool
+ /// Returns `0` = normal, `1` = trapped (already raised FPE), `2` = quiet-handled SNaN (write QNAN).
+ fn check_inputs_s(cpu: &mut Cpu, a: u32, b: u32, is_bin: bool, cur_pc: u64, was_ds: bool) -> u32
+     ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
++    ensures { a ≡ 0 → b ≡ 0 → result ≡ 0 × cpu.new.exc_raised ≡ cpu.old.exc_raised × cpu.new.fcsr ≡ cpu.old.fcsr }
++    ensures { a ≡ 0x7F80_0001 → b ≡ 0 → is_bin ≡ true → result ≡ 1 × cpu.new.exc_raised ≡ 15 }
+ {
+     let a_nan = f32_is_nan(a);
+     let b_nan = is_bin && f32_is_nan(b);
+@@ -516,6 +519,7 @@ fn exec_fmt_s_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, b: u32, cur_pc:
+ /// Execute single-precision (`FMT_S = 0x10`) conversion ops (`funct 0x08..0x0F, 0x21, 0x24, 0x25`).
+ fn exec_fmt_s_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, cur_pc: u64, was_ds: bool)
+     ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
++    ensures { funct ≡ 33 → a ≡ 0 → get_elem? cpu.new.fpr (bit_and fd 31) ≡ Some 0 }
+ {
+     let rm = cpu.fcsr & 3;
+     match funct {

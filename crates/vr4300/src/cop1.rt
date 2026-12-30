@@ -210,6 +210,7 @@ fn write_fd_u64(cpu: &mut Cpu, fd: u32, val: u64)
             × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
             × cpu.new.exc_raised ≡ cpu.old.exc_raised
     }
+    ensures { get_elem? cpu.new.fpr (bit_and fd 31) ≡ Some val }
 {
     let idx = (fd & 0x1F) as usize;
     if idx < 32 {
@@ -272,6 +273,8 @@ fn commit_fpu_exc(cpu: &mut Cpu, exc: u32, cur_pc: u64, was_ds: bool) -> bool
 /// Returns `0` = normal, `1` = trapped (already raised FPE), `2` = quiet-handled SNaN (write QNAN).
 fn check_inputs_s(cpu: &mut Cpu, a: u32, b: u32, is_bin: bool, cur_pc: u64, was_ds: bool) -> u32
     ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+    ensures { a ≡ 0 → b ≡ 0 → result ≡ 0 × cpu.new.exc_raised ≡ cpu.old.exc_raised × cpu.new.fcsr ≡ cpu.old.fcsr }
+    ensures { a ≡ 0x7F80_0001 → b ≡ 0 → is_bin ≡ true → result ≡ 1 × cpu.new.exc_raised ≡ 15 }
 {
     let a_nan = f32_is_nan(a);
     let b_nan = is_bin && f32_is_nan(b);
@@ -516,6 +519,7 @@ fn exec_fmt_s_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, b: u32, cur_pc: 
 /// Execute single-precision (`FMT_S = 0x10`) conversion ops (`funct 0x08..0x0F, 0x21, 0x24, 0x25`).
 fn exec_fmt_s_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, cur_pc: u64, was_ds: bool)
     ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+    ensures { funct ≡ 33 → a ≡ 0 → get_elem? cpu.new.fpr (bit_and fd 31) ≡ Some 0 }
 {
     let rm = cpu.fcsr & 3;
     match funct {

@@ -84,6 +84,8 @@ pub fn exec_primary_branch_jump(cpu: &mut Cpu, word: u32, cur_pc: u64)
         get_elem? cpu.new.gpr 31 ≡ Some ((cpu.old.pc + 4) % 0x1_0000_0000_0000_0000)
         × ((i : ℕ) → i ≢ 31 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
     }
+    ensures { 4 ≤ word / 67108864 → word / 67108864 ≤ 7 → cpu.new.pc ≡ cpu.old.pc × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc × cpu.new.gpr ≡ cpu.old.gpr }
+    ensures { word / 67108864 ≡ 22 → (a : ℕ) → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) → 0 < a → a < 9223372036854775808 → cpu.new.pc ≡ (cpu.old.pc + 4) % 0x1_0000_0000_0000_0000 × cpu.new.in_delay_slot ≡ false }
 {
     let op = mips_opcode(word);
     let rs = cpu.read_gpr(mips_rs(word));

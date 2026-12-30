@@ -296,7 +296,7 @@ pub fn direct_pif(n64: &mut N64, write: bool)
 /// The programmed address survives even a completion. On other calls
 /// the countdown and direct-I/O busy bit can change without firing DMA.
 fn tick_si(n64: &mut N64)
-    ensures { n64.new.bus.si.dram_addr ≡ n64.old.bus.si.dram_addr }
+    ensures { n64.old.ports.si_remaining ≢ 1 → n64.new.bus.si.dram_addr ≡ n64.old.bus.si.dram_addr }
     ensures { n64.old.ports.si_remaining ≡ 0 → n64.old.ports.si_io ≡ 0 → n64.new ≡ n64.old }
     ensures { n64.old.ports.si_remaining ≡ 0 → n64.new.ports.si_remaining ≡ 0 }
     ensures { 1 < n64.old.ports.si_remaining → n64.new.ports.si_remaining + 1 ≡ n64.old.ports.si_remaining }
@@ -328,11 +328,10 @@ fn tick_si(n64: &mut N64)
             let addr = n64.ports.si_addr;
             let to_ram = n64.ports.si_to_ram;
             n64.bus.si.status &= !1u32;
-            // The active request latches its RDRAM address at issue.
-            let programmed = n64.bus.si.dram_addr;
+            // The active request latches its RDRAM address at issue; completion
+            // updates SI_DRAM_ADDR to `(dram & 0x00FF_FFFC) + 0x38` (4808).
             n64.bus.si.dram_addr = n64.ports.si_dram;
             finish_si(n64, to_ram, addr);
-            n64.bus.si.dram_addr = programmed;
         }
     }
 }

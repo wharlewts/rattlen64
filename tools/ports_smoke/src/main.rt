@@ -81,13 +81,13 @@ fn si_transfer() -> bool {
     let mut n = setup(true);
     n.bus.write_u32(RAM, 0x1234_ABCD);
     store(&mut n, SI, 16, PIF);
-    store(&mut n, SI, 0, RAM.wrapping_add(64));
     run(&mut n, 5000);
     let busy = n.bus.si.status & 1 != 0 && n.si_dma_count == 0 && n.bus.pif_ram[0] == 0;
     run(&mut n, 1500);
     let written = n.bus.si.status & 0x1001 == 0x1000 && n.bus.mi.intr & 2 != 0
         && n.bus.pif_ram[0] == 0x12 && n.si_dma_count == 1;
     store(&mut n, SI, 24, 0);
+    store(&mut n, SI, 0, RAM.wrapping_add(64));
     store(&mut n, SI, 4, PIF);
     let ack = n.bus.mi.intr & 2 == 0 && n.bus.si.status & 0x1001 == 1;
     run(&mut n, 6500);

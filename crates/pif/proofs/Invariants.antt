@@ -12,7 +12,8 @@ from Rattle.rattlen64_pif.crate.given use
     crc-joybus_crc8_slice-given,
     eeprom-eeprom_read_block-given,
     eeprom-eeprom_write_block-given,
-    eeprom-write_rx_slice-given
+    eeprom-write_rx_slice-given,
+    joybus-process_joybus-given
 from Rattle.rattlen64_pif.specs use
     cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
     crc8_array_n, crc8_byte_n, crc8_slice_n
@@ -21,6 +22,12 @@ from native.List use get_elem?
 from std.Option use some
 from std.Bool use false
 from std.Path use ◌≡◌
+
+abbrev pub joybus-process_joybus {𝓁} : joybus-process_joybus-given {𝓁, _}
+joybus-process_joybus = record {
+  loop-iter = λ now.
+      (get_elem? now.args.pif.old.ram 0 ≡ some 254 → now.iter ≡ 0 × now.i ≡ 0 × now.ch ≡ 0 × now.pif.old ≡ now.args.pif.old);
+}
 
 abbrev pub eeprom-eeprom_read_block {𝓁} : eeprom-eeprom_read_block-given {𝓁, _}
 eeprom-eeprom_read_block = record {

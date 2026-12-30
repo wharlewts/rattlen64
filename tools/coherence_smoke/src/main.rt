@@ -308,6 +308,7 @@ fn litmus_c07() -> bool {
     bus.si.dram_addr = 0x0010_1000;
     let fp_si = si_dma_pif_to_rdram(&mut bus, &mut log, 0x1FC0_07C0);
     bus.pif_ram[0] = 0x00;
+    bus.si.dram_addr = 0x0010_1000;
     si_dma_rdram_to_pif(&mut bus, 0x1FC0_07C0);
     let si_ok = (bus.mi.intr & MI_INTR_SI) != 0
         && bus.read_u8(0x0010_1000) == 0xAB

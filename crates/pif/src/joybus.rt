@@ -10,9 +10,8 @@ use crate::cic::cic_nus_6105_challenge;
 use crate::controller::dispatch_with_storage;
 use crate::eeprom::dispatch_eeprom;
 use crate::{
-    Pif, JOYBUS_END_MARKER, JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_PADDING,
-    JOYBUS_RESET_CH, JOYBUS_SKIP_CH, PIF_CMD_ACK, PIF_CMD_ACQUIRE_CHECKSUM,
-    PIF_CMD_CIC_CHALLENGE, PIF_CMD_CLEAR_RAM, PIF_CMD_IDX, PIF_CMD_JOYBUS,
+    Pif, JOYBUS_END_MARKER, JOYBUS_ERR_NO_DEVICE, JOYBUS_PADDING, JOYBUS_RESET_CH,
+    JOYBUS_SKIP_CH, PIF_CMD_CIC_CHALLENGE, PIF_CMD_IDX, PIF_CMD_JOYBUS,
     PIF_CMD_ROM_LOCKOUT, PIF_CMD_TERMINATE_BOOT,
 };
 
@@ -87,7 +86,6 @@ fn exec_packet(pif: &mut Pif, i: usize, ch: usize, tx_raw: u8) -> usize
     let rx_start = tx_start.wrapping_add(tx_len);
     let end_off = rx_start.wrapping_add(rx_len);
     if end_off > 63 {
-        pif.ram[rx_pos] = (rx_len as u8) | JOYBUS_ERR_BAD_LEN;
         return 64;
     }
     if (tx_raw & 0xC0) != 0 || tx_len == 0 {
@@ -104,6 +102,8 @@ fn exec_packet(pif: &mut Pif, i: usize, ch: usize, tx_raw: u8) -> usize
 /// Clear bit 0 (`PIF_CMD_JOYBUS`) of `pif.ram[63]`.
 fn clear_joybus_bit(pif: &mut Pif)
     ensures { (b : ℕ) → get_elem? pif.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
+    ensures { (b : ℕ) → get_elem? pif.old.ram 63 ≡ Some b → get_elem? pif.new.ram 63 ≡ Some ((b / 2) * 2) }
+    ensures { pif.new.rom_lockout ≡ pif.old.rom_lockout × pif.new.boot_terminated ≡ pif.old.boot_terminated }
 {
     pif.ram[PIF_CMD_IDX] = (pif.ram[PIF_CMD_IDX] / 2) * 2;
 }
@@ -115,6 +115,7 @@ fn clear_joybus_bit(pif: &mut Pif)
 pub fn process_joybus(pif: &mut Pif) -> u8
     ensures { result ≤ 64 }
     ensures { (b : ℕ) → get_elem? pif.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
+    ensures { get_elem? pif.old.ram 0 ≡ Some 254 → result ≡ 1 }
 {
     let mut i: usize = 0;
     let mut ch: usize = 0;
@@ -147,23 +148,19 @@ pub fn process_joybus(pif: &mut Pif) -> u8
 }
 
 /// Process all control flags in `pif.ram[63]`:
-/// - `bit 6` (`0x40`): clear `pif.ram[0..63]` to `0` and clear `0x40`
 /// - `bit 4` (`0x10`): set `rom_lockout = true` and clear `0x10`
 /// - `bit 3` (`0x08`): set `boot_terminated = true` and clear `0x08`
-/// - `bit 5` (`0x20`): acquire checksum ack (clear `0x20`, set `0x80`)
 /// - `bit 1` (`0x02`): CIC-NUS-6105 challenge/response and clear `0x02`
 /// - `bit 0` (`0x01`): execute Joybus command block and clear `0x01`
+/// Silicon-confirmed (`next_tiebreak4` 4705): `0x40` does NOT clear PIF RAM
+/// and `0x20` does NOT write `0x80` ack.
 pub fn process_control_byte(pif: &mut Pif) -> u8
     ensures { result ≤ 64 }
     ensures { (b : ℕ) → get_elem? pif.new.ram 63 ≡ Some b → (b % 2) ≡ 0 }
+    ensures { get_elem? pif.old.ram 63 ≡ Some 16 → pif.new.rom_lockout ≡ true × result ≡ 0 }
+    ensures { get_elem? pif.old.ram 63 ≡ Some 8 → pif.new.boot_terminated ≡ true × result ≡ 0 }
 {
     let cmd = pif.ram[PIF_CMD_IDX];
-    if (cmd & PIF_CMD_CLEAR_RAM) != 0 {
-        for idx in 0usize..63 {
-            pif.ram[idx] = 0;
-        }
-        pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_CLEAR_RAM;
-    }
     if (cmd & PIF_CMD_ROM_LOCKOUT) != 0 {
         pif.rom_lockout = true;
         pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_ROM_LOCKOUT;
@@ -171,9 +168,6 @@ pub fn process_control_byte(pif: &mut Pif) -> u8
     if (cmd & PIF_CMD_TERMINATE_BOOT) != 0 {
         pif.boot_terminated = true;
         pif.ram[PIF_CMD_IDX] = pif.ram[PIF_CMD_IDX] & !PIF_CMD_TERMINATE_BOOT;
-    }
-    if (cmd & PIF_CMD_ACQUIRE_CHECKSUM) != 0 {
-        pif.ram[PIF_CMD_IDX] = (pif.ram[PIF_CMD_IDX] & !PIF_CMD_ACQUIRE_CHECKSUM) | PIF_CMD_ACK;
     }
     if (cmd & PIF_CMD_CIC_CHALLENGE) != 0 {
         cic_nus_6105_challenge(&mut pif.ram);

@@ -8,7 +8,7 @@
 #![dialect(Rust)]
 
 ghost { from Prim.Native.Nat use bit_and, bit_or };
-ghost { from native.List use get_elem?, length };
+ghost { from native.List use get_elem?, length, set };
 ghost { from RattleIntegers.Integer use positive_part, negative_part };
 use crate::N64;
 use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
@@ -84,7 +84,11 @@ fn packed_depth(z: u32, dz: u16) -> u16
     }
     let shift = if exp < 6 { 6u16.wrapping_sub(exp) } else { 0 };
     let mantissa = (z >> shift) as u16 & 0x7FF;
-    let dz_hi = if dz >= 4096 { 3 } else if dz >= 256 { 2 } else if dz >= 16 { 1 } else { 0 };
+    // Physical N64 silicon (next_tiebreak5 4804): RDP dz_compress 4-bit OR-tree high 2 bits.
+    let dz_hi = if dz >= 4096 { 3u16 } else if dz < 16 { 0u16 } else {
+        (if (dz & 0xFF00) != 0 { 2u16 } else { 0u16 })
+            | (if (dz & 0xF0F0) != 0 { 1u16 } else { 0u16 })
+    };
     (exp << 13) | (mantissa << 2) | dz_hi
 }
 
@@ -145,6 +149,12 @@ fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
         × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
         × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
+    ensures {
+        opaque ≡ false → n64.old.rdp.color_image_size ≡ 2 → x ≡ 0 → y ≡ 0 → color ≡ 0x1234_5678 →
+        bit_and n64.old.rdp.color_image_addr 2 ≡ 0 →
+        n64.old.rdp.color_image_addr + 1 < length n64.old.bus.rdram →
+        n64.new.bus.rdram ≡ set (set n64.old.bus.rdram n64.old.rdp.color_image_addr 18) (n64.old.rdp.color_image_addr + 1) 52
+    }
 {
     let fb_addr = n64.rdp.color_image_addr;
     let fb_w = (n64.rdp.color_image_width as u32).wrapping_add(1);
@@ -153,8 +163,9 @@ fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
     let idx = y.wrapping_mul(fb_w).wrapping_add(x);
     if opaque && !primitive_visible(n64, idx) { return; }
     if fb_size == 2 {
-        let px = if (idx & 1) == 0 { (color >> 16) & 0xFFFF } else { color & 0xFFFF };
         let dst = fb_addr.wrapping_add(idx << 1) as usize;
+        // Physical N64 silicon (next_tiebreak5 4805): 16bpp halfword parity uses RDRAM byte addr & 2.
+        let px = if (dst & 2) == 0 { (color >> 16) & 0xFFFF } else { color & 0xFFFF };
         if dst.wrapping_add(1) < n64.bus.rdram.len() {
             n64.bus.rdram[dst] = ((px >> 8) & 0xFF) as u8;
             n64.bus.rdram[dst.wrapping_add(1)] = (px & 0xFF) as u8;
@@ -170,6 +181,59 @@ fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
     }
 }
 
+/// N64 RDP 4x4 RGB dither threshold (`0` = MAGIC_SQ, `1` = BAYER; next_tiebreak5 4806).
+fn dither_matrix_val(sel: u32, x: u32, y: u32) -> u32
+    ensures { result < 8 }
+{
+    let idx = ((y & 3) << 2) | (x & 3);
+    if sel == 0 {
+        match idx {
+            0 | 15 => 0, 2 | 13 => 1, 5 | 10 => 2, 7 | 8 => 3,
+            4 | 11 => 4, 6 | 9 => 5, 1 | 14 => 6, _ => 7,
+        }
+    } else {
+        match idx {
+            0 | 5 => 0, 2 | 7 => 1, 10 | 15 => 2, 8 | 13 => 3,
+            1 | 4 => 4, 3 | 6 => 5, 11 | 14 => 6, _ => 7,
+        }
+    }
+}
+
+fn dither_channel(c: u32, d: u32) -> u32
+    ensures { c < 256 → result < 256 }
+{
+    if (c & 7) > d {
+        if c > 247 { 255 } else { (c & 0xF8).wrapping_add(8) }
+    } else {
+        c
+    }
+}
+
+fn dither_rgb(rgb: u32, modes: u64, x: u32, y: u32) -> u32
+    ensures { bit_and (modes / 274877906944) 3 ≡ 3 → result ≡ rgb }
+{
+    let sel = ((modes >> 38) & 3) as u32;
+    if sel >= 2 { return rgb; }
+    let d = dither_matrix_val(sel, x, y);
+    let r = dither_channel((rgb >> 24) & 0xFF, d);
+    let g = dither_channel((rgb >> 16) & 0xFF, d);
+    let b = dither_channel((rgb >> 8) & 0xFF, d);
+    (r << 24) | (g << 16) | (b << 8) | (rgb & 0xFF)
+}
+
+fn fill_rect_rgb(n64: &N64, cycle_type: u32) -> u32
+    ensures { cycle_type ≡ 0 → bit_and (n64.now.rdp.other_modes / 1073741824) 3 ≡ 2 → result ≡ n64.now.rdp.blend_color }
+{
+    let modes = n64.rdp.other_modes;
+    if cycle_type == 0 {
+        if ((modes >> 30) & 3) == 2 { n64.rdp.blend_color } else { n64.rdp.prim_color }
+    } else if ((modes >> 28) & 3) == 2 || ((modes >> 30) & 3) == 2 {
+        n64.rdp.blend_color
+    } else {
+        n64.rdp.prim_color
+    }
+}
+
 /// Execute RDP `FillRectangle` (`0x36`) pixel fills into `bus.rdram`.
 fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
     ensures {
@@ -178,28 +242,37 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
         × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
 {
-    let xh = (((cmd >> 44) & 0x0FFF) as u32) >> 2;
-    let yh = (((cmd >> 32) & 0x0FFF) as u32) >> 2;
-    let xl = (((cmd >> 12) & 0x0FFF) as u32) >> 2;
-    let yl = ((cmd & 0x0FFF) as u32) >> 2;
-    let opaque = opaque_blend_rect(n64.rdp.other_modes);
-    let color = if opaque { rect_color(n64.rdp.blend_color, n64.rdp.color_image_size) }
-        else { n64.rdp.fill_color };
-    // Fill includes the last column and row. One-cycle rectangles and
-    // scissor bounds are half-open. Preserve the unset-scissor boot path.
-    // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd
-    let extra = if opaque { 0 } else { 1 };
+    let cycle_type = ((n64.rdp.other_modes >> 52) & 3) as u32;
+    let is_12 = cycle_type < 2;
+    let round = if is_12 { 3u32 } else { 0u32 };
+    let xh = (((cmd >> 44) & 0x0FFF) as u32).wrapping_add(round) >> 2;
+    let yh = (((cmd >> 32) & 0x0FFF) as u32).wrapping_add(round) >> 2;
+    let xl = (((cmd >> 12) & 0x0FFF) as u32).wrapping_add(round) >> 2;
+    let yl = ((cmd & 0x0FFF) as u32).wrapping_add(round) >> 2;
+    let extra = if is_12 { 0u32 } else { 1u32 };
     let clip = n64.rdp.scissor_set || n64.rdp.scissor_xl != 0 || n64.rdp.scissor_yl != 0;
+    let base_rgb = if is_12 { fill_rect_rgb(n64, cycle_type) }
+        else if cycle_type == 2 { n64.bus.read_u32(n64.rdp.tex_image_addr) }
+        else { n64.rdp.fill_color };
     for y in yl..yh.wrapping_add(extra) {
-        if clip && ((y << 2) < n64.rdp.scissor_yh as u32 || (y << 2) >= n64.rdp.scissor_yl as u32) {
-            continue;
-        }
+        let y_out = if is_12 {
+            (y << 2) < n64.rdp.scissor_yh as u32 || (y << 2) >= n64.rdp.scissor_yl as u32
+        } else {
+            y < ((n64.rdp.scissor_yh as u32) >> 2) || (y << 2) >= n64.rdp.scissor_yl as u32
+        };
+        if clip && y_out { continue; }
         if n64.rdp.scissor_field && ((y & 1) != 0) != n64.rdp.scissor_odd { continue; }
         for x in xl..xh.wrapping_add(extra) {
-            if clip && ((x << 2) < n64.rdp.scissor_xh as u32 || (x << 2) >= n64.rdp.scissor_xl as u32) {
-                continue;
-            }
-            rdp_write_fill_pixel(n64, x, y, color, opaque);
+            let x_out = if is_12 {
+                (x << 2) < n64.rdp.scissor_xh as u32 || (x << 2) >= n64.rdp.scissor_xl as u32
+            } else {
+                x < ((n64.rdp.scissor_xh as u32) >> 2) || x > ((n64.rdp.scissor_xl as u32) >> 2)
+            };
+            if clip && x_out { continue; }
+            let col = if is_12 {
+                rect_color(dither_rgb(base_rgb, n64.rdp.other_modes, x, y), n64.rdp.color_image_size)
+            } else { base_rgb };
+            rdp_write_fill_pixel(n64, x, y, col, is_12);
         }
     }
 }
@@ -238,7 +311,8 @@ fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32)
 {
     let aa = n64.rdp.other_modes & 8 != 0;
     if !aa && y & 3 != 0 { return; }
-    let clip = (n64.rdp.scissor_xh as i32).wrapping_add(3) & !3;
+    // Physical N64 silicon (next_tiebreak5 4801): AA=1 uses subpixel scissor_xh directly.
+    let clip = if aa { n64.rdp.scissor_xh as i32 } else { (n64.rdp.scissor_xh as i32).wrapping_add(3) & !3 };
     let end = n64.rdp.scissor_xl as i32;
     let mut a = left.wrapping_add(0x3FFF) >> 14;
     let mut b = right.wrapping_add(0x3FFF) >> 14;
@@ -278,7 +352,8 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
     let ym = y_coord(cmd >> 16);
     let yl = y_coord(cmd >> 32);
     let left = (cmd >> 55) & 1 != 0;
-    let clip = (n64.rdp.scissor_yh as i32).wrapping_add(3) & !3;
+    let aa = m & 8 != 0;
+    let clip = if aa { n64.rdp.scissor_yh as i32 } else { (n64.rdp.scissor_yh as i32).wrapping_add(3) & !3 };
     let end = n64.rdp.scissor_yl as i32;
     // Edges start at the integer scanline containing YH. Switching at
     // YM happens even when that subrow lies above the visible scissor.
@@ -313,6 +388,9 @@ pub fn rdp_run_commands(n64: &mut N64)
     if n64.rdp.freeze {
         sync_rdp_mirrors(n64);
         return;
+    }
+    if n64.rdp.xbus_dmem_dma && !n64.rsp.halted {
+        crate::rsp_ops::sync_rsp_dmem_to_bus(n64);
     }
     let cur = align_dp_addr(n64.rdp.current);
     let end = align_dp_addr(n64.rdp.end);

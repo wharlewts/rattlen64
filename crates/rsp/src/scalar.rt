@@ -308,13 +308,18 @@ fn write_sp_status(rsp: &mut Rsp, val: u32)
             × rsp.new.cop0_write_reg ≡ rsp.old.cop0_write_reg
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
+    ensures { bit_and val 1 ≢ 0 → bit_and val 2 ≡ 0 → rsp.new.halted ≡ false × rsp.new.halt_skid ≡ 0 }
+    ensures { bit_and val 2 ≢ 0 → bit_and val 1 ≡ 0 → rsp.new.halt_skid ≡ 2 }
+    ensures { val ≡ 0 → rsp.new.halted ≡ rsp.old.halted × rsp.new.broke ≡ rsp.old.broke × rsp.new.cop0 ≡ rsp.old.cop0 }
 {
     let mut st = rsp.cop0[COP0_SP_STATUS];
-    if (val & 0x0001) != 0 && (val & 0x0002) == 0 { rsp.halted = false; st &= !0x0001; }
-    if (val & 0x0002) != 0 && (val & 0x0001) == 0 { rsp.halted = true; st |= 0x0001; }
+    if (val & 0x0001) != 0 && (val & 0x0002) == 0 { rsp.halted = false; rsp.halt_skid = 0; st &= !0x0001; }
+    // Physical N64 silicon (next_tiebreak3 4600): MTC0 SET_HALT has a 1-insn skid.
+    if (val & 0x0002) != 0 && (val & 0x0001) == 0 { rsp.halt_skid = 2; }
     if (val & 0x0004) != 0 { rsp.broke = false; st &= !0x0002; }
-    if (val & 0x0020) != 0 && (val & 0x0040) == 0 { st &= !0x0020; }
-    if (val & 0x0040) != 0 && (val & 0x0020) == 0 { st |= 0x0020; }
+    // Physical N64 silicon (next_tiebreak3 4600): MTC0 CLEAR_SSTEP while SSTEP=1 leaves SSTEP=1;
+    // MTC0 SET_SSTEP has a 2-insn skid.
+    if (val & 0x0040) != 0 && (val & 0x0020) == 0 { st |= 0x0020; rsp.sstep_skid = 2; }
     if (val & 0x0080) != 0 && (val & 0x0100) == 0 { st &= !0x0040; }
     if (val & 0x0100) != 0 && (val & 0x0080) == 0 { st |= 0x0040; }
     for s in 0u32..8 {

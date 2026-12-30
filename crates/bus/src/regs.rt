@@ -940,6 +940,8 @@ impl DpRegs {
         ensures { bit_and offset 31 ≡ 0 → bit_and self.old.status 1024 ≡ 0 → self.new.start ≡ bit_and val 0x00FF_FFF8 }
         ensures { bit_and offset 31 ≡ 4 → self.new.end ≡ bit_and val 0x00FF_FFF8 }
         ensures { bit_and offset 31 ≡ 4 → ¬(bit_and self.old.status 1024 ≡ 0) → self.new.current ≡ self.old.start }
+        ensures { bit_and offset 31 ≡ 12 → (bit_and val 512 ≢ 0 → self.new.clock ≡ 0) × (bit_and val 512 ≡ 0 → self.new.clock ≡ self.old.clock) }
+        ensures { bit_and offset 31 ≡ 12 → (bit_and val 64 ≢ 0 → self.new.tmem ≡ 0) × (bit_and val 128 ≢ 0 → self.new.pipebusy ≡ 0) × (bit_and val 256 ≢ 0 → self.new.bufbusy ≡ 0) }
     {
         match offset & 0x1F {
             0x00 => {

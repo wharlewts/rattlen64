@@ -158,6 +158,7 @@ fn translate_32bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
         mode ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF → cop0.now.config % 8 ≢ 2 →
         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
     }
+    ensures { mode ≡ 1 → vaddr ≡ 0xFFFF_FFFF_E000_0000 → result ≡ Fault AddressError }
 {
     if (vaddr & 0x8000_0000) == 0 {
         // KUSEG / USEG: unmapped & uncached when Status.ERL == 1, else TLB-mapped.

@@ -68,7 +68,7 @@ ghost { from Rattle.rattlen64_n64.specs use untimed_device_frame, random_wrap, r
 ghost { from native.List use get_elem?, get_or, length, set };
 ghost { from Prim.Native.Nat use bit_and, bit_or };
 ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word, line_index, fetch_index };
-ghost { from Rattle.rattlen64_cop0_tlb.types use Interrupt };
+ghost { from Rattle.rattlen64_cop0_tlb.types use Interrupt, AddressErrorLoad };
 
 /// COP0 `Cause.IP2` bit (bit 10 = `0x0400`) driven by MI `(MI_INTR & MI_INTR_MASK) != 0`.
 pub const CAUSE_IP2: u32 = 0x0000_0400;
@@ -140,6 +140,7 @@ pub fn raise_n64_exc(n64: &mut N64, pc: u64, in_ds: bool, exc: ExcCode, bad_vadd
     ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 2 ≡ 0 → in_ds ≡ false → n64.new.cop0.cause ≡ bit_and (bit_and n64.old.cop0.cause 2147483647) 0xCFFFFF83 }
     ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 4194304 ≡ 0 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_8000_0180 }
     ensures { exc ≡ Interrupt → n64.old.power_on.pipeline_timing ≡ false → 0 < bit_and n64.old.cop0.status 4194304 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_BFC0_0380 }
+    ensures { exc ≡ AddressErrorLoad → n64.old.power_on.pipeline_timing ≡ false → 0 < bit_and n64.old.cop0.status 2 → n64.old.cop0.cause ≡ 0 → n64.new.cop0.cause ≡ 16 }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.power_on ≡ n64.old.power_on }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.cycles ≡ n64.old.cycles }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.pending_load ≡ n64.old.pending_load }
@@ -522,6 +523,9 @@ fn init_bus(rom: Vec<u8>, power_on: PowerOn) -> Bus
     }
 {
     let mut bus = Bus::new(power_on.rdram_size, rom);
+    if bus.rdram.len() >= 0x031C {
+        bus.write_u32(0x0000_0318, power_on.rdram_size as u32);
+    }
     load_ipl3_image(&mut bus, power_on.boot_pc, power_on.ipl3_copy_bytes);
     bus.pi.dram_addr = power_on.pi_dram_init;
     bus.pi.cart_addr = power_on.pi_cart_init;

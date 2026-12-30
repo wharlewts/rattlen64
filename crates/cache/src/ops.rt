@@ -6,7 +6,7 @@
 //! - `ares/ares/n64/cpu/interpreter-ipu.cpp` (`CPU::CACHE`)
 #![dialect(Rust)]
 
-ghost { from native.List use get_elem?, length };
+ghost { from native.List use get_elem?, length, set };
 
 use crate::dcache::{dcache_writeback_index_mi, dcache_writeback_keep_dirty_mi};
 use crate::icache::{icache_fill_line_vi, icache_writeback_index};
@@ -34,19 +34,9 @@ fn cache_op_icache(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, padd
     ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
     ensures { cache.new.dcache ≡ cache.old.dcache }
     ensures { ¬ (op % 32 ≡ 4) → result ≡ tag_lo }
-    ensures {
-        op ≡ 4 → ((vaddr % 4294967296) / 32) % 512 ≥ length cache.old.icache →
-        result ≡ tag_lo × cache.new ≡ cache.old × rdram.new ≡ rdram.old
-    }
-    ensures {
-        op ≡ 4 →
-        let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache →
-        (line : _) → get_elem? cache.old.icache idx ≡ Some line →
-        cache.new ≡ cache.old × rdram.new ≡ rdram.old ×
-        (result / 256 ≡ line.tag % 1048576) × (result % 128 ≡ 0) ×
-        (line.valid ≡ false → (result / 128) % 2 ≡ 0) ×
-        (line.valid ≡ true → (result / 128) % 2 ≡ 1)
-    }
+    ensures { op ≡ 4 → ((vaddr % 4294967296) / 32) % 512 ≥ length cache.old.icache → result ≡ tag_lo × cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+    ensures { op ≡ 4 → let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache → (line : _) → get_elem? cache.old.icache idx ≡ Some line → cache.new ≡ cache.old × rdram.new ≡ rdram.old × (result / 256 ≡ line.tag % 1048576) × (result % 128 ≡ 0) × (line.valid ≡ false → (result / 128) % 2 ≡ 0) × (line.valid ≡ true → (result / 128) % 2 ≡ 1) }
+    ensures { op ≡ 16 → let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache → (line : _) → get_elem? cache.old.icache idx ≡ Some line → line.valid ≡ true → line.tag ≡ paddr / 4096 → cache.new.inval_count ≡ (cache.old.inval_count + 1) % 0x1_0000_0000_0000_0000 }
 {
     let idx = icache_index(vaddr as u32);
     if idx >= cache.icache.len() {
@@ -98,6 +88,7 @@ fn cache_op_dcache_index(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64
     ensures { ¬ (op % 32 ≡ 5) → result ≡ tag_lo }
     ensures { op ≡ 5 → ((vaddr % 4294967296) / 16) % 512 ≥ length cache.old.dcache → result ≡ tag_lo × cache.new ≡ cache.old × rdram.new ≡ rdram.old × mode.new ≡ mode.old }
     ensures { op ≡ 5 → let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache → (line : _) → get_elem? cache.old.dcache idx ≡ Some line → cache.new ≡ cache.old × rdram.new ≡ rdram.old × mode.new ≡ mode.old × (result / 256 ≡ line.tag % 1048576) × (result % 64 ≡ 0) × (line.valid ≡ false → (result / 128) % 2 ≡ 0 × (result / 64) % 2 ≡ 0) × (line.valid ≡ true → (result / 128) % 2 ≡ 1 × (result / 64) % 2 ≡ 1) }
+    ensures { op ≡ 1 → let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache → (cur : _) → get_elem? cache.old.dcache idx ≡ Some cur → cur.valid ≡ false → cache.new.dcache ≡ set cache.old.dcache idx cur }
 {
     let idx = dcache_index(vaddr as u32);
     if idx >= cache.dcache.len() {
@@ -157,6 +148,7 @@ fn cache_op_dcache_hit(
 )
     ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
     ensures { cache.new.icache ≡ cache.old.icache }
+    ensures { op ≡ 25 → let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache → (cur : _) → get_elem? cache.old.dcache idx ≡ Some cur → cur.dirty ≡ false → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
 {
     let idx = dcache_index(vaddr as u32);
     if idx >= cache.dcache.len() {

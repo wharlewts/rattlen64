@@ -481,6 +481,7 @@ impl Cop0 {
         ensures { reg % 32 ≡ 11 → self.new.cause ≡ (self.old.cause / 65536) * 65536 + self.old.cause % 32768 }
         ensures { ¬ (reg % 32 ≡ 11) → ¬ (reg % 32 ≡ 13) → self.new.cause ≡ self.old.cause }
         ensures { reg % 32 ≡ 13 → self.new.cause ≡ bit_or (bit_and self.old.cause 4294966527) (bit_and (val % 4294967296) 768) }
+        ensures { bit_and reg 31 ≡ 4 → self.new.context ≡ bit_or (bit_and self.old.context 0x007F_FFF0) (bit_and val 0xFFFF_FFFF_FF80_0000) }
         ensures { self.new.wired ≤ 31 × self.new.wired ≤ self.new.random × self.new.random ≤ 31 }
     {
         self.latch = val;

@@ -254,13 +254,14 @@ fn test_multi_channel_padding_and_end_marker() -> bool {
     // Byte 20 & 22 must remain untouched because 0xFE halted parsing at byte 18.
     let end_marker_ok = pif.ram[20] == 0x03 && pif.ram[22] == 0xAA;
 
-    // Overflowing packet length near end of PIF RAM must set 0x40 (BAD_LEN) without crashing.
+    // Overflowing packet length near end of PIF RAM stops cleanly without crashing
+    // (physical N64 silicon does not set 0x40 BAD_LEN on rx_pos).
     let mut bad = [0u8; 64];
     bad[0] = 0x20; // tx = 32
     bad[1] = 0x25; // rx = 37 -> 2 + 32 + 37 = 71 > 63
     bad[63] = PIF_CMD_JOYBUS;
     pif.si_dma_write(&bad);
-    let bad_len_ok = pif.ram[1] == (0x25 | JOYBUS_ERR_BAD_LEN)
+    let bad_len_ok = pif.ram[1] == 0x25
         && (pif.ram[63] & PIF_CMD_JOYBUS) == 0;
 
     ch0_ok && ch2_ok && end_marker_ok && bad_len_ok
@@ -289,23 +290,21 @@ fn test_control_byte_clear_and_lockout() -> bool {
     pif.process_control();
     let lock_term_ok = pif.rom_lockout && pif.boot_terminated && pif.ram[63] == 0x00;
 
-    // Bit 5 (acquire checksum -> clears 0x20, sets 0x80 ack)
+    // Physical N64 silicon (next_tiebreak4 4705): bit 5 (0x20) does NOT write 0x80 ack,
+    // and bit 6 (0x40) does NOT clear PIF RAM 0..63.
     pif.write_byte(63, PIF_CMD_ACQUIRE_CHECKSUM);
     pif.process_control();
-    let ack_ok = pif.ram[63] == PIF_CMD_ACK;
+    let ack_ok = pif.ram[63] == PIF_CMD_ACQUIRE_CHECKSUM;
 
-    // Bit 6 (clear PIF RAM 0..63 and clears bit 6)
     pif.write_byte(0x00, 0xAB);
     pif.write_byte(0x27, 0x3F);
     pif.write_byte(62, 0xCD);
     pif.write_byte(63, PIF_CMD_CLEAR_RAM);
     pif.process_control();
-    let mut cleared_ok = pif.ram[63] == 0x00;
-    for i in 0usize..63 {
-        if pif.ram[i] != 0 {
-            cleared_ok = false;
-        }
-    }
+    let cleared_ok = pif.ram[63] == PIF_CMD_CLEAR_RAM
+        && pif.ram[0x00] == 0xAB
+        && pif.ram[0x27] == 0x3F
+        && pif.ram[62] == 0xCD;
 
     cic_ok && word_ok && lock_term_ok && ack_ok && cleared_ok
 }

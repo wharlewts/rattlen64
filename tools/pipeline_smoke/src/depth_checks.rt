@@ -30,7 +30,7 @@ fn pixel(n: &N64, color: u32, packed: u16) -> bool {
 }
 
 fn pair(n: &mut N64, i: usize, j: usize, red_first: bool, tie: bool) -> bool {
-    let levels = [0u16, 15, 16, 255, 256, 4095, 4096, 65535];
+    let levels = [0u16, 15, 16, 255, 256, 0x0F0F, 4096, 65535];
     let red_dz = levels[i];
     let blue_dz = levels[j];
     let blue_z = if tie { 87u16 } else { 88u16 };

@@ -46,15 +46,17 @@ fn point(e: &Edge, rows: i32) -> i32 {
 }
 
 fn covered(n: &N64, t: &Shape, x: i32, y: i32) -> bool {
-    if (x << 2) < n.rdp.scissor_xh as i32 || (y << 2) < n.rdp.scissor_yh as i32 {
+    let aa = n.rdp.other_modes & 8 != 0;
+    if !aa && ((x << 2) < n.rdp.scissor_xh as i32 || (y << 2) < n.rdp.scissor_yh as i32) {
         return false;
     }
-    let samples = if n.rdp.other_modes & 8 != 0 { 8 } else { 1 };
+    let samples = if aa { 8 } else { 1 };
     for k in 0i32..samples {
         let sy = (y << 2).wrapping_add(k >> 1);
         let sx = (x << 2).wrapping_add((k & 1) << 1).wrapping_add(sy & 1);
         if sy < t.top || sy >= t.bottom || sy >= n.rdp.scissor_yl as i32
-            || sx >= n.rdp.scissor_xl as i32 { continue; }
+            || sx >= n.rdp.scissor_xl as i32
+            || (aa && (sy < n.rdp.scissor_yh as i32 || sx < n.rdp.scissor_xh as i32)) { continue; }
         let dy = sy.wrapping_sub(t.top & !3);
         let a = point(&t.major, dy);
         let b = if sy < t.split { point(&t.upper, dy) }
@@ -83,7 +85,7 @@ fn command(n: &mut N64, t: &Shape) {
 }
 
 pub fn check(n: &mut N64) -> bool {
-    check_mode(n, 0x8000_0200) && check_mode(n, 0x8000_0208)
+    check_mode(n, 0x0000_00C0_8000_0200) && check_mode(n, 0x0000_00C0_8000_0208)
 }
 
 fn check_mode(n: &mut N64, modes: u64) -> bool {

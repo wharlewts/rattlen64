@@ -10,7 +10,15 @@ Use fast multi-emulator differential sweeps (`rattlen64`, Ares, Gopher64, CEN64)
 2. **Backtrack through physical N64 silicon (never trust emulators alone):** Pack all candidate bug leads and disputed tie-breakers into hardware-safe paired ROMs (normal + silent, bounded polls, full teardown, pre-run manifest, echoed host nonce, warm/cold separation). Execute `3 normal + 3 silent` captures per pack after passing `self`/`bad`/`self-cp` controls and audit via `tests/hw_probes/audit_pair.py`.
 3. **Fix ONLY hardware-confirmed bugs, prove with dual-kernel `antt-core`, and lock with regression probes:** Apply minimal `#![total]` fixes + explicit contracts in `crates/`, wire a reversible version-chain patch in `tools/lw_sw_witness/prove_repeat_lw.py`, pass the fast functional regression gate (both timing modes + `tools/boundaries/check.py`), promote deterministic silicon-verified checks into `tests/hw_probes/`, and re-certify the live console tree plus all four live timing-candidate trees with fresh clean-room dual-kernel `antt-core` (`new` + `proved`) + `25/25` standard mutations + directed panels.
 
-### Latest cycle results (December 30, 2026 — 100.0% Workspace Contract Coverage Certification)
+### Latest cycle results (December 30, 2026 — Wave 3 Silicon Fixes + Tier-1 Mutation Hardening)
+
+| Stage | Scope & Result | Verdict |
+|---|---|---|
+| Wave 3 physical N64 silicon fixes (`+122` fixes) | Merged PIF/SI/Bus (`+48`: `next_tiebreak4` `98/99`, `4808` `SI_DRAM_ADDR` `16/16`, `IS64` `0x13FF_0000`, `osMemSize` `0x0000_0318`, `next_tiebreak7` `5101` exact 64DD open-bus `0x05080508`) and RSP/RDP/CPU (`+74`: `next_tiebreak3` `24/24`, `next_tiebreak5` `70/76` Angrylion parity, XBUS `sync_rsp_dmem_to_bus`; preserved `next_tiebreak7` `5104` Cart ROM `SB`/`SH` upper-byte bleed) | **`12/12` `nemu64-test`** (100% COP1 stress), **`4,742/4,742` `nemu64-base`**, **`52/52` `dillonb`**, `overlap`+`tandem` silicon timing confirmed; **`55` packs / `5,088` checks** (`100%` default & `--pipeline`), `13/13` smoke, `8,591` boundaries |
+| Tier-1 mutation hardening & 100.0% contract coverage | Added `21/21` Tier-1 zero-exec-change `ensures` across `crates/` | Blinded mutation kill rate **`72.6% → 90.6%`**; **`797 / 797 (100.0%)`** workspace functions (**`2,535`** postconditions, **`46`** preconditions, **`0`** hygiene violations); **`389 / 389 (100.0%)`** strict Maraca `0.1.17` dependency coverage (`0` gaps) |
+| Clean-room 5-tree dual-kernel `antt-core` certification | Fresh `new` + `proved` kernel replay + `25/25` standard mutations + directed timing mutations across `main` and all 4 live timing trees (`overlap`, `overlap-lane`, `wait`, `wait-lane`); reversible version patch `wave3-silicon-tier1-mut.patch` wired into `prove_repeat_lw.py` | **`9,125`** modules/kernel on `main`, **`9,171`** modules/kernel across all 4 live timing builds (`12/12` timing proofs, `24/24` recorded, `33/33` mutation, `84/84` witness, `82/82` timing_candidate, `7/7` slot_trace, `600/600` regression images, `0` source-check rejected) |
+
+### Previous cycle results (December 30, 2026 — 100.0% Workspace Contract Coverage Certification)
 
 | Stage | Scope & Result | Verdict |
 |---|---|---|

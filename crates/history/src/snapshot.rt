@@ -244,6 +244,8 @@ pub fn take_diff(frame: u64, base_rdram: &[u8], now_rdram: &[u8], aux: Vec<u8>) 
     ensures framed { result.header.frame ≡ frame }
     ensures same_len { result.header.rdram_len ≡ length base_rdram.now }
     ensures same_ram { specs.Describes (specs.page_count (length base_rdram.now)) 0 result.dirty_pages base_rdram.now now_rdram.now }
+    ensures { 0x0080_0000 ≤ length base_rdram.now → result.header.flags ≡ 3 }
+    ensures { length base_rdram.now < 0x0080_0000 → result.header.flags ≡ 1 }
 {
     let mut dirty_pages: Vec<DirtyPage> = Vec::new();
     let mut old = base_rdram;

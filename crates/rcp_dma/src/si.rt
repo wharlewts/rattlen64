@@ -39,11 +39,11 @@ pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> Dm
     ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 2) % 64 }
     ensures { bus.new.pif_ram ≡ bus.old.pif_ram × bus.new.rom ≡ bus.old.rom }
     ensures { length bus.new.rdram ≡ length bus.old.rdram }
-    ensures { result.non_empty ≡ true × result.start ≡ bit_and bus.old.si.dram_addr 16777208 }
-    ensures { result.end ≡ (bit_and bus.old.si.dram_addr 16777208 + 64) % 4294967296 }
+    ensures { result.non_empty ≡ true × result.start ≡ bit_and bus.old.si.dram_addr 16777212 }
+    ensures { result.end ≡ (bit_and bus.old.si.dram_addr 16777212 + 64) % 4294967296 }
 {
     bus.si.pif_ad_rd64b = pif_addr;
-    let dram = bus.si.dram_addr & 0x00FF_FFF8;
+    let dram = bus.si.dram_addr & 0x00FF_FFFC;
     // 64-byte SI DMA addresses the 64B-aligned PIF block (`pif_addr & 0x07C0`):
     // PIF RAM (0x07C0..0x07FF) transfers all 64 bytes; locked-out PIF ROM reads 0.
     let is_pif_ram = (pif_addr & 0x07C0) == 0x07C0;
@@ -58,6 +58,7 @@ pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> Dm
             bus.rdram[dst] = b;
         }
     }
+    bus.si.dram_addr = dram.wrapping_add(0x38) & 0x00FF_FFFC;
     bus.si.status = bus.si.status | SI_STATUS_IRQ;
     mi_raise_intr(&mut bus.mi, MI_INTR_SI);
     let fp = DmaFootprint::from_range(DmaSource::SiPifToRdram, dram, dram.wrapping_add(SI_DMA_BYTES));
@@ -89,6 +90,7 @@ pub fn si_dma_rdram_to_pif(bus: &mut Bus, pif_addr: u32)
             bus.pif_ram[i] = b;
         }
     }
+    bus.si.dram_addr = (bus.si.dram_addr & 0x00FF_FFFC).wrapping_add(0x38) & 0x00FF_FFFC;
     bus.si.status = bus.si.status | SI_STATUS_IRQ;
     mi_raise_intr(&mut bus.mi, MI_INTR_SI);
 }
