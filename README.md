@@ -16,9 +16,11 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Current checkpoint
 
-Wave 5 killed 16 additional mutants on the frozen panel. The fresh seed killed 81/107 valid mutants (75.7%). Explicit PAL handoff and EEPROM options recovered five commercial titles. The VI bank-conflict overlay remains experimental. [Mutation panel](docs/validation/wave5-mutation-hardening.md) · [Commercial rerun](docs/validation/wave5-commercial.md) · [VI timing projection](docs/validation/wave5-vi-bank-conflict.md)
+Wave 5 killed **101/106 valid mutants (95.3%)** on the frozen panel and **81/107 (75.7%)** on unseen seed `20261234`. On that seed, RSP killed 3/9 and VR4300 killed 5/9. [Mutation panel](docs/validation/wave5-mutation-hardening.md)
 
-The contract-hardening follow-up raised the targeted mutation score in RSP, N64, and VR4300 from 9/25 to 21/25. The frozen 108-mutant holdout killed 85/106 valid mutants (80.2%). [Mutation hardening results](docs/validation/wave4-mutation-hardening.md)
+Explicit PAL handoff and EEPROM options recovered five commercial titles in Wave 5. **313/317 ROMs (98.7%)** reached active SP and VI, and **286/317 (90.2%)** met the clean-run criteria. The VI bank-conflict overlay remains experimental. [Commercial rerun](docs/validation/wave5-commercial.md) · [VI timing projection](docs/validation/wave5-vi-bank-conflict.md)
+
+Wave 4 raised the targeted mutation score in RSP, N64, and VR4300 from 9/25 to 21/25. It killed 85/106 valid mutants (80.2%) on the frozen holdout. [Mutation hardening results](docs/validation/wave4-mutation-hardening.md)
 
 The pre-Wave 4 commercial sweep covered 317 ROMs. It combined 62 recorded input streams with 255 attract-mode runs, each bounded at one billion emulator cycles. In that sweep, 301 reached active SP and VI and 277 met the clean-run criteria. All eight CIC-6105 titles were among the 40 non-clean cases. Wave 4 replayed those 40 cases and verified every receipt. Five met the clean-run criteria, all CIC-6105. Seven of the eight CIC-6105 titles reached active SP and VI. [Wave 4 commercial rerun](docs/validation/wave4-commercial.md)
 
