@@ -64,9 +64,40 @@ def retired_proof(name, base):
             print('retirement', name + suffix, total, 'modules, source and directed verdicts consistent')
 
 
+def check_wave4_replays():
+    data = ROOT / "docs/validation"
+    baseline = json.loads((data / "console-audit.json").read_bytes())["replay"]
+    reports = json.loads((data / "wave4-timing-replay.json").read_bytes())
+    require(set(reports) == {"overlap", "overlap-lane", "wait", "wait-lane"},
+            "missing Wave 4 timing replay")
+    for variant, report in reports.items():
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / "crates", root / "crates", ignore=shutil.ignore_patterns("target"))
+            patches = ["tandem.patch"]
+            if variant.startswith("wait"):
+                patches.append("drain.patch")
+            if variant.endswith("-lane"):
+                patches.append("lane.patch")
+            for name in patches:
+                subprocess.run(["git", "apply", "--no-index", "--include=crates/*", HERE / name],
+                               cwd=root, check=True)
+            inventory = write_inventory(root / "crates", root)
+        require(inventory == report["inventory"], f"{variant} source inventory differs")
+        replay = report["replay"]
+        require(replay["crates_sha256"] == inventory["tree"], f"{variant} replay source differs")
+        for field in ("crates", "allowed_axioms", "allowed_native", "kernels", "step_limit"):
+            require(replay[field] == baseline[field], f"{variant} replay {field} differs")
+        validate_modules(replay)
+        print(variant, replay["checked"], "Wave 4 modules per kernel")
+
+
+ARCHIVED_TIMING_BASE = "b4d6bb1"
+
+
 def main():
     sys.path.insert(0, str(ROOT / 'tools/lw_sw_witness'))
-    from prove_repeat_lw import sources
+    from prove_repeat_lw import WAVE3_SILICON_TIER1_MUT, materialize, sources
     with tempfile.TemporaryDirectory() as tmp:
         base, _ = sources(Path(tmp))
         for name in ('overlap', 'wait'):
@@ -75,10 +106,14 @@ def main():
     for name in ("overlap", "wait"):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            shutil.copytree(ROOT / "crates", root / "crates", ignore=shutil.ignore_patterns("target"))
+            materialize(root, WAVE3_SILICON_TIER1_MUT)
             def apply(file):
-                subprocess.run(["git", "apply", "--include=crates/*", HERE / file],
-                               cwd=root, check=True)
+                overlay = subprocess.check_output(
+                    ["git", "show", f"{ARCHIVED_TIMING_BASE}:tools/timing_candidate/{file}"],
+                    cwd=ROOT,
+                )
+                subprocess.run(["git", "apply", "--include=crates/*"],
+                               cwd=root, input=overlay, check=True)
             apply("tandem.patch")
             apply("repeat-format.patch")
             if name == "wait":
@@ -94,3 +129,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    check_wave4_replays()

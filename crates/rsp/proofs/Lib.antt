@@ -1,11 +1,11 @@
 -- Default proof tactic for rattlen64_rsp.
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
-from native.List use elements, get_elem?, lengths, get_elem?-eq-get_or, get_or-eq_default
+from native.List use elements, get_elem?, lengths, get_elem?-eq-get_or, get_or-eq_default, get_or-replicate, length-replicate, get_or, replicate
 
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌
 from Prim.Native.Nat use ℕ, ◌^◌, ◌/◌, ◌+◌, ◌%◌, ◌*◌, ◌<◌, bit_or, bit_and
-from native.Bits use digit_laws, two-pow-lt-two-pow, test_bit-bit_and, test_bit-bit_or, test_bit-bit_not, test_bit-two-pow, bit_not, bit_and-two-pow-sub-one, bit_and-bit_not-add, bit_or-eq-add, bit_and-eq-zero, bit_or_comm
+from native.Bits use digit_laws, two-pow-lt-two-pow, test_bit-bit_and, test_bit-bit_or, test_bit-bit_not, test_bit-two-pow, bit_not, bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero, bit_and-bit_not-add, bit_or-eq-add, bit_and-eq-zero, bit_or_comm
 use Rattle.rattlen64_rsp.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -253,3 +253,79 @@ vls-sign_ext7_i32-returns-clause-unnamed-2 known =
     let disj = bit_and-eq-zero 7 4294967168 known.raw.result (omega) (omega) in
     let hor = bit_or-eq-add 4294967168 known.raw.result disj in
     grind (default_tactic, m7, m6, mhi, bit_or_comm known.raw.result 4294967168, hor)
+
+pub valu-exec_vrnd-loop-i-init {𝓁} : needs.valu-exec_vrnd-loop-i-init-goal {𝓁}
+unfolding replicate RattleSpecs.ThisTarget.usize_bits
+valu-exec_vrnd-loop-i-init known =
+    grind (default_tactic)
+
+pub valu-exec_vrnd-loop-i-preserved {𝓁} : needs.valu-exec_vrnd-loop-i-preserved-goal {𝓁}
+valu-exec_vrnd-loop-i-preserved known =
+    grind (default_tactic, get_elem?-eq-get_or, get_or-replicate, length-replicate)
+
+pub vls-load_lqv_lrv-loop-k-preserved {𝓁} : needs.vls-load_lqv_lrv-loop-k-preserved-goal {𝓁}
+vls-load_lqv_lrv-loop-k-preserved known =
+    let r = known.args.vt % 32 in
+    let drow = replicate 8 0 in
+    let row_eq = get_elem?-eq-get_or known.loop-k.rsp.vpr drow {n = r} (omega) in
+    let row = get_or known.loop-k.rsp.vpr r drow in
+    let hw_eq = get_elem?-eq-get_or row 0 {n = ((known.args.elem + known.loop-k.k) / 2) % 8} (grind (default_tactic, row_eq)) in
+    grind (default_tactic, elements, lengths, bit_and-two-pow-sub-one 4 known.args.addr, row_eq, hw_eq)
+
+pub vls-load_lqv_lrv-loop-k-then-rem-elem-preserved {𝓁} : needs.vls-load_lqv_lrv-loop-k-then-rem-elem-preserved-goal {𝓁}
+vls-load_lqv_lrv-loop-k-then-rem-elem-preserved known =
+    let r = known.args.vt % 32 in
+    let drow = replicate 8 0 in
+    let row_eq = get_elem?-eq-get_or known.loop-k-then-rem-elem.rsp.vpr drow {n = r} (omega) in
+    let row = get_or known.loop-k-then-rem-elem.rsp.vpr r drow in
+    let hw_eq = get_elem?-eq-get_or row 0 {n = 7} (grind (default_tactic, row_eq)) in
+    grind (default_tactic, elements, lengths,
+           bit_and-two-pow-sub-one 4 known.args.addr,
+           bit_and-div-two-pow 4 known.args.addr 4080,
+           bit_and-mod-two-pow 4 known.args.addr 4080,
+           bit_and-zero (known.args.addr % 16),
+           bit_and-two-pow-sub-one 8 (known.args.addr / 16),
+           row_eq, hw_eq)
+
+pub vls-load_lqv_lrv-returns {𝓁} : needs.vls-load_lqv_lrv-returns-goal {𝓁}
+vls-load_lqv_lrv-returns known =
+    grind (default_tactic, elements, lengths, bit_and-two-pow-sub-one 4 known.args.addr)
+
+pub vls-store_packed-loop-k-preserved {𝓁} : needs.vls-store_packed-loop-k-preserved-goal {𝓁}
+vls-store_packed-loop-k-preserved known =
+    let drow = replicate 8 0 in
+    let r = known.args.vt % 32 in
+    let v_eq = get_elem?-eq-get_or known.args.rsp.old.vpr drow {n = r} (omega) in
+    let row = get_or known.args.rsp.old.vpr r drow in
+    let hw_eq = get_elem?-eq-get_or row 0 {n = 1} (grind (default_tactic, v_eq)) in
+    let hw1 = get_or row 1 0 in
+    grind (default_tactic, elements, lengths,
+           bit_and-two-pow-sub-one 5 known.args.vt,
+           bit_and-two-pow-sub-one 4 known.wrapping_add-2.result,
+           bit_and-two-pow-sub-one 3 known.ei.result,
+           bit_and-two-pow-sub-one 4 known.if-is_suv.sh,
+           bit_and-two-pow-sub-one 8 (hw1 / 256),
+           v_eq, hw_eq)
+
+pub vls-load_lfv-loop-i-preserved {𝓁} : needs.vls-load_lfv-loop-i-preserved-goal {𝓁}
+vls-load_lfv-loop-i-preserved known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths,
+           bit_and-two-pow-sub-one 3 known.args.addr,
+           bit_and-div-two-pow 3 known.args.addr 4088,
+           bit_and-mod-two-pow 3 known.args.addr 4088,
+           bit_and-zero (known.args.addr % 8),
+           bit_and-two-pow-sub-one 9 (known.args.addr / 8))
+
+pub vls-load_lfv-loop-k-preserved {𝓁} : needs.vls-load_lfv-loop-k-preserved-goal {𝓁}
+vls-load_lfv-loop-k-preserved known =
+    let r = known.args.vt % 32 in
+    let drow = replicate 8 0 in
+    let row_eq = get_elem?-eq-get_or known.loop-k.rsp.vpr drow {n = r} (omega) in
+    let row = get_or known.loop-k.rsp.vpr r drow in
+    let hw_eq = get_elem?-eq-get_or row 0 {n = (known.wrapping_add-b.result / 2) % 8} (grind (default_tactic, row_eq)) in
+    let hw0_eq = get_elem?-eq-get_or row 0 {n = 0} (grind (default_tactic, row_eq)) in
+    let tmp0_eq = get_elem?-eq-get_or known.loop-i.tmp 0 {n = 0} (omega) in
+    grind (default_tactic, elements, lengths,
+           bit_and-two-pow-sub-one 1 known.wrapping_add-b.result,
+           bit_and-two-pow-sub-one 8 (get_or known.loop-i.tmp 0 0),
+           row_eq, hw_eq, hw0_eq, tmp0_eq)

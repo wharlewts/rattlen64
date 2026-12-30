@@ -13,7 +13,8 @@ ghost { from RattleIntegers.Integer use positive_part, negative_part };
 use crate::N64;
 use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
 use rattlen64_rdp::{
-    align_dp_addr, fetch_cmd_word, DPC_CLR_FREEZE, OP_FILL_RECT, OP_TRI_UNSHADED, STEP_EXECUTED,
+    align_dp_addr, fetch_cmd_word, RdramBounds, DPC_CLR_FREEZE, OP_FILL_RECT, OP_TRI_UNSHADED,
+    STEP_EXECUTED,
 };
 
 /// Mirror `n64.rdp` DP MMIO state into `n64.bus.dp` and `n64.rsp.cop0[8..16]`.
@@ -446,4 +447,25 @@ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
     } else {
         sync_rdp_mirrors(n64);
     }
+}
+
+/// Return the exact half-open RDRAM write-bounds `[min_addr, max_addr)` for the active RDP color image.
+pub fn rdp_color_write_bounds(n64: &N64) -> RdramBounds
+    ensures { result.min_addr ≤ result.max_addr }
+{
+    n64.rdp.color_write_bounds()
+}
+
+/// Return the exact half-open RDRAM write-bounds `[min_addr, max_addr)` for the active RDP depth image.
+pub fn rdp_depth_write_bounds(n64: &N64) -> RdramBounds
+    ensures { result.min_addr ≤ result.max_addr }
+{
+    n64.rdp.depth_write_bounds()
+}
+
+/// Returns `true` iff both active RDP color and depth RDRAM write-bounds are disjoint from `[target_start, target_end)`.
+pub fn rdp_write_bounds_disjoint(n64: &N64, target_start: u32, target_end: u32) -> bool
+    ensures { target_start ≡ 0 → target_end ≡ 0 → result ≡ true }
+{
+    n64.rdp.write_bounds_disjoint(target_start, target_end)
 }

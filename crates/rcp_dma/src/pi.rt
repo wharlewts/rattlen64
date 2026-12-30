@@ -10,7 +10,7 @@
 
 use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_PI};
 use crate::{DmaFootprint, DmaLog, DmaSource};
-use rattlen64_bus::{Bus, CART_ROM_END, CART_ROM_START};
+use rattlen64_bus::{Bus, CART_ROM_END, CART_ROM_START, CART_SRAM_END, CART_SRAM_START};
 
 ghost { from native.List use length, get_elem? };
 ghost { from Prim.Native.Nat use bit_and, bit_or };
@@ -22,9 +22,9 @@ pub const PI_STATUS_IRQ: u32 = 0x08;
 /// RDRAM row size (2 KiB = 0x800 bytes; `PI.vhd:264`).
 pub const PI_ROW_SIZE: u32 = 0x0800;
 
-/// Read one byte from Cartridge ROM at physical `cart_addr` (0 if out of range).
+/// Read one byte from Cartridge ROM or Domain 2 SRAM at physical `cart_addr`.
 fn read_cart_byte(bus: &Bus, cart_addr: u32) -> u8
-    ensures { cart_addr < 0x1000_0000 → result ≡ 0 }
+    ensures { cart_addr < 0x0800_0000 → result ≡ 0 }
     ensures { 0x1FBF_FFFF < cart_addr → result ≡ 0 }
     ensures { 0x1000_0000 ≤ cart_addr → cart_addr ≤ 0x1FBF_FFFF → cart_addr - 0x1000_0000 < length bus.now.rom → get_elem? bus.now.rom (cart_addr - 0x1000_0000) ≡ Some result }
     ensures { 0x1000_0000 ≤ cart_addr → cart_addr ≤ 0x1FBF_FFFF → length bus.now.rom ≤ cart_addr - 0x1000_0000 → result ≡ 0 }
@@ -33,6 +33,11 @@ fn read_cart_byte(bus: &Bus, cart_addr: u32) -> u8
         let off = cart_addr.wrapping_sub(CART_ROM_START) as usize;
         if off < bus.rom.len() {
             return bus.rom[off];
+        }
+    } else if cart_addr >= CART_SRAM_START && cart_addr <= CART_SRAM_END {
+        let off = cart_addr.wrapping_sub(CART_SRAM_START) as usize;
+        if off < bus.sram.len() {
+            return bus.sram[off];
         }
     }
     0
@@ -77,6 +82,7 @@ fn pi_next_block_len(rem: u32, dram: u32, max_block: u32) -> u32
     ensures { 0 < rem → result ≤ rem }
     ensures { rem ≡ 0 → result ≡ 1 }
     ensures { bit_and dram 7 < max_block → result ≤ max_block - bit_and dram 7 }
+    ensures { rem ≡ 2 → bit_and dram 7 ≡ 0 → max_block ≡ 128 → result ≡ 2 }
 {
     let misalign = dram & 7;
     let dist_row = PI_ROW_SIZE.wrapping_sub(dram & 0x7FF);
@@ -104,6 +110,8 @@ fn pi_copy_cart_block(
 ) -> u32
     ensures { bus.new.pi ≡ bus.old.pi × bus.new.mi ≡ bus.old.mi }
     ensures { bus.new.rom ≡ bus.old.rom × length bus.new.rdram ≡ length bus.old.rdram }
+    ensures { let m = dram % 8 in first_block ≡ true → m < block_len → block_len < 127 - m → result ≡ block_len - m }
+    ensures { dram % 8 ≡ 0 → block_len ≤ 128 → first_block ≡ true → block_len < 127 → result ≡ block_len }
 {
     let misalign = dram & 7;
     let raw_write = if block_len > misalign {
@@ -135,6 +143,7 @@ pub fn pi_dma_cart_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) ->
     ensures { bus.new.pi.rd_len ≡ bus.old.pi.rd_len × bus.new.mi.mask ≡ bus.old.mi.mask }
     ensures { bus.new.pi.status ≡ bit_or (bit_and bus.old.pi.status 4294967294) 8 }
     ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 16) % 64 }
+    ensures { bit_and wr_len_val 0x00FF_FFFF ≡ 1 → bit_and bus.old.pi.dram_addr 7 ≡ 0 → result.non_empty ≡ true × result.start ≡ bit_and bus.old.pi.dram_addr 0x00FF_FFFE × result.end ≡ (bit_and bus.old.pi.dram_addr 0x00FF_FFFE + 2) % 4294967296 }
 {
     let total_len = (wr_len_val & 0x00FF_FFFF).wrapping_add(1);
     let mut dram = bus.pi.dram_addr & 0x00FF_FFFE;
@@ -230,6 +239,16 @@ pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32
     let even_len = raw_len.wrapping_add(1) & !1u32;
     let dram = bus.pi.dram_addr & 0x00FF_FFFE;
     let cart = bus.pi.cart_addr & 0xFFFF_FFFE;
+    if cart >= CART_SRAM_START && cart <= CART_SRAM_END {
+        let limit = if even_len > 32768 { 32768 } else { even_len };
+        for i in 0u32..limit {
+            let src = dram.wrapping_add(i) as usize;
+            let dst = cart.wrapping_add(i).wrapping_sub(CART_SRAM_START) as usize;
+            if src < bus.rdram.len() && dst < bus.sram.len() {
+                bus.sram[dst] = bus.rdram[src];
+            }
+        }
+    }
     bus.pi.dram_addr = dram.wrapping_add(even_len).wrapping_add(7) & 0x00FF_FFF8;
     bus.pi.cart_addr = cart.wrapping_add(even_len) & 0xFFFF_FFFE;
     bus.pi.rd_len = 0x7F;

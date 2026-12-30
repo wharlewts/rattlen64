@@ -79,6 +79,44 @@ fn pak_transfer(
     JOYBUS_ERR_OK
 }
 
+/// Rumble Pak transfer (`0x8000..=0x9FFF` returns `0x80` probe bytes; `0xC000..=0xFFFF`
+/// controls the motor bit in `rumble_active`). Uses exact Joybus data CRC-8 (`0x85`).
+fn rumble_transfer(
+    rumble_active: &mut u8, ch: usize, write: bool, ram: &mut [u8; 64],
+    tx: usize, tx_len: usize, rx: usize, rx_len: usize,
+) -> u8
+    requires { ch < 4 }
+    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 }
+    ensures { result ≢ 0 → result ≡ 64 × ram.new ≡ ram.old × rumble_active.new ≡ rumble_active.old }
+{
+    let request = if write { 35usize } else { 3usize };
+    let reply = if write { 1usize } else { 33usize };
+    if tx_len != request || rx_len != reply || tx > 63 - request || rx > 63 - reply {
+        return JOYBUS_ERR_BAD_LEN;
+    }
+    let addr = ((ram[tx + 1] as usize) << 8) | ((ram[tx + 2] & 0xE0) as usize);
+    let mut block = [0u8; 32];
+    let ch_bit = 1u8 << (ch as u8);
+    if write {
+        for i in 0usize..32 {
+            block[i] = ram[tx + 3 + i];
+        }
+        if addr >= 0xC000 {
+            if block[0] != 0 {
+                *rumble_active = *rumble_active | ch_bit;
+            } else {
+                *rumble_active = *rumble_active & !ch_bit;
+            }
+        }
+    } else {
+        let fill: u8 = if addr >= 0x8000 && addr < 0xA000 { 0x80 } else { 0x00 };
+        block = [fill; 32];
+        write_rx_bytes(ram, rx, 32, &block);
+    }
+    ram[rx + reply - 1] = joybus_crc8(&block);
+    JOYBUS_ERR_OK
+}
+
 /// Dispatch a Joybus command targeting controller channel `ch` (`0..=3`).
 /// Stateless compatibility API. Use Pif::process_joybus for persistent Pak storage.
 pub fn dispatch_controller(
@@ -163,4 +201,47 @@ pub fn dispatch_with_storage(
         }
         _ => JOYBUS_ERR_BAD_LEN,
     }
+}
+
+/// Dispatch a Joybus command targeting controller channel `ch` (`0..=3`) with
+/// both Controller Pak (32 KiB SRAM) and Rumble Pak (`0x8000`/`0xC000`) support.
+pub fn dispatch_with_paks(
+    storage: &mut [u8],
+    controller_mask: u8,
+    pak_mask: u8,
+    rumble_mask: u8,
+    rumble_active: &mut u8,
+    pads: &[u32; 4],
+    ch: usize,
+    ram: &mut [u8; 64],
+    tx_start: usize,
+    tx_len: usize,
+    rx_start: usize,
+    rx_len: usize,
+) -> u8
+    requires { tx_start < 63 }
+    requires { tx_len ≥ 1 }
+    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 × length storage.new ≡ length storage.old }
+    ensures { (result ≢ 0 → result ≢ 64 → result ≡ 128) × (4 ≤ ch → result ≡ 128 × ram.new ≡ ram.old × storage.new ≡ storage.old) }
+{
+    if ch >= 4 {
+        return JOYBUS_ERR_NO_DEVICE;
+    }
+    let ch_bit = 1u8 << (ch as u8);
+    if (controller_mask & ch_bit) == 0 {
+        return JOYBUS_ERR_NO_DEVICE;
+    }
+    let has_rumble = (rumble_mask & ch_bit) != 0;
+    let cmd = ram[tx_start];
+    if has_rumble && (cmd == JCMD_PAK_READ || cmd == JCMD_PAK_WRITE) {
+        return rumble_transfer(
+            rumble_active, ch, cmd == JCMD_PAK_WRITE, ram,
+            tx_start, tx_len, rx_start, rx_len,
+        );
+    }
+    let effective_pak = pak_mask | rumble_mask;
+    dispatch_with_storage(
+        storage, controller_mask, effective_pak, pads, ch,
+        ram, tx_start, tx_len, rx_start, rx_len,
+    )
 }

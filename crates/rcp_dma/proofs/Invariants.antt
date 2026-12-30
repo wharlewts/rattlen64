@@ -9,10 +9,11 @@ from Rattle.rattlen64_rcp_dma.crate.given use
     sp-sp_dma_rdram_to_sp-given,
     sp-sp_dma_sp_to_rdram-given
 from native.List use length, get_elem?
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌≤◌, ◌<◌, bit_and
 from std.Bool use true, false
 from std.Option use some
 from std.Path use ◌≡◌
+from RattleGenerated.Prelude use ◌≢◌
 
 abbrev pub impl-DmaLog-any_overlaps {𝓁} : impl-DmaLog-any_overlaps-given {𝓁, _}
 impl-DmaLog-any_overlaps = record {
@@ -28,7 +29,10 @@ impl-DmaLog-any_overlaps = record {
 abbrev pub sp-sp_dma_rdram_to_sp {𝓁} : sp-sp_dma_rdram_to_sp-given {𝓁, _}
 sp-sp_dma_rdram_to_sp = record {
   loop-r = λ now. now.bus.old.rdram ≡ now.args.bus.old.rdram
-      × now.bus.old.mi ≡ now.args.bus.old.mi;
+      × now.bus.old.mi ≡ now.args.bus.old.mi
+      × (now.count ≡ 1 →
+          (now.r ≡ 0 → now.copied ≡ 0 × now.dram ≡ bit_and now.args.bus.old.sp.dram_addr 16777208)
+          × (now.r ≡ 1 → now.copied ≡ now.row_len × now.dram ≡ bit_and (bit_and now.args.bus.old.sp.dram_addr 16777208 + now.row_len) 16777208));
   loop-i = λ now. now.bus.old.rdram ≡ now.args.bus.old.rdram
       × now.bus.old.mi ≡ now.args.bus.old.mi;
 }
@@ -40,7 +44,11 @@ sp-sp_dma_sp_to_rdram = record {
       × (0 < now.r → now.fp_start < now.fp_end)
       × now.dram < 16777216
       × ((j : ℕ) → j < now.fp_start → get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j)
-      × ((j : ℕ) → now.fp_end ≤ j → get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j);
+      × ((j : ℕ) → now.fp_end ≤ j → get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j)
+      × (now.count ≡ 2 → now.row_len ≡ 8 → now.skip ≡ 8 → bit_and now.args.bus.old.sp.dram_addr 16777208 ≡ 0 →
+          (now.r ≡ 0 → now.dram ≡ 0 × now.fp_start ≡ 0 × now.fp_end ≡ 0)
+          × (now.r ≡ 1 → now.dram ≡ 16 × now.fp_start ≡ 0 × now.fp_end ≡ 8)
+          × (now.r ≡ 2 → now.fp_start ≡ 0 × now.fp_end ≡ 24));
   loop-i = λ now. length now.bus.old.rdram ≡ length now.args.bus.old.rdram
       × ((j : ℕ) → j < now.fp_start → j < now.dram →
           get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j)
@@ -61,7 +69,10 @@ pi-pi_dma_cart_to_rdram = record {
   loop-_step = λ now. now.bus.old.pi ≡ now.args.bus.old.pi
       × now.bus.old.mi ≡ now.args.bus.old.mi
       × now.bus.old.rom ≡ now.args.bus.old.rom
-      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
+      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram
+      × (bit_and now.args.wr_len_val 16777215 ≡ 1 → bit_and now.args.bus.old.pi.dram_addr 7 ≡ 0 →
+          (now._step ≡ 0 → now.rem ≡ 2 × now.dram ≡ bit_and now.args.bus.old.pi.dram_addr 16777214 × now.max_block ≡ 128 × now.first_block ≡ true × now.has_write ≡ false)
+          × (0 < now._step → now.rem ≡ 0 × now.has_write ≡ true × now.fp_start ≡ bit_and now.args.bus.old.pi.dram_addr 16777214 × now.fp_end ≡ (bit_and now.args.bus.old.pi.dram_addr 16777214 + 2) % 4294967296));
 }
 
 abbrev pub si-si_dma_pif_to_rdram {𝓁} : si-si_dma_pif_to_rdram-given {𝓁, _}
@@ -71,7 +82,12 @@ si-si_dma_pif_to_rdram = record {
       × now.bus.old.mi ≡ now.args.bus.old.mi
       × now.bus.old.pif_ram ≡ now.args.bus.old.pif_ram
       × now.bus.old.rom ≡ now.args.bus.old.rom
-      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
+      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram
+      × (let d = bit_and now.args.bus.old.si.dram_addr 16777212 in
+          d + 64 ≤ length now.args.bus.old.rdram →
+          (k : ℕ) → k < now.i →
+          (bit_and now.args.pif_addr 1984 ≡ 1984 → get_elem? now.bus.old.rdram (d + k) ≡ get_elem? now.args.bus.old.pif_ram k)
+          × (bit_and now.args.pif_addr 1984 ≢ 1984 → get_elem? now.bus.old.rdram (d + k) ≡ some 0));
 }
 
 abbrev pub si-si_dma_rdram_to_pif {𝓁} : si-si_dma_rdram_to_pif-given {𝓁, _}

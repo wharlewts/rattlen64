@@ -90,6 +90,7 @@ pub fn sp_dma_rdram_to_sp(bus: &mut Bus, rd_len_val: u32) -> u32
     ensures { bus.new.rdram ≡ bus.old.rdram }
     ensures { bus.new.sp.dma_busy ≡ 0 × bus.new.sp.dma_full ≡ 0 }
     ensures { bus.new.sp.rd_len ≡ bus.new.sp.wr_len }
+    ensures { (rd_len_val / 4096) % 256 ≡ 0 → let rl = ((rd_len_val / 8) % 512 + 1) * 8 in result ≡ rl × bus.new.sp.current_dram ≡ (((bit_and bus.old.sp.dram_addr 0x00FF_FFF8 + rl) / 8) % 2097152) * 8 }
 {
     let row_len = sp_dma_row_len(rd_len_val);
     let count = sp_dma_row_count(rd_len_val);
@@ -148,6 +149,7 @@ pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> D
     ensures { length bus.new.rdram ≡ length bus.old.rdram }
     ensures { bus.new.sp.dma_busy ≡ 0 × bus.new.sp.dma_full ≡ 0 }
     ensures { bus.new.sp.rd_len ≡ bus.new.sp.wr_len }
+    ensures { (wr_len_val / 4096) % 256 ≡ 1 → (wr_len_val / 8) % 512 ≡ 0 → ((wr_len_val / 8388608) % 512) * 8 ≡ 8 → bit_and bus.old.sp.dram_addr 0x00FF_FFF8 ≡ 0 → result.start ≡ 0 × result.end ≡ 24 }
 {
     let row_len = sp_dma_row_len(wr_len_val);
     let count = sp_dma_row_count(wr_len_val);

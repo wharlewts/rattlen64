@@ -6,15 +6,17 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes — 100.0% workspace contract coverage (`797 / 797` functions), Wave 3 (`+122`) silicon fixes, & `90.6%` blinded mutation kill rate.** All 12 console crates proved with explicit postconditions on every function (`797 / 797 = 100.0%`, `2,535` postconditions, `46` preconditions, `0` unannotated), both independent kernels checked 9,125 modules, the prover rejected all 25 standard mutations, and [Maraca 0.1.17](docs/validation/dependency-coverage.json) passed `strict: true` across **389 / 389 (100.0%)** public dependency names (`0` uncovered). See the [current audit](docs/validation/console-audit.json), [Wave 2 silicon report](docs/validation/wave2-silicon-tiebreak.md), [Wave 1 silicon report](docs/validation/multi-emu-silicon-tiebreak.md), [work plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The Wave 4 audit proved 819 of 819 functions across all 12 console crates.** The audited source contains 2,582 postconditions and 49 preconditions. The independent `new` and `proved` kernels each checked 9,188 modules on main, and the prover rejected all 25 standard mutations. Maraca 0.1.17 reported 402/402 strict public dependency functions and 29/29 called dependency functions covered. [Console audit](docs/validation/console-audit.json) · [Maraca coverage](docs/validation/dependency-coverage.json)
 
 <p align="center">
   <a href="#console-update">
-    <img src="assets/contract-coverage-00190a2a.svg" width="800" alt="Contract coverage reached 100.0% of workspace functions (797/797, 2,535 postconditions), 100% of strict public dependency names (389/389), and 100% of called dependency names (28/28).">
+    <img src="assets/contract-coverage-wave4.svg" width="800" alt="Wave 4 postconditions cover 819 of 819 functions. Maraca covers 402 of 402 public dependency functions and 29 of 29 called dependency functions.">
   </a>
 </p>
 
 ## Current checkpoint
+
+The pre-Wave 4 commercial sweep covered 317 ROMs. It combined 62 recorded input streams with 255 attract-mode runs, each bounded at one billion emulator cycles. In that sweep, 301 reached active SP and VI and 277 met the clean-run criteria. All eight CIC-6105 titles were among the 40 non-clean cases. Wave 4 replayed those 40 cases and verified every receipt. Five met the clean-run criteria, all CIC-6105. Seven of the eight CIC-6105 titles reached active SP and VI. [Wave 4 commercial rerun](docs/validation/wave4-commercial.md)
 
 **Wave 3 physical N64 silicon fixes (`+122` fixes across `tiebreak3`/`4`/`5`/`7`) & Tier-1 mutation hardening (`90.6%` blinded kill rate) certified across all 5 dual-kernel trees.** Merged all three pre-proved waves into `main` with silicon-confirmed refinements: (1) PIF/SI/Bus (`+48` fixes: `next_tiebreak4` `98/99`, `4808` `SI_DRAM_ADDR` `16/16`, `IS64` `0x13FF_0000`, `osMemSize` `0x0000_0318`, and `next_tiebreak7` `5101` exact 64DD open-bus `((base & 0xFFFF) << 16) | (base & 0xFFFF)` returning `0x05080508` at `0xA500_0508`), (2) RSP/RDP/CPU (`+74` fixes: `next_tiebreak3` `24/24`, `next_tiebreak5` `70/76` Angrylion parity, Avenue 2 XBUS `sync_rsp_dmem_to_bus`, preserving `next_tiebreak7` `5104` Cart ROM `SB`/`SH` upper-byte bleed confirmed on real silicon), and (3) `21/21` Tier-1 zero-exec-change `ensures` lifting blinded mutation kill rate from **`72.6%` → `90.6%`**. External benchmark parity remains **`12/12` `nemu64-test`** (100% COP1 stress), **`4,742/4,742` `nemu64-base`**, and **`52/52` `dillonb`**, with `overlap`+`tandem` timing confirmed on silicon. All 12 crates maintain **`797 / 797 (100.0%)`** workspace contract coverage (**`2,535`** postconditions, **`46`** preconditions, **`0`** hygiene violations) and **`389 / 389 (100.0%)`** strict [Maraca 0.1.17](docs/validation/dependency-coverage.json) public dependency coverage (`strict: true, used_functional: true`, `0` gaps). Fresh clean-room dual-kernel `antt-core` (`new` + `proved`) certification passed across `main` (**`9,125`** modules/kernel, `25/25` standard mutations killed) and all four live timing-candidate builds (`overlap`, `overlap-lane`, `wait`, `wait-lane`: **`9,171`** modules/kernel each, `25/25` standard + directed timing mutations), while passing all 55 paired platform probes (**`5,088 / 5,088 = 100%`** in both default and `--pipeline` modes), `13/13` smoke tools, `600/600` regression images, and `8,591` boundary records.
 
@@ -383,7 +385,7 @@ python3 -B -m unittest discover -s tests/hw_probes -p test_campaign.py
 
 | What the audit counts | Earlier | Current | Still uncovered |
 |---|---:|---:|---:|
-| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | **792 / 792 (100.0%)** | **0** |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | **797 / 797 (100.0%)** | **0** |
 | Public dependency names under `strict` | 241 / 389 (62.0%) | **389 / 389 (100.0%)** | **0** |
 | Called dependency names under `used_functional` | 17 / 28 (60.7%) | **28 / 28 (100%)** | **0** |
 
@@ -394,7 +396,7 @@ The first row compares all 12 console crates with Window 63. The other two compa
 
 | Crate | Functions with postconditions | Missing | Strict dependency names covered | Missing |
 |---|---:|---:|---:|---:|
-| `n64` | 139 / 139 (100.0%) | 0 | — | — |
+| `n64` | 144 / 144 (100.0%) | 0 | — | — |
 | `bits` | 128 / 128 (100.0%) | 0 | 103 / 103 (100.0%) | 0 |
 | `rsp` | 75 / 75 (100.0%) | 0 | 34 / 34 (100.0%) | 0 |
 | `vr4300` | 72 / 72 (100.0%) | 0 | 24 / 24 (100.0%) | 0 |
@@ -411,9 +413,13 @@ A dash means the crate is outside this dependency report. The counts use the [fu
 
 </details>
 
-The latest release brings workspace contract coverage across all 12 console crates to **`792 / 792 (100.0%)`** (`0` unannotated functions, **`2,495` postconditions**, **`46` preconditions**, `0` executable code changes) while maintaining `389 / 389 (100.0%)` strict Maraca public dependency coverage (`0` gaps) on top of the `imm6` step contracts and Wave 1 + Wave 2 physical-N64-confirmed silicon fixes. Each independent AnTT kernel checked **9,120 modules**, including **2,913 console modules** (**`9,168`** modules/kernel across all four live timing-candidate trees, with `25/25` standard + `13/13` directed timing mutations verified). The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The certified Wave 3 audit covers **797 / 797 functions (100.0%)** across all 12 console crates, with **2,535 postconditions** and **46 preconditions**. Each independent AnTT kernel checked **9,125 modules** on main and **9,171 modules** on each of the four live timing candidates. The [audit inventory](docs/validation/console-audit.json) records the source digest and proof assumptions.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
+
+### Commercial compatibility
+
+The baseline matrix audited all **317 / 317** commercial titles. **301 / 317 (95.0%)** reached both SP and VI activity and **277 / 317 (87.4%)** ran cleanly under the matrix criteria. Wave 4 separately tracks boot activity and clean execution for the eight CIC-6105 titles.
 
 ### Runner performance
 
@@ -497,7 +503,7 @@ The [model audit](docs/validation/console-audit.json) checks whether the code sa
 
 | Milestone | Status | What remains |
 |---|---|---|
-| M1 · Verify the model against its contracts | **Passed (`strict: true`, 389/389; workspace 792/792 = 100.0%)** | All 12 console crates at `100.0%` function coverage (`2,495` postconditions, `0` unannotated) and all 10 dependency crates at `100.0%` strict public coverage (`0` gaps); deepen blinded mutation-kill strength across newly annotated functions. |
+| M1 · Verify the model against its contracts | **Passed (`strict: true`, 402/402; workspace 819/819 = 100.0%)** | All 12 console crates at `100.0%` function coverage (`2,582` postconditions, `0` unannotated) and all 10 dependency crates at `100.0%` strict public coverage (`0` gaps); deepen blinded mutation-kill strength across newly annotated functions. |
 | M2 · Specify hardware behavior independently | In progress | Specify inputs, reset states, undefined values and timing rules for each subsystem. |
 | M3 · Check the specification on physical consoles | In progress | Resolve timer, COP2 and rendering differences. Check held-out predictions separately on warm resets and cold boots. |
 | M4 · Prove each subsystem matches its specification | Open | Show that each transition preserves the relationship between model and reference states. |

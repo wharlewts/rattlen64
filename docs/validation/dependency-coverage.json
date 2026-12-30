@@ -25,16 +25,16 @@
     "rattlen64_cop0_tlb": {
       "called": 1,
       "called_covered": 1,
-      "covered": 38,
+      "covered": 41,
       "gaps": [],
-      "public": 38
+      "public": 41
     },
     "rattlen64_pif": {
-      "called": 0,
-      "called_covered": 0,
-      "covered": 37,
+      "called": 1,
+      "called_covered": 1,
+      "covered": 41,
       "gaps": [],
-      "public": 37
+      "public": 41
     },
     "rattlen64_rcp_dma": {
       "called": 4,
@@ -46,9 +46,9 @@
     "rattlen64_rdp": {
       "called": 0,
       "called_covered": 0,
-      "covered": 23,
+      "covered": 29,
       "gaps": [],
-      "public": 23
+      "public": 29
     },
     "rattlen64_rsp": {
       "called": 0,
@@ -77,11 +77,11 @@
     "used_functional": true
   },
   "totals": {
-    "called": 28,
-    "called_covered": 28,
-    "covered": 389,
-    "public": 389
+    "called": 29,
+    "called_covered": 29,
+    "covered": 402,
+    "public": 402
   },
-  "tree": "00190a2a428d7ef8128e5e219069c6c87ef3e1616f760a249385b3e87a1112d9",
+  "tree": "03e12905994bf8e5e6cbe19e044d79e50f4a2be8ffc87672d84db4bfa370ec9a",
   "version": "maraca 0.1.17"
 }

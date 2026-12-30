@@ -9,7 +9,8 @@ use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_SI};
 use crate::{DmaFootprint, DmaLog, DmaSource};
 use rattlen64_bus::Bus;
 
-ghost { from native.List use length };
+ghost { from native.List use get_elem?, length };
+ghost { from std.Option use some };
 ghost { from Prim.Native.Nat use bit_and, bit_or };
 
 /// SI DMA always transfers exactly 64 bytes (`SI.vhd:227-295`).
@@ -41,6 +42,8 @@ pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> Dm
     ensures { length bus.new.rdram ≡ length bus.old.rdram }
     ensures { result.non_empty ≡ true × result.start ≡ bit_and bus.old.si.dram_addr 16777212 }
     ensures { result.end ≡ (bit_and bus.old.si.dram_addr 16777212 + 64) % 4294967296 }
+    ensures { let d = bit_and bus.old.si.dram_addr 16777212 in d + 64 ≤ length bus.old.rdram → bit_and pif_addr 1984 ≡ 1984 → (i : ℕ) → i < 64 → get_elem? bus.new.rdram (d + i) ≡ get_elem? bus.old.pif_ram i }
+    ensures { let d = bit_and bus.old.si.dram_addr 16777212 in d + 64 ≤ length bus.old.rdram → bit_and pif_addr 1984 ≢ 1984 → (i : ℕ) → i < 64 → get_elem? bus.new.rdram (d + i) ≡ some 0 }
 {
     bus.si.pif_ad_rd64b = pif_addr;
     let dram = bus.si.dram_addr & 0x00FF_FFFC;

@@ -305,7 +305,7 @@ fn tick_timers(n64: &mut N64)
             n64.vi_intr_count = n64.vi_intr_count.wrapping_add(1);
         }
         n64.bus.vi.v_current = n64.vi.v_current;
-        if n64.ai.step_ai(step_cyc) {
+        if n64.ai.step_ai(vi_cyc) {
             mi_raise_intr(&mut n64.bus.mi, MI_INTR_AI);
         }
     }
@@ -324,7 +324,7 @@ fn try_interrupt(n64: &mut N64) -> bool
     ensures { result ≡ true → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 4194304 ≡ 0 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_8000_0180 }
     ensures { result ≡ true → n64.old.power_on.pipeline_timing ≡ false → 0 < bit_and n64.old.cop0.status 4194304 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_BFC0_0380 }
     ensures { result ≡ true → get_elem? n64.new.cpu.gpr 0 ≡ Some 0 }
-    ensures { result ≡ true → n64.old.cop0.status % 8 ≡ 1 }
+    ensures { result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.cop0.status % 8 ≡ 1 }
     ensures { result ≡ false → n64.new.cpu ≡ n64.old.cpu × n64.new.cycles ≡ n64.old.cycles }
     ensures {
         result ≡ false → n64.new.bus ≡ n64.old.bus × n64.new.tlb ≡ n64.old.tlb × n64.new.rsp ≡ n64.old.rsp
@@ -333,33 +333,25 @@ fn try_interrupt(n64: &mut N64) -> bool
             × n64.new.cop0.config ≡ n64.old.cop0.config
     }
     ensures {
-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
-        n64.new.pending_load ≡ 0 × n64.new.cpu.in_delay_slot ≡ false
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.new.pending_load ≡ 0 × n64.new.cpu.in_delay_slot ≡ false
     }
     ensures {
-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
-        n64.new.cpu.next_pc ≡ (n64.new.cpu.pc + 4) % 18446744073709551616
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.new.cpu.next_pc ≡ (n64.new.cpu.pc + 4) % 18446744073709551616
     }
     ensures {
-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
-        n64.new.cop0.status ≡ bit_or n64.old.cop0.status 2
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.new.cop0.status ≡ bit_or n64.old.cop0.status 2
     }
     ensures {
-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
-        n64.old.cpu.in_delay_slot ≡ true → n64.new.cop0.epc ≡ n64.old.cpu.branch_pc
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.cpu.in_delay_slot ≡ true → n64.new.cop0.epc ≡ n64.old.cpu.branch_pc
     }
     ensures {
-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
-        n64.old.cpu.in_delay_slot ≡ false → n64.new.cop0.epc ≡ n64.old.cpu.pc
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.cpu.in_delay_slot ≡ false → n64.new.cop0.epc ≡ n64.old.cpu.pc
     }
     ensures {
-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
-        n64.new.cycles ≡ (n64.old.cycles + 1) % 18446744073709551616
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.new.cycles ≡ (n64.old.cycles + 1) % 18446744073709551616
     }
     ensures {
-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
-        0 < n64.old.power_on.count_step →
-        n64.new.cop0.count ≡ (n64.old.cop0.count + n64.old.power_on.count_step) % 4294967296
+        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → 0 < n64.old.power_on.count_step → n64.new.cop0.count ≡ (n64.old.cop0.count + n64.old.power_on.count_step) % 4294967296
     }
     ensures {
         result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.power_on.count_step ≡ 0 →
@@ -370,6 +362,15 @@ fn try_interrupt(n64: &mut N64) -> bool
         n64.old.cop0.count_half ≡ true → n64.new.cop0.count ≡ (n64.old.cop0.count + 1) % 4294967296
     }
 {
+    if n64.power_on.pipeline_timing && n64.cop0.take_watch_pending() {
+        let cur_pc = n64.cpu.pc;
+        let was_ds = n64.cpu.in_delay_slot;
+        n64.pending_load = 0;
+        raise_n64_exc(n64, cur_pc, was_ds, ExcCode::Watch, 0);
+        tick_timers(n64);
+        n64.cpu.gpr[0] = 0;
+        return true;
+    }
     if !cop0_hazards::sample_interrupt(n64) { return false; }
     let cur_pc = n64.cpu.pc;
     let was_ds = n64.cpu.in_delay_slot;
@@ -548,7 +549,7 @@ impl N64 {
         ensures { result.rsp.pipeline_timing ≡ true }
     {
         let mut bus = init_bus(rom, power_on);
-        let pif = Pif::with_cic_6102_boot();
+        let pif = Pif::with_cic_boot((power_on.cic_seed & 0xFF) as u8, false);
         bus.pif_ram = pif.ram;
         let cop0 = init_cop0(power_on);
         let mut cpu = Cpu::new(power_on.boot_pc);
@@ -559,12 +560,12 @@ impl N64 {
         cpu.gpr[22] = power_on.cic_seed;
         cpu.gpr[23] = 0;
         cpu.gpr[29] = power_on.sp_init;
+        cpu.gpr[31] = 0xFFFF_FFFF_A400_1550;
         cpu.cop0[COP0_STATUS] = cop0.status as u64;
         cpu.fcsr = power_on.fcsr_init;
         let mut rsp = Rsp::new();
         rsp.pipeline_timing = true;
         cpu.gpr[0] = 0;
-
         N64 {
             cpu,
             cop0,

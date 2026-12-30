@@ -149,6 +149,8 @@ fn load_lqv_lrv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool)
             × rsp.new.acc_lo ≡ rsp.old.acc_lo
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
             × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+            × (is_right ≡ false → addr % 16 ≡ 0 → elem ≡ 0 → (b0 b1 : ℕ) → get_elem? rsp.old.dmem (addr % 4096) ≡ Some b0 → get_elem? rsp.old.dmem ((addr + 1) % 4096) ≡ Some b1 → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → get_elem? v 0 ≡ Some (b0 * 256 + b1))
+            × (is_right ≡ true → addr % 16 ≡ 2 → elem ≡ 0 → (b0 b1 : ℕ) → get_elem? rsp.old.dmem ((addr - 2) % 4096) ≡ Some b0 → get_elem? rsp.old.dmem ((addr - 1) % 4096) ≡ Some b1 → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → get_elem? v 7 ≡ Some (b0 * 256 + b1))
     }
 {
     let rem = addr & 0x0F;
@@ -255,6 +257,7 @@ fn store_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_suv: bool)
             × rsp.new.acc_mid ≡ rsp.old.acc_mid
             × rsp.new.acc_lo ≡ rsp.old.acc_lo
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × (elem ≡ 0 → is_suv ≡ false → (v : _) → get_elem? rsp.old.vpr (vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 1 ≡ Some hw → hw < 32768 → get_elem? rsp.new.dmem ((addr + 1) % 4096) ≡ Some ((hw / 256) % 256))
     }
 {
     let r = (vt & 0x1F) as usize;
@@ -354,6 +357,7 @@ fn load_lfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
             × rsp.new.acc_lo ≡ rsp.old.acc_lo
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
             × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+            × (addr % 16 ≡ 0 → elem ≡ 1 → (b : ℕ) → get_elem? rsp.old.dmem ((addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256)
     }
 {
     let idx = (addr & 7).wrapping_sub(elem);

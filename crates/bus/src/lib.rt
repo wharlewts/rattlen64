@@ -22,6 +22,12 @@ pub const RDRAM_4MB: usize = 4 * 1024 * 1024;
 pub const RDRAM_8MB: usize = 8 * 1024 * 1024;
 /// End (exclusive) of the physical RDRAM address window (0x0000_0000..0x03F0_0000).
 pub const RDRAM_REGION_END: u32 = 0x03F0_0000;
+/// Start (inclusive) of Cartridge Domain 2 Address 2 (PI SRAM).
+pub const CART_SRAM_START: u32 = 0x0800_0000;
+/// End (inclusive) of Cartridge Domain 2 Address 2 (PI SRAM).
+pub const CART_SRAM_END: u32 = 0x0FFF_FFFF;
+/// Standard 32 KiB Cartridge SRAM capacity.
+pub const CART_SRAM_SIZE: usize = 32768;
 /// Start (inclusive) of Cartridge Domain 1 Address 2 (ROM).
 pub const CART_ROM_START: u32 = 0x1000_0000;
 /// End (inclusive) of Cartridge Domain 1 Address 2 (ROM).
@@ -63,6 +69,7 @@ pub fn kseg_to_phys(vaddr: u64) -> u32
 pub struct Bus {
     pub rdram: Vec<u8>,
     pub rom: Vec<u8>,
+    pub sram: Vec<u8>,
     pub sp_dmem: Vec<u8>,
     pub sp_imem: Vec<u8>,
     pub pif_ram: [u8; 64],
@@ -83,6 +90,7 @@ impl Bus {
     pub fn new(rdram_size: usize, rom: Vec<u8>) -> Bus
         ensures { length result.rdram ≡ rdram_size }
         ensures { result.rom ≡ rom }
+        ensures { length result.sram ≡ 32768 }
         ensures { length result.sp_dmem ≡ 4096 }
         ensures { length result.sp_imem ≡ 4096 }
         ensures { length result.isv_buf ≡ 544 }
@@ -94,6 +102,7 @@ impl Bus {
         Bus {
             rdram: vec![0u8; rdram_size],
             rom,
+            sram: vec![0xFFu8; CART_SRAM_SIZE],
             sp_dmem: vec![0u8; 4096],
             sp_imem: vec![0u8; 4096],
             pif_ram: [0u8; 64],
@@ -165,6 +174,26 @@ impl Bus {
         let idx = phys as usize;
         if idx < self.rdram.len() {
             self.rdram[idx] = val;
+        }
+    }
+
+    /// Read one byte from Cartridge Domain 2 SRAM (`0x0800_0000..=0x0FFF_FFFF`).
+    fn read_sram_u8(&self, phys: u32) -> u8
+        ensures { 0x0800_0000 ≤ phys → phys - 0x0800_0000 < length self.now.sram → get_elem? self.now.sram (phys - 0x0800_0000) ≡ Some result }
+        ensures { 0x0800_0000 ≤ phys → length self.now.sram ≤ phys - 0x0800_0000 → result ≡ 0 }
+    {
+        let off = phys.wrapping_sub(CART_SRAM_START) as usize;
+        if off < self.sram.len() { self.sram[off] } else { 0 }
+    }
+
+    /// Write one byte to Cartridge Domain 2 SRAM (`0x0800_0000..=0x0FFF_FFFF`).
+    fn write_sram_u8(&mut self, phys: u32, val: u8)
+        ensures { length self.new.sram ≡ length self.old.sram }
+        ensures { self.new.rdram ≡ self.old.rdram × self.new.rom ≡ self.old.rom }
+    {
+        let off = phys.wrapping_sub(CART_SRAM_START) as usize;
+        if off < self.sram.len() {
+            self.sram[off] = val;
         }
     }
 
@@ -300,6 +329,8 @@ impl Bus {
             // open-bus returns ((base & 0xFFFF) << 16) | (base & 0xFFFF) for word base.
             let base = phys & !3;
             if (phys & 1) == 0 { ((base >> 8) & 0xFF) as u8 } else { (base & 0xFF) as u8 }
+        } else if phys >= CART_SRAM_START && phys <= CART_SRAM_END {
+            self.read_sram_u8(phys)
         } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
             let off = phys.wrapping_sub(ISV_REG_START) as usize;
             if off < self.isv_buf.len() { self.isv_buf[off] } else { 0 }
@@ -367,6 +398,8 @@ impl Bus {
         } else if phys >= 0x0404_0000 && phys < 0x0490_0000 {
             let shift = (3u32.wrapping_sub(phys & 3)) << 3;
             self.write_mmio_u32(phys & !3, (val as u32) << shift);
+        } else if phys >= CART_SRAM_START && phys <= CART_SRAM_END {
+            self.write_sram_u8(phys, val);
         } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
             let off = phys.wrapping_sub(ISV_REG_START) as usize;
             if off < self.isv_buf.len() { self.isv_buf[off] = val; }

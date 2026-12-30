@@ -10,6 +10,7 @@
 
 use rattlen64_bits::sign_ext32;
 use rattlen64_bus::{RDRAM_4MB, RDRAM_8MB};
+use rattlen64_pif::detect_cic_seed;
 
 /// Explicit power-on / post-IPL3 hardware parameters for `N64::power_on`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -127,6 +128,19 @@ impl PowerOn {
         p
     }
 
+    /// Cold-boot at IPL3 with an Expansion Pak and the NTSC pipeline clock.
+    pub fn ipl3_8mb_pipeline() -> PowerOn
+        ensures {
+            result.rdram_size ≡ 8388608 × result.boot_pc ≡ 0xFFFF_FFFF_A400_0040
+            × result.pipeline_timing ≡ true × result.vi_line_period ≡ 2976
+        }
+    {
+        let mut p = PowerOn::ipl3_8mb();
+        p.pipeline_timing = true;
+        p.vi_line_period = 2976;
+        p
+    }
+
     /// Cold-boot directly at IPL3 (`0xA400_0040`) with 4 MiB base console RDRAM and CIC-6102 (`0x3F`).
     pub fn ipl3_4mb() -> PowerOn
         ensures {
@@ -139,6 +153,32 @@ impl PowerOn {
         p.status_init = 0x3400_0000;
         p.fcsr_init = 0x0000_0000;
         p.ipl3_copy_bytes = 0;
+        p
+    }
+
+    /// Cold-boot at IPL3 (`0xA400_0040`) with 8 MiB RDRAM and auto-detected CIC seed (`6101`/`6102`/`6103`/`6105`/`6106`).
+    pub fn ipl3_8mb_for_rom(rom: &[u8]) -> PowerOn
+        ensures {
+            result.rdram_size ≡ 8388608 × result.boot_pc ≡ 0xFFFF_FFFF_A400_0040
+            × result.status_init ≡ 0x3400_0000 × result.fcsr_init ≡ 0
+            × result.ipl3_copy_bytes ≡ 0 × result.pipeline_timing ≡ false
+        }
+    {
+        let mut p = PowerOn::ipl3_8mb();
+        p.cic_seed = detect_cic_seed(rom) as u64;
+        p
+    }
+
+    /// Cold-boot at IPL3 (`0xA400_0040`) with 4 MiB RDRAM and auto-detected CIC seed (`6101`/`6102`/`6103`/`6105`/`6106`).
+    pub fn ipl3_4mb_for_rom(rom: &[u8]) -> PowerOn
+        ensures {
+            result.rdram_size ≡ 4194304 × result.boot_pc ≡ 0xFFFF_FFFF_A400_0040
+            × result.status_init ≡ 0x3400_0000 × result.fcsr_init ≡ 0
+            × result.ipl3_copy_bytes ≡ 0 × result.pipeline_timing ≡ false
+        }
+    {
+        let mut p = PowerOn::ipl3_4mb();
+        p.cic_seed = detect_cic_seed(rom) as u64;
         p
     }
 }

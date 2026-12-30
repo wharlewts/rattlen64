@@ -134,3 +134,15 @@ include Makefile.dpprime
 include Makefile.dpgrid
 include Makefile.dpclear
 include Makefile.dpredirect
+
+# The historical tie-breaker observations include unresolved silicon mismatches.
+# Build the observer pairs separately so the platform assertions stay fail-fast.
+WAVE4 := next_tiebreak3 next_tiebreak4 next_tiebreak5 next_tiebreak6 next_tiebreak7 next_tiebreak8 next_timing_cal
+WAVE4_PAIRS := $(WAVE4) $(addsuffix -silent,$(WAVE4))
+
+.PHONY: wave4-discovery-images
+wave4-discovery-images:
+	$(MAKE) BUILD_DIR=$(BUILD_DIR)/wave4-discovery OBSERVE=-DN64P_OBSERVE=1 \
+		$(addprefix $(BUILD_DIR)/wave4-discovery/,$(addsuffix .z64,$(WAVE4_PAIRS))) \
+		$(addprefix $(BUILD_DIR)/wave4-discovery/,$(addsuffix .dis,$(WAVE4_PAIRS)))
+	$(PYTHON) wave4_discovery.py $(BUILD_DIR)/wave4-discovery

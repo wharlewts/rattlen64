@@ -7,8 +7,16 @@
 
 ghost { from native.List use get_elem?, length };
 
+/// Standard CIC-6101 / CIC-7102 NTSC boot seed byte (`0x3F`).
+pub const CIC_6101_SEED: u8 = 0x3F;
 /// Standard CIC-6102 / CIC-7101 NTSC boot seed byte (`0x3F`).
 pub const CIC_6102_SEED: u8 = 0x3F;
+/// Standard CIC-6103 / CIC-7103 NTSC boot seed byte (`0x78`).
+pub const CIC_6103_SEED: u8 = 0x78;
+/// Standard CIC-6105 / CIC-7105 NTSC boot seed byte (`0x91`).
+pub const CIC_6105_SEED: u8 = 0x91;
+/// Standard CIC-6106 / CIC-7106 NTSC boot seed byte (`0x85`).
+pub const CIC_6106_SEED: u8 = 0x85;
 /// Standard PIF startup magic byte written to `pif_ram[0x27]`.
 pub const CIC_BOOT_MAGIC: u8 = 0x3F;
 
@@ -125,5 +133,42 @@ pub fn cic_nus_6105_challenge(ram: &mut [u8; 64])
     ram[0x2F] = 0;
     for i in 0usize..15 {
         ram[0x30usize.wrapping_add(i)] = (rsp[i * 2] << 4) | (rsp[i * 2 + 1] & 0x0F);
+    }
+}
+
+/// Compute IEEE 802.3 CRC-32 over the N64 IPL3 bootcode (`rom[0x40..0x1000]`).
+/// Returns `0` if `rom.len() < 0x1000`.
+pub fn crc32_ipl3(rom: &[u8]) -> u32
+    ensures { length rom.now < 4096 → result ≡ 0 }
+{
+    if rom.len() < 4096 {
+        return 0;
+    }
+    let mut crc: u32 = 0xFFFF_FFFF;
+    for i in 0x40usize..0x1000 {
+        crc = crc ^ (rom[i] as u32);
+        for _bit in 0u8..8 {
+            if (crc & 1) != 0 {
+                crc = (crc >> 1) ^ 0xEDB8_8320;
+            } else {
+                crc = crc >> 1;
+            }
+        }
+    }
+    !crc
+}
+
+/// Auto-detect N64 CIC boot seed (`6101`/`6102`/`6103`/`6105`/`6106`) from IPL3 CRC-32.
+/// Defaults to `CIC_6102_SEED` (`0x3F`) for libdragon/homebrew IPL3 images.
+pub fn detect_cic_seed(rom: &[u8]) -> u8
+    ensures { 0x3F ≤ result × result ≤ 0x91 }
+{
+    match crc32_ipl3(rom) {
+        0x6170_A4A1 => CIC_6101_SEED,
+        0x90BB_6CB5 => CIC_6102_SEED,
+        0x0B05_0EE0 => CIC_6103_SEED,
+        0x98BC_2C86 => CIC_6105_SEED,
+        0xACC8_580A => CIC_6106_SEED,
+        _ => CIC_6102_SEED,
     }
 }

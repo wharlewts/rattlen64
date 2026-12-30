@@ -1,0 +1,1308 @@
+diff --git a/crates/bus/src/lib.rt b/crates/bus/src/lib.rt
+index ed773c5..e24fde2 100644
+--- a/crates/bus/src/lib.rt
++++ b/crates/bus/src/lib.rt
+@@ -22,6 +22,12 @@ pub const RDRAM_4MB: usize = 4 * 1024 * 1024;
+ pub const RDRAM_8MB: usize = 8 * 1024 * 1024;
+ /// End (exclusive) of the physical RDRAM address window (0x0000_0000..0x03F0_0000).
+ pub const RDRAM_REGION_END: u32 = 0x03F0_0000;
++/// Start (inclusive) of Cartridge Domain 2 Address 2 (PI SRAM).
++pub const CART_SRAM_START: u32 = 0x0800_0000;
++/// End (inclusive) of Cartridge Domain 2 Address 2 (PI SRAM).
++pub const CART_SRAM_END: u32 = 0x0FFF_FFFF;
++/// Standard 32 KiB Cartridge SRAM capacity.
++pub const CART_SRAM_SIZE: usize = 32768;
+ /// Start (inclusive) of Cartridge Domain 1 Address 2 (ROM).
+ pub const CART_ROM_START: u32 = 0x1000_0000;
+ /// End (inclusive) of Cartridge Domain 1 Address 2 (ROM).
+@@ -63,6 +69,7 @@ pub fn kseg_to_phys(vaddr: u64) -> u32
+ pub struct Bus {
+     pub rdram: Vec<u8>,
+     pub rom: Vec<u8>,
++    pub sram: Vec<u8>,
+     pub sp_dmem: Vec<u8>,
+     pub sp_imem: Vec<u8>,
+     pub pif_ram: [u8; 64],
+@@ -83,6 +90,7 @@ impl Bus {
+     pub fn new(rdram_size: usize, rom: Vec<u8>) -> Bus
+         ensures { length result.rdram ≡ rdram_size }
+         ensures { result.rom ≡ rom }
++        ensures { length result.sram ≡ 32768 }
+         ensures { length result.sp_dmem ≡ 4096 }
+         ensures { length result.sp_imem ≡ 4096 }
+         ensures { length result.isv_buf ≡ 544 }
+@@ -94,6 +102,7 @@ impl Bus {
+         Bus {
+             rdram: vec![0u8; rdram_size],
+             rom,
++            sram: vec![0xFFu8; CART_SRAM_SIZE],
+             sp_dmem: vec![0u8; 4096],
+             sp_imem: vec![0u8; 4096],
+             pif_ram: [0u8; 64],
+@@ -168,6 +177,26 @@ impl Bus {
+         }
+     }
+ 
++    /// Read one byte from Cartridge Domain 2 SRAM (`0x0800_0000..=0x0FFF_FFFF`).
++    fn read_sram_u8(&self, phys: u32) -> u8
++        ensures { 0x0800_0000 ≤ phys → phys - 0x0800_0000 < length self.now.sram → get_elem? self.now.sram (phys - 0x0800_0000) ≡ Some result }
++        ensures { 0x0800_0000 ≤ phys → length self.now.sram ≤ phys - 0x0800_0000 → result ≡ 0 }
++    {
++        let off = phys.wrapping_sub(CART_SRAM_START) as usize;
++        if off < self.sram.len() { self.sram[off] } else { 0 }
++    }
++
++    /// Write one byte to Cartridge Domain 2 SRAM (`0x0800_0000..=0x0FFF_FFFF`).
++    fn write_sram_u8(&mut self, phys: u32, val: u8)
++        ensures { length self.new.sram ≡ length self.old.sram }
++        ensures { self.new.rdram ≡ self.old.rdram × self.new.rom ≡ self.old.rom }
++    {
++        let off = phys.wrapping_sub(CART_SRAM_START) as usize;
++        if off < self.sram.len() {
++            self.sram[off] = val;
++        }
++    }
++
+     /// Read one byte from Cartridge ROM (`0x1000_0000..=0x1FBF_FFFF`).
+     fn read_rom_u8(&self, phys: u32) -> u8
+         ensures { 0x1000_0000 ≤ phys → phys - 0x1000_0000 < length self.now.rom → get_elem? self.now.rom (phys - 0x1000_0000) ≡ Some result }
+@@ -300,6 +329,8 @@ impl Bus {
+             // open-bus returns ((base & 0xFFFF) << 16) | (base & 0xFFFF) for word base.
+             let base = phys & !3;
+             if (phys & 1) == 0 { ((base >> 8) & 0xFF) as u8 } else { (base & 0xFF) as u8 }
++        } else if phys >= CART_SRAM_START && phys <= CART_SRAM_END {
++            self.read_sram_u8(phys)
+         } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
+             let off = phys.wrapping_sub(ISV_REG_START) as usize;
+             if off < self.isv_buf.len() { self.isv_buf[off] } else { 0 }
+@@ -367,6 +398,8 @@ impl Bus {
+         } else if phys >= 0x0404_0000 && phys < 0x0490_0000 {
+             let shift = (3u32.wrapping_sub(phys & 3)) << 3;
+             self.write_mmio_u32(phys & !3, (val as u32) << shift);
++        } else if phys >= CART_SRAM_START && phys <= CART_SRAM_END {
++            self.write_sram_u8(phys, val);
+         } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
+             let off = phys.wrapping_sub(ISV_REG_START) as usize;
+             if off < self.isv_buf.len() { self.isv_buf[off] = val; }
+diff --git a/crates/cop0_tlb/proofs/Lib.antt b/crates/cop0_tlb/proofs/Lib.antt
+index 37ee440..d78521f 100644
+--- a/crates/cop0_tlb/proofs/Lib.antt
++++ b/crates/cop0_tlb/proofs/Lib.antt
+@@ -2,12 +2,13 @@
+ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+ 
+-from RattleGenerated.Prelude use ThisTarget
++from RattleGenerated.Prelude use ThisTarget, inl, inr, false
+ from Prim.Native.Nat use ◌/◌, ◌%◌
+ from native.Bits use
+     bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero, bit_or-zero,
+     bit_and-le_right, bit_or-add-bit_and
+ from native.List use elements, lengths, get_elem?-eq-get_or, length-replicate, get_or-replicate, replicate
++from Rattle.rattlen64_cop0_tlb.types use tlb-TlbEntry
+ use Rattle.rattlen64_cop0_tlb.crate.needs as needs
+ 
+ mod proofs ⦃this_target : ThisTarget⦄ where
+@@ -188,3 +189,22 @@ tlb-tlb_write_index-returns known =
+     grind (default_tactic,
+            bit_and-two-pow-sub-one 6 known.args.cop0.now.index,
+            at_set_same, at_set_other, lengths, elements)
++
++pub translate-translate_via_tlb-returns-clause-unnamed-3 {𝓁} : needs.translate-translate_via_tlb-returns-clause-unnamed-3-goal {𝓁}
++translate-translate_via_tlb-returns-clause-unnamed-3 known =
++    (grind (default_tactic, bit_and-two-pow-sub-one 8 known.args.cop0.now.entry_hi),
++     λ no_match.
++       elim known.match-tlb_lookup.branch [
++         inl m ↦ grind (m.value-is)
++       | inr hit ↦
++           let idx = hit.in-Hit.index in
++           let d : tlb-TlbEntry = record { page_mask = 0; entry_hi = 0; entry_lo0 = 0; entry_lo1 = 0; global = false } in
++           let e_eq = get_elem?-eq-get_or known.args.tlb.now.entries d {n = idx} (grind (known.ranges.tlb-entries-length, known.tlb_lookup.ensures.value, hit.in-Hit.is)) in
++           grind (default_tactic, bit_and-two-pow-sub-one 8 known.args.cop0.now.entry_hi, no_match idx, e_eq)
++       ])
++
++pub translate-translate_64bit-returns-then-vaddr-le1099511627775-clause-unnamed-3 {𝓁} : needs.translate-translate_64bit-returns-then-vaddr-le1099511627775-clause-unnamed-3-goal {𝓁}
++translate-translate_64bit-returns-then-vaddr-le1099511627775-clause-unnamed-3 known =
++    grind (default_tactic,
++           bit_and-two-pow-sub-one 2 (known.args.vaddr / 4611686018427387904),
++           bit_and-two-pow-sub-one 27 (known.args.vaddr / 8192))
+diff --git a/crates/cop0_tlb/src/cop0.rt b/crates/cop0_tlb/src/cop0.rt
+index 8449c08..4be10b9 100644
+--- a/crates/cop0_tlb/src/cop0.rt
++++ b/crates/cop0_tlb/src/cop0.rt
+@@ -48,6 +48,7 @@ pub const STATUS_BEV: u32 = 0x0040_0000;
+ pub const CAUSE_EXCCODE_MASK: u32 = 0x0000_007C;
+ pub const CAUSE_IP_MASK: u32 = 0x0000_FF00;
+ pub const CAUSE_IP7: u32 = 0x0000_8000;
++pub const CAUSE_WP: u32 = 0x0080_0000;
+ pub const CAUSE_BD: u32 = 0x8000_0000;
+ 
+ pub const MODE_KERNEL: u32 = 0;
+@@ -520,4 +521,40 @@ impl Cop0 {
+             _ => {}
+         }
+     }
++
++    /// True iff `WatchLo`/`WatchHi` matches physical address `phys` for load (`!is_write`) or store (`is_write`).
++    /// Silicon-confirmed (`next_tiebreak6` 5008): `PAddr0` is doubleword-aligned (`bits 31..3`),
++    /// `R=bit 1`, `W=bit 0`, `WatchHi` bits `3..0` must be `0` for 32-bit physical addresses.
++    pub fn watch_matches(&self, phys: u32, is_write: bool) -> bool
++        ensures { is_write ≡ true → bit_and self.now.watch_lo 1 ≡ 0 → result ≡ false }
++        ensures { is_write ≡ false → bit_and self.now.watch_lo 2 ≡ 0 → result ≡ false }
++        ensures { ¬(bit_and self.now.watch_hi 0x0F ≡ 0) → result ≡ false }
++    {
++        let rw_bit = if is_write { 1u32 } else { 2u32 };
++        (self.watch_lo & rw_bit) != 0
++            && (self.watch_lo & 0xFFFF_FFF8) == (phys & 0xFFFF_FFF8)
++            && (self.watch_hi & 0x0F) == 0
++    }
++
++    /// Record a deferred Watch exception in `Cause.WP` (bit 23) while `EXL == 1`.
++    pub fn set_watch_pending(&mut self)
++        ensures { self.new.cause ≡ bit_or self.old.cause 0x0080_0000 }
++        ensures { self.new.status ≡ self.old.status × self.new.wired ≡ self.old.wired × self.new.random ≡ self.old.random }
++    {
++        self.cause = self.cause | CAUSE_WP;
++    }
++
++    /// Consume a deferred `Cause.WP` (bit 23) when `EXL == 0` and `ERL == 0`.
++    pub fn take_watch_pending(&mut self) -> bool
++        ensures { result ≡ false → self.new ≡ self.old }
++        ensures { result ≡ true → self.new.cause ≡ bit_and self.old.cause 0xFF7F_FFFF }
++        ensures { self.new.status ≡ self.old.status × self.new.wired ≡ self.old.wired × self.new.random ≡ self.old.random }
++    {
++        if (self.status & (STATUS_EXL | STATUS_ERL)) == 0 && (self.cause & CAUSE_WP) != 0 {
++            self.cause = self.cause & !CAUSE_WP;
++            true
++        } else {
++            false
++        }
++    }
+ }
+diff --git a/crates/cop0_tlb/src/lib.rt b/crates/cop0_tlb/src/lib.rt
+index e9c3abc..3e718ec 100644
+--- a/crates/cop0_tlb/src/lib.rt
++++ b/crates/cop0_tlb/src/lib.rt
+@@ -22,7 +22,7 @@ pub mod tlb;
+ pub mod translate;
+ 
+ pub use cop0::{
+-    next_random, Cop0, CAUSE_BD, CAUSE_EXCCODE_MASK, CAUSE_IP_MASK, CAUSE_IP7, COP0_BADVADDR,
++    next_random, Cop0, CAUSE_BD, CAUSE_EXCCODE_MASK, CAUSE_IP_MASK, CAUSE_IP7, CAUSE_WP, COP0_BADVADDR,
+     COP0_CAUSE, COP0_COMPARE, COP0_CONFIG, COP0_CONTEXT, COP0_COUNT, COP0_ENTRYHI, COP0_ENTRYLO0,
+     COP0_ENTRYLO1, COP0_EPC, COP0_ERROREPC, COP0_INDEX, COP0_LLADDR, COP0_PAGEMASK, COP0_PRID,
+     COP0_RANDOM, COP0_STATUS, COP0_TAGHI, COP0_TAGLO, COP0_WATCHHI, COP0_WATCHLO, COP0_WIRED,
+diff --git a/crates/cop0_tlb/src/translate.rt b/crates/cop0_tlb/src/translate.rt
+index 34e70a1..93913ac 100644
+--- a/crates/cop0_tlb/src/translate.rt
++++ b/crates/cop0_tlb/src/translate.rt
+@@ -99,6 +99,8 @@ fn translate_via_tlb(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool) -> Tran
+         let a = bit_and cop0.now.entry_hi 255 in
+         (result ≡ Fault TlbRefill →
+             (j : ℕ) → j < 32 → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e r v a))
++        × (((j : ℕ) → j < 32 → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e r v a)) →
++            result ≡ Fault TlbRefill)
+     }
+ {
+     let asid = (cop0.entry_hi & 0xFF) as u8;
+@@ -211,6 +213,7 @@ fn translate_64bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
+         mode ≡ 0 → 0xFFFF_FFFF_8000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_9FFF_FFFF → cop0.now.config % 8 ≢ 2 →
+         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
+     }
++    ensures { bit_and cop0.now.status 4 ≡ 0 → vaddr ≤ 0x7FFF_FFFF → ((j : ℕ) → j < 32 → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e 0 (vaddr / 8192) (bit_and cop0.now.entry_hi 255))) → result ≡ Fault TlbRefill }
+ {
+     if vaddr <= 0x0000_00FF_FFFF_FFFF {
+         // XUSEG (40-bit user virtual address space).
+diff --git a/crates/n64/src/lib.rt b/crates/n64/src/lib.rt
+index c5edfad..2d45326 100644
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -305,7 +305,7 @@ fn tick_timers(n64: &mut N64)
+             n64.vi_intr_count = n64.vi_intr_count.wrapping_add(1);
+         }
+         n64.bus.vi.v_current = n64.vi.v_current;
+-        if n64.ai.step_ai(step_cyc) {
++        if n64.ai.step_ai(vi_cyc) {
+             mi_raise_intr(&mut n64.bus.mi, MI_INTR_AI);
+         }
+     }
+@@ -324,7 +324,7 @@ fn try_interrupt(n64: &mut N64) -> bool
+     ensures { result ≡ true → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 4194304 ≡ 0 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_8000_0180 }
+     ensures { result ≡ true → n64.old.power_on.pipeline_timing ≡ false → 0 < bit_and n64.old.cop0.status 4194304 → n64.new.cpu.pc ≡ 0xFFFF_FFFF_BFC0_0380 }
+     ensures { result ≡ true → get_elem? n64.new.cpu.gpr 0 ≡ Some 0 }
+-    ensures { result ≡ true → n64.old.cop0.status % 8 ≡ 1 }
++    ensures { result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.cop0.status % 8 ≡ 1 }
+     ensures { result ≡ false → n64.new.cpu ≡ n64.old.cpu × n64.new.cycles ≡ n64.old.cycles }
+     ensures {
+         result ≡ false → n64.new.bus ≡ n64.old.bus × n64.new.tlb ≡ n64.old.tlb × n64.new.rsp ≡ n64.old.rsp
+@@ -333,33 +333,25 @@ fn try_interrupt(n64: &mut N64) -> bool
+             × n64.new.cop0.config ≡ n64.old.cop0.config
+     }
+     ensures {
+-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+-        n64.new.pending_load ≡ 0 × n64.new.cpu.in_delay_slot ≡ false
++        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.new.pending_load ≡ 0 × n64.new.cpu.in_delay_slot ≡ false
+     }
+     ensures {
+-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+-        n64.new.cpu.next_pc ≡ (n64.new.cpu.pc + 4) % 18446744073709551616
++        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.new.cpu.next_pc ≡ (n64.new.cpu.pc + 4) % 18446744073709551616
+     }
+     ensures {
+-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+-        n64.new.cop0.status ≡ bit_or n64.old.cop0.status 2
++        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.new.cop0.status ≡ bit_or n64.old.cop0.status 2
+     }
+     ensures {
+-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+-        n64.old.cpu.in_delay_slot ≡ true → n64.new.cop0.epc ≡ n64.old.cpu.branch_pc
++        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.cpu.in_delay_slot ≡ true → n64.new.cop0.epc ≡ n64.old.cpu.branch_pc
+     }
+     ensures {
+-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+-        n64.old.cpu.in_delay_slot ≡ false → n64.new.cop0.epc ≡ n64.old.cpu.pc
++        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.cpu.in_delay_slot ≡ false → n64.new.cop0.epc ≡ n64.old.cpu.pc
+     }
+     ensures {
+-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+-        n64.new.cycles ≡ (n64.old.cycles + 1) % 18446744073709551616
++        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.new.cycles ≡ (n64.old.cycles + 1) % 18446744073709551616
+     }
+     ensures {
+-        result ≡ true → n64.old.power_on.pipeline_timing ≡ false →
+-        0 < n64.old.power_on.count_step →
+-        n64.new.cop0.count ≡ (n64.old.cop0.count + n64.old.power_on.count_step) % 4294967296
++        result ≡ true → n64.old.power_on.pipeline_timing ≡ false → 0 < n64.old.power_on.count_step → n64.new.cop0.count ≡ (n64.old.cop0.count + n64.old.power_on.count_step) % 4294967296
+     }
+     ensures {
+         result ≡ true → n64.old.power_on.pipeline_timing ≡ false → n64.old.power_on.count_step ≡ 0 →
+@@ -370,6 +362,15 @@ fn try_interrupt(n64: &mut N64) -> bool
+         n64.old.cop0.count_half ≡ true → n64.new.cop0.count ≡ (n64.old.cop0.count + 1) % 4294967296
+     }
+ {
++    if n64.power_on.pipeline_timing && n64.cop0.take_watch_pending() {
++        let cur_pc = n64.cpu.pc;
++        let was_ds = n64.cpu.in_delay_slot;
++        n64.pending_load = 0;
++        raise_n64_exc(n64, cur_pc, was_ds, ExcCode::Watch, 0);
++        tick_timers(n64);
++        n64.cpu.gpr[0] = 0;
++        return true;
++    }
+     if !cop0_hazards::sample_interrupt(n64) { return false; }
+     let cur_pc = n64.cpu.pc;
+     let was_ds = n64.cpu.in_delay_slot;
+@@ -548,7 +549,7 @@ impl N64 {
+         ensures { result.rsp.pipeline_timing ≡ true }
+     {
+         let mut bus = init_bus(rom, power_on);
+-        let pif = Pif::with_cic_6102_boot();
++        let pif = Pif::with_cic_boot((power_on.cic_seed & 0xFF) as u8, false);
+         bus.pif_ram = pif.ram;
+         let cop0 = init_cop0(power_on);
+         let mut cpu = Cpu::new(power_on.boot_pc);
+@@ -559,12 +560,12 @@ impl N64 {
+         cpu.gpr[22] = power_on.cic_seed;
+         cpu.gpr[23] = 0;
+         cpu.gpr[29] = power_on.sp_init;
++        cpu.gpr[31] = 0xFFFF_FFFF_A400_1550;
+         cpu.cop0[COP0_STATUS] = cop0.status as u64;
+         cpu.fcsr = power_on.fcsr_init;
+         let mut rsp = Rsp::new();
+         rsp.pipeline_timing = true;
+         cpu.gpr[0] = 0;
+-
+         N64 {
+             cpu,
+             cop0,
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index 247f948..5966310 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -785,6 +785,14 @@ fn translate_data(
+     }
+     match translate_vaddr(&n64.cop0, &n64.tlb, vaddr, is_write, false) {
+         TranslateResult::Mapped(t) => {
++            if n64.power_on.pipeline_timing && n64.cop0.watch_matches(t.phys, is_write) {
++                if (n64.cop0.status & 0x0000_0002) != 0 {
++                    n64.cop0.set_watch_pending();
++                } else {
++                    raise_n64_exc(n64, cur_pc, was_ds, ExcCode::Watch, 0);
++                    return (false, Translation { phys: 0, cached: false });
++                }
++            }
+             if n64.power_on.pipeline_timing && is_write && !t.cached && t.phys < RDRAM_REGION_END {
+                 cycle::before_uncached_store(n64, t.phys);
+             }
+diff --git a/crates/n64/src/power_on.rt b/crates/n64/src/power_on.rt
+index 9400b29..f591ad4 100644
+--- a/crates/n64/src/power_on.rt
++++ b/crates/n64/src/power_on.rt
+@@ -10,6 +10,7 @@
+ 
+ use rattlen64_bits::sign_ext32;
+ use rattlen64_bus::{RDRAM_4MB, RDRAM_8MB};
++use rattlen64_pif::detect_cic_seed;
+ 
+ /// Explicit power-on / post-IPL3 hardware parameters for `N64::power_on`.
+ #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+@@ -127,6 +128,19 @@ impl PowerOn {
+         p
+     }
+ 
++    /// Cold-boot at IPL3 with an Expansion Pak and the NTSC pipeline clock.
++    pub fn ipl3_8mb_pipeline() -> PowerOn
++        ensures {
++            result.rdram_size ≡ 8388608 × result.boot_pc ≡ 0xFFFF_FFFF_A400_0040
++            × result.pipeline_timing ≡ true × result.vi_line_period ≡ 2976
++        }
++    {
++        let mut p = PowerOn::ipl3_8mb();
++        p.pipeline_timing = true;
++        p.vi_line_period = 2976;
++        p
++    }
++
+     /// Cold-boot directly at IPL3 (`0xA400_0040`) with 4 MiB base console RDRAM and CIC-6102 (`0x3F`).
+     pub fn ipl3_4mb() -> PowerOn
+         ensures {
+@@ -141,4 +155,30 @@ impl PowerOn {
+         p.ipl3_copy_bytes = 0;
+         p
+     }
++
++    /// Cold-boot at IPL3 (`0xA400_0040`) with 8 MiB RDRAM and auto-detected CIC seed (`6101`/`6102`/`6103`/`6105`/`6106`).
++    pub fn ipl3_8mb_for_rom(rom: &[u8]) -> PowerOn
++        ensures {
++            result.rdram_size ≡ 8388608 × result.boot_pc ≡ 0xFFFF_FFFF_A400_0040
++            × result.status_init ≡ 0x3400_0000 × result.fcsr_init ≡ 0
++            × result.ipl3_copy_bytes ≡ 0 × result.pipeline_timing ≡ false
++        }
++    {
++        let mut p = PowerOn::ipl3_8mb();
++        p.cic_seed = detect_cic_seed(rom) as u64;
++        p
++    }
++
++    /// Cold-boot at IPL3 (`0xA400_0040`) with 4 MiB RDRAM and auto-detected CIC seed (`6101`/`6102`/`6103`/`6105`/`6106`).
++    pub fn ipl3_4mb_for_rom(rom: &[u8]) -> PowerOn
++        ensures {
++            result.rdram_size ≡ 4194304 × result.boot_pc ≡ 0xFFFF_FFFF_A400_0040
++            × result.status_init ≡ 0x3400_0000 × result.fcsr_init ≡ 0
++            × result.ipl3_copy_bytes ≡ 0 × result.pipeline_timing ≡ false
++        }
++    {
++        let mut p = PowerOn::ipl3_4mb();
++        p.cic_seed = detect_cic_seed(rom) as u64;
++        p
++    }
+ }
+diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
+index 4806204..c748e91 100644
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -13,7 +13,8 @@ ghost { from RattleIntegers.Integer use positive_part, negative_part };
+ use crate::N64;
+ use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
+ use rattlen64_rdp::{
+-    align_dp_addr, fetch_cmd_word, DPC_CLR_FREEZE, OP_FILL_RECT, OP_TRI_UNSHADED, STEP_EXECUTED,
++    align_dp_addr, fetch_cmd_word, RdramBounds, DPC_CLR_FREEZE, OP_FILL_RECT, OP_TRI_UNSHADED,
++    STEP_EXECUTED,
+ };
+ 
+ /// Mirror `n64.rdp` DP MMIO state into `n64.bus.dp` and `n64.rsp.cop0[8..16]`.
+@@ -447,3 +448,24 @@ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
+         sync_rdp_mirrors(n64);
+     }
+ }
++
++/// Return the exact half-open RDRAM write-bounds `[min_addr, max_addr)` for the active RDP color image.
++pub fn rdp_color_write_bounds(n64: &N64) -> RdramBounds
++    ensures { result.min_addr ≤ result.max_addr }
++{
++    n64.rdp.color_write_bounds()
++}
++
++/// Return the exact half-open RDRAM write-bounds `[min_addr, max_addr)` for the active RDP depth image.
++pub fn rdp_depth_write_bounds(n64: &N64) -> RdramBounds
++    ensures { result.min_addr ≤ result.max_addr }
++{
++    n64.rdp.depth_write_bounds()
++}
++
++/// Returns `true` iff both active RDP color and depth RDRAM write-bounds are disjoint from `[target_start, target_end)`.
++pub fn rdp_write_bounds_disjoint(n64: &N64, target_start: u32, target_end: u32) -> bool
++    ensures { target_start ≡ 0 → target_end ≡ 0 → result ≡ true }
++{
++    n64.rdp.write_bounds_disjoint(target_start, target_end)
++}
+diff --git a/crates/pif/src/cic.rt b/crates/pif/src/cic.rt
+index 55285b8..9715023 100644
+--- a/crates/pif/src/cic.rt
++++ b/crates/pif/src/cic.rt
+@@ -7,8 +7,16 @@
+ 
+ ghost { from native.List use get_elem?, length };
+ 
++/// Standard CIC-6101 / CIC-7102 NTSC boot seed byte (`0x3F`).
++pub const CIC_6101_SEED: u8 = 0x3F;
+ /// Standard CIC-6102 / CIC-7101 NTSC boot seed byte (`0x3F`).
+ pub const CIC_6102_SEED: u8 = 0x3F;
++/// Standard CIC-6103 / CIC-7103 NTSC boot seed byte (`0x78`).
++pub const CIC_6103_SEED: u8 = 0x78;
++/// Standard CIC-6105 / CIC-7105 NTSC boot seed byte (`0x91`).
++pub const CIC_6105_SEED: u8 = 0x91;
++/// Standard CIC-6106 / CIC-7106 NTSC boot seed byte (`0x85`).
++pub const CIC_6106_SEED: u8 = 0x85;
+ /// Standard PIF startup magic byte written to `pif_ram[0x27]`.
+ pub const CIC_BOOT_MAGIC: u8 = 0x3F;
+ 
+@@ -127,3 +135,40 @@ pub fn cic_nus_6105_challenge(ram: &mut [u8; 64])
+         ram[0x30usize.wrapping_add(i)] = (rsp[i * 2] << 4) | (rsp[i * 2 + 1] & 0x0F);
+     }
+ }
++
++/// Compute IEEE 802.3 CRC-32 over the N64 IPL3 bootcode (`rom[0x40..0x1000]`).
++/// Returns `0` if `rom.len() < 0x1000`.
++pub fn crc32_ipl3(rom: &[u8]) -> u32
++    ensures { length rom.now < 4096 → result ≡ 0 }
++{
++    if rom.len() < 4096 {
++        return 0;
++    }
++    let mut crc: u32 = 0xFFFF_FFFF;
++    for i in 0x40usize..0x1000 {
++        crc = crc ^ (rom[i] as u32);
++        for _bit in 0u8..8 {
++            if (crc & 1) != 0 {
++                crc = (crc >> 1) ^ 0xEDB8_8320;
++            } else {
++                crc = crc >> 1;
++            }
++        }
++    }
++    !crc
++}
++
++/// Auto-detect N64 CIC boot seed (`6101`/`6102`/`6103`/`6105`/`6106`) from IPL3 CRC-32.
++/// Defaults to `CIC_6102_SEED` (`0x3F`) for libdragon/homebrew IPL3 images.
++pub fn detect_cic_seed(rom: &[u8]) -> u8
++    ensures { 0x3F ≤ result × result ≤ 0x91 }
++{
++    match crc32_ipl3(rom) {
++        0x6170_A4A1 => CIC_6101_SEED,
++        0x90BB_6CB5 => CIC_6102_SEED,
++        0x0B05_0EE0 => CIC_6103_SEED,
++        0x98BC_2C86 => CIC_6105_SEED,
++        0xACC8_580A => CIC_6106_SEED,
++        _ => CIC_6102_SEED,
++    }
++}
+diff --git a/crates/pif/src/controller.rt b/crates/pif/src/controller.rt
+index 5821ab9..f1dcce5 100644
+--- a/crates/pif/src/controller.rt
++++ b/crates/pif/src/controller.rt
+@@ -79,6 +79,44 @@ fn pak_transfer(
+     JOYBUS_ERR_OK
+ }
+ 
++/// Rumble Pak transfer (`0x8000..=0x9FFF` returns `0x80` probe bytes; `0xC000..=0xFFFF`
++/// controls the motor bit in `rumble_active`). Uses exact Joybus data CRC-8 (`0x85`).
++fn rumble_transfer(
++    rumble_active: &mut u8, ch: usize, write: bool, ram: &mut [u8; 64],
++    tx: usize, tx_len: usize, rx: usize, rx_len: usize,
++) -> u8
++    requires { ch < 4 }
++    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 }
++    ensures { result ≢ 0 → result ≡ 64 × ram.new ≡ ram.old × rumble_active.new ≡ rumble_active.old }
++{
++    let request = if write { 35usize } else { 3usize };
++    let reply = if write { 1usize } else { 33usize };
++    if tx_len != request || rx_len != reply || tx > 63 - request || rx > 63 - reply {
++        return JOYBUS_ERR_BAD_LEN;
++    }
++    let addr = ((ram[tx + 1] as usize) << 8) | ((ram[tx + 2] & 0xE0) as usize);
++    let mut block = [0u8; 32];
++    let ch_bit = 1u8 << (ch as u8);
++    if write {
++        for i in 0usize..32 {
++            block[i] = ram[tx + 3 + i];
++        }
++        if addr >= 0xC000 {
++            if block[0] != 0 {
++                *rumble_active = *rumble_active | ch_bit;
++            } else {
++                *rumble_active = *rumble_active & !ch_bit;
++            }
++        }
++    } else {
++        let fill: u8 = if addr >= 0x8000 && addr < 0xA000 { 0x80 } else { 0x00 };
++        block = [fill; 32];
++        write_rx_bytes(ram, rx, 32, &block);
++    }
++    ram[rx + reply - 1] = joybus_crc8(&block);
++    JOYBUS_ERR_OK
++}
++
+ /// Dispatch a Joybus command targeting controller channel `ch` (`0..=3`).
+ /// Stateless compatibility API. Use Pif::process_joybus for persistent Pak storage.
+ pub fn dispatch_controller(
+@@ -164,3 +202,46 @@ pub fn dispatch_with_storage(
+         _ => JOYBUS_ERR_BAD_LEN,
+     }
+ }
++
++/// Dispatch a Joybus command targeting controller channel `ch` (`0..=3`) with
++/// both Controller Pak (32 KiB SRAM) and Rumble Pak (`0x8000`/`0xC000`) support.
++pub fn dispatch_with_paks(
++    storage: &mut [u8],
++    controller_mask: u8,
++    pak_mask: u8,
++    rumble_mask: u8,
++    rumble_active: &mut u8,
++    pads: &[u32; 4],
++    ch: usize,
++    ram: &mut [u8; 64],
++    tx_start: usize,
++    tx_len: usize,
++    rx_start: usize,
++    rx_len: usize,
++) -> u8
++    requires { tx_start < 63 }
++    requires { tx_len ≥ 1 }
++    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 × length storage.new ≡ length storage.old }
++    ensures { (result ≢ 0 → result ≢ 64 → result ≡ 128) × (4 ≤ ch → result ≡ 128 × ram.new ≡ ram.old × storage.new ≡ storage.old) }
++{
++    if ch >= 4 {
++        return JOYBUS_ERR_NO_DEVICE;
++    }
++    let ch_bit = 1u8 << (ch as u8);
++    if (controller_mask & ch_bit) == 0 {
++        return JOYBUS_ERR_NO_DEVICE;
++    }
++    let has_rumble = (rumble_mask & ch_bit) != 0;
++    let cmd = ram[tx_start];
++    if has_rumble && (cmd == JCMD_PAK_READ || cmd == JCMD_PAK_WRITE) {
++        return rumble_transfer(
++            rumble_active, ch, cmd == JCMD_PAK_WRITE, ram,
++            tx_start, tx_len, rx_start, rx_len,
++        );
++    }
++    let effective_pak = pak_mask | rumble_mask;
++    dispatch_with_storage(
++        storage, controller_mask, effective_pak, pads, ch,
++        ram, tx_start, tx_len, rx_start, rx_len,
++    )
++}
+diff --git a/crates/pif/src/joybus.rt b/crates/pif/src/joybus.rt
+index 6df1d91..5c6801a 100644
+--- a/crates/pif/src/joybus.rt
++++ b/crates/pif/src/joybus.rt
+@@ -7,7 +7,7 @@
+ #![dialect(Rust)]
+ 
+ use crate::cic::cic_nus_6105_challenge;
+-use crate::controller::dispatch_with_storage;
++use crate::controller::dispatch_with_paks;
+ use crate::eeprom::dispatch_eeprom;
+ use crate::{
+     Pif, JOYBUS_END_MARKER, JOYBUS_ERR_NO_DEVICE, JOYBUS_PADDING, JOYBUS_RESET_CH,
+@@ -37,10 +37,12 @@ fn dispatch_channel(
+     ensures { pif.new.controller_mask ≡ pif.old.controller_mask × pif.new.pak_mask ≡ pif.old.pak_mask × pif.new.eeprom_kind ≡ pif.old.eeprom_kind × pif.new.pads ≡ pif.old.pads }
+ {
+     if ch < 4 {
+-        dispatch_with_storage(
++        dispatch_with_paks(
+             &mut pif.pak_ram,
+             pif.controller_mask,
+             pif.pak_mask,
++            pif.rumble_mask,
++            &mut pif.rumble_active,
+             &pif.pads,
+             ch,
+             &mut pif.ram,
+diff --git a/crates/pif/src/lib.rt b/crates/pif/src/lib.rt
+index 3803b7b..f6bd34d 100644
+--- a/crates/pif/src/lib.rt
++++ b/crates/pif/src/lib.rt
+@@ -23,7 +23,10 @@ ghost { from native.List use get_elem?, length, set };
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
+ ghost { from Rattle.rattlen64_pif.types use Eeprom4k };
+ 
+-pub use cic::{cic_6102_boot_pif_ram, cic_boot_pif_ram, cic_boot_word, cic_nus_6105_challenge};
++pub use cic::{
++    cic_6102_boot_pif_ram, cic_boot_pif_ram, cic_boot_word, cic_nus_6105_challenge, crc32_ipl3,
++    detect_cic_seed, CIC_6101_SEED, CIC_6102_SEED, CIC_6103_SEED, CIC_6105_SEED, CIC_6106_SEED,
++};
+ pub use controller::{
+     dispatch_controller, CONT_STATUS_PAK_ABSENT, CONT_STATUS_PAK_PRESENT, CONT_TYPE_HI,
+     CONT_TYPE_LO,
+@@ -118,6 +121,8 @@ pub struct Pif {
+     pub ram: [u8; 64],
+     pub controller_mask: u8,
+     pub pak_mask: u8,
++    pub rumble_mask: u8,
++    pub rumble_active: u8,
+     /// Four independent 32 KiB Controller Pak images. Detaching retains RAM.
+     pub pak_ram: Vec<u8>,
+     pub pads: [u32; 4],
+@@ -153,6 +158,8 @@ impl Pif {
+             ram,
+             controller_mask: 0x01,
+             pak_mask: 0x00,
++            rumble_mask: 0x00,
++            rumble_active: 0x00,
+             pak_ram: vec![0u8; 4 * 32768],
+             pads,
+             eeprom_kind: EepromKind::Eeprom4k,
+@@ -175,6 +182,19 @@ impl Pif {
+         pif
+     }
+ 
++    /// Create a PIF pre-populated with the given CIC seed (`0x3F`/`0x78`/`0x91`/`0x85`) and reset mode.
++    pub fn with_cic_boot(cic_seed: u8, is_nmi_reset: bool) -> Pif
++        ensures { result.controller_mask ≡ 0x01 }
++        ensures { result.eeprom_kind ≡ Eeprom4k }
++        ensures { get_elem? result.ram 0x26 ≡ Some cic_seed }
++        ensures { get_elem? result.ram 0x27 ≡ Some 0x3F }
++        ensures { get_elem? result.ram 63 ≡ Some 0 }
++    {
++        let mut pif = Pif::new();
++        pif.ram = cic_boot_pif_ram(cic_seed, is_nmi_reset);
++        pif
++    }
++
+     /// Connect or disconnect controller channel `ch` (`0..=3`).
+     pub fn set_controller_connected(&mut self, ch: usize, connected: bool)
+         ensures {
+diff --git a/crates/rcp_dma/proofs/Invariants.antt b/crates/rcp_dma/proofs/Invariants.antt
+index 19cca44..77c2168 100644
+--- a/crates/rcp_dma/proofs/Invariants.antt
++++ b/crates/rcp_dma/proofs/Invariants.antt
+@@ -9,10 +9,11 @@ from Rattle.rattlen64_rcp_dma.crate.given use
+     sp-sp_dma_rdram_to_sp-given,
+     sp-sp_dma_sp_to_rdram-given
+ from native.List use length, get_elem?
+-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
++from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌≤◌, ◌<◌, bit_and
+ from std.Bool use true, false
+ from std.Option use some
+ from std.Path use ◌≡◌
++from RattleGenerated.Prelude use ◌≢◌
+ 
+ abbrev pub impl-DmaLog-any_overlaps {𝓁} : impl-DmaLog-any_overlaps-given {𝓁, _}
+ impl-DmaLog-any_overlaps = record {
+@@ -28,7 +29,10 @@ impl-DmaLog-any_overlaps = record {
+ abbrev pub sp-sp_dma_rdram_to_sp {𝓁} : sp-sp_dma_rdram_to_sp-given {𝓁, _}
+ sp-sp_dma_rdram_to_sp = record {
+   loop-r = λ now. now.bus.old.rdram ≡ now.args.bus.old.rdram
+-      × now.bus.old.mi ≡ now.args.bus.old.mi;
++      × now.bus.old.mi ≡ now.args.bus.old.mi
++      × (now.count ≡ 1 →
++          (now.r ≡ 0 → now.copied ≡ 0 × now.dram ≡ bit_and now.args.bus.old.sp.dram_addr 16777208)
++          × (now.r ≡ 1 → now.copied ≡ now.row_len × now.dram ≡ bit_and (bit_and now.args.bus.old.sp.dram_addr 16777208 + now.row_len) 16777208));
+   loop-i = λ now. now.bus.old.rdram ≡ now.args.bus.old.rdram
+       × now.bus.old.mi ≡ now.args.bus.old.mi;
+ }
+@@ -40,7 +44,11 @@ sp-sp_dma_sp_to_rdram = record {
+       × (0 < now.r → now.fp_start < now.fp_end)
+       × now.dram < 16777216
+       × ((j : ℕ) → j < now.fp_start → get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j)
+-      × ((j : ℕ) → now.fp_end ≤ j → get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j);
++      × ((j : ℕ) → now.fp_end ≤ j → get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j)
++      × (now.count ≡ 2 → now.row_len ≡ 8 → now.skip ≡ 8 → bit_and now.args.bus.old.sp.dram_addr 16777208 ≡ 0 →
++          (now.r ≡ 0 → now.dram ≡ 0 × now.fp_start ≡ 0 × now.fp_end ≡ 0)
++          × (now.r ≡ 1 → now.dram ≡ 16 × now.fp_start ≡ 0 × now.fp_end ≡ 8)
++          × (now.r ≡ 2 → now.fp_start ≡ 0 × now.fp_end ≡ 24));
+   loop-i = λ now. length now.bus.old.rdram ≡ length now.args.bus.old.rdram
+       × ((j : ℕ) → j < now.fp_start → j < now.dram →
+           get_elem? now.bus.old.rdram j ≡ get_elem? now.args.bus.old.rdram j)
+@@ -61,7 +69,10 @@ pi-pi_dma_cart_to_rdram = record {
+   loop-_step = λ now. now.bus.old.pi ≡ now.args.bus.old.pi
+       × now.bus.old.mi ≡ now.args.bus.old.mi
+       × now.bus.old.rom ≡ now.args.bus.old.rom
+-      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
++      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram
++      × (bit_and now.args.wr_len_val 16777215 ≡ 1 → bit_and now.args.bus.old.pi.dram_addr 7 ≡ 0 →
++          (now._step ≡ 0 → now.rem ≡ 2 × now.dram ≡ bit_and now.args.bus.old.pi.dram_addr 16777214 × now.max_block ≡ 128 × now.first_block ≡ true × now.has_write ≡ false)
++          × (0 < now._step → now.rem ≡ 0 × now.has_write ≡ true × now.fp_start ≡ bit_and now.args.bus.old.pi.dram_addr 16777214 × now.fp_end ≡ (bit_and now.args.bus.old.pi.dram_addr 16777214 + 2) % 4294967296));
+ }
+ 
+ abbrev pub si-si_dma_pif_to_rdram {𝓁} : si-si_dma_pif_to_rdram-given {𝓁, _}
+@@ -71,7 +82,12 @@ si-si_dma_pif_to_rdram = record {
+       × now.bus.old.mi ≡ now.args.bus.old.mi
+       × now.bus.old.pif_ram ≡ now.args.bus.old.pif_ram
+       × now.bus.old.rom ≡ now.args.bus.old.rom
+-      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
++      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram
++      × (let d = bit_and now.args.bus.old.si.dram_addr 16777212 in
++          d + 64 ≤ length now.args.bus.old.rdram →
++          (k : ℕ) → k < now.i →
++          (bit_and now.args.pif_addr 1984 ≡ 1984 → get_elem? now.bus.old.rdram (d + k) ≡ get_elem? now.args.bus.old.pif_ram k)
++          × (bit_and now.args.pif_addr 1984 ≢ 1984 → get_elem? now.bus.old.rdram (d + k) ≡ some 0));
+ }
+ 
+ abbrev pub si-si_dma_rdram_to_pif {𝓁} : si-si_dma_rdram_to_pif-given {𝓁, _}
+diff --git a/crates/rcp_dma/proofs/Lib.antt b/crates/rcp_dma/proofs/Lib.antt
+index 248cb9f..4d530c5 100644
+--- a/crates/rcp_dma/proofs/Lib.antt
++++ b/crates/rcp_dma/proofs/Lib.antt
+@@ -4,13 +4,13 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+ from native.List use elements, lengths, get_elem?, length, get_elem?-eq-get_or, get_or-eq_default
+ from RattleGenerated.Prelude use ThisTarget
+-from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌*◌, ◌/◌, ◌%◌, ◌-◌, bit_or, bit_and
++from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌-◌, bit_or, bit_and
+ from std.List use List, [], ◌∷◌
+ from std.Option use some
+ from std.Path use ◌≡◌
+ from native.Bits use
+     bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
+-    bit_and-eq-zero, bit_or-eq-add
++    bit_and-eq-zero, bit_or-eq-add, bit_and-le_right
+ use Rattle.rattlen64_rcp_dma.crate.needs as needs
+ 
+ mod proofs ⦃this_target : ThisTarget⦄ where
+@@ -90,3 +90,40 @@ impl-DmaLog-any_overlaps-returns-clause-unnamed-2 known =
+     λ k fp gk ne lpos s_lt a_lt.
+       let k_lt = inside known.args.self.now.entries k fp gk in
+       known.loop-i.invariant k fp (grind (k_lt)) gk ne lpos s_lt a_lt
++
++pub pi-pi_copy_cart_block-returns-clause-unnamed-3 {𝓁} : needs.pi-pi_copy_cart_block-returns-clause-unnamed-3-goal {𝓁}
++pi-pi_copy_cart_block-returns-clause-unnamed-3 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.dram)
++
++pub pi-pi_copy_cart_block-returns-clause-unnamed-4 {𝓁} : needs.pi-pi_copy_cart_block-returns-clause-unnamed-4-goal {𝓁}
++pi-pi_copy_cart_block-returns-clause-unnamed-4 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.dram)
++
++pub si-si_dma_pif_to_rdram-loop-i-preserved {𝓁} : needs.si-si_dma_pif_to_rdram-loop-i-preserved-goal {𝓁}
++si-si_dma_pif_to_rdram-loop-i-preserved known =
++    grind (default_tactic, at_set_same, at_set_other, elements, lengths)
++
++pub pi-pi_next_block_len-returns-clause-unnamed-6 {𝓁} : needs.pi-pi_next_block_len-returns-clause-unnamed-6-goal {𝓁}
++pi-pi_next_block_len-returns-clause-unnamed-6 known =
++    grind (default_tactic,
++           bit_and-le_right known.args.dram 2047,
++           bit_and-mod-two-pow 3 known.args.dram 2047,
++           bit_and-two-pow-sub-one 3 known.args.dram)
++
++pub pi-pi_dma_cart_to_rdram-loop-_step-preserved {𝓁} : needs.pi-pi_dma_cart_to_rdram-loop-_step-preserved-goal {𝓁}
++pi-pi_dma_cart_to_rdram-loop-_step-preserved known =
++    grind (default_tactic,
++           bit_and-two-pow-sub-one 3 known.args.bus.old.pi.dram_addr,
++           bit_and-mod-two-pow 3 known.args.bus.old.pi.dram_addr 16777214,
++           bit_and-two-pow-sub-one 3 known.loop-_step.dram,
++           bit_and-le_right known.args.bus.old.pi.dram_addr 16777214)
++
++pub sp-sp_dma_rdram_to_sp-returns-clause-unnamed-6 {𝓁} : needs.sp-sp_dma_rdram_to_sp-returns-clause-unnamed-6-goal {𝓁}
++sp-sp_dma_rdram_to_sp-returns-clause-unnamed-6 known =
++    let s = (bit_and known.args.bus.old.sp.dram_addr 16777208 + known.sp_dma_row_len-row_len.result) % 4294967296 in
++    grind (default_tactic,
++           bit_and-le_right known.args.bus.old.sp.dram_addr 16777208,
++           bit_and-div-two-pow 3 s 16777208,
++           bit_and-mod-two-pow 3 s 16777208,
++           bit_and-zero (s % 8),
++           bit_and-two-pow-sub-one 21 (s / 8))
+diff --git a/crates/rcp_dma/src/pi.rt b/crates/rcp_dma/src/pi.rt
+index 40bedaa..828b158 100644
+--- a/crates/rcp_dma/src/pi.rt
++++ b/crates/rcp_dma/src/pi.rt
+@@ -10,7 +10,7 @@
+ 
+ use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_PI};
+ use crate::{DmaFootprint, DmaLog, DmaSource};
+-use rattlen64_bus::{Bus, CART_ROM_END, CART_ROM_START};
++use rattlen64_bus::{Bus, CART_ROM_END, CART_ROM_START, CART_SRAM_END, CART_SRAM_START};
+ 
+ ghost { from native.List use length, get_elem? };
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
+@@ -22,9 +22,9 @@ pub const PI_STATUS_IRQ: u32 = 0x08;
+ /// RDRAM row size (2 KiB = 0x800 bytes; `PI.vhd:264`).
+ pub const PI_ROW_SIZE: u32 = 0x0800;
+ 
+-/// Read one byte from Cartridge ROM at physical `cart_addr` (0 if out of range).
++/// Read one byte from Cartridge ROM or Domain 2 SRAM at physical `cart_addr`.
+ fn read_cart_byte(bus: &Bus, cart_addr: u32) -> u8
+-    ensures { cart_addr < 0x1000_0000 → result ≡ 0 }
++    ensures { cart_addr < 0x0800_0000 → result ≡ 0 }
+     ensures { 0x1FBF_FFFF < cart_addr → result ≡ 0 }
+     ensures { 0x1000_0000 ≤ cart_addr → cart_addr ≤ 0x1FBF_FFFF → cart_addr - 0x1000_0000 < length bus.now.rom → get_elem? bus.now.rom (cart_addr - 0x1000_0000) ≡ Some result }
+     ensures { 0x1000_0000 ≤ cart_addr → cart_addr ≤ 0x1FBF_FFFF → length bus.now.rom ≤ cart_addr - 0x1000_0000 → result ≡ 0 }
+@@ -34,6 +34,11 @@ fn read_cart_byte(bus: &Bus, cart_addr: u32) -> u8
+         if off < bus.rom.len() {
+             return bus.rom[off];
+         }
++    } else if cart_addr >= CART_SRAM_START && cart_addr <= CART_SRAM_END {
++        let off = cart_addr.wrapping_sub(CART_SRAM_START) as usize;
++        if off < bus.sram.len() {
++            return bus.sram[off];
++        }
+     }
+     0
+ }
+@@ -77,6 +82,7 @@ fn pi_next_block_len(rem: u32, dram: u32, max_block: u32) -> u32
+     ensures { 0 < rem → result ≤ rem }
+     ensures { rem ≡ 0 → result ≡ 1 }
+     ensures { bit_and dram 7 < max_block → result ≤ max_block - bit_and dram 7 }
++    ensures { rem ≡ 2 → bit_and dram 7 ≡ 0 → max_block ≡ 128 → result ≡ 2 }
+ {
+     let misalign = dram & 7;
+     let dist_row = PI_ROW_SIZE.wrapping_sub(dram & 0x7FF);
+@@ -104,6 +110,8 @@ fn pi_copy_cart_block(
+ ) -> u32
+     ensures { bus.new.pi ≡ bus.old.pi × bus.new.mi ≡ bus.old.mi }
+     ensures { bus.new.rom ≡ bus.old.rom × length bus.new.rdram ≡ length bus.old.rdram }
++    ensures { let m = dram % 8 in first_block ≡ true → m < block_len → block_len < 127 - m → result ≡ block_len - m }
++    ensures { dram % 8 ≡ 0 → block_len ≤ 128 → first_block ≡ true → block_len < 127 → result ≡ block_len }
+ {
+     let misalign = dram & 7;
+     let raw_write = if block_len > misalign {
+@@ -135,6 +143,7 @@ pub fn pi_dma_cart_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) ->
+     ensures { bus.new.pi.rd_len ≡ bus.old.pi.rd_len × bus.new.mi.mask ≡ bus.old.mi.mask }
+     ensures { bus.new.pi.status ≡ bit_or (bit_and bus.old.pi.status 4294967294) 8 }
+     ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 16) % 64 }
++    ensures { bit_and wr_len_val 0x00FF_FFFF ≡ 1 → bit_and bus.old.pi.dram_addr 7 ≡ 0 → result.non_empty ≡ true × result.start ≡ bit_and bus.old.pi.dram_addr 0x00FF_FFFE × result.end ≡ (bit_and bus.old.pi.dram_addr 0x00FF_FFFE + 2) % 4294967296 }
+ {
+     let total_len = (wr_len_val & 0x00FF_FFFF).wrapping_add(1);
+     let mut dram = bus.pi.dram_addr & 0x00FF_FFFE;
+@@ -230,6 +239,16 @@ pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32
+     let even_len = raw_len.wrapping_add(1) & !1u32;
+     let dram = bus.pi.dram_addr & 0x00FF_FFFE;
+     let cart = bus.pi.cart_addr & 0xFFFF_FFFE;
++    if cart >= CART_SRAM_START && cart <= CART_SRAM_END {
++        let limit = if even_len > 32768 { 32768 } else { even_len };
++        for i in 0u32..limit {
++            let src = dram.wrapping_add(i) as usize;
++            let dst = cart.wrapping_add(i).wrapping_sub(CART_SRAM_START) as usize;
++            if src < bus.rdram.len() && dst < bus.sram.len() {
++                bus.sram[dst] = bus.rdram[src];
++            }
++        }
++    }
+     bus.pi.dram_addr = dram.wrapping_add(even_len).wrapping_add(7) & 0x00FF_FFF8;
+     bus.pi.cart_addr = cart.wrapping_add(even_len) & 0xFFFF_FFFE;
+     bus.pi.rd_len = 0x7F;
+diff --git a/crates/rcp_dma/src/si.rt b/crates/rcp_dma/src/si.rt
+index a2e2cf0..00b3c12 100644
+--- a/crates/rcp_dma/src/si.rt
++++ b/crates/rcp_dma/src/si.rt
+@@ -9,7 +9,8 @@ use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_SI};
+ use crate::{DmaFootprint, DmaLog, DmaSource};
+ use rattlen64_bus::Bus;
+ 
+-ghost { from native.List use length };
++ghost { from native.List use get_elem?, length };
++ghost { from std.Option use some };
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
+ 
+ /// SI DMA always transfers exactly 64 bytes (`SI.vhd:227-295`).
+@@ -41,6 +42,8 @@ pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> Dm
+     ensures { length bus.new.rdram ≡ length bus.old.rdram }
+     ensures { result.non_empty ≡ true × result.start ≡ bit_and bus.old.si.dram_addr 16777212 }
+     ensures { result.end ≡ (bit_and bus.old.si.dram_addr 16777212 + 64) % 4294967296 }
++    ensures { let d = bit_and bus.old.si.dram_addr 16777212 in d + 64 ≤ length bus.old.rdram → bit_and pif_addr 1984 ≡ 1984 → (i : ℕ) → i < 64 → get_elem? bus.new.rdram (d + i) ≡ get_elem? bus.old.pif_ram i }
++    ensures { let d = bit_and bus.old.si.dram_addr 16777212 in d + 64 ≤ length bus.old.rdram → bit_and pif_addr 1984 ≢ 1984 → (i : ℕ) → i < 64 → get_elem? bus.new.rdram (d + i) ≡ some 0 }
+ {
+     bus.si.pif_ad_rd64b = pif_addr;
+     let dram = bus.si.dram_addr & 0x00FF_FFFC;
+diff --git a/crates/rcp_dma/src/sp.rt b/crates/rcp_dma/src/sp.rt
+index 865464d..22d3154 100644
+--- a/crates/rcp_dma/src/sp.rt
++++ b/crates/rcp_dma/src/sp.rt
+@@ -90,6 +90,7 @@ pub fn sp_dma_rdram_to_sp(bus: &mut Bus, rd_len_val: u32) -> u32
+     ensures { bus.new.rdram ≡ bus.old.rdram }
+     ensures { bus.new.sp.dma_busy ≡ 0 × bus.new.sp.dma_full ≡ 0 }
+     ensures { bus.new.sp.rd_len ≡ bus.new.sp.wr_len }
++    ensures { (rd_len_val / 4096) % 256 ≡ 0 → let rl = ((rd_len_val / 8) % 512 + 1) * 8 in result ≡ rl × bus.new.sp.current_dram ≡ (((bit_and bus.old.sp.dram_addr 0x00FF_FFF8 + rl) / 8) % 2097152) * 8 }
+ {
+     let row_len = sp_dma_row_len(rd_len_val);
+     let count = sp_dma_row_count(rd_len_val);
+@@ -148,6 +149,7 @@ pub fn sp_dma_sp_to_rdram(bus: &mut Bus, log: &mut DmaLog, wr_len_val: u32) -> D
+     ensures { length bus.new.rdram ≡ length bus.old.rdram }
+     ensures { bus.new.sp.dma_busy ≡ 0 × bus.new.sp.dma_full ≡ 0 }
+     ensures { bus.new.sp.rd_len ≡ bus.new.sp.wr_len }
++    ensures { (wr_len_val / 4096) % 256 ≡ 1 → (wr_len_val / 8) % 512 ≡ 0 → ((wr_len_val / 8388608) % 512) * 8 ≡ 8 → bit_and bus.old.sp.dram_addr 0x00FF_FFF8 ≡ 0 → result.start ≡ 0 × result.end ≡ 24 }
+ {
+     let row_len = sp_dma_row_len(wr_len_val);
+     let count = sp_dma_row_count(wr_len_val);
+diff --git a/crates/rdp/src/lib.rt b/crates/rdp/src/lib.rt
+index f28106d..16a6535 100644
+--- a/crates/rdp/src/lib.rt
++++ b/crates/rdp/src/lib.rt
+@@ -333,4 +333,110 @@ impl Rdp {
+     {
+         self.sync_full_irq = false;
+     }
++
++    /// Exact half-open RDRAM write-bounds `[min_addr, max_addr)` for the active color image.
++    pub fn color_write_bounds(&self) -> RdramBounds
++        ensures { result.min_addr ≤ result.max_addr }
++    {
++        image_write_bounds(
++            self.color_image_addr,
++            self.color_image_width,
++            rdp_bpp(self.color_image_size),
++            self.scissor_xh,
++            self.scissor_yh,
++            self.scissor_xl,
++            self.scissor_yl,
++        )
++    }
++
++    /// Exact half-open RDRAM write-bounds `[min_addr, max_addr)` for the active 16-bit depth image.
++    pub fn depth_write_bounds(&self) -> RdramBounds
++        ensures { result.min_addr ≤ result.max_addr }
++    {
++        image_write_bounds(
++            self.depth_image_addr,
++            self.color_image_width,
++            2,
++            self.scissor_xh,
++            self.scissor_yh,
++            self.scissor_xl,
++            self.scissor_yl,
++        )
++    }
++
++    /// Returns `true` iff both color and depth RDRAM write-bounds are disjoint from `[target_start, target_end)`.
++    pub fn write_bounds_disjoint(&self, target_start: u32, target_end: u32) -> bool
++        ensures { target_start ≡ 0 → target_end ≡ 0 → result ≡ true }
++    {
++        bounds_disjoint(self.color_write_bounds(), target_start, target_end)
++            && bounds_disjoint(self.depth_write_bounds(), target_start, target_end)
++    }
++}
++
++/// Half-open RDRAM byte-address footprint `[min_addr, max_addr)` that RDP
++/// writes can touch under the current `SetColorImage`/`SetDepthImage` and
++/// `SetScissor` state. Empty when `min_addr == max_addr`.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub struct RdramBounds {
++    pub min_addr: u32,
++    pub max_addr: u32,
++}
++
++/// Bytes per pixel for RDP image size encoding (`0/1` => 1B conservative, `2` => 2B, `3` => 4B).
++pub fn rdp_bpp(size: u8) -> u32
++    ensures { result ≥ 1 }
++    ensures { result ≤ 4 }
++{
++    if size == 3 {
++        4
++    } else if size == 2 {
++        2
++    } else {
++        1
++    }
++}
++
++/// Compute exact half-open RDRAM write-bounds `[min_addr, max_addr)` for an
++/// image buffer at `base` (26-bit RDRAM address) with `width_m1` (`width - 1`,
++/// 10-bit), `bpp` (`1`, `2`, or `4`), and 10.2 fixed-point scissor `(xh, yh, xl, yl)`.
++pub fn image_write_bounds(
++    base: u32,
++    width_m1: u16,
++    bpp: u32,
++    scissor_xh: u16,
++    scissor_yh: u16,
++    scissor_xl: u16,
++    scissor_yl: u16,
++) -> RdramBounds
++    ensures { result.min_addr ≤ result.max_addr }
++{
++    let b = base & 0x03FF_FFFF;
++    let x_min = ((scissor_xh & 0x0FFF) >> 2) as u32;
++    let y_min = ((scissor_yh & 0x0FFF) >> 2) as u32;
++    let x_max = ((scissor_xl & 0x0FFF) >> 2) as u32;
++    let y_max = ((scissor_yl & 0x0FFF) >> 2) as u32;
++    if x_max <= x_min || y_max <= y_min {
++        return RdramBounds { min_addr: b, max_addr: b };
++    }
++    let stride = ((width_m1 & 0x03FF) as u32).wrapping_add(1);
++    let bpp_clamped = if bpp > 4 { 4 } else { bpp };
++    let min_px = y_min.wrapping_mul(stride).wrapping_add(x_min);
++    let max_px = y_max.wrapping_sub(1).wrapping_mul(stride).wrapping_add(x_max);
++    let min_addr = b.wrapping_add(min_px.wrapping_mul(bpp_clamped));
++    let max_addr = b.wrapping_add(max_px.wrapping_mul(bpp_clamped));
++    if min_addr <= max_addr {
++        RdramBounds { min_addr, max_addr }
++    } else {
++        RdramBounds { min_addr: b, max_addr: b }
++    }
++}
++
++/// Returns `true` iff `[b.min_addr, b.max_addr)` is disjoint from `[target_start, target_end)`.
++pub fn bounds_disjoint(b: RdramBounds, target_start: u32, target_end: u32) -> bool
++    ensures {
++        result ≡ true → b.min_addr < b.max_addr → target_start < b.max_addr → target_end ≤ b.min_addr
++    }
++    ensures { target_start ≡ 0 → target_end ≡ 0 → result ≡ true }
++{
++    b.min_addr >= b.max_addr || b.max_addr <= target_start || target_end <= b.min_addr
+ }
+diff --git a/crates/rsp/proofs/Invariants.antt b/crates/rsp/proofs/Invariants.antt
+index 14c7520..39d9471 100644
+--- a/crates/rsp/proofs/Invariants.antt
++++ b/crates/rsp/proofs/Invariants.antt
+@@ -2,14 +2,16 @@
+ -- broadcast lane mapping, `run` step counter/halt/frame preservation,
+ -- and VU/VLS loop frame preservation.
+ from RattleGenerated.Prelude use ThisTarget, Some, ◌≡◌, ◌≢◌
+-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+-from native.List use get_elem?, length
+-from std.Bool use true
++from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
++from native.Bits use test_bit
++from native.List use get_elem?, length, replicate
++from std.Bool use true, false
+ 
+ from Rattle.rattlen64_rsp.crate.given use
+     impl-Rsp-broadcast-given,
+     impl-Rsp-run-given,
+     scalar-write_sp_status-given,
++    valu-exec_vcmp_vmrg-given,
+     valu-exec_vmul-given,
+     valu-exec_vrnd-given,
+     vls-load_linear-given,
+@@ -55,6 +57,22 @@ impl-Rsp-run = record {
+       × now.self.old.imem ≡ now.args.self.old.imem;
+ }
+ 
++abbrev pub valu-exec_vcmp_vmrg {𝓁} : valu-exec_vcmp_vmrg-given {𝓁, _}
++valu-exec_vcmp_vmrg = record {
++  loop-i = λ now.
++      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
++      × now.rsp.old.imem ≡ now.args.rsp.old.imem
++      × now.rsp.old.dmem ≡ now.args.rsp.old.dmem
++      × now.rsp.old.pc ≡ now.args.rsp.old.pc
++      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
++      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
++      × now.rsp.old.halted ≡ now.args.rsp.old.halted
++      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
++      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
++      × (now.args.funct ≡ 33 → now.args.rsp.old.vco ≡ 0 → now.args.vs_v ≡ now.args.vt_v →
++          (j : ℕ) → j < now.i → test_bit now.new_vcc j ≡ true);
++}
++
+ abbrev pub valu-exec_vmul {𝓁} : valu-exec_vmul-given {𝓁, _}
+ valu-exec_vmul = record {
+   loop-i = λ now.
+@@ -80,7 +98,10 @@ valu-exec_vrnd = record {
+       × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+       × now.rsp.old.halted ≡ now.args.rsp.old.halted
+       × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
++      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
++      × (now.args.is_pos ≡ false →
++          ((j : ℕ) → j < 8 → get_elem? now.args.rsp.old.acc_hi j ≡ Some 0 × get_elem? now.args.rsp.old.acc_mid j ≡ Some 0 × get_elem? now.args.rsp.old.acc_lo j ≡ Some 0) →
++          ((j : ℕ) → j < 8 → get_elem? now.rsp.old.acc_hi j ≡ Some 0 × get_elem? now.rsp.old.acc_mid j ≡ Some 0 × get_elem? now.rsp.old.acc_lo j ≡ Some 0 × get_elem? now.out j ≡ Some 0));
+ }
+ 
+ abbrev pub vls-load_linear {𝓁} : vls-load_linear-given {𝓁, _}
+@@ -133,7 +154,8 @@ vls-load_lqv_lrv = record {
+       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+-      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
++      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
++      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 0 → (b0 b1 : ℕ) → get_elem? now.args.rsp.old.dmem (now.args.addr % 4096) ≡ Some b0 → get_elem? now.args.rsp.old.dmem ((now.args.addr + 1) % 4096) ≡ Some b1 → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → (now.k ≡ 1 → hw / 256 ≡ b0) × (2 ≤ now.k → hw ≡ b0 * 256 + b1));
+   loop-k-then-rem-elem = λ now.
+       now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+       × now.rsp.old.imem ≡ now.args.rsp.old.imem
+@@ -147,7 +169,8 @@ vls-load_lqv_lrv = record {
+       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+-      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
++      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
++      × (now.args.addr % 16 ≡ 2 → now.args.elem ≡ 0 → (b0 b1 : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr - 2) % 4096) ≡ Some b0 → get_elem? now.args.rsp.old.dmem ((now.args.addr - 1) % 4096) ≡ Some b1 → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 7 ≡ Some hw → (now.k ≡ 1 → hw / 256 ≡ b0) × (2 ≤ now.k → hw ≡ b0 * 256 + b1));
+ }
+ 
+ abbrev pub vls-store_sqv_srv {𝓁} : vls-store_sqv_srv-given {𝓁, _}
+@@ -200,7 +223,8 @@ vls-store_packed = record {
+       × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
++      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
++      × (now.args.elem ≡ 0 → now.args.is_suv ≡ false → 2 ≤ now.k → (v : _) → get_elem? now.args.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 1 ≡ Some hw → hw < 32768 → get_elem? now.rsp.old.dmem ((now.args.addr + 1) % 4096) ≡ Some ((hw / 256) % 256));
+ }
+ 
+ abbrev pub vls-load_ltv {𝓁} : vls-load_ltv-given {𝓁, _}
+@@ -239,7 +263,8 @@ vls-store_stv = record {
+ 
+ abbrev pub vls-load_lfv {𝓁} : vls-load_lfv-given {𝓁, _}
+ vls-load_lfv = record {
+-  loop-i = λ now. now.rsp.old ≡ now.args.rsp.old;
++  loop-i = λ now. now.rsp.old ≡ now.args.rsp.old
++      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.i → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → get_elem? now.tmp 0 ≡ Some ((b * 128) % 65536));
+   loop-k = λ now.
+       now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+       × now.rsp.old.imem ≡ now.args.rsp.old.imem
+@@ -253,7 +278,8 @@ vls-load_lfv = record {
+       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+-      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
++      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
++      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.k → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256);
+ }
+ 
+ abbrev pub vls-store_shv {𝓁} : vls-store_shv-given {𝓁, _}
+diff --git a/crates/rsp/proofs/Lib.antt b/crates/rsp/proofs/Lib.antt
+index 36f7ab5..bbc622d 100644
+--- a/crates/rsp/proofs/Lib.antt
++++ b/crates/rsp/proofs/Lib.antt
+@@ -1,11 +1,11 @@
+ -- Default proof tactic for rattlen64_rsp.
+ from Rattle.core.specs.Lemmas.Auto use auto
+ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+-from native.List use elements, get_elem?, lengths, get_elem?-eq-get_or, get_or-eq_default
++from native.List use elements, get_elem?, lengths, get_elem?-eq-get_or, get_or-eq_default, get_or-replicate, length-replicate, get_or, replicate
+ 
+ from RattleGenerated.Prelude use ThisTarget, ◌≡◌
+ from Prim.Native.Nat use ℕ, ◌^◌, ◌/◌, ◌+◌, ◌%◌, ◌*◌, ◌<◌, bit_or, bit_and
+-from native.Bits use digit_laws, two-pow-lt-two-pow, test_bit-bit_and, test_bit-bit_or, test_bit-bit_not, test_bit-two-pow, bit_not, bit_and-two-pow-sub-one, bit_and-bit_not-add, bit_or-eq-add, bit_and-eq-zero, bit_or_comm
++from native.Bits use digit_laws, two-pow-lt-two-pow, test_bit-bit_and, test_bit-bit_or, test_bit-bit_not, test_bit-two-pow, bit_not, bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero, bit_and-bit_not-add, bit_or-eq-add, bit_and-eq-zero, bit_or_comm
+ use Rattle.rattlen64_rsp.crate.needs as needs
+ 
+ mod proofs ⦃this_target : ThisTarget⦄ where
+@@ -253,3 +253,79 @@ vls-sign_ext7_i32-returns-clause-unnamed-2 known =
+     let disj = bit_and-eq-zero 7 4294967168 known.raw.result (omega) (omega) in
+     let hor = bit_or-eq-add 4294967168 known.raw.result disj in
+     grind (default_tactic, m7, m6, mhi, bit_or_comm known.raw.result 4294967168, hor)
++
++pub valu-exec_vrnd-loop-i-init {𝓁} : needs.valu-exec_vrnd-loop-i-init-goal {𝓁}
++unfolding replicate RattleSpecs.ThisTarget.usize_bits
++valu-exec_vrnd-loop-i-init known =
++    grind (default_tactic)
++
++pub valu-exec_vrnd-loop-i-preserved {𝓁} : needs.valu-exec_vrnd-loop-i-preserved-goal {𝓁}
++valu-exec_vrnd-loop-i-preserved known =
++    grind (default_tactic, get_elem?-eq-get_or, get_or-replicate, length-replicate)
++
++pub vls-load_lqv_lrv-loop-k-preserved {𝓁} : needs.vls-load_lqv_lrv-loop-k-preserved-goal {𝓁}
++vls-load_lqv_lrv-loop-k-preserved known =
++    let r = known.args.vt % 32 in
++    let drow = replicate 8 0 in
++    let row_eq = get_elem?-eq-get_or known.loop-k.rsp.vpr drow {n = r} (omega) in
++    let row = get_or known.loop-k.rsp.vpr r drow in
++    let hw_eq = get_elem?-eq-get_or row 0 {n = ((known.args.elem + known.loop-k.k) / 2) % 8} (grind (default_tactic, row_eq)) in
++    grind (default_tactic, elements, lengths, bit_and-two-pow-sub-one 4 known.args.addr, row_eq, hw_eq)
++
++pub vls-load_lqv_lrv-loop-k-then-rem-elem-preserved {𝓁} : needs.vls-load_lqv_lrv-loop-k-then-rem-elem-preserved-goal {𝓁}
++vls-load_lqv_lrv-loop-k-then-rem-elem-preserved known =
++    let r = known.args.vt % 32 in
++    let drow = replicate 8 0 in
++    let row_eq = get_elem?-eq-get_or known.loop-k-then-rem-elem.rsp.vpr drow {n = r} (omega) in
++    let row = get_or known.loop-k-then-rem-elem.rsp.vpr r drow in
++    let hw_eq = get_elem?-eq-get_or row 0 {n = 7} (grind (default_tactic, row_eq)) in
++    grind (default_tactic, elements, lengths,
++           bit_and-two-pow-sub-one 4 known.args.addr,
++           bit_and-div-two-pow 4 known.args.addr 4080,
++           bit_and-mod-two-pow 4 known.args.addr 4080,
++           bit_and-zero (known.args.addr % 16),
++           bit_and-two-pow-sub-one 8 (known.args.addr / 16),
++           row_eq, hw_eq)
++
++pub vls-load_lqv_lrv-returns {𝓁} : needs.vls-load_lqv_lrv-returns-goal {𝓁}
++vls-load_lqv_lrv-returns known =
++    grind (default_tactic, elements, lengths, bit_and-two-pow-sub-one 4 known.args.addr)
++
++pub vls-store_packed-loop-k-preserved {𝓁} : needs.vls-store_packed-loop-k-preserved-goal {𝓁}
++vls-store_packed-loop-k-preserved known =
++    let drow = replicate 8 0 in
++    let r = known.args.vt % 32 in
++    let v_eq = get_elem?-eq-get_or known.args.rsp.old.vpr drow {n = r} (omega) in
++    let row = get_or known.args.rsp.old.vpr r drow in
++    let hw_eq = get_elem?-eq-get_or row 0 {n = 1} (grind (default_tactic, v_eq)) in
++    let hw1 = get_or row 1 0 in
++    grind (default_tactic, elements, lengths,
++           bit_and-two-pow-sub-one 5 known.args.vt,
++           bit_and-two-pow-sub-one 4 known.wrapping_add-2.result,
++           bit_and-two-pow-sub-one 3 known.ei.result,
++           bit_and-two-pow-sub-one 4 known.if-is_suv.sh,
++           bit_and-two-pow-sub-one 8 (hw1 / 256),
++           v_eq, hw_eq)
++
++pub vls-load_lfv-loop-i-preserved {𝓁} : needs.vls-load_lfv-loop-i-preserved-goal {𝓁}
++vls-load_lfv-loop-i-preserved known =
++    grind (default_tactic, at_set_same, at_set_other, elements, lengths,
++           bit_and-two-pow-sub-one 3 known.args.addr,
++           bit_and-div-two-pow 3 known.args.addr 4088,
++           bit_and-mod-two-pow 3 known.args.addr 4088,
++           bit_and-zero (known.args.addr % 8),
++           bit_and-two-pow-sub-one 9 (known.args.addr / 8))
++
++pub vls-load_lfv-loop-k-preserved {𝓁} : needs.vls-load_lfv-loop-k-preserved-goal {𝓁}
++vls-load_lfv-loop-k-preserved known =
++    let r = known.args.vt % 32 in
++    let drow = replicate 8 0 in
++    let row_eq = get_elem?-eq-get_or known.loop-k.rsp.vpr drow {n = r} (omega) in
++    let row = get_or known.loop-k.rsp.vpr r drow in
++    let hw_eq = get_elem?-eq-get_or row 0 {n = (known.wrapping_add-b.result / 2) % 8} (grind (default_tactic, row_eq)) in
++    let hw0_eq = get_elem?-eq-get_or row 0 {n = 0} (grind (default_tactic, row_eq)) in
++    let tmp0_eq = get_elem?-eq-get_or known.loop-i.tmp 0 {n = 0} (omega) in
++    grind (default_tactic, elements, lengths,
++           bit_and-two-pow-sub-one 1 known.wrapping_add-b.result,
++           bit_and-two-pow-sub-one 8 (get_or known.loop-i.tmp 0 0),
++           row_eq, hw_eq, hw0_eq, tmp0_eq)
+diff --git a/crates/rsp/src/valu.rt b/crates/rsp/src/valu.rt
+index a1f598d..edb98d8 100644
+--- a/crates/rsp/src/valu.rt
++++ b/crates/rsp/src/valu.rt
+@@ -300,6 +300,8 @@ fn exec_vcmp_vmrg(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u
+             × rsp.new.halted ≡ rsp.old.halted
+             × rsp.new.cop0 ≡ rsp.old.cop0
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
++            × rsp.new.vco ≡ 0 × (funct ≡ 39 → rsp.new.vcc ≡ rsp.old.vcc)
++            × (funct ≡ 33 → rsp.old.vco ≡ 0 → vs_v ≡ vt_v → (j : ℕ) → j < 8 → test_bit rsp.new.vcc j ≡ true)
+     }
+ {
+     let mut out = [0u16; 8];
+@@ -534,6 +536,7 @@ fn exec_vrnd(rsp: &mut Rsp, vd: usize, vs: u32, vt_v: [u16; 8], is_pos: bool)
+             × rsp.new.halted ≡ rsp.old.halted
+             × rsp.new.cop0 ≡ rsp.old.cop0
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
++            × (is_pos ≡ false → ((j : ℕ) → j < 8 → get_elem? rsp.old.acc_hi j ≡ Some 0 × get_elem? rsp.old.acc_mid j ≡ Some 0 × get_elem? rsp.old.acc_lo j ≡ Some 0) → vd < 32 → (v : _) → get_elem? rsp.new.vpr vd ≡ Some v → (j : ℕ) → j < 8 → get_elem? v j ≡ Some 0)
+     }
+ {
+     let mut out = [0u16; 8];
+@@ -688,6 +691,7 @@ pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32)
+                 × (((word / 2097152) % 16 ≢ 8 × (word / 2097152) % 16 ≢ 9 × (word / 2097152) % 16 ≢ 10)
+                     → get_elem? rsp.new.vpr ((word / 64) % 32) ≡ Some (replicate 8 0))
+                 × ((i : ℕ) → i ≢ (word / 64) % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i))
++            × (word % 64 ≡ 10 → ((j : ℕ) → j < 8 → get_elem? rsp.old.acc_hi j ≡ Some 0 × get_elem? rsp.old.acc_mid j ≡ Some 0 × get_elem? rsp.old.acc_lo j ≡ Some 0) → (v : _) → get_elem? rsp.new.vpr ((word / 64) % 32) ≡ Some v → (j : ℕ) → j < 8 → get_elem? v j ≡ Some 0)
+     }
+ {
+     let e = (word >> 21) & 0x0F;
+diff --git a/crates/rsp/src/vls.rt b/crates/rsp/src/vls.rt
+index d4136e0..cb6931e 100644
+--- a/crates/rsp/src/vls.rt
++++ b/crates/rsp/src/vls.rt
+@@ -149,6 +149,8 @@ fn load_lqv_lrv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool)
+             × rsp.new.acc_lo ≡ rsp.old.acc_lo
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+             × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
++            × (is_right ≡ false → addr % 16 ≡ 0 → elem ≡ 0 → (b0 b1 : ℕ) → get_elem? rsp.old.dmem (addr % 4096) ≡ Some b0 → get_elem? rsp.old.dmem ((addr + 1) % 4096) ≡ Some b1 → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → get_elem? v 0 ≡ Some (b0 * 256 + b1))
++            × (is_right ≡ true → addr % 16 ≡ 2 → elem ≡ 0 → (b0 b1 : ℕ) → get_elem? rsp.old.dmem ((addr - 2) % 4096) ≡ Some b0 → get_elem? rsp.old.dmem ((addr - 1) % 4096) ≡ Some b1 → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → get_elem? v 7 ≡ Some (b0 * 256 + b1))
+     }
+ {
+     let rem = addr & 0x0F;
+@@ -255,6 +257,7 @@ fn store_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_suv: bool)
+             × rsp.new.acc_mid ≡ rsp.old.acc_mid
+             × rsp.new.acc_lo ≡ rsp.old.acc_lo
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
++            × (elem ≡ 0 → is_suv ≡ false → (v : _) → get_elem? rsp.old.vpr (vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 1 ≡ Some hw → hw < 32768 → get_elem? rsp.new.dmem ((addr + 1) % 4096) ≡ Some ((hw / 256) % 256))
+     }
+ {
+     let r = (vt & 0x1F) as usize;
+@@ -354,6 +357,7 @@ fn load_lfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+             × rsp.new.acc_lo ≡ rsp.old.acc_lo
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+             × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
++            × (addr % 16 ≡ 0 → elem ≡ 1 → (b : ℕ) → get_elem? rsp.old.dmem ((addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256)
+     }
+ {
+     let idx = (addr & 7).wrapping_sub(elem);

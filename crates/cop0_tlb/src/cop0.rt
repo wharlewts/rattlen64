@@ -48,6 +48,7 @@ pub const STATUS_BEV: u32 = 0x0040_0000;
 pub const CAUSE_EXCCODE_MASK: u32 = 0x0000_007C;
 pub const CAUSE_IP_MASK: u32 = 0x0000_FF00;
 pub const CAUSE_IP7: u32 = 0x0000_8000;
+pub const CAUSE_WP: u32 = 0x0080_0000;
 pub const CAUSE_BD: u32 = 0x8000_0000;
 
 pub const MODE_KERNEL: u32 = 0;
@@ -518,6 +519,42 @@ impl Cop0 {
             29 => self.tag_hi = 0,
             30 => self.error_epc = val,
             _ => {}
+        }
+    }
+
+    /// True iff `WatchLo`/`WatchHi` matches physical address `phys` for load (`!is_write`) or store (`is_write`).
+    /// Silicon-confirmed (`next_tiebreak6` 5008): `PAddr0` is doubleword-aligned (`bits 31..3`),
+    /// `R=bit 1`, `W=bit 0`, `WatchHi` bits `3..0` must be `0` for 32-bit physical addresses.
+    pub fn watch_matches(&self, phys: u32, is_write: bool) -> bool
+        ensures { is_write ≡ true → bit_and self.now.watch_lo 1 ≡ 0 → result ≡ false }
+        ensures { is_write ≡ false → bit_and self.now.watch_lo 2 ≡ 0 → result ≡ false }
+        ensures { ¬(bit_and self.now.watch_hi 0x0F ≡ 0) → result ≡ false }
+    {
+        let rw_bit = if is_write { 1u32 } else { 2u32 };
+        (self.watch_lo & rw_bit) != 0
+            && (self.watch_lo & 0xFFFF_FFF8) == (phys & 0xFFFF_FFF8)
+            && (self.watch_hi & 0x0F) == 0
+    }
+
+    /// Record a deferred Watch exception in `Cause.WP` (bit 23) while `EXL == 1`.
+    pub fn set_watch_pending(&mut self)
+        ensures { self.new.cause ≡ bit_or self.old.cause 0x0080_0000 }
+        ensures { self.new.status ≡ self.old.status × self.new.wired ≡ self.old.wired × self.new.random ≡ self.old.random }
+    {
+        self.cause = self.cause | CAUSE_WP;
+    }
+
+    /// Consume a deferred `Cause.WP` (bit 23) when `EXL == 0` and `ERL == 0`.
+    pub fn take_watch_pending(&mut self) -> bool
+        ensures { result ≡ false → self.new ≡ self.old }
+        ensures { result ≡ true → self.new.cause ≡ bit_and self.old.cause 0xFF7F_FFFF }
+        ensures { self.new.status ≡ self.old.status × self.new.wired ≡ self.old.wired × self.new.random ≡ self.old.random }
+    {
+        if (self.status & (STATUS_EXL | STATUS_ERL)) == 0 && (self.cause & CAUSE_WP) != 0 {
+            self.cause = self.cause & !CAUSE_WP;
+            true
+        } else {
+            false
         }
     }
 }

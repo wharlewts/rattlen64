@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 246" width="800" height="246" role="img" aria-labelledby="title desc">
+  <title id="title">Wave 4 console contract coverage</title>
+  <desc id="desc">Wave 4 has postconditions on 819 of 819 functions, up from 797. Strict public dependency coverage is 402 of 402, up from 389. Called dependency coverage is 29 of 29, up from 28.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".65">
+      <stop stop-color="#102d3e"/><stop offset="1" stop-color="#101529"/>
+    </linearGradient>
+    <g id="track">
+      <rect width="300" height="16" rx="4" fill="#34435c"/>
+    </g>
+  </defs>
+  <rect width="800" height="246" rx="18" fill="url(#bg)"/>
+  <g font-family="DejaVu Sans, sans-serif" fill="#f4f7ff">
+    <text x="26" y="38" font-size="23" font-weight="bold">Contract coverage</text>
+    <g font-size="15" fill="#c7d9ef">
+      <rect x="486" y="25" width="13" height="13" rx="3" fill="#84afff"/>
+      <text x="507" y="37">Wave 3</text>
+      <rect x="664" y="25" width="13" height="13" rx="3" fill="#57efbf"/>
+      <text x="685" y="37">Increase</text>
+    </g>
+    <path d="M26 57H774" stroke="#41546c"/>
+    <g font-size="17">
+      <text x="26" y="94">Functions with postconditions</text>
+      <text x="26" y="140">All dependency names</text>
+      <text x="26" y="186">Called dependency names</text>
+    </g>
+    <g fill="#84afff">
+      <g transform="translate(304 80)">
+        <use href="#track"/>
+        <rect width="291.94" height="16" rx="3"/>
+        <rect x="291.94" width="8.06" height="16" rx="3" fill="#57efbf"/>
+      </g>
+      <g transform="translate(304 126)">
+        <use href="#track"/>
+        <rect width="290.30" height="16" rx="3"/>
+        <rect x="290.30" width="9.70" height="16" rx="3" fill="#57efbf"/>
+      </g>
+      <g transform="translate(304 172)">
+        <use href="#track"/>
+        <rect width="289.66" height="16" rx="3"/>
+        <rect x="289.66" width="10.34" height="16" rx="3" fill="#57efbf"/>
+      </g>
+    </g>
+    <g font-size="16" text-anchor="end" fill="#c7d9ef">
+      <text x="700" y="94">819/819</text>
+      <text x="700" y="140">402/402</text>
+      <text x="700" y="186">29/29</text>
+    </g>
+    <g text-anchor="end" font-weight="bold" font-size="17" fill="#57efbf">
+      <text x="774" y="94">100%</text>
+      <text x="774" y="140">100%</text>
+      <text x="774" y="186">100%</text>
+    </g>
+    <text x="26" y="226" font-size="14" fill="#c7d9ef">Dec 30, 2026  ·  Full workspace 819/819 (2,582 postconditions)  ·  Strict M1 passed (402/402)</text>
+  </g>
+</svg>

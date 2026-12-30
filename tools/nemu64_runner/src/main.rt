@@ -82,7 +82,7 @@ fn main() {
         }
     };
 
-    let mut config = PowerOn::ipl3_8mb();
+    let mut config = PowerOn::ipl3_8mb_for_rom(&rom);
     let trace = args.len() == 5 && args[4].as_str() == "--timer-trace";
     if (args.len() > 4 && !trace) || (args.len() > 3 && args[3].as_str() != "--pipeline") {
         println!("NEMU64_ERROR unknown option");
@@ -118,7 +118,8 @@ fn main() {
     }
 
     println!(
-        "\nNEMU64_DONE reason={} steps={} final_pc=0x{:016X} status=0x{:08X} cause=0x{:08X} epc=0x{:016X}",
-        reason, steps, n64.cpu.pc, n64.cop0.status, n64.cop0.cause, n64.cop0.epc
+        "\nNEMU64_DONE reason={} steps={} final_pc=0x{:016X} status=0x{:08X} cause=0x{:08X} epc=0x{:016X} vi_intr={} sp_task={} cic_seed=0x{:02X}",
+        reason, steps, n64.cpu.pc, n64.cop0.status, n64.cop0.cause, n64.cop0.epc,
+        n64.vi_intr_count, n64.sp_task_count, n64.power_on.cic_seed
     );
 }

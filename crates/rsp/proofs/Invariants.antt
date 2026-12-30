@@ -2,14 +2,16 @@
 -- broadcast lane mapping, `run` step counter/halt/frame preservation,
 -- and VU/VLS loop frame preservation.
 from RattleGenerated.Prelude use ThisTarget, Some, ◌≡◌, ◌≢◌
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
-from native.List use get_elem?, length
-from std.Bool use true
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from native.Bits use test_bit
+from native.List use get_elem?, length, replicate
+from std.Bool use true, false
 
 from Rattle.rattlen64_rsp.crate.given use
     impl-Rsp-broadcast-given,
     impl-Rsp-run-given,
     scalar-write_sp_status-given,
+    valu-exec_vcmp_vmrg-given,
     valu-exec_vmul-given,
     valu-exec_vrnd-given,
     vls-load_linear-given,
@@ -55,6 +57,22 @@ impl-Rsp-run = record {
       × now.self.old.imem ≡ now.args.self.old.imem;
 }
 
+abbrev pub valu-exec_vcmp_vmrg {𝓁} : valu-exec_vcmp_vmrg-given {𝓁, _}
+valu-exec_vcmp_vmrg = record {
+  loop-i = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.dmem ≡ now.args.rsp.old.dmem
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × (now.args.funct ≡ 33 → now.args.rsp.old.vco ≡ 0 → now.args.vs_v ≡ now.args.vt_v →
+          (j : ℕ) → j < now.i → test_bit now.new_vcc j ≡ true);
+}
+
 abbrev pub valu-exec_vmul {𝓁} : valu-exec_vmul-given {𝓁, _}
 valu-exec_vmul = record {
   loop-i = λ now.
@@ -80,7 +98,10 @@ valu-exec_vrnd = record {
       × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
       × now.rsp.old.halted ≡ now.args.rsp.old.halted
       × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × (now.args.is_pos ≡ false →
+          ((j : ℕ) → j < 8 → get_elem? now.args.rsp.old.acc_hi j ≡ Some 0 × get_elem? now.args.rsp.old.acc_mid j ≡ Some 0 × get_elem? now.args.rsp.old.acc_lo j ≡ Some 0) →
+          ((j : ℕ) → j < 8 → get_elem? now.rsp.old.acc_hi j ≡ Some 0 × get_elem? now.rsp.old.acc_mid j ≡ Some 0 × get_elem? now.rsp.old.acc_lo j ≡ Some 0 × get_elem? now.out j ≡ Some 0));
 }
 
 abbrev pub vls-load_linear {𝓁} : vls-load_linear-given {𝓁, _}
@@ -133,7 +154,8 @@ vls-load_lqv_lrv = record {
       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
-      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
+      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
+      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 0 → (b0 b1 : ℕ) → get_elem? now.args.rsp.old.dmem (now.args.addr % 4096) ≡ Some b0 → get_elem? now.args.rsp.old.dmem ((now.args.addr + 1) % 4096) ≡ Some b1 → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → (now.k ≡ 1 → hw / 256 ≡ b0) × (2 ≤ now.k → hw ≡ b0 * 256 + b1));
   loop-k-then-rem-elem = λ now.
       now.rsp.old.gpr ≡ now.args.rsp.old.gpr
       × now.rsp.old.imem ≡ now.args.rsp.old.imem
@@ -147,7 +169,8 @@ vls-load_lqv_lrv = record {
       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
-      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
+      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
+      × (now.args.addr % 16 ≡ 2 → now.args.elem ≡ 0 → (b0 b1 : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr - 2) % 4096) ≡ Some b0 → get_elem? now.args.rsp.old.dmem ((now.args.addr - 1) % 4096) ≡ Some b1 → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 7 ≡ Some hw → (now.k ≡ 1 → hw / 256 ≡ b0) × (2 ≤ now.k → hw ≡ b0 * 256 + b1));
 }
 
 abbrev pub vls-store_sqv_srv {𝓁} : vls-store_sqv_srv-given {𝓁, _}
@@ -200,7 +223,8 @@ vls-store_packed = record {
       × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × (now.args.elem ≡ 0 → now.args.is_suv ≡ false → 2 ≤ now.k → (v : _) → get_elem? now.args.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 1 ≡ Some hw → hw < 32768 → get_elem? now.rsp.old.dmem ((now.args.addr + 1) % 4096) ≡ Some ((hw / 256) % 256));
 }
 
 abbrev pub vls-load_ltv {𝓁} : vls-load_ltv-given {𝓁, _}
@@ -239,7 +263,8 @@ vls-store_stv = record {
 
 abbrev pub vls-load_lfv {𝓁} : vls-load_lfv-given {𝓁, _}
 vls-load_lfv = record {
-  loop-i = λ now. now.rsp.old ≡ now.args.rsp.old;
+  loop-i = λ now. now.rsp.old ≡ now.args.rsp.old
+      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.i → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → get_elem? now.tmp 0 ≡ Some ((b * 128) % 65536));
   loop-k = λ now.
       now.rsp.old.gpr ≡ now.args.rsp.old.gpr
       × now.rsp.old.imem ≡ now.args.rsp.old.imem
@@ -253,7 +278,8 @@ vls-load_lfv = record {
       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
-      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
+      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
+      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.k → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256);
 }
 
 abbrev pub vls-store_shv {𝓁} : vls-store_shv-given {𝓁, _}

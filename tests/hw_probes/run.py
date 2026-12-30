@@ -64,6 +64,7 @@ import sp
 import tlbext
 import tones
 import zero
+import wave4_discovery
 import vi
 
 BUILD = Path(__file__).resolve().parent / "build"
@@ -195,6 +196,7 @@ CHECKPOINTS = {
     "next_rspvu": rspvu.CHECKPOINTS,
     "next_silicon": silicon.CHECKPOINTS,
     "next_silicon2": silicon2.CHECKPOINTS,
+    **wave4_discovery.CHECKPOINTS,
 }
 
 
@@ -246,7 +248,7 @@ def _decode_session(group, nonce, log, warm, silent, discovery):
         if silent is not None:
             check_prefixes(group, lines, parts[0], blob, silent, error.sequence)
         raise
-    if silent is not None and group in PLATFORM:
+    if silent is not None and (group in PLATFORM or group in wave4_discovery.GROUPS):
         check_prefixes(group, lines, parts[0], blob, silent)
     return int(end[1]), rows
 
@@ -254,7 +256,7 @@ def _decode_session(group, nonce, log, warm, silent, discovery):
 def decode(group, nonce, log, warm=False, silent=None, discovery=False, fixture=None):
     """Require one complete final block and a clean emulator exit."""
     steps, rows = _decode_session(group, nonce, log, warm, silent, discovery)
-    if discovery:
+    if discovery and group not in wave4_discovery.GROUPS:
         for row in rows:
             prediction = (SI_PROFILES[group].predicted(row[1], row[2], row[7], fixture)
                           if group in SI_PROFILES else row[7])
@@ -278,7 +280,10 @@ def decode_block(group, nonce, blob, reset, discovery=False):
     """Check the complete final block, independently of transport framing."""
     if reset not in (0, 1):
         raise ValueError("unknown reset class")
-    control, first, counts = GROUPS[group]
+    historical = group in wave4_discovery.GROUPS
+    if historical and not discovery:
+        raise ValueError("Wave 4 discovery profiles require --discovery")
+    control, first, counts = (wave4_discovery.GROUPS if historical else GROUPS)[group]
     ids = [control, *range(first, first + len(counts) - 1)]
     keys = [(cid, i) for cid, count in zip(ids, counts) for i in range(count)]
     count = len(keys)
@@ -291,14 +296,15 @@ def decode_block(group, nonce, blob, reset, discovery=False):
     header = struct.unpack_from(">3IQ7I", blob)
     if not nonce or header != (0x4E363450, 1, len(blob), nonce, reset, 8 << 20, count, 0, count+1, 0, 0):
         raise ValueError("unexpected header, boot state, nonce or record count")
+    predictions = wave4_discovery.predictions(group) if historical else EXPECTED
     rows = []
     for seq, key in enumerate(keys[:count], 1):
         row = struct.unpack_from(">8IQ", blob, 48 + 40 * (seq - 1))
         if row[:3] != (seq, *key) or row[-1] != nonce:
             raise ValueError(f"invalid sequence, ID or nonce at record {seq}")
-        expected = EXPECTED[key] if group in PLATFORM else EXPECTED.get(key, 0)
+        expected = predictions[key] if historical or group in PLATFORM else predictions.get(key, 0)
         if discovery:
-            if group not in PLATFORM or row[3:6] != (0, 0, 0) or row[7] != expected:
+            if row[3:6] != (0, 0, 0) or row[7] != expected or (not historical and group not in PLATFORM):
                 raise ValueError(f"wrong discovery schema or model prediction at {key}")
         elif (group in PLATFORM and seq == count and row[3:5] == (1, expected)
               and row[5] != expected and row[6:8] == (0, 0)):
@@ -362,8 +368,11 @@ def main():
     parser.add_argument("--images", type=Path, default=BUILD, help="Directory containing the requested image pairs")
     selected = parser.add_mutually_exclusive_group()
     selected.add_argument("--platform", action="store_true", help="Run all fully asserted platform pairs")
-    selected.add_argument("--group", choices=GROUPS, help="Run one pair (default: all pairs)")
+    selected.add_argument("--group", choices=sorted(GROUPS.keys() | wave4_discovery.GROUPS.keys()),
+                          help="Run one pair (default: all standard pairs)")
     args = parser.parse_args()
+    if args.group in wave4_discovery.GROUPS and not args.discovery:
+        parser.error("Wave 4 discovery profiles require --discovery")
     BUILD.mkdir(exist_ok=True)
     out = Path(tempfile.mkdtemp(dir=BUILD, prefix="runs-"))
     print(f"Evidence directory {out}", flush=True)

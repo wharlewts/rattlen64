@@ -10,6 +10,10 @@ Use fast multi-emulator differential sweeps (`rattlen64`, Ares, Gopher64, CEN64)
 2. **Backtrack through physical N64 silicon (never trust emulators alone):** Pack all candidate bug leads and disputed tie-breakers into hardware-safe paired ROMs (normal + silent, bounded polls, full teardown, pre-run manifest, echoed host nonce, warm/cold separation). Execute `3 normal + 3 silent` captures per pack after passing `self`/`bad`/`self-cp` controls and audit via `tests/hw_probes/audit_pair.py`.
 3. **Fix ONLY hardware-confirmed bugs, prove with dual-kernel `antt-core`, and lock with regression probes:** Apply minimal `#![total]` fixes + explicit contracts in `crates/`, wire a reversible version-chain patch in `tools/lw_sw_witness/prove_repeat_lw.py`, pass the fast functional regression gate (both timing modes + `tools/boundaries/check.py`), promote deterministic silicon-verified checks into `tests/hw_probes/`, and re-certify the live console tree plus all four live timing-candidate trees with fresh clean-room dual-kernel `antt-core` (`new` + `proved`) + `25/25` standard mutations + directed panels.
 
+### Wave 4 software qualification
+
+The integrated candidate includes the staged CIC boot, cartridge and controller storage, WatchLo, functional postcondition, and RDP write-bound changes. Its static inventory contains 819 functions with postconditions and 2,582 postconditions. Clean-room replay passed on all five trees with both independent kernels. Main checked 9,188 modules per kernel, and each timing variant checked 9,230. [Timing replay records](docs/validation/wave4-timing-replay.json) All 40 commercial reruns produced verified receipts. Five CIC-6105 titles ran cleanly and seven reached active SP and VI. [Commercial rerun](docs/validation/wave4-commercial.md) Historical hardware captures for seven further discovery probes are archived with emitted-word checks and per-capture provenance. [Wave 4 discovery probes](docs/validation/wave4-silicon-discovery.md)
+
 ### Latest cycle results (December 30, 2026 — Wave 3 Silicon Fixes + Tier-1 Mutation Hardening)
 
 | Stage | Scope & Result | Verdict |

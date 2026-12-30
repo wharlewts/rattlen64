@@ -2,12 +2,13 @@
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, inl, inr, false
 from Prim.Native.Nat use ◌/◌, ◌%◌
 from native.Bits use
     bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero, bit_or-zero,
     bit_and-le_right, bit_or-add-bit_and
 from native.List use elements, lengths, get_elem?-eq-get_or, length-replicate, get_or-replicate, replicate
+from Rattle.rattlen64_cop0_tlb.types use tlb-TlbEntry
 use Rattle.rattlen64_cop0_tlb.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -188,3 +189,22 @@ tlb-tlb_write_index-returns known =
     grind (default_tactic,
            bit_and-two-pow-sub-one 6 known.args.cop0.now.index,
            at_set_same, at_set_other, lengths, elements)
+
+pub translate-translate_via_tlb-returns-clause-unnamed-3 {𝓁} : needs.translate-translate_via_tlb-returns-clause-unnamed-3-goal {𝓁}
+translate-translate_via_tlb-returns-clause-unnamed-3 known =
+    (grind (default_tactic, bit_and-two-pow-sub-one 8 known.args.cop0.now.entry_hi),
+     λ no_match.
+       elim known.match-tlb_lookup.branch [
+         inl m ↦ grind (m.value-is)
+       | inr hit ↦
+           let idx = hit.in-Hit.index in
+           let d : tlb-TlbEntry = record { page_mask = 0; entry_hi = 0; entry_lo0 = 0; entry_lo1 = 0; global = false } in
+           let e_eq = get_elem?-eq-get_or known.args.tlb.now.entries d {n = idx} (grind (known.ranges.tlb-entries-length, known.tlb_lookup.ensures.value, hit.in-Hit.is)) in
+           grind (default_tactic, bit_and-two-pow-sub-one 8 known.args.cop0.now.entry_hi, no_match idx, e_eq)
+       ])
+
+pub translate-translate_64bit-returns-then-vaddr-le1099511627775-clause-unnamed-3 {𝓁} : needs.translate-translate_64bit-returns-then-vaddr-le1099511627775-clause-unnamed-3-goal {𝓁}
+translate-translate_64bit-returns-then-vaddr-le1099511627775-clause-unnamed-3 known =
+    grind (default_tactic,
+           bit_and-two-pow-sub-one 2 (known.args.vaddr / 4611686018427387904),
+           bit_and-two-pow-sub-one 27 (known.args.vaddr / 8192))

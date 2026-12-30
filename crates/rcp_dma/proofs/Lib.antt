@@ -4,13 +4,13 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from native.List use elements, lengths, get_elem?, length, get_elem?-eq-get_or, get_or-eq_default
 from RattleGenerated.Prelude use ThisTarget
-from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌*◌, ◌/◌, ◌%◌, ◌-◌, bit_or, bit_and
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌-◌, bit_or, bit_and
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use ◌≡◌
 from native.Bits use
     bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
-    bit_and-eq-zero, bit_or-eq-add
+    bit_and-eq-zero, bit_or-eq-add, bit_and-le_right
 use Rattle.rattlen64_rcp_dma.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -90,3 +90,40 @@ impl-DmaLog-any_overlaps-returns-clause-unnamed-2 known =
     λ k fp gk ne lpos s_lt a_lt.
       let k_lt = inside known.args.self.now.entries k fp gk in
       known.loop-i.invariant k fp (grind (k_lt)) gk ne lpos s_lt a_lt
+
+pub pi-pi_copy_cart_block-returns-clause-unnamed-3 {𝓁} : needs.pi-pi_copy_cart_block-returns-clause-unnamed-3-goal {𝓁}
+pi-pi_copy_cart_block-returns-clause-unnamed-3 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.dram)
+
+pub pi-pi_copy_cart_block-returns-clause-unnamed-4 {𝓁} : needs.pi-pi_copy_cart_block-returns-clause-unnamed-4-goal {𝓁}
+pi-pi_copy_cart_block-returns-clause-unnamed-4 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.dram)
+
+pub si-si_dma_pif_to_rdram-loop-i-preserved {𝓁} : needs.si-si_dma_pif_to_rdram-loop-i-preserved-goal {𝓁}
+si-si_dma_pif_to_rdram-loop-i-preserved known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths)
+
+pub pi-pi_next_block_len-returns-clause-unnamed-6 {𝓁} : needs.pi-pi_next_block_len-returns-clause-unnamed-6-goal {𝓁}
+pi-pi_next_block_len-returns-clause-unnamed-6 known =
+    grind (default_tactic,
+           bit_and-le_right known.args.dram 2047,
+           bit_and-mod-two-pow 3 known.args.dram 2047,
+           bit_and-two-pow-sub-one 3 known.args.dram)
+
+pub pi-pi_dma_cart_to_rdram-loop-_step-preserved {𝓁} : needs.pi-pi_dma_cart_to_rdram-loop-_step-preserved-goal {𝓁}
+pi-pi_dma_cart_to_rdram-loop-_step-preserved known =
+    grind (default_tactic,
+           bit_and-two-pow-sub-one 3 known.args.bus.old.pi.dram_addr,
+           bit_and-mod-two-pow 3 known.args.bus.old.pi.dram_addr 16777214,
+           bit_and-two-pow-sub-one 3 known.loop-_step.dram,
+           bit_and-le_right known.args.bus.old.pi.dram_addr 16777214)
+
+pub sp-sp_dma_rdram_to_sp-returns-clause-unnamed-6 {𝓁} : needs.sp-sp_dma_rdram_to_sp-returns-clause-unnamed-6-goal {𝓁}
+sp-sp_dma_rdram_to_sp-returns-clause-unnamed-6 known =
+    let s = (bit_and known.args.bus.old.sp.dram_addr 16777208 + known.sp_dma_row_len-row_len.result) % 4294967296 in
+    grind (default_tactic,
+           bit_and-le_right known.args.bus.old.sp.dram_addr 16777208,
+           bit_and-div-two-pow 3 s 16777208,
+           bit_and-mod-two-pow 3 s 16777208,
+           bit_and-zero (s % 8),
+           bit_and-two-pow-sub-one 21 (s / 8))

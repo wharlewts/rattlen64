@@ -300,6 +300,8 @@ fn exec_vcmp_vmrg(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u
             × rsp.new.halted ≡ rsp.old.halted
             × rsp.new.cop0 ≡ rsp.old.cop0
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × rsp.new.vco ≡ 0 × (funct ≡ 39 → rsp.new.vcc ≡ rsp.old.vcc)
+            × (funct ≡ 33 → rsp.old.vco ≡ 0 → vs_v ≡ vt_v → (j : ℕ) → j < 8 → test_bit rsp.new.vcc j ≡ true)
     }
 {
     let mut out = [0u16; 8];
@@ -534,6 +536,7 @@ fn exec_vrnd(rsp: &mut Rsp, vd: usize, vs: u32, vt_v: [u16; 8], is_pos: bool)
             × rsp.new.halted ≡ rsp.old.halted
             × rsp.new.cop0 ≡ rsp.old.cop0
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × (is_pos ≡ false → ((j : ℕ) → j < 8 → get_elem? rsp.old.acc_hi j ≡ Some 0 × get_elem? rsp.old.acc_mid j ≡ Some 0 × get_elem? rsp.old.acc_lo j ≡ Some 0) → vd < 32 → (v : _) → get_elem? rsp.new.vpr vd ≡ Some v → (j : ℕ) → j < 8 → get_elem? v j ≡ Some 0)
     }
 {
     let mut out = [0u16; 8];
@@ -688,6 +691,7 @@ pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32)
                 × (((word / 2097152) % 16 ≢ 8 × (word / 2097152) % 16 ≢ 9 × (word / 2097152) % 16 ≢ 10)
                     → get_elem? rsp.new.vpr ((word / 64) % 32) ≡ Some (replicate 8 0))
                 × ((i : ℕ) → i ≢ (word / 64) % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i))
+            × (word % 64 ≡ 10 → ((j : ℕ) → j < 8 → get_elem? rsp.old.acc_hi j ≡ Some 0 × get_elem? rsp.old.acc_mid j ≡ Some 0 × get_elem? rsp.old.acc_lo j ≡ Some 0) → (v : _) → get_elem? rsp.new.vpr ((word / 64) % 32) ≡ Some v → (j : ℕ) → j < 8 → get_elem? v j ≡ Some 0)
     }
 {
     let e = (word >> 21) & 0x0F;

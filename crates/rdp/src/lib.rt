@@ -333,4 +333,110 @@ impl Rdp {
     {
         self.sync_full_irq = false;
     }
+
+    /// Exact half-open RDRAM write-bounds `[min_addr, max_addr)` for the active color image.
+    pub fn color_write_bounds(&self) -> RdramBounds
+        ensures { result.min_addr ≤ result.max_addr }
+    {
+        image_write_bounds(
+            self.color_image_addr,
+            self.color_image_width,
+            rdp_bpp(self.color_image_size),
+            self.scissor_xh,
+            self.scissor_yh,
+            self.scissor_xl,
+            self.scissor_yl,
+        )
+    }
+
+    /// Exact half-open RDRAM write-bounds `[min_addr, max_addr)` for the active 16-bit depth image.
+    pub fn depth_write_bounds(&self) -> RdramBounds
+        ensures { result.min_addr ≤ result.max_addr }
+    {
+        image_write_bounds(
+            self.depth_image_addr,
+            self.color_image_width,
+            2,
+            self.scissor_xh,
+            self.scissor_yh,
+            self.scissor_xl,
+            self.scissor_yl,
+        )
+    }
+
+    /// Returns `true` iff both color and depth RDRAM write-bounds are disjoint from `[target_start, target_end)`.
+    pub fn write_bounds_disjoint(&self, target_start: u32, target_end: u32) -> bool
+        ensures { target_start ≡ 0 → target_end ≡ 0 → result ≡ true }
+    {
+        bounds_disjoint(self.color_write_bounds(), target_start, target_end)
+            && bounds_disjoint(self.depth_write_bounds(), target_start, target_end)
+    }
+}
+
+/// Half-open RDRAM byte-address footprint `[min_addr, max_addr)` that RDP
+/// writes can touch under the current `SetColorImage`/`SetDepthImage` and
+/// `SetScissor` state. Empty when `min_addr == max_addr`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RdramBounds {
+    pub min_addr: u32,
+    pub max_addr: u32,
+}
+
+/// Bytes per pixel for RDP image size encoding (`0/1` => 1B conservative, `2` => 2B, `3` => 4B).
+pub fn rdp_bpp(size: u8) -> u32
+    ensures { result ≥ 1 }
+    ensures { result ≤ 4 }
+{
+    if size == 3 {
+        4
+    } else if size == 2 {
+        2
+    } else {
+        1
+    }
+}
+
+/// Compute exact half-open RDRAM write-bounds `[min_addr, max_addr)` for an
+/// image buffer at `base` (26-bit RDRAM address) with `width_m1` (`width - 1`,
+/// 10-bit), `bpp` (`1`, `2`, or `4`), and 10.2 fixed-point scissor `(xh, yh, xl, yl)`.
+pub fn image_write_bounds(
+    base: u32,
+    width_m1: u16,
+    bpp: u32,
+    scissor_xh: u16,
+    scissor_yh: u16,
+    scissor_xl: u16,
+    scissor_yl: u16,
+) -> RdramBounds
+    ensures { result.min_addr ≤ result.max_addr }
+{
+    let b = base & 0x03FF_FFFF;
+    let x_min = ((scissor_xh & 0x0FFF) >> 2) as u32;
+    let y_min = ((scissor_yh & 0x0FFF) >> 2) as u32;
+    let x_max = ((scissor_xl & 0x0FFF) >> 2) as u32;
+    let y_max = ((scissor_yl & 0x0FFF) >> 2) as u32;
+    if x_max <= x_min || y_max <= y_min {
+        return RdramBounds { min_addr: b, max_addr: b };
+    }
+    let stride = ((width_m1 & 0x03FF) as u32).wrapping_add(1);
+    let bpp_clamped = if bpp > 4 { 4 } else { bpp };
+    let min_px = y_min.wrapping_mul(stride).wrapping_add(x_min);
+    let max_px = y_max.wrapping_sub(1).wrapping_mul(stride).wrapping_add(x_max);
+    let min_addr = b.wrapping_add(min_px.wrapping_mul(bpp_clamped));
+    let max_addr = b.wrapping_add(max_px.wrapping_mul(bpp_clamped));
+    if min_addr <= max_addr {
+        RdramBounds { min_addr, max_addr }
+    } else {
+        RdramBounds { min_addr: b, max_addr: b }
+    }
+}
+
+/// Returns `true` iff `[b.min_addr, b.max_addr)` is disjoint from `[target_start, target_end)`.
+pub fn bounds_disjoint(b: RdramBounds, target_start: u32, target_end: u32) -> bool
+    ensures {
+        result ≡ true → b.min_addr < b.max_addr → target_start < b.max_addr → target_end ≤ b.min_addr
+    }
+    ensures { target_start ≡ 0 → target_end ≡ 0 → result ≡ true }
+{
+    b.min_addr >= b.max_addr || b.max_addr <= target_start || target_end <= b.min_addr
 }
