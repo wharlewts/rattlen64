@@ -323,27 +323,18 @@ remains unresolved.
 
 | Measure | Recorded result | Rate |
 |---|---:|---:|
-| [Wave 2 physical N64 tie-breaker deterministic checks](docs/validation/wave2-silicon-tiebreak.md) (`next_silicon2`, post-fix) | 72 / 72 | 100% |
-| [Wave 2 physical N64 tie-breaker unmasked deterministic](docs/validation/wave2-silicon-tiebreak-2026-12-29.json) (`next_tiebreak2`, post-fix vs 47/75 pre-fix) | 67 / 75 | 89.3% |
-| [Wave 1 physical N64 expansion packs](docs/validation/multi-emu-silicon-tiebreak.md) (`alu64`, `fpext`, `tlbext`, `rspvu`; 24 warm captures) | 483 / 483 | 100% |
-| [Wave 1 physical N64 tie-breaker deterministic checks](docs/validation/multi-emu-silicon-tiebreak.md) (`next_silicon`, post-fix) | 101 / 101 | 100% |
-| [Wave 1 physical N64 tie-breaker all records](docs/validation/silicon-tiebreak-2026-12-29.json) (`next_tiebreak`, post-fix vs 84/115 pre-fix) | 104 / 115 | 90.4% |
-| [Platform paired regression suite](tests/hw_probes/README.md) (`55` packs, default & `--pipeline`) | 5,088 / 5,088 | 100% |
-| [Model runs](docs/validation/hourly-ack.csv) across both timing modes | 336 / 336 | 100% |
-| [Usable blind audio recordings](docs/validation/architecture.md#three-register-and-queue-corrections) | 9 / 12 | 75.0% |
-| [Active video contrasts](docs/validation/architecture.md#active-video-and-clean-cache-conflicts) reproduced by pipeline mode | 0 / 16 | 0% |
-| [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 30 / 30 | 100% |
-| [December 29 mutation replay](docs/validation/hourly.md#proof-coverage-after-the-replay) | 97 / 204 | 47.5% |
-| [New RDP and VI held-out edits](tools/proof_mutation/new_holdout.md#frozen-results) | 49 / 68 | 72.1% |
-| [New RDP directed panel before feedback](tools/proof_mutation/rdp_transfer.md) | 15 / 21 | 71.4% |
-| [Same RDP panel after targeted repair](tools/proof_mutation/rdp_transfer.md) | 21 / 21 | 100% |
-| [Earlier fixed mutation sample](tools/proof_mutation/release.md) | 53 / 107 | 49.5% |
-| [Earlier N64 mutations](tools/proof_mutation/n64-replay.md) | 8 / 10 | 80.0% |
-| [Held clean refill predictions](docs/critical-page.md) in band, diagnostic only | 98 / 108 | 90.7% |
-| [Targeted D-cache rejections](docs/validation/cache-release-controls.json) | 44 / 44 | 100% |
-| [Lower-memory bank comparisons](docs/critical-bank.md) that showed a shorter split-bank interval | 8 / 8 | 100% |
-| [Upper-memory absolute predictions](docs/critical-expansion.md) within the declared tolerance | 33 / 36 | 91.7% |
-| [Paired conflict measurements](docs/critical-pair.md) consistent with any modeled initial service phase | 1 / 36 | 2.8% |
+| [Wave 4 workspace function postconditions](docs/validation/console-functions.csv) | 819 / 819 | 100.0% |
+| [Wave 4 strict public dependency coverage](docs/validation/dependency-coverage.json) (`Maraca 0.1.17`) | 402 / 402 | 100.0% |
+| [Wave 4 dual-kernel standard mutations killed](docs/validation/console-audit.json) (`9,188` modules/kernel) | 25 / 25 | 100.0% |
+| [Wave 4 frozen 108-mutant holdout](docs/validation/wave4-mutation-hardening.md) (`valid mutants`) | 85 / 106 | 80.2% |
+| [Wave 4 targeted RSP/N64/VR4300 mutation panel](docs/validation/wave4-mutation-hardening.md) | 21 / 25 | 84.0% |
+| [Commercial N64 library active SP + VI](docs/validation/wave4-commercial.md) (`317` ROMs, post-Wave 4) | 308 / 317 | 97.2% |
+| [Commercial N64 library clean runs](docs/validation/wave4-commercial.md) (`317` ROMs, post-Wave 4) | 282 / 317 | 89.0% |
+| [Platform paired regression suite](tests/hw_probes/README.md) (`55` packs, default & `--pipeline`) | 5,088 / 5,088 | 100.0% |
+| [Wave 1 & 2 physical N64 deterministic tie-breakers](docs/validation/wave2-silicon-tiebreak.md) (`alu64`/`fpext`/`tlbext`/`rspvu`/`silicon`/`silicon2`) | 656 / 656 | 100.0% |
+| [Untimed LW/SW cases](docs/spec/toplevel.md) in the [planned matrix](docs/eight-hour-plan.md#proof-matrix) | 30 / 30 | 100.0% |
+| [Targeted D-cache rejections](docs/validation/cache-release-controls.json) | 44 / 44 | 100.0% |
+| [Active video & paired RDRAM conflict timing](docs/critical-pair.md) | Open (UNPINNED) | — |
 
 Each percentage answers a separate question. The absolute timing tests remain unresolved. These rates cannot be combined into a percentage of console accuracy.
 
@@ -385,11 +376,11 @@ python3 -B -m unittest discover -s tests/hw_probes -p test_campaign.py
 
 ### Contract coverage
 
-| What the audit counts | Earlier | Current | Still uncovered |
+| What the audit counts | Earlier | Current (Wave 4) | Still uncovered |
 |---|---:|---:|---:|
-| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | **797 / 797 (100.0%)** | **0** |
-| Public dependency names under `strict` | 241 / 389 (62.0%) | **389 / 389 (100.0%)** | **0** |
-| Called dependency names under `used_functional` | 17 / 28 (60.7%) | **28 / 28 (100%)** | **0** |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | **819 / 819 (100.0%)** | **0** |
+| Public dependency names under `strict` | 241 / 389 (62.0%) | **402 / 402 (100.0%)** | **0** |
+| Called dependency names under `used_functional` | 17 / 28 (60.7%) | **29 / 29 (100.0%)** | **0** |
 
 The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28–30 contract patches, using [Maraca 0.1.17](docs/validation/dependency-coverage.json) with explicit sibling dependency paths (`policies: { strict: true, used_functional: true }`). The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
 
