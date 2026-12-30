@@ -18,7 +18,13 @@ pub const SI_DMA_BYTES: u32 = 64;
 pub const SI_STATUS_IRQ: u32 = 0x1000;
 
 /// Clear `SI_STATUS_IRQ` and `MI_INTR_SI` (triggered by any write to `SI_STATUS` `0x0480_0018`).
-pub fn si_clear_irq(bus: &mut Bus) {
+pub fn si_clear_irq(bus: &mut Bus)
+    ensures { bus.new.si.status ≡ bit_and bus.old.si.status 0xFFFF_EFFF }
+    ensures { bus.new.mi.intr ≡ (bit_and bus.old.mi.intr 4294967293) % 64 }
+    ensures { bus.new.mi.mask ≡ bus.old.mi.mask × bus.new.mi.mode ≡ bus.old.mi.mode × bus.new.mi.version ≡ bus.old.mi.version }
+    ensures { bus.new.rdram ≡ bus.old.rdram × bus.new.pif_ram ≡ bus.old.pif_ram × bus.new.rom ≡ bus.old.rom }
+    ensures { bus.new.si.dram_addr ≡ bus.old.si.dram_addr × bus.new.si.pif_ad_rd64b ≡ bus.old.si.pif_ad_rd64b × bus.new.si.pif_ad_wr64b ≡ bus.old.si.pif_ad_wr64b }
+{
     bus.si.status = bus.si.status & !SI_STATUS_IRQ;
     mi_clear_intr(&mut bus.mi, MI_INTR_SI);
 }

@@ -9,6 +9,9 @@
 use crate::{Rsp, COP0_SP_SEMAPHORE, COP0_SP_STATUS};
 use rattlen64_bits::{mips_funct, mips_imm16, mips_opcode, mips_rd, mips_rs, mips_rt, mips_sa};
 
+ghost { from native.List use get_elem? };
+ghost { from Prim.Native.Nat use bit_and, bit_or, bit_xor };
+
 fn sign_ext16_u32(imm: u32) -> u32 {
     ((imm as u16) as i16) as i32 as u32
 }
@@ -23,6 +26,13 @@ fn take_branch(rsp: &mut Rsp, target: u16, in_ds: bool)
             × (in_ds ≡ false → rsp.new.pc ≡ rsp.old.pc
             × rsp.new.next_pc ≡ ((target / 4) % 1024) * 4
             × rsp.new.in_delay_slot ≡ true)
+            × rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
 {
     let tgt = target & 0x0FFC;
@@ -37,7 +47,23 @@ fn take_branch(rsp: &mut Rsp, target: u16, in_ds: bool)
 }
 
 /// Execute RSP SPECIAL (opcode `0x00`) scalar shifts, jumps, BREAK, and ALU ops.
-pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16, in_ds: bool) {
+pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16, in_ds: bool)
+    ensures {
+        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × (word % 64 ≡ 13 → rsp.new.halted ≡ true × rsp.new.broke ≡ true × rsp.new.gpr ≡ rsp.old.gpr)
+            × (word % 64 ≢ 13 → rsp.new.halted ≡ rsp.old.halted × rsp.new.cop0 ≡ rsp.old.cop0)
+            × ((word % 64 ≢ 8 × word % 64 ≢ 9) →
+                rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot)
+            × ((word % 64 ≡ 9 × 0 < (word / 2048) % 32) →
+                get_elem? rsp.new.gpr ((word / 2048) % 32) ≡ Some link_addr)
+            × ((rsp.old.pc < 4096 × rsp.old.pc % 4 ≡ 0) → rsp.new.pc < 4096 × rsp.new.pc % 4 ≡ 0)
+            × ((rsp.old.next_pc < 4096 × rsp.old.next_pc % 4 ≡ 0) → rsp.new.next_pc < 4096 × rsp.new.next_pc % 4 ≡ 0)
+    }
+{
     let funct = mips_funct(word);
     let rs = rsp.read_gpr(mips_rs(word));
     let rt = rsp.read_gpr(mips_rt(word));
@@ -74,7 +100,23 @@ pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16, in_ds: bool) {
 }
 
 /// Execute RSP REGIMM (opcode `0x01`) branches: BLTZ, BGEZ, BLTZAL, BGEZAL.
-pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
+pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_ds: bool)
+    ensures {
+        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
+            × ((i : ℕ) → i ≢ 31 → get_elem? rsp.new.gpr i ≡ get_elem? rsp.old.gpr i)
+            × ((word / 65536) % 32 ≡ 16 → get_elem? rsp.new.gpr 31 ≡ Some link_addr)
+            × ((word / 65536) % 32 ≡ 17 → get_elem? rsp.new.gpr 31 ≡ Some link_addr)
+            × (((word / 65536) % 32 ≢ 16 × (word / 65536) % 32 ≢ 17) → rsp.new.gpr ≡ rsp.old.gpr)
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × ((rsp.old.pc < 4096 × rsp.old.pc % 4 ≡ 0) → rsp.new.pc < 4096 × rsp.new.pc % 4 ≡ 0)
+            × ((rsp.old.next_pc < 4096 × rsp.old.next_pc % 4 ≡ 0) → rsp.new.next_pc < 4096 × rsp.new.next_pc % 4 ≡ 0)
+    }
+{
     let rs = rsp.read_gpr(mips_rs(word)) as i32;
     let rt = mips_rt(word);
     let disp = ((mips_imm16(word) as u16) << 2) & 0x0FFC;
@@ -107,7 +149,30 @@ pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_d
 }
 
 /// Execute RSP direct jumps & conditional branches: J, JAL, BEQ, BNE, BLEZ, BGTZ.
-pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
+pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_ds: bool)
+    ensures {
+        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
+            × ((i : ℕ) → i ≢ 31 → get_elem? rsp.new.gpr i ≡ get_elem? rsp.old.gpr i)
+            × (word / 67108864 ≡ 3 → get_elem? rsp.new.gpr 31 ≡ Some link_addr)
+            × (word / 67108864 ≢ 3 → rsp.new.gpr ≡ rsp.old.gpr)
+            × ((word / 67108864 ≡ 2 × in_ds ≡ false) →
+                rsp.new.next_pc ≡ (word % 1024) * 4 × rsp.new.in_delay_slot ≡ true × rsp.new.pc ≡ rsp.old.pc)
+            × ((word / 67108864 ≡ 3 × in_ds ≡ false) →
+                rsp.new.next_pc ≡ (word % 1024) * 4 × rsp.new.in_delay_slot ≡ true × rsp.new.pc ≡ rsp.old.pc)
+            × ((word / 67108864 ≡ 2 × in_ds ≡ true) →
+                rsp.new.pc ≡ (word % 1024) * 4 × rsp.new.next_pc ≡ (((word % 1024) + 1) % 1024) * 4 × rsp.new.in_delay_slot ≡ false)
+            × ((word / 67108864 ≡ 3 × in_ds ≡ true) →
+                rsp.new.pc ≡ (word % 1024) * 4 × rsp.new.next_pc ≡ (((word % 1024) + 1) % 1024) * 4 × rsp.new.in_delay_slot ≡ false)
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × ((rsp.old.pc < 4096 × rsp.old.pc % 4 ≡ 0) → rsp.new.pc < 4096 × rsp.new.pc % 4 ≡ 0)
+            × ((rsp.old.next_pc < 4096 × rsp.old.next_pc % 4 ≡ 0) → rsp.new.next_pc < 4096 × rsp.new.next_pc % 4 ≡ 0)
+    }
+{
     let op = mips_opcode(word);
     let rs = rsp.read_gpr(mips_rs(word));
     let rt = rsp.read_gpr(mips_rt(word));
@@ -145,7 +210,23 @@ pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_d
 }
 
 /// Execute RSP I-type scalar ALU ops: ADDI/ADDIU/SLTI/SLTIU/ANDI/ORI/XORI/LUI.
-pub fn exec_imm(rsp: &mut Rsp, word: u32) {
+pub fn exec_imm(rsp: &mut Rsp, word: u32)
+    ensures {
+        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
+            × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.gpr i ≡ get_elem? rsp.old.gpr i)
+            × ((word / 67108864 ≡ 15 × 0 < (word / 65536) % 32) →
+                get_elem? rsp.new.gpr ((word / 65536) % 32) ≡ Some ((word % 65536) * 65536))
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let op = mips_opcode(word);
     let rs = rsp.read_gpr(mips_rs(word));
     let rt = mips_rt(word);
@@ -164,7 +245,25 @@ pub fn exec_imm(rsp: &mut Rsp, word: u32) {
 }
 
 /// Execute RSP scalar DMEM loads/stores (LB/LBU/LH/LHU/LW/LWU/SB/SH/SW).
-pub fn exec_mem(rsp: &mut Rsp, word: u32) {
+pub fn exec_mem(rsp: &mut Rsp, word: u32)
+    ensures {
+        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
+            × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.gpr i ≡ get_elem? rsp.old.gpr i)
+            × ((word / 67108864 ≢ 40 × word / 67108864 ≢ 41 × word / 67108864 ≢ 43) →
+                rsp.new.dmem ≡ rsp.old.dmem)
+            × (word / 67108864 ≡ 40 → rsp.new.gpr ≡ rsp.old.gpr)
+            × (word / 67108864 ≡ 41 → rsp.new.gpr ≡ rsp.old.gpr)
+            × (word / 67108864 ≡ 43 → rsp.new.gpr ≡ rsp.old.gpr)
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let op = mips_opcode(word);
     let base = rsp.read_gpr(mips_rs(word));
     let rt = mips_rt(word);
@@ -193,7 +292,21 @@ pub fn exec_mem(rsp: &mut Rsp, word: u32) {
 }
 
 /// Write `SP_STATUS` clear/set bit pairs (RSP COP0 reg 4).
-fn write_sp_status(rsp: &mut Rsp, val: u32) {
+fn write_sp_status(rsp: &mut Rsp, val: u32)
+    ensures {
+        ((i : ℕ) → i ≢ 4 → get_elem? rsp.new.cop0 i ≡ get_elem? rsp.old.cop0 i)
+            × rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.cop0_write_pending ≡ rsp.old.cop0_write_pending
+            × rsp.new.cop0_write_reg ≡ rsp.old.cop0_write_reg
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut st = rsp.cop0[COP0_SP_STATUS];
     if (val & 0x0001) != 0 && (val & 0x0002) == 0 { rsp.halted = false; st &= !0x0001; }
     if (val & 0x0002) != 0 && (val & 0x0001) == 0 { rsp.halted = true; st |= 0x0001; }
@@ -213,7 +326,31 @@ fn write_sp_status(rsp: &mut Rsp, val: u32) {
 }
 
 /// Execute RSP COP0 register transfers (`MFC0` / `MTC0`, regs 0..15).
-pub fn exec_cop0(rsp: &mut Rsp, word: u32) {
+pub fn exec_cop0(rsp: &mut Rsp, word: u32)
+    ensures {
+        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × get_elem? rsp.new.cop0 5 ≡ get_elem? rsp.old.cop0 5
+            × get_elem? rsp.new.cop0 6 ≡ get_elem? rsp.old.cop0 6
+            × get_elem? rsp.new.cop0 10 ≡ get_elem? rsp.old.cop0 10
+            × ((i : ℕ) → 12 ≤ i → get_elem? rsp.new.cop0 i ≡ get_elem? rsp.old.cop0 i)
+            × ((word / 2097152) % 32 ≡ 0 →
+                rsp.new.halted ≡ rsp.old.halted × rsp.new.broke ≡ rsp.old.broke
+                × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.gpr i ≡ get_elem? rsp.old.gpr i)
+                × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 1 × rsp.new.cop0_read_sem ≡ true))
+            × ((word / 2097152) % 32 ≡ 4 →
+                rsp.new.gpr ≡ rsp.old.gpr
+                × rsp.new.cop0_write_pending ≡ true
+                × rsp.new.cop0_write_reg ≡ (word / 2048) % 16
+                × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 0))
+    }
+{
     let rs = mips_rs(word);
     let rt = mips_rt(word);
     let rd = (mips_rd(word) & 0x0F) as usize;

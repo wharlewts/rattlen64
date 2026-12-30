@@ -35,7 +35,10 @@ pub fn sync_bus_to_rsp(n64: &mut N64) {
             n64.rsp.imem[i] = n64.bus.sp_imem[i];
         }
     }
-    n64.rsp.set_pc((n64.bus.sp.pc & 0x0FFC) as u16);
+    let sp_pc = (n64.bus.sp.pc & 0x0FFC) as u16;
+    if sp_pc != n64.rsp.pc {
+        n64.rsp.set_pc(sp_pc);
+    }
     n64.rsp.halted = (n64.bus.sp.status & 0x0001) != 0;
     n64.rsp.broke = (n64.bus.sp.status & 0x0002) != 0;
     sync_dma_readback(n64);
@@ -214,7 +217,8 @@ pub fn step_rsp_n64(n64: &mut N64)
     if n64.rsp.halted {
         return;
     }
-    let was_broke = n64.rsp.broke;
+    let insn = n64.rsp.read_imem_u32(n64.rsp.pc as u32);
+    let is_break = (insn >> 26) == 0 && (insn & 0x3F) == 0x0D;
     let single_step = (n64.rsp.cop0[COP0_SP_STATUS] & 0x0020) != 0;
     n64.rsp.cop0[COP0_SP_SEMAPHORE] = n64.bus.sp.semaphore & 1;
     let _ = n64.rsp.step();
@@ -229,7 +233,9 @@ pub fn step_rsp_n64(n64: &mut N64)
         n64.rsp.cop0[COP0_SP_STATUS] |= 0x0001;
     }
     sync_rsp_regs_to_bus(n64);
-    if !was_broke && n64.rsp.broke && (n64.bus.sp.status & 0x0040) != 0 {
+    // Physical N64 silicon (next_tiebreak2 4500.3): BREAK with INT_ON_BREAK=1
+    // raises MI_INTR_SP even when SP_STATUS.BROKE was already set.
+    if is_break && (n64.bus.sp.status & 0x0040) != 0 {
         mi_raise_intr(&mut n64.bus.mi, MI_INTR_SP);
     }
     if n64.rsp.halted {

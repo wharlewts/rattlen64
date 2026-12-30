@@ -47,11 +47,19 @@ fn exec_cop0_co(n64: &mut N64, funct: u32, cur_pc: u64, was_ds: bool) {
         0x01 => tlb_read(&mut n64.cop0, &n64.tlb),
         0x02 => tlb_write_index(&n64.cop0, &mut n64.tlb),
         0x06 => {
-            if n64.cop0.wired <= 31
-                && n64.cop0.wired <= n64.cop0.random
-                && n64.cop0.random <= 31
-            {
-                let _ = tlb_write_random(&n64.cop0, &mut n64.tlb);
+            if !n64.cop0.wired_hi {
+                if n64.cop0.wired <= 31
+                    && n64.cop0.wired <= n64.cop0.random
+                    && n64.cop0.random <= 31
+                {
+                    let _ = tlb_write_random(&n64.cop0, &mut n64.tlb);
+                }
+            } else if (n64.cop0.random_oob & 0x3F) < 32 {
+                // Wired >= 32: Random cycles mod 64; slots >= 32 are no-ops (next_tiebreak2 4504.4-5).
+                let saved_idx = n64.cop0.index;
+                n64.cop0.index = n64.cop0.random_oob & 0x3F;
+                tlb_write_index(&n64.cop0, &mut n64.tlb);
+                n64.cop0.index = saved_idx;
             }
         }
         0x08 => tlb_probe(&mut n64.cop0, &n64.tlb),
@@ -102,6 +110,15 @@ pub fn exec_cop0_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool) {
     let rs = mips_rs(word);
     let rt = mips_rt(word);
     let rd = mips_rd(word);
+    // Physical N64 silicon (next_tiebreak2 4513.9): DMFC0/DMTC0 in 32-bit User/Supervisor
+    // mode (UX=0/SX=0) raise ReservedInstruction (RI=10) even with CU0=1.
+    if (rs == 0x01 || rs == 0x05)
+        && n64.cop0.effective_mode() != MODE_KERNEL
+        && !n64.cop0.is_64bit_mode()
+    {
+        raise_n64_exc(n64, cur_pc, was_ds, ExcCode::ReservedInstruction, 0);
+        return;
+    }
     if rs >= 0x10 {
         exec_cop0_co(n64, mips_funct(word), cur_pc, was_ds);
         return;

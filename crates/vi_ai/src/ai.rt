@@ -36,6 +36,9 @@ pub const AI_DACRATE_MASK: u32 = 0x3FFF;
 pub const AI_BITRATE_MASK: u32 = 0x0F;
 
 /// `AI_STATUS` (`0x0450_000C`) read bitmasks.
+/// Bits 24 and 20 (`0x0110_0000`) are hardwired 1 on physical N64 RCP silicon
+/// (https://n64brew.dev/wiki/Audio_Interface; verified in `next_tiebreak2` 4510.0-1).
+const AI_STATUS_CONST_BITS: u32 = 0x0110_0000;
 pub const AI_STATUS_FIFO_FULL_LO: u32 = 1 << 0;
 pub const AI_STATUS_DMA_ENABLED: u32 = 1 << 25;
 pub const AI_STATUS_DMA_BUSY: u32 = 1 << 30;
@@ -266,16 +269,17 @@ impl Ai {
     /// - bit 31 = `fifo_full` (`fifo_count == 2`)
     /// - bit 30 = `dma_busy` (`fifo_count > 0`)
     /// - bit 25 = `dma_enabled`
+    /// - bits 24, 20 = hardwired `1` (`0x0110_0000`)
     /// - bit  0 = `fifo_full` (`fifo_count == 2`)
     pub fn read_status(&self) -> u32
-        ensures { self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ false → result ≡ 0x00000000 }
-        ensures { self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ true → result ≡ 0x02000000 }
-        ensures { self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ false → result ≡ 0x40000000 }
-        ensures { self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ true → result ≡ 0x42000000 }
-        ensures { self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ false → result ≡ 0xC0000001 }
-        ensures { self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ true → result ≡ 0xC2000001 }
+        ensures { self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ false → result ≡ 0x01100000 }
+        ensures { self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ true → result ≡ 0x03100000 }
+        ensures { self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ false → result ≡ 0x41100000 }
+        ensures { self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ true → result ≡ 0x43100000 }
+        ensures { self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ false → result ≡ 0xC1100001 }
+        ensures { self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ true → result ≡ 0xC3100001 }
     {
-        let mut s: u32 = 0;
+        let mut s: u32 = AI_STATUS_CONST_BITS;
         if self.fifo_count >= 2 {
             s |= AI_STATUS_FIFO_FULL | AI_STATUS_FIFO_FULL_LO;
         }
@@ -295,12 +299,12 @@ impl Ai {
     pub fn read_mmio(&self, offset: u32) -> u32
         ensures { ¬((offset % 32) / 4 ≡ 3) → self.now.fifo_count ≡ 0 → result ≡ 0 }
         ensures { ¬((offset % 32) / 4 ≡ 3) → self.now.fifo_count > 0 → result ≡ get_or self.now.fifo_len 0 0 }
-        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ false → result ≡ 0x00000000 }
-        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ true → result ≡ 0x02000000 }
-        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ false → result ≡ 0x40000000 }
-        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ true → result ≡ 0x42000000 }
-        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ false → result ≡ 0xC0000001 }
-        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ true → result ≡ 0xC2000001 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ false → result ≡ 0x01100000 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 0 → self.now.dma_enabled ≡ true → result ≡ 0x03100000 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ false → result ≡ 0x41100000 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≡ 1 → self.now.dma_enabled ≡ true → result ≡ 0x43100000 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ false → result ≡ 0xC1100001 }
+        ensures { (offset % 32) / 4 ≡ 3 → self.now.fifo_count ≥ 2 → self.now.dma_enabled ≡ true → result ≡ 0xC3100001 }
     {
         match ai_reg_index(offset) {
             3 => self.read_status(),

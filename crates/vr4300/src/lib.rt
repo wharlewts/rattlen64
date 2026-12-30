@@ -22,7 +22,7 @@ use rattlen64_bits::{mips_funct, mips_opcode};
 use rattlen64_bus::{kseg_to_phys, Bus};
 
 ghost { from native.List use get_elem? };
-ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from Prim.Native.Nat use bit_and, bit_or, bit_xor };
 
 /// Architectural state of the NEC VR4300i processor core.
 ///
@@ -103,6 +103,7 @@ impl Cpu {
                 × self.new.fpr ≡ self.old.fpr × self.new.fcsr ≡ self.old.fcsr
                 × self.new.ll_bit ≡ self.old.ll_bit × self.new.cop0 ≡ self.old.cop0
         }
+        ensures { self.new.exc_raised ≡ self.old.exc_raised }
     {
         let idx = (reg & 0x1F) as usize;
         if idx != 0 && idx < 32 {
@@ -141,6 +142,7 @@ impl Cpu {
             × (bit_and s 2 ≡ 0 → was_delay_slot ≡ true →
                 get_elem? self.new.cop0 14 ≡ Some ((cur_pc + 0xFFFF_FFFF_FFFF_FFFC) % 0x1_0000_0000_0000_0000))
         }
+        ensures { self.new.ll_bit ≡ self.old.ll_bit }
     {
         let status = self.cop0[cop0::COP0_STATUS];
         if (status & 0x02) == 0 {
@@ -172,6 +174,44 @@ impl Cpu {
 /// if a synchronous exception was raised (Syscall/Break/CpU/Overflow/Trap/FPE).
 pub fn exec_pure(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
     ensures { get_elem? cpu.new.gpr 0 ≡ Some 0 }
+    ensures {
+        (word / 67108864 ≢ 9 → 11 < word / 67108864) → (word / 67108864 ≢ 25 → word / 67108864 < 16) →
+        ((i : ℕ) → 0 < i → i ≢ (word / 65536) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+        × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+        × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+        × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+        × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ 0
+    }
+    ensures {
+        (a : ℕ) → word / 67108864 ≡ 12 →
+        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
+        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_and a (word % 65536))
+    }
+    ensures {
+        (a : ℕ) → word / 67108864 ≡ 13 →
+        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
+        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_or a (word % 65536))
+    }
+    ensures {
+        (a : ℕ) → word / 67108864 ≡ 14 →
+        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
+        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_xor a (word % 65536))
+    }
+    ensures {
+        (a : ℕ) → word / 67108864 ≡ 9 →
+        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
+        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) + (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) / 2147483648) * 18446744069414584320)
+    }
+    ensures {
+        (a : ℕ) → word / 67108864 ≡ 15 →
+        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
+        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320)
+    }
+    ensures {
+        (a : ℕ) → word / 67108864 ≡ 25 →
+        ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) →
+        0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((a + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616)
+    }
 {
     cpu.exc_raised = 0;
     let op = mips_opcode(word);

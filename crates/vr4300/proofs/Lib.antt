@@ -3,7 +3,7 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from native.List use get_elem?-eq-get_or, elements, get_elem?, lengths
 
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, inl, inr
 from Prim.Native.Nat use ℕ
 from native.Bits use bit_and-le_right, bit_and-two-pow-sub-one
 use Rattle.rattlen64_vr4300.crate.needs as needs
@@ -63,3 +63,30 @@ cop1-read_fpr_u64-returns known =
 pub cop1-read_fpr_u64-returns-clause-unnamed-2 {𝓁} : needs.cop1-read_fpr_u64-returns-clause-unnamed-2-goal {𝓁}
 cop1-read_fpr_u64-returns-clause-unnamed-2 known =
     grind (default_tactic, get_elem?-eq-get_or, bit_and-le_right)
+
+pub exec_pure-returns-clause-unnamed-7 {𝓁} : needs.exec_pure-returns-clause-unnamed-7-goal {𝓁}
+exec_pure-returns-clause-unnamed-7 known =
+    λ a opcode zero source target.
+    elim known.match-op.branch [
+      | inl way ↦ grind (default_tactic, way.in_0.is, opcode)
+      | inr (inl way) ↦ grind (default_tactic, way.in_1.is, opcode)
+      | inr (inr (inl way)) ↦ grind (default_tactic, way.in_2.is, opcode)
+      | inr (inr (inr (inl way))) ↦
+        let done = way.exec_imm.ensures.value a zero source target in
+        grind (default_tactic, done, way.cpu-is, opcode, target)
+      | inr (inr (inr (inr (inl way)))) ↦ grind (default_tactic, way.in_17.is, opcode)
+      | inr (inr (inr (inr (inr (inl way))))) ↦ grind (default_tactic, way.in_19.is, opcode)
+      | inr (inr (inr (inr (inr (inr way))))) ↦ grind (default_tactic, way.in_default.is, opcode)
+    ]
+
+pub cop0-read_cop0_reg-returns {𝓁} : needs.cop0-read_cop0_reg-returns-goal {𝓁}
+cop0-read_cop0_reg-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub cop0-write_cop0_reg-returns-clause-unnamed-2 {𝓁} : needs.cop0-write_cop0_reg-returns-clause-unnamed-2-goal {𝓁}
+cop0-write_cop0_reg-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.reg)
+
+pub mem-exec_store-returns-clause-unnamed-3 {𝓁} : needs.mem-exec_store-returns-clause-unnamed-3-goal {𝓁}
+mem-exec_store-returns-clause-unnamed-3 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 8, bit_and-two-pow-sub-one 16)

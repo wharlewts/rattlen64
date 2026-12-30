@@ -1,0 +1,64 @@
+-- Loop invariants for `rattlen64_pif`:
+-- Joybus CRC-8, Cartridge EEPROM block read/write, and CIC-NUS-6105 challenge/response.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattlen64_pif.crate.given use
+    cic-cic_nus_6105_challenge-given,
+    crc-crc8_byte-given,
+    crc-joybus_crc8-given,
+    crc-joybus_crc8_slice-given,
+    eeprom-eeprom_read_block-given,
+    eeprom-eeprom_write_block-given
+from Rattle.rattlen64_pif.specs use
+    cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
+    crc8_array_n, crc8_byte_n, crc8_slice_n
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from native.List use get_elem?
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub eeprom-eeprom_read_block {𝓁} : eeprom-eeprom_read_block-given {𝓁, _}
+eeprom-eeprom_read_block = record {
+  loop-i = λ now. (j : ℕ) → j < now.i →
+      get_elem? now.out j ≡ get_elem? now.args.eeprom.now (now.base + j);
+}
+
+abbrev pub eeprom-eeprom_write_block {𝓁} : eeprom-eeprom_write_block-given {𝓁, _}
+eeprom-eeprom_write_block = record {
+  loop-i = λ now.
+      ((j : ℕ) → j < now.i → get_elem? now.eeprom.old (now.base + j) ≡ get_elem? now.args.«data» j)
+      × ((j : ℕ) → j < now.base → get_elem? now.eeprom.old j ≡ get_elem? now.args.eeprom.old j)
+      × ((j : ℕ) → now.base + now.i ≤ j → get_elem? now.eeprom.old j ≡ get_elem? now.args.eeprom.old j);
+}
+
+abbrev pub crc-crc8_byte {𝓁} : crc-crc8_byte-given {𝓁, _}
+crc-crc8_byte = record {
+  loop-bit = λ now. now.crc ≡ crc8_byte_n now.bit now.args.crc now.args.byte;
+}
+
+abbrev pub crc-joybus_crc8 {𝓁} : crc-joybus_crc8-given {𝓁, _}
+crc-joybus_crc8 = record {
+  loop-i = λ now. now.crc ≡ crc8_array_n now.i now.args.«data».now;
+}
+
+abbrev pub crc-joybus_crc8_slice {𝓁} : crc-joybus_crc8_slice-given {𝓁, _}
+crc-joybus_crc8_slice = record {
+  loop-i = λ now. now.crc ≡ crc8_slice_n now.i now.args.buf.now now.args.start now.args.len;
+}
+
+abbrev pub cic-cic_nus_6105_challenge {𝓁} : cic-cic_nus_6105_challenge-given {𝓁, _}
+cic-cic_nus_6105_challenge = record {
+  loop-i = λ now. (k : ℕ) → k < now.i * 2 →
+      get_elem? now.chl k ≡ some (cic6105_chl now.args.ram.old k);
+  loop-i-2 = λ now.
+      now.key ≡ (cic6105_state now.args.ram.old now.i).key
+      × now.lut_sel ≡ (cic6105_state now.args.ram.old now.i).lut_sel
+      × ((k : ℕ) → k < now.i → get_elem? now.rsp k ≡ some (cic6105_rsp now.args.ram.old k));
+  loop-i-3 = λ now.
+      get_elem? now.ram.old 46 ≡ some 0
+      × get_elem? now.ram.old 47 ≡ some 0
+      × ((j : ℕ) → j < 46 → get_elem? now.ram.old j ≡ get_elem? now.args.ram.old j)
+      × get_elem? now.ram.old 63 ≡ get_elem? now.args.ram.old 63
+      × ((j : ℕ) → j < now.i → get_elem? now.ram.old (48 + j) ≡ some (cic6105_byte now.args.ram.old j));
+}

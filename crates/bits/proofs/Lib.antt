@@ -1063,3 +1063,108 @@ pub f64-f64_mul_finish-returns-then-not-fs {𝓁} : needs.f64-f64_mul_finish-ret
 unfolding mul-finish
 f64-f64_mul_finish-returns-then-not-fs known =
     grind (default_tactic, bit_and-two-pow-sub-one 2 known.args.rm) steps 6000000
+
+pub f32_sqrt-returns {𝓁} : needs.f32_sqrt-returns-goal {𝓁}
+f32_sqrt-returns known =
+    let f = known.f32_sqrt_ex.result.1 in
+    let h = known.f32_sqrt_ex.ensures.value in
+    (λ p. (h.0 p).0, λ p. (h.1 p).0, λ p. (h.2 p).0, λ p. (h.3 p).0, λ p. (f, h.4 p))
+
+pub f64-f64_sqrt-returns {𝓁} : needs.f64-f64_sqrt-returns-goal {𝓁}
+f64-f64_sqrt-returns known =
+    let f = known.f64_sqrt_ex.result.1 in
+    let h = known.f64_sqrt_ex.ensures.value in
+    (λ p. (h.0 p).0, λ p. (h.1 p).0, λ p. (h.2 p).0, λ p. (h.3 p).0, λ p. (f, h.4 p))
+
+pub f32_trunc_w_s-returns {𝓁} : needs.f32_trunc_w_s-returns-goal {𝓁}
+f32_trunc_w_s-returns known =
+    let frac = known.f32_frac-frac.result in
+    let mask = bit_and-eq-zero 23 8388608 frac (omega) (omega) in
+    let sig = bit_or-eq-add 8388608 frac mask in
+    let count = known.f32_exp-exp.result - 150 in
+    let fit = mul-two-pow-lt-two-pow 24 count 31 known.sig.result in
+    grind (default_tactic, bit_and-two-pow-sub-one 5, fit)
+
+pub f64-f64_cvt_d_l-returns-then-msb-le52 {𝓁} : needs.f64-f64_cvt_d_l-returns-then-msb-le52-goal {𝓁}
+f64-f64_cvt_d_l-returns-then-msb-le52 known =
+    let x = known.if-sign-ne0.mag in
+    let sign = bit_and-two-pow-sub-one 1 (known.bits.result / 9223372036854775808) in
+    let scale = align-left x 52 in
+    (grind default_tactic,
+     (0, grind (default_tactic, scale, two-pow-le-two-pow (log2 x + 1) 53, lt-log2_self x,
+                bit_and-two-pow-sub-one 6 known.wrapping_sub-shift.result, high64, low64)))
+
+pub f64-f64_cvt_d_l-returns {𝓁} : needs.f64-f64_cvt_d_l-returns-goal {𝓁}
+f64-f64_cvt_d_l-returns known =
+    let x = known.if-sign-ne0.mag in
+    let sign = bit_and-two-pow-sub-one 1 (known.bits.result / 9223372036854775808) in
+    let i = known.sm1.result in
+    let keep = retained52 x in
+    let mask = bit_and-two-pow-sub-one i x in
+    let shift = bit_and-two-pow-sub-one 6 known.wrapping_sub-shift-2.result in
+    let guard = bit_and-two-pow-sub-one 6 known.wrapping_sub.result in
+    let exc = cond (eqb (bit_or known.guard.result known.if-mag-ne0.sticky) 0) 0 4096 in
+    (grind default_tactic,
+     (exc, grind (default_tactic, keep, two-pow-pos i, two-pow-lt-two-pow i 64,
+                  bit_and-two-pow-sub-one 1, bit_or-eq-zero_iff, high64, low64,
+                  pow-add 2 i 1, div-div-eq-div-mul x (2 ^ i) 2) steps 8000000))
+
+pub f64-f32_cvt_s_l-returns-then-msb-le23 {𝓁} : needs.f64-f32_cvt_s_l-returns-then-msb-le23-goal {𝓁}
+f64-f32_cvt_s_l-returns-then-msb-le23 known =
+    let x = known.if-sign-ne0.mag in
+    let sign = bit_and-two-pow-sub-one 1 (known.bits.result / 9223372036854775808) in
+    let scale = align-left x 23 in
+    (grind default_tactic,
+     (0, grind (default_tactic, scale, two-pow-le-two-pow (log2 x + 1) 24, lt-log2_self x,
+                bit_and-two-pow-sub-one 5 known.wrapping_sub-shift.result, high32, low32)))
+
+pub f64-f32_cvt_s_l-returns {𝓁} : needs.f64-f32_cvt_s_l-returns-goal {𝓁}
+f64-f32_cvt_s_l-returns known =
+    let x = known.if-sign-ne0.mag in
+    let sign = bit_and-two-pow-sub-one 1 (known.bits.result / 9223372036854775808) in
+    let i = known.sm1.result in
+    let keep = retained23 x in
+    let mask = bit_and-two-pow-sub-one i x in
+    let shift = bit_and-two-pow-sub-one 6 known.wrapping_sub-shift-2.result in
+    let guard = bit_and-two-pow-sub-one 6 known.wrapping_sub.result in
+    let exc = cond (eqb (bit_or known.guard.result known.if-mag-ne0.sticky) 0) 0 4096 in
+    (grind default_tactic,
+     (exc, grind (default_tactic, keep, two-pow-pos i, two-pow-lt-two-pow i 64,
+                  bit_and-two-pow-sub-one 1, bit_or-eq-zero_iff, high32, low32,
+                  pow-add 2 i 1, div-div-eq-div-mul x (2 ^ i) 2) steps 8000000))
+
+pub f64-f64_cvt_l_d-returns-then-exp-ge1075 {𝓁} : needs.f64-f64_cvt_l_d-returns-then-exp-ge1075-goal {𝓁}
+f64-f64_cvt_l_d-returns-then-exp-ge1075 known =
+    let frac = known.f64_frac-frac.result in
+    let mask = bit_and-eq-zero 52 4503599627370496 frac (omega) (omega) in
+    let sig = bit_or-eq-add 4503599627370496 frac mask in
+    let count = known.wrapping_sub-then-exp-ge1075.result in
+    let fit = mul-two-pow-lt-two-pow 53 count 63 known.sig.result (omega) (omega) in
+    grind (default_tactic, bit_and-two-pow-sub-one 6 count)
+
+pub f64-f64_cvt_l_d-returns {𝓁} : needs.f64-f64_cvt_l_d-returns-goal {𝓁}
+f64-f64_cvt_l_d-returns known =
+    let frac = known.f64_frac-frac.result in
+    let mask = bit_and-eq-zero 52 4503599627370496 frac (omega) (omega) in
+    let sig = bit_or-eq-add 4503599627370496 frac mask in
+    let g = known.shr_sticky_u64-shifted.result in
+    grind (default_tactic, bit_and-two-pow-sub-one 1,
+           bit_and-two-pow-sub-one 2 g, bit_or-eq-zero_iff) steps 7500000
+
+pub f64-f32_cvt_l_s-returns-then-exp-ge150 {𝓁} : needs.f64-f32_cvt_l_s-returns-then-exp-ge150-goal {𝓁}
+f64-f32_cvt_l_s-returns-then-exp-ge150 known =
+    let frac = known.f32_frac-frac.result in
+    let mask = bit_and-eq-zero 23 8388608 frac (omega) (omega) in
+    let sig = bit_or-eq-add 8388608 frac mask in
+    let count = known.wrapping_sub-then-exp-ge150.result in
+    let fit = mul-two-pow-lt-two-pow 24 count 63 known.sig.result (omega) (omega) in
+    grind (default_tactic, bit_and-two-pow-sub-one 6 count)
+
+pub f64-f32_cvt_l_s-returns {𝓁} : needs.f64-f32_cvt_l_s-returns-goal {𝓁}
+f64-f32_cvt_l_s-returns known =
+    let frac = known.f32_frac-frac.result in
+    let mask = bit_and-eq-zero 23 8388608 frac (omega) (omega) in
+    let sig = bit_or-eq-add 8388608 frac mask in
+    let g = known.shr_sticky_u64-shifted.result in
+    grind (default_tactic, bit_and-two-pow-sub-one 1,
+           bit_and-two-pow-sub-one 2 g, bit_or-eq-zero_iff) steps 7500000

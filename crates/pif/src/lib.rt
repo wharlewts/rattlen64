@@ -19,7 +19,8 @@ pub mod crc;
 pub mod eeprom;
 pub mod joybus;
 
-ghost { from native.List use get_elem?, set };
+ghost { from native.List use get_elem?, length, set };
+ghost { from Prim.Native.Nat use bit_and, bit_or };
 ghost { from Rattle.rattlen64_pif.types use Eeprom4k };
 
 pub use cic::{cic_6102_boot_pif_ram, cic_boot_pif_ram, cic_boot_word, cic_nus_6105_challenge};
@@ -175,7 +176,28 @@ impl Pif {
     }
 
     /// Connect or disconnect controller channel `ch` (`0..=3`).
-    pub fn set_controller_connected(&mut self, ch: usize, connected: bool) {
+    pub fn set_controller_connected(&mut self, ch: usize, connected: bool)
+        ensures {
+            (ch ≥ 4 → self.new.controller_mask ≡ self.old.controller_mask)
+            × (ch ≡ 0 → connected ≡ true → self.new.controller_mask ≡ bit_or self.old.controller_mask 1)
+            × (ch ≡ 0 → connected ≡ false → self.new.controller_mask ≡ bit_and self.old.controller_mask 0xFE)
+            × (ch ≡ 1 → connected ≡ true → self.new.controller_mask ≡ bit_or self.old.controller_mask 2)
+            × (ch ≡ 1 → connected ≡ false → self.new.controller_mask ≡ bit_and self.old.controller_mask 0xFD)
+            × (ch ≡ 2 → connected ≡ true → self.new.controller_mask ≡ bit_or self.old.controller_mask 4)
+            × (ch ≡ 2 → connected ≡ false → self.new.controller_mask ≡ bit_and self.old.controller_mask 0xFB)
+            × (ch ≡ 3 → connected ≡ true → self.new.controller_mask ≡ bit_or self.old.controller_mask 8)
+            × (ch ≡ 3 → connected ≡ false → self.new.controller_mask ≡ bit_and self.old.controller_mask 0xF7)
+        }
+        ensures {
+            self.new.ram ≡ self.old.ram
+            × self.new.pak_mask ≡ self.old.pak_mask
+            × self.new.pads ≡ self.old.pads
+            × self.new.eeprom_kind ≡ self.old.eeprom_kind
+            × self.new.eeprom ≡ self.old.eeprom
+            × self.new.rom_lockout ≡ self.old.rom_lockout
+            × self.new.boot_terminated ≡ self.old.boot_terminated
+        }
+    {
         if ch < 4 {
             let bit = 1u8 << (ch as u8);
             if connected {
@@ -187,7 +209,15 @@ impl Pif {
     }
 
     /// Returns `true` iff controller channel `ch` (`0..=3`) is connected.
-    pub fn is_controller_connected(&self, ch: usize) -> bool {
+    pub fn is_controller_connected(&self, ch: usize) -> bool
+        ensures {
+            (ch ≥ 4 → result ≡ false)
+            × (ch ≡ 0 → (result ≡ true → ¬(bit_and self.now.controller_mask 1 ≡ 0)) × (result ≡ false → bit_and self.now.controller_mask 1 ≡ 0))
+            × (ch ≡ 1 → (result ≡ true → ¬(bit_and self.now.controller_mask 2 ≡ 0)) × (result ≡ false → bit_and self.now.controller_mask 2 ≡ 0))
+            × (ch ≡ 2 → (result ≡ true → ¬(bit_and self.now.controller_mask 4 ≡ 0)) × (result ≡ false → bit_and self.now.controller_mask 4 ≡ 0))
+            × (ch ≡ 3 → (result ≡ true → ¬(bit_and self.now.controller_mask 8 ≡ 0)) × (result ≡ false → bit_and self.now.controller_mask 8 ≡ 0))
+        }
+    {
         if ch < 4 {
             (self.controller_mask & (1u8 << (ch as u8))) != 0
         } else {
@@ -196,7 +226,28 @@ impl Pif {
     }
 
     /// Attach or detach a Controller Pak on channel `ch` (`0..=3`).
-    pub fn set_pak_present(&mut self, ch: usize, present: bool) {
+    pub fn set_pak_present(&mut self, ch: usize, present: bool)
+        ensures {
+            (ch ≥ 4 → self.new.pak_mask ≡ self.old.pak_mask)
+            × (ch ≡ 0 → present ≡ true → self.new.pak_mask ≡ bit_or self.old.pak_mask 1)
+            × (ch ≡ 0 → present ≡ false → self.new.pak_mask ≡ bit_and self.old.pak_mask 0xFE)
+            × (ch ≡ 1 → present ≡ true → self.new.pak_mask ≡ bit_or self.old.pak_mask 2)
+            × (ch ≡ 1 → present ≡ false → self.new.pak_mask ≡ bit_and self.old.pak_mask 0xFD)
+            × (ch ≡ 2 → present ≡ true → self.new.pak_mask ≡ bit_or self.old.pak_mask 4)
+            × (ch ≡ 2 → present ≡ false → self.new.pak_mask ≡ bit_and self.old.pak_mask 0xFB)
+            × (ch ≡ 3 → present ≡ true → self.new.pak_mask ≡ bit_or self.old.pak_mask 8)
+            × (ch ≡ 3 → present ≡ false → self.new.pak_mask ≡ bit_and self.old.pak_mask 0xF7)
+        }
+        ensures {
+            self.new.ram ≡ self.old.ram
+            × self.new.controller_mask ≡ self.old.controller_mask
+            × self.new.pads ≡ self.old.pads
+            × self.new.eeprom_kind ≡ self.old.eeprom_kind
+            × self.new.eeprom ≡ self.old.eeprom
+            × self.new.rom_lockout ≡ self.old.rom_lockout
+            × self.new.boot_terminated ≡ self.old.boot_terminated
+        }
+    {
         if ch < 4 {
             let bit = 1u8 << (ch as u8);
             if present {
@@ -208,7 +259,15 @@ impl Pif {
     }
 
     /// Returns `true` iff a Controller Pak is attached on channel `ch` (`0..=3`).
-    pub fn is_pak_present(&self, ch: usize) -> bool {
+    pub fn is_pak_present(&self, ch: usize) -> bool
+        ensures {
+            (ch ≥ 4 → result ≡ false)
+            × (ch ≡ 0 → (result ≡ true → ¬(bit_and self.now.pak_mask 1 ≡ 0)) × (result ≡ false → bit_and self.now.pak_mask 1 ≡ 0))
+            × (ch ≡ 1 → (result ≡ true → ¬(bit_and self.now.pak_mask 2 ≡ 0)) × (result ≡ false → bit_and self.now.pak_mask 2 ≡ 0))
+            × (ch ≡ 2 → (result ≡ true → ¬(bit_and self.now.pak_mask 4 ≡ 0)) × (result ≡ false → bit_and self.now.pak_mask 4 ≡ 0))
+            × (ch ≡ 3 → (result ≡ true → ¬(bit_and self.now.pak_mask 8 ≡ 0)) × (result ≡ false → bit_and self.now.pak_mask 8 ≡ 0))
+        }
+    {
         if ch < 4 {
             (self.pak_mask & (1u8 << (ch as u8))) != 0
         } else {
@@ -250,12 +309,27 @@ impl Pif {
     }
 
     /// Read one byte from 64-byte PIF RAM (`offset & 0x3F`).
-    pub fn read_byte(&self, offset: usize) -> u8 {
+    pub fn read_byte(&self, offset: usize) -> u8
+        ensures { get_elem? self.now.ram (offset % 64) ≡ Some result }
+    {
         self.ram[offset & 0x3F]
     }
 
     /// Write one byte into 64-byte PIF RAM (`offset & 0x3F`).
-    pub fn write_byte(&mut self, offset: usize, val: u8) {
+    pub fn write_byte(&mut self, offset: usize, val: u8)
+        ensures { self.new.ram ≡ set self.old.ram (offset % 64) val }
+        ensures { get_elem? self.new.ram (offset % 64) ≡ Some val }
+        ensures { (i : ℕ) → ¬(i ≡ offset % 64) → get_elem? self.new.ram i ≡ get_elem? self.old.ram i }
+        ensures {
+            self.new.controller_mask ≡ self.old.controller_mask
+            × self.new.pak_mask ≡ self.old.pak_mask
+            × self.new.pads ≡ self.old.pads
+            × self.new.eeprom_kind ≡ self.old.eeprom_kind
+            × self.new.eeprom ≡ self.old.eeprom
+            × self.new.rom_lockout ≡ self.old.rom_lockout
+            × self.new.boot_terminated ≡ self.old.boot_terminated
+        }
+    {
         self.ram[offset & 0x3F] = val;
     }
 
@@ -330,7 +404,9 @@ impl Pif {
     }
 
     /// Return a 64-byte snapshot of PIF RAM for SI DMA read (`PIF -> RDRAM`).
-    pub fn si_dma_read(&self) -> [u8; 64] {
+    pub fn si_dma_read(&self) -> [u8; 64]
+        ensures { result ≡ self.now.ram }
+    {
         self.ram
     }
 }

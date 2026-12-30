@@ -364,6 +364,10 @@ impl Cop0 {
     /// Effective privilege mode: `EXL == 1` or `ERL == 1` forces Kernel mode (0).
     pub fn effective_mode(&self) -> u32
         ensures { (self.now.status / 8) % 4 ≡ 0 → result ≡ 0 }
+        ensures { 0 < bit_and self.now.status 6 → result ≡ 0 }
+        ensures { bit_and self.now.status 6 ≡ 0 → (self.now.status / 8) % 4 ≡ 1 → result ≡ 1 }
+        ensures { bit_and self.now.status 6 ≡ 0 → 2 ≤ (self.now.status / 8) % 4 → result ≡ 2 }
+        ensures { result ≤ 2 }
     {
         if (self.status & (STATUS_EXL | STATUS_ERL)) != 0 {
             MODE_KERNEL
@@ -381,7 +385,22 @@ impl Cop0 {
 
     /// Returns true iff 64-bit extended addressing (`KX`/`SX`/`UX`) is active for
     /// the current effective privilege mode.
-    pub fn is_64bit_mode(&self) -> bool {
+    pub fn is_64bit_mode(&self) -> bool
+        ensures {
+            (0 < bit_and self.now.status 6 →
+                (result ≡ true → 0 < bit_and self.now.status 128)
+                × (0 < bit_and self.now.status 128 → result ≡ true))
+            × ((self.now.status / 8) % 4 ≡ 0 →
+                (result ≡ true → 0 < bit_and self.now.status 128)
+                × (0 < bit_and self.now.status 128 → result ≡ true))
+            × (bit_and self.now.status 6 ≡ 0 → (self.now.status / 8) % 4 ≡ 1 →
+                (result ≡ true → 0 < bit_and self.now.status 64)
+                × (0 < bit_and self.now.status 64 → result ≡ true))
+            × (bit_and self.now.status 6 ≡ 0 → 2 ≤ (self.now.status / 8) % 4 →
+                (result ≡ true → 0 < bit_and self.now.status 32)
+                × (0 < bit_and self.now.status 32 → result ≡ true))
+        }
+    {
         match self.effective_mode() {
             1 => (self.status & STATUS_SX) != 0,
             2 => (self.status & STATUS_UX) != 0,
@@ -397,7 +416,23 @@ impl Cop0 {
     }
 
     /// Read COP0 register `reg` (low 5 bits) with VR4300i hardware bit layout.
-    pub fn read_reg(&self, reg: u32) -> u64 {
+    pub fn read_reg(&self, reg: u32) -> u64
+        ensures {
+            (reg % 32 ≡ 0 → result ≡ self.now.index) × (reg % 32 ≡ 1 → self.now.wired_hi ≡ false → result ≡ self.now.random % 32)
+            × (reg % 32 ≡ 1 → self.now.wired_hi ≡ true → result ≡ self.now.random_oob % 64) × (reg % 32 ≡ 2 → result ≡ self.now.entry_lo0)
+            × (reg % 32 ≡ 3 → result ≡ self.now.entry_lo1) × (reg % 32 ≡ 4 → result ≡ self.now.context) × (reg % 32 ≡ 5 → result ≡ self.now.page_mask)
+            × (reg % 32 ≡ 6 → self.now.wired_hi ≡ false → result ≡ self.now.wired % 32)
+            × (reg % 32 ≡ 6 → self.now.wired_hi ≡ true → result ≡ bit_or (self.now.wired % 32) 32)
+            × (reg % 32 ≡ 7 → result ≡ self.now.latch) × (reg % 32 ≡ 8 → result ≡ self.now.bad_vaddr) × (reg % 32 ≡ 9 → result ≡ self.now.count)
+            × (reg % 32 ≡ 10 → result ≡ self.now.entry_hi) × (reg % 32 ≡ 11 → result ≡ self.now.compare) × (reg % 32 ≡ 12 → result ≡ self.now.status)
+            × (reg % 32 ≡ 13 → result ≡ self.now.cause) × (reg % 32 ≡ 14 → result ≡ self.now.epc) × (reg % 32 ≡ 15 → result ≡ self.now.prid)
+            × (reg % 32 ≡ 16 → result ≡ self.now.config) × (reg % 32 ≡ 17 → result ≡ self.now.lladdr) × (reg % 32 ≡ 18 → result ≡ self.now.watch_lo)
+            × (reg % 32 ≡ 19 → result ≡ self.now.watch_hi) × (reg % 32 ≡ 20 → result ≡ self.now.xcontext)
+            × (21 ≤ reg % 32 → reg % 32 ≤ 25 → result ≡ self.now.latch) × (reg % 32 ≡ 26 → result ≡ self.now.parity_err % 256)
+            × (reg % 32 ≡ 27 → result ≡ 0) × (reg % 32 ≡ 28 → result ≡ self.now.tag_lo) × (reg % 32 ≡ 29 → result ≡ 0)
+            × (reg % 32 ≡ 30 → result ≡ self.now.error_epc) × (reg % 32 ≡ 31 → result ≡ self.now.latch)
+        }
+    {
         match reg & 0x1F {
             0 => self.index as u64,
             1 => {

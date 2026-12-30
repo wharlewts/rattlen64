@@ -10,7 +10,16 @@ Use fast multi-emulator differential sweeps (`rattlen64`, Ares, Gopher64, CEN64)
 2. **Backtrack through physical N64 silicon (never trust emulators alone):** Pack all candidate bug leads and disputed tie-breakers into hardware-safe paired ROMs (normal + silent, bounded polls, full teardown, pre-run manifest, echoed host nonce, warm/cold separation). Execute `3 normal + 3 silent` captures per pack after passing `self`/`bad`/`self-cp` controls and audit via `tests/hw_probes/audit_pair.py`.
 3. **Fix ONLY hardware-confirmed bugs, prove with dual-kernel `antt-core`, and lock with regression probes:** Apply minimal `#![total]` fixes + explicit contracts in `crates/`, wire a reversible version-chain patch in `tools/lw_sw_witness/prove_repeat_lw.py`, pass the fast functional regression gate (both timing modes + `tools/boundaries/check.py`), promote deterministic silicon-verified checks into `tests/hw_probes/`, and re-certify the live console tree plus all four live timing-candidate trees with fresh clean-room dual-kernel `antt-core` (`new` + `proved`) + `25/25` standard mutations + directed panels.
 
-### Latest cycle results (December 29, 2026)
+### Latest cycle results (December 29, 2026 — Wave 2 & M1 Strict Sprint)
+
+| Stage | Scope & Result | Verdict |
+|---|---|---|
+| Milestone `M1` strict sprint + `imm6` promotion | Closed all 112 remaining uncovered public dependency names across `vr4300`, `cop0_tlb`, `cache`, `pif`, `rcp_dma`, `bits`, and `rsp`, and promoted `imm6.patch` onto `main` | **`389 / 389 (100.0%)` strict public dependency coverage** (`maraca 0.1.17` `strict: true, used_functional: true`, `0` gaps); workspace function coverage **`608 / 792 (76.8%)`** (`2,063` postconditions) |
+| Wave 2 4-emulator fuzz sweep | `535` fuzz ROMs (`32,944` records across COP0/TLB/Cache, RSP SU/VU/DMA, RCP MMIO, and VR4300i 64-bit/traps) | `4,341/4,341` RSP 4 KiB wrap, `2,998/2,998` RSP VU, `4,901/4,901` `PI_WR_LEN` parity; clustered 14 discriminating leads into `next_tiebreak2` (`87` records) |
+| Wave 2 physical N64 tie-breaker (`next_tiebreak2`) | 6 paired warm captures (`720x480`, 6 unique nonces, `self`/`bad`/`self-cp` controls passed), 5-way comparison (`N64` vs 4 emulators) | Confirmed `rattlen64` beat Ares/Gopher64/CEN64 on 7 disputed classes; **confirmed 8 real `rattlen64` bugs** (RSP `BREAK` IRQ when `BROKE=1`, RSP `SINGLE_STEP` delay-slot preservation, TLB OOB `TLBWI`/`TLBWR` no-op, SP DMEM unaligned 32-bit word stores, Cart ROM `SC`/`SCD` `rt` update, `AI_STATUS` hardwired `0x0110_0000`, `MI_MODE` `EBUS`/`UPPER` conflict no-op where all 4 emulators disagreed with silicon, and 32-bit `DMFC0`/`DMTC0` `RI`); documented open discoveries (`4502` RSP SSTEP `BROKE`, `4503` `LL->MFC0` hazard, `4504.1` OOB `TLBR` bitlines, `4510` AI `WC` bit 19, `4511` RDP backward/partial warm wedge) |
+| Wave 2 certification & regression | Clean-room dual-kernel `antt-core` (`new` + `proved`) across `main` + all 4 live timing trees + `25/25` std + `13/13` directed mutations; 72-check `next_silicon2` pack added | **`9,060`** modules/kernel on `main`, **`9,091`** modules/kernel across all 4 timing builds; `next_silicon2` **72/72 (100%)**; platform suite expanded to **`55` packs / `5,088` checks** (`100%` default & `--pipeline`) |
+
+### Wave 1 cycle results (December 29, 2026)
 
 | Stage | Scope & Result | Verdict |
 |---|---|---|

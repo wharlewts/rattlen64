@@ -5,7 +5,7 @@
 //! - `N64_MiSTer/rtl/PIF.vhd` (`WRITESTARTUP1..3`, `CIC_TYPE_6102`)
 #![dialect(Rust)]
 
-ghost { from native.List use get_elem? };
+ghost { from native.List use get_elem?, length };
 
 /// Standard CIC-6102 / CIC-7101 NTSC boot seed byte (`0x3F`).
 pub const CIC_6102_SEED: u8 = 0x3F;
@@ -14,7 +14,15 @@ pub const CIC_BOOT_MAGIC: u8 = 0x3F;
 
 /// Assemble the 32-bit big-endian PIF startup word stored at `pif_ram[0x24..=0x27]`:
 /// `(rom_type << 19) | (s7 << 18) | (reset_type << 17) | (cic_seed << 8) | 0x3F`.
-pub fn cic_boot_word(cic_seed: u8, rom_type: u8, s7: u8, is_nmi_reset: bool) -> u32 {
+pub fn cic_boot_word(cic_seed: u8, rom_type: u8, s7: u8, is_nmi_reset: bool) -> u32
+    ensures {
+        (is_nmi_reset ≡ false → result ≡ (rom_type % 2) * 524288 + (s7 % 2) * 262144 + cic_seed * 256 + 63)
+        × (is_nmi_reset ≡ true → result ≡ (rom_type % 2) * 524288 + (s7 % 2) * 262144 + 131072 + cic_seed * 256 + 63)
+    }
+    ensures { result % 256 ≡ 0x3F }
+    ensures { (result / 256) % 256 ≡ cic_seed }
+    ensures { result < 1048576 }
+{
     let rt = ((rom_type & 1) as u32) << 19;
     let s7_bit = ((s7 & 1) as u32) << 18;
     let rst = if is_nmi_reset { 1u32 << 17 } else { 0u32 };
@@ -58,7 +66,9 @@ pub fn cic_6102_boot_pif_ram() -> [u8; 64]
 }
 
 /// Lookup nibble key for X-Scale CIC-NUS-6105 algorithm (`lut_sel == 0` -> LUT0, else LUT1).
-fn cic6105_lut(lut_sel: u8, idx: u8) -> u8 {
+fn cic6105_lut(lut_sel: u8, idx: u8) -> u8
+    ensures { result ≡ specs.cic6105_lut_spec lut_sel idx }
+{
     let lut0: [u8; 16] = [
         0x4, 0x7, 0xA, 0x7, 0xE, 0x5, 0xE, 0x1,
         0xC, 0xF, 0x8, 0xF, 0x6, 0x3, 0x6, 0x9,
@@ -72,7 +82,9 @@ fn cic6105_lut(lut_sel: u8, idx: u8) -> u8 {
 }
 
 /// Compute next LUT selector (`0` or `1`) for one CIC-NUS-6105 challenge nibble.
-fn cic6105_next_lut(lut_sel: u8, nibble: u8) -> u8 {
+fn cic6105_next_lut(lut_sel: u8, nibble: u8) -> u8
+    ensures { result ≡ specs.cic6105_next_lut_spec lut_sel nibble }
+{
     let sgn = (nibble >> 3) & 1;
     let mag = (if sgn == 1 { !nibble } else { nibble }) & 0x07;
     let mut modd = if (mag % 3) == 1 { sgn } else { 1u8.wrapping_sub(sgn) };
@@ -86,7 +98,14 @@ fn cic6105_next_lut(lut_sel: u8, nibble: u8) -> u8 {
 }
 
 /// Execute the 30-nibble CIC-NUS-6105 challenge/response in place on `ram[0x30..0x3F]`.
-pub fn cic_nus_6105_challenge(ram: &mut [u8; 64]) {
+pub fn cic_nus_6105_challenge(ram: &mut [u8; 64])
+    ensures { length ram.new ≡ length ram.old }
+    ensures { get_elem? ram.new 0x2E ≡ Some 0 }
+    ensures { get_elem? ram.new 0x2F ≡ Some 0 }
+    ensures { (i : ℕ) → i < 0x2E → get_elem? ram.new i ≡ get_elem? ram.old i }
+    ensures { get_elem? ram.new 63 ≡ get_elem? ram.old 63 }
+    ensures { (i : ℕ) → i < 15 → get_elem? ram.new (0x30 + i) ≡ Some (specs.cic6105_byte ram.old i) }
+{
     let mut chl = [0u8; 30];
     let mut rsp = [0u8; 30];
     for i in 0usize..15 {

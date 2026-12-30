@@ -1,6 +1,116 @@
--- Default proof tactic for rattlen64_pif.
+-- Proof tactics and lemmas for `rattlen64_pif`.
+from RattleGenerated.Prelude use ThisTarget, ◌≡◌
+mod proofs ⦃this_target : ThisTarget⦄ where
+
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
-from native.List use elements, get_elem?, lengths
+from Rattle.rattlen64_pif.specs use
+    cic6105_lut_spec, cic6105_next_lut_spec, cic6105_state, cic6105_step_r,
+    crc8_array_n, crc8_byte, crc8_slice_elem, crc8_slice_n
+from RattleLanguage.Target use address_space
+from native.List use elements, get_elem?, get_or, lengths, get_elem?-eq-get_or
+from native.Bits use bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌*◌, ◌%◌, ◌/◌, ◌<◌, bit_or
+from std.Path use refl
+use Rattle.rattlen64_pif.crate.needs as needs
 
 pub ruleset default_tactic = (auto, at_set_same, at_set_other, elements, lengths)
+
+-- Disjoint bitfield packing helper for `cic_boot_word`.
+boot_word_or : (a b c d : ℕ) → a < 2 → b < 2 → c < 2 → d < 256 →
+    bit_or (bit_or (bit_or (bit_or ((a * 524288) % 4294967296) ((b * 262144) % 4294967296)) ((c * 131072) % 4294967296)) ((d * 256) % 4294967296)) 63
+      ≡ a * 524288 + b * 262144 + c * 131072 + d * 256 + 63
+boot_word_or a b c d pa pb pc pd =
+    let x0 = (a * 524288) % 4294967296 in
+    let x1 = (b * 262144) % 4294967296 in
+    let x2 = (c * 131072) % 4294967296 in
+    let x3 = (d * 256) % 4294967296 in
+    let y01 = bit_or x0 x1 in
+    let y012 = bit_or y01 x2 in
+    let y0123 = bit_or y012 x3 in
+    let h1 = bit_or-eq-add x0 x1 (bit_and-eq-zero 19 x0 x1 (omega) (omega)) in
+    let h2 = bit_or-eq-add y01 x2 (bit_and-eq-zero 18 y01 x2 (omega) (omega)) in
+    let h3 = bit_or-eq-add y012 x3 (bit_and-eq-zero 17 y012 x3 (omega) (omega)) in
+    let h4 = bit_or-eq-add y0123 63 (bit_and-eq-zero 8 y0123 63 (omega) (omega)) in
+    omega
+
+pub impl-Pif-read_byte-returns {𝓁} : needs.impl-Pif-read_byte-returns-goal {𝓁}
+impl-Pif-read_byte-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.offset)
+
+pub impl-Pif-write_byte-returns {𝓁} : needs.impl-Pif-write_byte-returns-goal {𝓁}
+impl-Pif-write_byte-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.offset)
+
+pub impl-Pif-write_byte-returns-clause-unnamed-2 {𝓁} : needs.impl-Pif-write_byte-returns-clause-unnamed-2-goal {𝓁}
+impl-Pif-write_byte-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.offset)
+
+pub impl-Pif-write_byte-returns-clause-unnamed-3 {𝓁} : needs.impl-Pif-write_byte-returns-clause-unnamed-3-goal {𝓁}
+impl-Pif-write_byte-returns-clause-unnamed-3 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.offset)
+
+pub eeprom-eeprom_4k_block_offset-returns {𝓁} : needs.eeprom-eeprom_4k_block_offset-returns-goal {𝓁}
+eeprom-eeprom_4k_block_offset-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 6 known.args.block_idx)
+
+pub cic-cic_boot_word-returns {𝓁} : needs.cic-cic_boot_word-returns-goal {𝓁}
+cic-cic_boot_word-returns known =
+    let m1 = bit_and-two-pow-sub-one 1 known.args.rom_type in
+    let m2 = bit_and-two-pow-sub-one 1 known.args.s7 in
+    let w0 = boot_word_or (known.args.rom_type % 2) (known.args.s7 % 2) 0 known.args.cic_seed (omega) (omega) (omega) (omega) in
+    let w1 = boot_word_or (known.args.rom_type % 2) (known.args.s7 % 2) 1 known.args.cic_seed (omega) (omega) (omega) (omega) in
+    grind (default_tactic, m1, m2, w0, w1)
+
+pub cic-cic_boot_word-returns-clause-unnamed-2 {𝓁} : needs.cic-cic_boot_word-returns-clause-unnamed-2-goal {𝓁}
+cic-cic_boot_word-returns-clause-unnamed-2 known =
+    let m1 = bit_and-two-pow-sub-one 1 known.args.rom_type in
+    let m2 = bit_and-two-pow-sub-one 1 known.args.s7 in
+    let w0 = boot_word_or (known.args.rom_type % 2) (known.args.s7 % 2) 0 known.args.cic_seed (omega) (omega) (omega) (omega) in
+    let w1 = boot_word_or (known.args.rom_type % 2) (known.args.s7 % 2) 1 known.args.cic_seed (omega) (omega) (omega) (omega) in
+    grind (default_tactic, m1, m2, w0, w1)
+
+pub cic-cic_boot_word-returns-clause-unnamed-3 {𝓁} : needs.cic-cic_boot_word-returns-clause-unnamed-3-goal {𝓁}
+cic-cic_boot_word-returns-clause-unnamed-3 known =
+    let m1 = bit_and-two-pow-sub-one 1 known.args.rom_type in
+    let m2 = bit_and-two-pow-sub-one 1 known.args.s7 in
+    let w0 = boot_word_or (known.args.rom_type % 2) (known.args.s7 % 2) 0 known.args.cic_seed (omega) (omega) (omega) (omega) in
+    let w1 = boot_word_or (known.args.rom_type % 2) (known.args.s7 % 2) 1 known.args.cic_seed (omega) (omega) (omega) (omega) in
+    grind (default_tactic, m1, m2, w0, w1)
+
+pub cic-cic_boot_word-returns-clause-unnamed-4 {𝓁} : needs.cic-cic_boot_word-returns-clause-unnamed-4-goal {𝓁}
+cic-cic_boot_word-returns-clause-unnamed-4 known =
+    let m1 = bit_and-two-pow-sub-one 1 known.args.rom_type in
+    let m2 = bit_and-two-pow-sub-one 1 known.args.s7 in
+    let w0 = boot_word_or (known.args.rom_type % 2) (known.args.s7 % 2) 0 known.args.cic_seed (omega) (omega) (omega) (omega) in
+    let w1 = boot_word_or (known.args.rom_type % 2) (known.args.s7 % 2) 1 known.args.cic_seed (omega) (omega) (omega) (omega) in
+    grind (default_tactic, m1, m2, w0, w1)
+
+pub crc-joybus_crc8-loop-i-preserved {𝓁} : needs.crc-joybus_crc8-loop-i-preserved-goal {𝓁}
+crc-joybus_crc8-loop-i-preserved known =
+    let step : (known.loop-i.i + 1) % address_space known.target ≡ suc known.loop-i.i = grind default_tactic in
+    let u : crc8_array_n (suc known.loop-i.i) known.args.«data».now
+        ≡ crc8_byte (crc8_array_n known.loop-i.i known.args.«data».now) (get_or known.args.«data».now known.loop-i.i 0) = refl in
+    grind (default_tactic, get_elem?-eq-get_or, step, u)
+
+pub crc-joybus_crc8_slice-loop-i-preserved {𝓁} : needs.crc-joybus_crc8_slice-loop-i-preserved-goal {𝓁}
+crc-joybus_crc8_slice-loop-i-preserved known =
+    let step : (known.loop-i.i + 1) % address_space known.target ≡ suc known.loop-i.i = grind default_tactic in
+    let u : crc8_slice_n (suc known.loop-i.i) known.args.buf.now known.args.start known.args.len
+        ≡ crc8_byte (crc8_slice_n known.loop-i.i known.args.buf.now known.args.start known.args.len)
+            (crc8_slice_elem known.args.buf.now known.args.start known.args.len known.loop-i.i) = refl in
+    grind (default_tactic, get_elem?-eq-get_or, step, u)
+
+pub cic-cic_nus_6105_challenge-loop-i-preserved {𝓁} : needs.cic-cic_nus_6105_challenge-loop-i-preserved-goal {𝓁}
+cic-cic_nus_6105_challenge-loop-i-preserved known =
+    grind (default_tactic, get_elem?-eq-get_or)
+
+pub cic-cic_nus_6105_challenge-loop-i-2-preserved {𝓁} : needs.cic-cic_nus_6105_challenge-loop-i-2-preserved-goal {𝓁}
+cic-cic_nus_6105_challenge-loop-i-2-preserved known =
+    let h = known.loop-i.invariant known.loop-i-2.i (omega) in
+    let step : (known.loop-i-2.i + 1) % address_space known.target ≡ suc known.loop-i-2.i = grind default_tactic in
+    let st = cic6105_state known.args.ram.old known.loop-i-2.i in
+    let r = cic6105_step_r known.args.ram.old known.loop-i-2.i st.key in
+    let u1 : (cic6105_state known.args.ram.old (suc known.loop-i-2.i)).key ≡ cic6105_lut_spec st.lut_sel r = refl in
+    let u2 : (cic6105_state known.args.ram.old (suc known.loop-i-2.i)).lut_sel ≡ cic6105_next_lut_spec st.lut_sel r = refl in
+    grind (default_tactic, get_elem?-eq-get_or, h, step, u1, u2)

@@ -28,6 +28,12 @@ pub fn exec_imm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
             × (word / 67108864 ≡ 15 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320))
             × (word / 67108864 ≡ 25 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((a + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616))
     }
+    ensures {
+        (word / 67108864 ≢ 9 → 11 < word / 67108864) → (word / 67108864 ≢ 25 → word / 67108864 < 16) → ((i : ℕ) → 0 < i → i ≢ (word / 65536) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+        × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+        × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+        × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
 {
     let op = mips_opcode(word);
     let rs_val = cpu.read_gpr(mips_rs(word));

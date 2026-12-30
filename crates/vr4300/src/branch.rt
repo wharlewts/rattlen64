@@ -25,6 +25,12 @@ fn apply_branch(cpu: &mut Cpu, cur_pc: u64, imm16: u16, taken: bool, likely: boo
             × ((taken ≡ false × likely ≡ false) → cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc)
             × ((taken ≡ false × likely ≡ true) → cpu.new.pc ≡ (cpu.old.pc + 4) % 0x1_0000_0000_0000_0000 × cpu.new.next_pc ≡ (cpu.old.pc + 8) % 0x1_0000_0000_0000_0000 × cpu.new.in_delay_slot ≡ false)
     }
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
 {
     let offset = sign_ext16(imm16) << 2;
     let target = cpu.pc.wrapping_add(offset);
@@ -110,7 +116,29 @@ pub fn exec_primary_branch_jump(cpu: &mut Cpu, word: u32, cur_pc: u64)
 }
 
 /// Execute REGIMM (opcode 0x01) branches (BLTZ/BGEZ/BLTZAL/BGEZAL + *-L) and immediate traps.
-pub fn exec_regimm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+pub fn exec_regimm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures { get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0 × ((i : ℕ) → i ≢ 31 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i) × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+    ensures {
+        let sub = (word / 65536) % 32 in
+        (sub < 4 → cpu.new.gpr ≡ cpu.old.gpr × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised)
+        × (16 ≤ sub → sub ≤ 19 → get_elem? cpu.new.gpr 31 ≡ Some ((cpu.old.pc + 4) % 0x1_0000_0000_0000_0000) × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised)
+        × (8 ≤ sub → sub ≤ 12 → cpu.new.gpr ≡ cpu.old.gpr) × (sub ≡ 14 → cpu.new.gpr ≡ cpu.old.gpr)
+        × ((4 ≤ sub × sub < 8) → cpu.new.gpr ≡ cpu.old.gpr × cpu.new.exc_raised ≡ 10 × cpu.new.in_delay_slot ≡ false)
+        × (sub ≡ 13 → cpu.new.gpr ≡ cpu.old.gpr × cpu.new.exc_raised ≡ 10 × cpu.new.in_delay_slot ≡ false)
+        × (sub ≡ 15 → cpu.new.gpr ≡ cpu.old.gpr × cpu.new.exc_raised ≡ 10 × cpu.new.in_delay_slot ≡ false)
+        × (20 ≤ sub → cpu.new.gpr ≡ cpu.old.gpr × cpu.new.exc_raised ≡ 10 × cpu.new.in_delay_slot ≡ false)
+    }
+    ensures {
+        (a : ℕ) → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a)
+        → let sub = (word / 65536) % 32 in let imm = word % 65536 in
+          let imm_se = imm + (imm / 32768) * 18446744073709486080 in
+          let tgt = (cpu.old.pc + imm * 4 + (imm / 32768) * 18446744073709289472) % 0x1_0000_0000_0000_0000 in
+          ((sub ≡ 0 → (9223372036854775808 ≤ a → cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ tgt × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc) × (a < 9223372036854775808 → cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc))
+          × (sub ≡ 1 → (a < 9223372036854775808 → cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ tgt × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc) × (9223372036854775808 ≤ a → cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ true × cpu.new.branch_pc ≡ cur_pc))
+          × (sub ≡ 12 → (a ≡ imm_se → cpu.new.exc_raised ≡ 13 × cpu.new.in_delay_slot ≡ false) × (a ≢ imm_se → cpu.new ≡ cpu.old))
+          × (sub ≡ 14 → (a ≢ imm_se → cpu.new.exc_raised ≡ 13 × cpu.new.in_delay_slot ≡ false) × (a ≡ imm_se → cpu.new ≡ cpu.old)))
+    }
+{
     let sub = mips_rt(word);
     let rs = cpu.read_gpr(mips_rs(word));
     let imm = mips_imm16(word) as u16;

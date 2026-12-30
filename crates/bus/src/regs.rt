@@ -88,8 +88,10 @@ impl MiRegs {
             self.new.mode ≡ bit_or (bit_or (bit_and self.old.mode 0xFFFF_FF00) 0x80) (bit_and val 0x7F)
         }
         ensures { bit_and offset 15 ≡ 0 → val ≡ 0x180 → self.new.mode ≡ self.old.mode }
+        ensures { bit_and offset 15 ≡ 0 → val ≡ 0x600 → self.new.mode ≡ self.old.mode }
         ensures { bit_and offset 15 ≡ 0 → val ≡ 0x1000 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FDFF }
         ensures { bit_and offset 15 ≡ 0 → val ≡ 0x2000 → self.new.mode ≡ bit_or self.old.mode 512 }
+        ensures { bit_and offset 15 ≡ 0 → val ≡ 0x3000 → self.new.mode ≡ self.old.mode }
         // Each command pair can be idle or conflicting independently.
         ensures {
             bit_and offset 15 ≡ 12 →
@@ -131,22 +133,28 @@ impl MiRegs {
             self.new.mode ≡ bit_or (bit_or (bit_and self.old.mode 0xFFFF_FF00) 0x80) (bit_and val 0x7F)
         }
         ensures { val ≡ 0x180 → self.new.mode ≡ self.old.mode }
+        ensures { val ≡ 0x600 → self.new.mode ≡ self.old.mode }
         ensures { val ≡ 0x1000 → self.new.mode ≡ bit_and self.old.mode 0xFFFF_FDFF }
         ensures { val ≡ 0x2000 → self.new.mode ≡ bit_or self.old.mode 512 }
+        ensures { val ≡ 0x3000 → self.new.mode ≡ self.old.mode }
     {
-        // https://n64brew.dev/wiki/MIPS_Interface and https://github.com/thelemmy/nemu64-test/pull/33
-        // Only SetRepeat latches a new count. ClearRepeat preserves it, and
-        // simultaneous set and clear leave both the latch and count alone.
+        // https://n64brew.dev/wiki/MIPS_Interface and physical N64 `next_tiebreak2` 4512:
+        // Only SetRepeat latches a new count. Simultaneous set and clear on REPEAT (0x180),
+        // EBUS (0x600), or UPPER (0x3000) preserve the existing mode bit (no-op).
         match val & 0x180 {
             0x080 => self.mode &= !0x80,
             0x100 => self.mode = (self.mode & !0xFF) | 0x80 | (val & 0x7F),
             _ => {}
         }
-        if (val & (1 << 9)) != 0 { self.mode &= !(1 << 8); }
-        if (val & (1 << 10)) != 0 { self.mode |= 1 << 8; }
+        let clr_ebus = (val & 0x200) != 0;
+        let set_ebus = (val & 0x400) != 0;
+        if clr_ebus && !set_ebus { self.mode &= !(1 << 8); }
+        if set_ebus && !clr_ebus { self.mode |= 1 << 8; }
         if (val & (1 << 11)) != 0 { self.intr &= !(1 << 5); }
-        if (val & (1 << 12)) != 0 { self.mode &= !(1 << 9); }
-        if (val & (1 << 13)) != 0 { self.mode |= 1 << 9; }
+        let clr_upper = (val & 0x1000) != 0;
+        let set_upper = (val & 0x2000) != 0;
+        if clr_upper && !set_upper { self.mode &= !(1 << 9); }
+        if set_upper && !clr_upper { self.mode |= 1 << 9; }
     }
 
     /// Paired mask commands leave that lane unchanged (next_conflict and

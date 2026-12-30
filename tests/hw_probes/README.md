@@ -129,6 +129,7 @@ Images and raw logs remain in the ignored `build/` directory.
 | next_tlbext | 4200–4209 | 111 | Variable PageMask sizes, Global/ASID matching, TLB Modified/Invalid/Refill stores, TLBP/TLBR masking, register and immediate traps |
 | next_rspvu | 4300–4309 | 126 | RSP Vector Unit multiply/accumulate, saturation, add/sub/carry, comparisons/VCL/VCH/VCR, RCP/RSQ reciprocal tables, vector loads/stores and shuffles |
 | next_silicon | 4400–4413 (excl. 4402) | 101 | Physical-N64-confirmed SC/SCD with LLBit=0, CPU/RSP branch-in-delay-slot, RSP read-only COP0 and undef SPECIAL, SI PIF ROM lockout, PI_RD_LEN alignment, COP1 BC1*/O\|I traps/FS=1 cancellation, Config EP mask, KX=0 TLBL Refill, *AL $ra and LWL/LWR/LDL/LDR BadVAddr |
+| next_silicon2 | 4500–4511 | 72 | Wave 2 physical-N64-confirmed RSP BREAK with BROKE=1 & SINGLE_STEP delay slots, TLB large PageMask low PFN masking, OOB Index/Wired TLBWI/TLBWR, invalid COP0 sub-ops in User/Sup (CpU), uncached SP DMEM SWL/SWR/SDL/SDR, Cart ROM LL/SC/SCD, DPC_STATUS CLR+SET conflicts, unaligned PI_RD_LEN, AI_STATUS/VI_CTRL masks, MI_MODE conflicts, unaligned CACHE/ERL/K0=2/User CACHE & DMFC0 |
 
 The [active VI timing study](vibank.md) uses separate diagnostic builds.
 Its Count differences are outside the fixed regression totals.

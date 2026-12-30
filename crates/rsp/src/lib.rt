@@ -20,7 +20,8 @@ pub mod vtable;
 
 use rattlen64_bits::mips_opcode;
 
-ghost { from native.List use get_elem? };
+ghost { from native.List use get_elem?, get_or, length };
+ghost { from RattleIntegers.Integer use positive_part, negative_part };
 
 /// RSP COP0 register index: `SP_STATUS` (bit 0 = HALT, bit 1 = BROKE).
 pub const COP0_SP_STATUS: usize = 4;
@@ -139,6 +140,17 @@ impl Rsp {
                 × get_elem? self.new.gpr 0 ≡ get_elem? self.old.gpr 0
                 × self.new.pc ≡ self.old.pc
                 × self.new.next_pc ≡ self.old.next_pc
+                × self.new.in_delay_slot ≡ self.old.in_delay_slot
+                × self.new.imem ≡ self.old.imem
+                × self.new.dmem ≡ self.old.dmem
+                × self.new.vpr ≡ self.old.vpr
+                × self.new.halted ≡ self.old.halted
+                × self.new.broke ≡ self.old.broke
+                × self.new.cop0 ≡ self.old.cop0
+                × self.new.cop0_read_sem ≡ self.old.cop0_read_sem
+                × self.new.cop0_write_pending ≡ self.old.cop0_write_pending
+                × self.new.cop0_write_reg ≡ self.old.cop0_write_reg
+                × self.new.pipeline_timing ≡ self.old.pipeline_timing
         }
     {
         let idx = (reg & 0x1F) as usize;
@@ -152,6 +164,10 @@ impl Rsp {
         ensures {
             self.new.pc ≡ ((addr / 4) % 1024) * 4
                 × self.new.next_pc ≡ (((addr / 4) + 1) % 1024) * 4
+                × self.new.in_delay_slot ≡ false
+                × self.new.gpr ≡ self.old.gpr
+                × self.new.imem ≡ self.old.imem
+                × self.new.dmem ≡ self.old.dmem
         }
     {
         let aligned = addr & 0x0FFC;
@@ -162,7 +178,15 @@ impl Rsp {
 
     /// Clear `halted` and `broke` flags so `step` / `run` can execute microcode.
     pub fn unhalt(&mut self)
-        ensures { self.new.halted ≡ false × self.new.broke ≡ false }
+        ensures {
+            self.new.halted ≡ false
+                × self.new.broke ≡ false
+                × self.new.gpr ≡ self.old.gpr
+                × self.new.imem ≡ self.old.imem
+                × self.new.dmem ≡ self.old.dmem
+                × self.new.pc ≡ self.old.pc
+                × self.new.next_pc ≡ self.old.next_pc
+        }
     {
         self.halted = false;
         self.broke = false;
@@ -172,6 +196,7 @@ impl Rsp {
     /// Read a byte from 4 KiB DMEM (address wrapped modulo 4096).
     pub fn read_dmem_u8(&self, addr: u32) -> u8
         ensures { get_elem? self.now.dmem (addr % 4096) ≡ Some result }
+        ensures { result ≡ get_or self.now.dmem (addr % 4096) 0 }
     {
         let idx = (addr & 0x0FFF) as usize;
         if idx < 4096 { self.dmem[idx] } else { 0 }
@@ -182,6 +207,18 @@ impl Rsp {
         ensures {
             get_elem? self.new.dmem (addr % 4096) ≡ Some val
                 × ((i : ℕ) → i ≢ addr % 4096 → get_elem? self.new.dmem i ≡ get_elem? self.old.dmem i)
+                × self.new.imem ≡ self.old.imem
+                × self.new.gpr ≡ self.old.gpr
+                × self.new.vpr ≡ self.old.vpr
+                × self.new.pc ≡ self.old.pc
+                × self.new.next_pc ≡ self.old.next_pc
+                × self.new.in_delay_slot ≡ self.old.in_delay_slot
+                × self.new.halted ≡ self.old.halted
+                × self.new.cop0 ≡ self.old.cop0
+                × self.new.acc_hi ≡ self.old.acc_hi
+                × self.new.acc_mid ≡ self.old.acc_mid
+                × self.new.acc_lo ≡ self.old.acc_lo
+                × self.new.pipeline_timing ≡ self.old.pipeline_timing
         }
     {
         let idx = (addr & 0x0FFF) as usize;
@@ -191,20 +228,48 @@ impl Rsp {
     }
 
     /// Read a big-endian `u16` from DMEM (unaligned wrap supported per hardware).
-    pub fn read_dmem_u16(&self, addr: u32) -> u16 {
+    pub fn read_dmem_u16(&self, addr: u32) -> u16
+        ensures {
+            result ≡ get_or self.now.dmem (addr % 4096) 0 * 256
+                + get_or self.now.dmem ((addr + 1) % 4096) 0
+        }
+    {
         let b0 = self.read_dmem_u8(addr) as u16;
         let b1 = self.read_dmem_u8(addr.wrapping_add(1)) as u16;
         (b0 << 8) | b1
     }
 
     /// Write a big-endian `u16` to DMEM (unaligned wrap supported per hardware).
-    pub fn write_dmem_u16(&mut self, addr: u32, val: u16) {
+    pub fn write_dmem_u16(&mut self, addr: u32, val: u16)
+        ensures {
+            get_elem? self.new.dmem (addr % 4096) ≡ Some (val / 256)
+                × get_elem? self.new.dmem ((addr + 1) % 4096) ≡ Some (val % 256)
+                × ((i : ℕ) → i ≢ addr % 4096 → i ≢ (addr + 1) % 4096
+                    → get_elem? self.new.dmem i ≡ get_elem? self.old.dmem i)
+                × self.new.imem ≡ self.old.imem
+                × self.new.gpr ≡ self.old.gpr
+                × self.new.vpr ≡ self.old.vpr
+                × self.new.pc ≡ self.old.pc
+                × self.new.next_pc ≡ self.old.next_pc
+                × self.new.in_delay_slot ≡ self.old.in_delay_slot
+                × self.new.halted ≡ self.old.halted
+                × self.new.cop0 ≡ self.old.cop0
+                × self.new.pipeline_timing ≡ self.old.pipeline_timing
+        }
+    {
         self.write_dmem_u8(addr, ((val >> 8) & 0xFF) as u8);
         self.write_dmem_u8(addr.wrapping_add(1), (val & 0xFF) as u8);
     }
 
     /// Read a big-endian `u32` from DMEM (unaligned wrap supported per hardware).
-    pub fn read_dmem_u32(&self, addr: u32) -> u32 {
+    pub fn read_dmem_u32(&self, addr: u32) -> u32
+        ensures {
+            result ≡ get_or self.now.dmem (addr % 4096) 0 * 16777216
+                + get_or self.now.dmem ((addr + 1) % 4096) 0 * 65536
+                + get_or self.now.dmem ((addr + 2) % 4096) 0 * 256
+                + get_or self.now.dmem ((addr + 3) % 4096) 0
+        }
+    {
         let b0 = self.read_dmem_u8(addr) as u32;
         let b1 = self.read_dmem_u8(addr.wrapping_add(1)) as u32;
         let b2 = self.read_dmem_u8(addr.wrapping_add(2)) as u32;
@@ -213,7 +278,26 @@ impl Rsp {
     }
 
     /// Write a big-endian `u32` to DMEM (unaligned wrap supported per hardware).
-    pub fn write_dmem_u32(&mut self, addr: u32, val: u32) {
+    pub fn write_dmem_u32(&mut self, addr: u32, val: u32)
+        ensures {
+            get_elem? self.new.dmem (addr % 4096) ≡ Some ((val / 16777216) % 256)
+                × get_elem? self.new.dmem ((addr + 1) % 4096) ≡ Some ((val / 65536) % 256)
+                × get_elem? self.new.dmem ((addr + 2) % 4096) ≡ Some ((val / 256) % 256)
+                × get_elem? self.new.dmem ((addr + 3) % 4096) ≡ Some (val % 256)
+                × ((i : ℕ) → i ≢ addr % 4096 → i ≢ (addr + 1) % 4096
+                    → i ≢ (addr + 2) % 4096 → i ≢ (addr + 3) % 4096
+                    → get_elem? self.new.dmem i ≡ get_elem? self.old.dmem i)
+                × self.new.imem ≡ self.old.imem
+                × self.new.gpr ≡ self.old.gpr
+                × self.new.vpr ≡ self.old.vpr
+                × self.new.pc ≡ self.old.pc
+                × self.new.next_pc ≡ self.old.next_pc
+                × self.new.in_delay_slot ≡ self.old.in_delay_slot
+                × self.new.halted ≡ self.old.halted
+                × self.new.cop0 ≡ self.old.cop0
+                × self.new.pipeline_timing ≡ self.old.pipeline_timing
+        }
+    {
         self.write_dmem_u8(addr, ((val >> 24) & 0xFF) as u8);
         self.write_dmem_u8(addr.wrapping_add(1), ((val >> 16) & 0xFF) as u8);
         self.write_dmem_u8(addr.wrapping_add(2), ((val >> 8) & 0xFF) as u8);
@@ -221,7 +305,14 @@ impl Rsp {
     }
 
     /// Read a big-endian instruction word from 4 KiB IMEM (word-aligned, modulo 4096).
-    pub fn read_imem_u32(&self, addr: u32) -> u32 {
+    pub fn read_imem_u32(&self, addr: u32) -> u32
+        ensures {
+            result ≡ get_or self.now.imem (((addr / 4) % 1024) * 4) 0 * 16777216
+                + get_or self.now.imem (((addr / 4) % 1024) * 4 + 1) 0 * 65536
+                + get_or self.now.imem (((addr / 4) % 1024) * 4 + 2) 0 * 256
+                + get_or self.now.imem (((addr / 4) % 1024) * 4 + 3) 0
+        }
+    {
         let base = (addr & 0x0FFC) as usize;
         if base + 3 < 4096 {
             ((self.imem[base] as u32) << 24)
@@ -234,7 +325,26 @@ impl Rsp {
     }
 
     /// Write a big-endian instruction word into 4 KiB IMEM (word-aligned, modulo 4096).
-    pub fn write_imem_u32(&mut self, addr: u32, word: u32) {
+    pub fn write_imem_u32(&mut self, addr: u32, word: u32)
+        ensures {
+            get_elem? self.new.imem (((addr / 4) % 1024) * 4) ≡ Some ((word / 16777216) % 256)
+                × get_elem? self.new.imem (((addr / 4) % 1024) * 4 + 1) ≡ Some ((word / 65536) % 256)
+                × get_elem? self.new.imem (((addr / 4) % 1024) * 4 + 2) ≡ Some ((word / 256) % 256)
+                × get_elem? self.new.imem (((addr / 4) % 1024) * 4 + 3) ≡ Some (word % 256)
+                × ((i : ℕ) → i ≢ ((addr / 4) % 1024) * 4
+                    → i ≢ ((addr / 4) % 1024) * 4 + 1
+                    → i ≢ ((addr / 4) % 1024) * 4 + 2
+                    → i ≢ ((addr / 4) % 1024) * 4 + 3
+                    → get_elem? self.new.imem i ≡ get_elem? self.old.imem i)
+                × self.new.dmem ≡ self.old.dmem
+                × self.new.gpr ≡ self.old.gpr
+                × self.new.vpr ≡ self.old.vpr
+                × self.new.pc ≡ self.old.pc
+                × self.new.next_pc ≡ self.old.next_pc
+                × self.new.halted ≡ self.old.halted
+                × self.new.cop0 ≡ self.old.cop0
+        }
+    {
         let base = (addr & 0x0FFC) as usize;
         if base + 3 < 4096 {
             self.imem[base] = ((word >> 24) & 0xFF) as u8;
@@ -247,11 +357,16 @@ impl Rsp {
     /// Read byte `byte_idx & 15` (big-endian lane order) from vector register `vt & 31`.
     pub fn vpr_read_byte(&self, vt: u32, byte_idx: u32) -> u8
         ensures {
-            (row : List ℕ) → (hw : ℕ)
+            ((row : List ℕ) → (hw : ℕ)
                 → get_elem? self.now.vpr (vt % 32) ≡ Some row
                 → get_elem? row ((byte_idx / 2) % 8) ≡ Some hw
-                → (byte_idx % 2 ≡ 0 → result ≡ hw / 256)
-                × (byte_idx % 2 ≡ 1 → result ≡ hw % 256)
+                → byte_idx % 2 ≡ 0
+                → result ≡ hw / 256)
+                × ((row : List ℕ) → (hw : ℕ)
+                    → get_elem? self.now.vpr (vt % 32) ≡ Some row
+                    → get_elem? row ((byte_idx / 2) % 8) ≡ Some hw
+                    → byte_idx % 2 ≡ 1
+                    → result ≡ hw % 256)
         }
     {
         let r = (vt & 0x1F) as usize;
@@ -276,6 +391,18 @@ impl Rsp {
                 → (byte_idx % 2 ≡ 0 → get_elem? updated ((byte_idx / 2) % 8) ≡ Some (val * 256 + hw % 256))
                 × (byte_idx % 2 ≡ 1 → get_elem? updated ((byte_idx / 2) % 8) ≡ Some (hw / 256 * 256 + val))
                 × ((i : ℕ) → i ≢ (byte_idx / 2) % 8 → get_elem? updated i ≡ get_elem? row i))
+            × self.new.imem ≡ self.old.imem
+            × self.new.dmem ≡ self.old.dmem
+            × self.new.gpr ≡ self.old.gpr
+            × self.new.pc ≡ self.old.pc
+            × self.new.next_pc ≡ self.old.next_pc
+            × self.new.in_delay_slot ≡ self.old.in_delay_slot
+            × self.new.halted ≡ self.old.halted
+            × self.new.cop0 ≡ self.old.cop0
+            × self.new.acc_hi ≡ self.old.acc_hi
+            × self.new.acc_mid ≡ self.old.acc_mid
+            × self.new.acc_lo ≡ self.old.acc_lo
+            × self.new.pipeline_timing ≡ self.old.pipeline_timing
         }
     {
         let r = (vt & 0x1F) as usize;
@@ -310,11 +437,28 @@ impl Rsp {
     }
 
     /// Read vector register `reg & 31` with COP2 broadcast modifier `e` (`0..15`).
-    pub fn vpr_broadcast(&self, reg: u32, e: u32) -> [u16; 8] {
+    pub fn vpr_broadcast(&self, reg: u32, e: u32) -> [u16; 8]
+        ensures {
+            length result ≡ 8
+                × ((row : List ℕ) → get_elem? self.now.vpr (reg % 32) ≡ Some row →
+                    (e % 16 < 2 → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? row i)
+                    × ((2 ≤ e % 16 × e % 16 < 4) → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? row ((i / 2) * 2 + e % 2))
+                    × ((4 ≤ e % 16 × e % 16 < 8) → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? row ((i / 4) * 4 + e % 4))
+                    × (8 ≤ e % 16 → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? row (e % 8)))
+        }
+    {
         Self::broadcast(self.operand(reg, false), e)
     }
 
-    fn broadcast(src: [u16; 8], e: u32) -> [u16; 8] {
+    fn broadcast(src: [u16; 8], e: u32) -> [u16; 8]
+        ensures {
+            length result ≡ 8
+                × (e % 16 < 2 → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? src i)
+                × ((2 ≤ e % 16 × e % 16 < 4) → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? src ((i / 2) * 2 + e % 2))
+                × ((4 ≤ e % 16 × e % 16 < 8) → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? src ((i / 4) * 4 + e % 4))
+                × (8 ≤ e % 16 → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? src (e % 8))
+        }
+    {
         let mut out = [0u16; 8];
         let eb = e & 0x0F;
         for i in 0u32..8 {
@@ -337,7 +481,21 @@ impl Rsp {
     }
 
     /// Read signed 48-bit accumulator lane `n` (`0..7`), sign-extended to `i64`.
-    pub fn acc_get_i64(&self, n: usize) -> i64 {
+    pub fn acc_get_i64(&self, n: usize) -> i64
+        ensures {
+            (8 ≤ n → positive_part result ≡ 0 × negative_part result ≡ 0)
+                × ((n < 8 × get_or self.now.acc_hi n 0 < 32768) →
+                    positive_part result ≡ get_or self.now.acc_hi n 0 * 4294967296
+                        + get_or self.now.acc_mid n 0 * 65536
+                        + get_or self.now.acc_lo n 0
+                    × negative_part result ≡ 0)
+                × ((n < 8 × 32768 ≤ get_or self.now.acc_hi n 0) →
+                    positive_part result ≡ 0
+                    × negative_part result + get_or self.now.acc_hi n 0 * 4294967296
+                        + get_or self.now.acc_mid n 0 * 65536
+                        + get_or self.now.acc_lo n 0 ≡ 281474976710656)
+        }
+    {
         if n >= 8 {
             return 0;
         }
@@ -360,6 +518,16 @@ impl Rsp {
                     get_elem? self.new.acc_hi i ≡ get_elem? self.old.acc_hi i
                     × get_elem? self.new.acc_mid i ≡ get_elem? self.old.acc_mid i
                     × get_elem? self.new.acc_lo i ≡ get_elem? self.old.acc_lo i)
+                × self.new.imem ≡ self.old.imem
+                × self.new.dmem ≡ self.old.dmem
+                × self.new.gpr ≡ self.old.gpr
+                × self.new.vpr ≡ self.old.vpr
+                × self.new.pc ≡ self.old.pc
+                × self.new.next_pc ≡ self.old.next_pc
+                × self.new.in_delay_slot ≡ self.old.in_delay_slot
+                × self.new.halted ≡ self.old.halted
+                × self.new.cop0 ≡ self.old.cop0
+                × self.new.pipeline_timing ≡ self.old.pipeline_timing
         }
     {
         if n < 8 {
@@ -451,7 +619,16 @@ impl Rsp {
     }
 
     /// Execute one RSP instruction from IMEM at `self.pc`. Returns `false` if already halted.
-    pub fn step(&mut self) -> bool {
+    pub fn step(&mut self) -> bool
+        ensures {
+            (self.old.halted ≡ true → result ≡ false × self.new ≡ self.old)
+                × (self.old.halted ≡ false → result ≡ true
+                    × self.new.pc < 4096 × self.new.pc % 4 ≡ 0
+                    × self.new.next_pc < 4096 × self.new.next_pc % 4 ≡ 0)
+                × get_elem? self.new.gpr 0 ≡ get_elem? self.old.gpr 0
+                × self.new.imem ≡ self.old.imem
+        }
+    {
         if self.halted {
             return false;
         }
@@ -474,7 +651,16 @@ impl Rsp {
     }
 
     /// Execute up to `max_steps` RSP instructions, stopping early on `BREAK` / `HALT`.
-    pub fn run(&mut self, max_steps: u32) -> u32 {
+    pub fn run(&mut self, max_steps: u32) -> u32
+        ensures {
+            result ≤ max_steps
+                × (self.old.halted ≡ true → result ≡ 0 × self.new ≡ self.old)
+                × (max_steps ≡ 0 → result ≡ 0 × self.new ≡ self.old)
+                × (result < max_steps → self.new.halted ≡ true)
+                × get_elem? self.new.gpr 0 ≡ get_elem? self.old.gpr 0
+                × self.new.imem ≡ self.old.imem
+        }
+    {
         let mut count: u32 = 0;
         for _i in 0u32..max_steps {
             if !self.step() {
@@ -485,7 +671,14 @@ impl Rsp {
         count
     }
 
-    fn issue_pipeline(&mut self, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
+    fn issue_pipeline(&mut self, word: u32, seq_next: u16, link_addr: u16, in_ds: bool)
+        ensures {
+            get_elem? self.new.gpr 0 ≡ get_elem? self.old.gpr 0
+                × self.new.imem ≡ self.old.imem
+                × ((self.old.pc < 4096 × self.old.pc % 4 ≡ 0) → self.new.pc < 4096 × self.new.pc % 4 ≡ 0)
+                × ((self.old.next_pc < 4096 × self.old.next_pc % 4 ≡ 0) → self.new.next_pc < 4096 × self.new.next_pc % 4 ≡ 0)
+        }
+    {
         let op = mips_opcode(word);
         let rt = (word >> 16) & 31;
         let lqv = op == 0x32 && (word >> 11) & 31 == 4;
@@ -505,7 +698,13 @@ impl Rsp {
         self.recent = next;
     }
 
-    fn dispatch(&mut self, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
+    fn dispatch(&mut self, word: u32, seq_next: u16, link_addr: u16, in_ds: bool)
+        ensures {
+            get_elem? self.new.gpr 0 ≡ get_elem? self.old.gpr 0
+                × self.new.imem ≡ self.old.imem
+                × ((self.old.pc < 4096 × self.old.pc % 4 ≡ 0) → self.new.pc < 4096 × self.new.pc % 4 ≡ 0)
+                × ((self.old.next_pc < 4096 × self.old.next_pc % 4 ≡ 0) → self.new.next_pc < 4096 × self.new.next_pc % 4 ≡ 0)
+        } {
         let op = mips_opcode(word);
         match op {
             0x00 => scalar::exec_special(self, word, link_addr, in_ds),

@@ -130,16 +130,111 @@ pub fn icache_fetch_u32_vi(cache: &mut Cache, rdram: &[u8], vaddr: u64, paddr: u
 }
 
 /// Identity-indexed wrappers (KSEG0 / physical callers).
-pub fn icache_fill_line(cache: &mut Cache, rdram: &[u8], paddr: u32) {
+pub fn icache_fill_line(cache: &mut Cache, rdram: &[u8], paddr: u32)
+    ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
+    ensures { cache.new.dcache ≡ cache.old.dcache }
+    ensures { cache.new.wb_count ≡ cache.old.wb_count × cache.new.inval_count ≡ cache.old.inval_count × cache.new.last_wb_valid ≡ cache.old.last_wb_valid × cache.new.last_wb_addr ≡ cache.old.last_wb_addr }
+    ensures { (paddr / 32) % 512 < length cache.old.icache → cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 }
+    ensures {
+        (i : ℕ) → ¬ (i ≡ (paddr / 32) % 512) →
+        get_elem? cache.new.icache i ≡ get_elem? cache.old.icache i
+    }
+    ensures {
+        let idx = (paddr / 32) % 512 in idx < length cache.old.icache →
+        (before : _) → get_elem? cache.old.icache idx ≡ Some before →
+        let line = get_or cache.new.icache idx before in
+        get_elem? cache.new.icache idx ≡ Some line × line.valid ≡ true × line.tag ≡ paddr / 4096 ×
+        ((j : ℕ) → j < 32 → get_elem? line.data j ≡ Some (get_or rdram.now ((paddr / 32) * 32 + j) 0))
+    }
+{
     icache_fill_line_vi(cache, rdram, paddr as u64, paddr);
 }
 
-pub fn icache_fetch_u32(cache: &mut Cache, rdram: &[u8], paddr: u32) -> u32 {
+pub fn icache_fetch_u32(cache: &mut Cache, rdram: &[u8], paddr: u32) -> u32
+    ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
+    ensures { cache.new.dcache ≡ cache.old.dcache }
+    ensures { cache.new.wb_count ≡ cache.old.wb_count × cache.new.inval_count ≡ cache.old.inval_count × cache.new.last_wb_valid ≡ cache.old.last_wb_valid × cache.new.last_wb_addr ≡ cache.old.last_wb_addr }
+    ensures { (paddr / 32) % 512 ≥ length cache.old.icache → result ≡ 0 }
+    ensures {
+        let idx = (paddr / 32) % 512 in let aligned = bit_and paddr 0xFFFF_FFFC in
+        idx < length cache.old.icache →
+        (line : _) → get_elem? cache.old.icache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ aligned / 4096 →
+        result ≡ specs.fetch_bits line.data paddr
+    }
+    ensures {
+        let idx = (paddr / 32) % 512 in let off = paddr % 32 in
+        paddr % 4 ≡ 0 → idx < length cache.old.icache →
+        (line : _) → get_elem? cache.old.icache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        cache.new ≡ cache.old × specs.fetch_word line.data off result
+    }
+    ensures { specs.fetch_frame paddr cache.old.icache cache.new.icache }
+    ensures {
+        let idx = (paddr / 32) % 512 in
+        paddr % 4 ≡ 0 → idx < length cache.old.icache →
+        (before : _) → get_elem? cache.old.icache idx ≡ Some before →
+        ¬ (before.valid ≡ true × before.tag ≡ paddr / 4096) →
+        cache.new.fill_count ≡ (cache.old.fill_count + 1) % 18446744073709551616 ×
+        specs.fetch_word rdram.now paddr result
+    }
+    ensures {
+        let idx = (paddr / 32) % 512 in
+        paddr % 4 ≡ 0 → idx < length cache.old.icache →
+        (before : _) → get_elem? cache.old.icache idx ≡ Some before →
+        ¬ (before.valid ≡ true × before.tag ≡ paddr / 4096) →
+        let line = get_or cache.new.icache idx before in
+        get_elem? cache.new.icache idx ≡ Some line × line.valid ≡ true × line.tag ≡ paddr / 4096 ×
+        ((j : ℕ) → j < 32 → get_elem? line.data j ≡ Some (get_or rdram.now ((paddr / 32) * 32 + j) 0))
+    }
+{
     icache_fetch_u32_vi(cache, rdram, paddr as u64, paddr)
 }
 
 /// Side-effect-free I-cache peek: returns cached instruction on hit, else backing RDRAM word.
-pub fn peek_icache_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> u32 {
+pub fn peek_icache_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> u32
+    ensures {
+        let idx = (paddr / 32) % 512 in let aligned = bit_and paddr 0xFFFF_FFFC in
+        let off = bit_and (aligned % 32) 28 in
+        idx < length cache.now.icache →
+        (line : _) → get_elem? cache.now.icache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ aligned / 4096 →
+        result ≡ bit_or (bit_or (bit_or
+            (get_or line.data off 0 * 16777216)
+            (get_or line.data (off + 1) 0 * 65536))
+            (get_or line.data (off + 2) 0 * 256))
+            (get_or line.data (off + 3) 0)
+    }
+    ensures {
+        let idx = (paddr / 32) % 512 in let aligned = bit_and paddr 0xFFFF_FFFC in
+        idx ≥ length cache.now.icache →
+        result ≡ bit_or (bit_or (bit_or
+            (get_or rdram.now aligned 0 * 16777216)
+            (get_or rdram.now ((aligned + 1) % 4294967296) 0 * 65536))
+            (get_or rdram.now ((aligned + 2) % 4294967296) 0 * 256))
+            (get_or rdram.now ((aligned + 3) % 4294967296) 0)
+    }
+    ensures {
+        let idx = (paddr / 32) % 512 in let aligned = bit_and paddr 0xFFFF_FFFC in
+        (line : _) → get_elem? cache.now.icache idx ≡ Some line →
+        line.valid ≡ false →
+        result ≡ bit_or (bit_or (bit_or
+            (get_or rdram.now aligned 0 * 16777216)
+            (get_or rdram.now ((aligned + 1) % 4294967296) 0 * 65536))
+            (get_or rdram.now ((aligned + 2) % 4294967296) 0 * 256))
+            (get_or rdram.now ((aligned + 3) % 4294967296) 0)
+    }
+    ensures {
+        let idx = (paddr / 32) % 512 in let aligned = bit_and paddr 0xFFFF_FFFC in
+        (line : _) → get_elem? cache.now.icache idx ≡ Some line →
+        ¬(line.tag ≡ aligned / 4096) →
+        result ≡ bit_or (bit_or (bit_or
+            (get_or rdram.now aligned 0 * 16777216)
+            (get_or rdram.now ((aligned + 1) % 4294967296) 0 * 65536))
+            (get_or rdram.now ((aligned + 2) % 4294967296) 0 * 256))
+            (get_or rdram.now ((aligned + 3) % 4294967296) 0)
+    }
+{
     peek_icache_u32_vi(cache, rdram, paddr as u64, paddr)
 }
 

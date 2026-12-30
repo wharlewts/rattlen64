@@ -1,6 +1,6 @@
 -- Reference semantics for the untimed LW and SW slice (docs/spec/toplevel.md).
 -- Written from the MIPS III definition, not from the model's helper functions.
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, ◌^◌, bit_or
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, ◌^◌, bit_or, bit_xor
 from native.List use get_elem?, get_or, set
 from std.List use List
 from std.Option use some
@@ -1260,3 +1260,48 @@ step_fetch_miss_data_repeat pre post =
     (code : _) → get_elem? pre.cache.icache slot ≡ Some code →
     ¬ (code.valid ≡ true × code.tag ≡ pp / 4096) → word ≡ word_at pre.bus.rdram pp →
     cached_repeat pre post word (after_ifill pre.cache post.cache) (filled_instruction pre post code)
+
+-- Untrapped integer immediates ORI, ANDI, XORI, LUI, ADDIU and DADDIU.
+-- The two implications restrict the opcode to { 9, 12, 13, 14, 15, 25 }.
+abbrev pub execute_imm6 : ⦃this_target : ThisTarget⦄ → (pre post : N64) (word : ℕ) → Type 0
+execute_imm6 pre post word =
+    (base : ℕ) → (word / 67108864 ≢ 9 → 11 < word / 67108864) → (word / 67108864 ≢ 25 → word / 67108864 < 16) →
+    pre.power_on.pipeline_timing ≡ false → (pre.cop0.status / 8) % 4 ≡ 0 →
+    gpr_is pre.cpu.gpr (base_field word) base →
+    (0 < rt_field word → (word / 67108864 ≡ 12 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_and base (word % 65536)))
+            × (word / 67108864 ≡ 13 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_or base (word % 65536)))
+            × (word / 67108864 ≡ 14 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_xor base (word % 65536)))
+            × (word / 67108864 ≡ 9 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (((base + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) + (((base + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) / 2147483648) * 18446744069414584320))
+            × (word / 67108864 ≡ 15 → get_elem? post.cpu.gpr (rt_field word) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320))
+            × (word / 67108864 ≡ 25 → get_elem? post.cpu.gpr (rt_field word) ≡ Some ((base + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616)))
+        × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × post.cpu.pc ≡ pre.cpu.pc × post.cpu.next_pc ≡ pre.cpu.next_pc
+        × post.cpu.in_delay_slot ≡ pre.cpu.in_delay_slot
+        × post.cpu.exc_raised ≡ 0 × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit
+        × post.bus ≡ pre.bus × post.cop0 ≡ pre.cop0 × post.rsp ≡ pre.rsp
+        × post.power_on ≡ pre.power_on × post.tlb ≡ pre.tlb × post.cache ≡ pre.cache
+
+abbrev pub step_imm6_fetch_uncached : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
+step_imm6_fetch_uncached pre post =
+    (word base : ℕ) →
+    pre.power_on.pipeline_timing ≡ false → pre.rsp.halted ≡ true →
+    (pre.cop0.status / 8) % 4 ≡ 0 → pre.cop0.status % 8 ≢ 1 →
+    let pp = pre.cpu.pc - 0xFFFF_FFFF_A000_0000 in
+    0xFFFF_FFFF_A000_0000 ≤ pre.cpu.pc → pre.cpu.pc % 4 ≡ 0 → pp + 4 ≤ 0x03F0_0000 →
+    word ≡ word_at pre.bus.rdram pp → (word / 67108864 ≢ 9 → 11 < word / 67108864) → (word / 67108864 ≢ 25 → word / 67108864 < 16) →
+    gpr_is pre.cpu.gpr (base_field word) base →
+    (0 < rt_field word → (word / 67108864 ≡ 12 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_and base (word % 65536)))
+            × (word / 67108864 ≡ 13 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_or base (word % 65536)))
+            × (word / 67108864 ≡ 14 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (bit_xor base (word % 65536)))
+            × (word / 67108864 ≡ 9 → get_elem? post.cpu.gpr (rt_field word) ≡ Some (((base + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) + (((base + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) / 2147483648) * 18446744069414584320))
+            × (word / 67108864 ≡ 15 → get_elem? post.cpu.gpr (rt_field word) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320))
+            × (word / 67108864 ≡ 25 → get_elem? post.cpu.gpr (rt_field word) ≡ Some ((base + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616)))
+        × ((i : ℕ) → 0 < i → i ≢ rt_field word → get_elem? post.cpu.gpr i ≡ get_elem? pre.cpu.gpr i)
+        × post.bus.rdram ≡ pre.bus.rdram × post.bus.mi.mode ≡ pre.bus.mi.mode
+        × post.cache ≡ pre.cache
+        × post.cpu.pc ≡ pre.cpu.next_pc
+        × post.cpu.next_pc ≡ (pre.cpu.next_pc + 4) % 0x1_0000_0000_0000_0000
+        × post.cpu.in_delay_slot ≡ false
+        × post.tlb ≡ pre.tlb × post.rsp ≡ pre.rsp
+        × post.cop0.status ≡ pre.cop0.status × post.cop0.config ≡ pre.cop0.config
+        × post.cpu.exc_raised ≡ 0 × post.cpu.hi ≡ pre.cpu.hi × post.cpu.lo ≡ pre.cpu.lo × post.cpu.fpr ≡ pre.cpu.fpr × post.cpu.fcsr ≡ pre.cpu.fcsr × post.cpu.ll_bit ≡ pre.cpu.ll_bit

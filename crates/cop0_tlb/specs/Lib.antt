@@ -1,0 +1,79 @@
+-- Architectural VR4300i COP0 and 32-entry joint TLB specification helpers.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and, bit_or
+from native.Bits use bit_not
+from native.List use get_elem?, length
+from std.List use List
+from std.Bool use Bool, true, false
+from std.Option use some
+from std.Path use ◌≡◌
+from RattleGenerated.Prelude use ◌≢◌
+from Rattle.rattlen64_cop0_tlb.types use cop0-Cop0, tlb-TlbEntry
+
+-- VR4300i hardware bit-pair duplication of PageMask bits 24..13.
+abbrev pub norm_page_mask : ℕ → ℕ
+norm_page_mask pm =
+    let odd = bit_and (pm / 8192) 2730 in
+    (bit_or odd (odd / 2)) * 8192
+
+-- Exact architectural TLB entry constructed from COP0 registers (TLBWI/TLBWR).
+abbrev pub is_cop0_tlb_entry : cop0-Cop0 → tlb-TlbEntry → Type 0
+is_cop0_tlb_entry c e =
+    let pm = norm_page_mask c.page_mask in
+    let vpn2_keep = bit_not 64 (bit_and pm 0x01FF_E000) in
+    e.page_mask ≡ pm
+    × e.entry_hi ≡ bit_and (bit_and c.entry_hi 0xC000_00FF_FFFF_E0FF) vpn2_keep
+    × ((0 < bit_and c.entry_lo0 1 × 0 < bit_and c.entry_lo1 1) →
+        e.global ≡ true
+        × e.entry_lo0 ≡ bit_or (bit_and c.entry_lo0 0x03FF_FFFE) 1
+        × e.entry_lo1 ≡ bit_or (bit_and c.entry_lo1 0x03FF_FFFE) 1)
+    × (bit_and c.entry_lo0 1 ≡ 0 →
+        e.global ≡ false
+        × e.entry_lo0 ≡ bit_and c.entry_lo0 0x03FF_FFFE
+        × e.entry_lo1 ≡ bit_and c.entry_lo1 0x03FF_FFFE)
+    × (bit_and c.entry_lo1 1 ≡ 0 →
+        e.global ≡ false
+        × e.entry_lo0 ≡ bit_and c.entry_lo0 0x03FF_FFFE
+        × e.entry_lo1 ≡ bit_and c.entry_lo1 0x03FF_FFFE)
+
+-- VPN2 comparison mask derived from a TLB entry's PageMask field.
+abbrev pub tlb_vpn2_mask : ℕ → ℕ
+tlb_vpn2_mask page_mask =
+    bit_and (bit_not 64 (bit_and (page_mask / 8192) 4095)) 0x07FF_FFFF
+
+-- Architectural VR4300i TLB entry match predicate for (region, vpn2, asid).
+abbrev pub entry_matches_spec : tlb-TlbEntry → ℕ → ℕ → ℕ → Type 0
+entry_matches_spec e region vpn2 asid =
+    let m = tlb_vpn2_mask e.page_mask in
+    bit_and (e.entry_hi / 4611686018427387904) 3 ≡ bit_and region 3
+    × bit_and vpn2 m ≡ bit_and (bit_and (e.entry_hi / 8192) 0x07FF_FFFF) m
+    × (e.global ≡ false → bit_and e.entry_hi 255 ≡ asid)
+
+-- Physical address derived from a matched TLB entry and selected EntryLo.
+abbrev pub tlb_phys_for : ℕ → ℕ → ℕ → ℕ
+tlb_phys_for page_mask vaddr lo =
+    let mask12 = bit_and (page_mask / 8192) 4095 in
+    let pfn = bit_and (lo / 64) 0x000F_FFFF in
+    let offset_mask = bit_or (mask12 * 4096) 4095 in
+    bit_or (bit_and (pfn * 4096) (bit_not 32 offset_mask)) (bit_and (vaddr % 4294967296) offset_mask)
+
+-- Page valid/dirty/cached attributes derived from the selected EntryLo.
+abbrev pub tlb_attrs_for : ℕ → Bool → Bool → Bool → Type 0
+tlb_attrs_for lo valid dirty cached =
+    (valid ≡ true → 0 < bit_and lo 2)
+    × (0 < bit_and lo 2 → valid ≡ true)
+    × (dirty ≡ true → 0 < bit_and lo 4)
+    × (0 < bit_and lo 4 → dirty ≡ true)
+    × (cached ≡ true → bit_and (lo / 8) 7 ≢ 2)
+    × (bit_and (lo / 8) 7 ≢ 2 → cached ≡ true)
+
+-- Full hit translation relation between a matched TLB entry, vaddr, and Hit fields.
+abbrev pub tlb_hit_spec : tlb-TlbEntry → ℕ → ℕ → Bool → Bool → Bool → Type 0
+tlb_hit_spec e vaddr phys valid dirty cached =
+    let mask12 = bit_and (e.page_mask / 8192) 4095 in
+    let half_bit = (mask12 + 1) * 4096 in
+    (0 < bit_and vaddr half_bit →
+        phys ≡ tlb_phys_for e.page_mask vaddr e.entry_lo1
+        × tlb_attrs_for e.entry_lo1 valid dirty cached)
+    × (bit_and vaddr half_bit ≡ 0 →
+        phys ≡ tlb_phys_for e.page_mask vaddr e.entry_lo0
+        × tlb_attrs_for e.entry_lo0 valid dirty cached)

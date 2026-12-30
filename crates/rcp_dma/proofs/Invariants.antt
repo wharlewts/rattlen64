@@ -3,13 +3,27 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.rattlen64_rcp_dma.crate.given use
+    impl-DmaLog-any_overlaps-given,
     pi-pi_copy_cart_block-given, pi-pi_dma_cart_to_rdram-given,
     si-si_dma_pif_to_rdram-given, si-si_dma_rdram_to_pif-given,
     sp-sp_dma_rdram_to_sp-given,
     sp-sp_dma_sp_to_rdram-given
 from native.List use length, get_elem?
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+from std.Bool use true, false
+from std.Option use some
 from std.Path use ◌≡◌
+
+abbrev pub impl-DmaLog-any_overlaps {𝓁} : impl-DmaLog-any_overlaps-given {𝓁, _}
+impl-DmaLog-any_overlaps = record {
+  loop-i = λ now.
+      (k : ℕ) (fp : _) →
+      k < now.i →
+      get_elem? now.args.self.now.entries k ≡ some fp →
+      fp.non_empty ≡ true → 0 < now.args.len →
+      fp.start < now.args.addr + now.args.len → now.args.addr < fp.end →
+      false ≡ true;
+}
 
 abbrev pub sp-sp_dma_rdram_to_sp {𝓁} : sp-sp_dma_rdram_to_sp-given {𝓁, _}
 sp-sp_dma_rdram_to_sp = record {

@@ -18,6 +18,10 @@
 #![targets("x86_64-linux")]
 #![total]
 
+ghost { from Prim.Native.Nat use bit_and };
+ghost { from native.List use length, get_elem? };
+ghost { from std.List use ◌++◌ };
+
 pub mod mi;
 pub mod pi;
 pub mod si;
@@ -105,18 +109,27 @@ impl DmaFootprint {
     }
 
     /// Returns `true` iff this write footprint touches the 16-byte D-cache line containing `paddr`.
-    pub fn overlaps_dcache_line(&self, paddr: u32) -> bool {
+    pub fn overlaps_dcache_line(&self, paddr: u32) -> bool
+        ensures { result ≡ true → (self.now.non_empty ≡ true × self.now.start < bit_and paddr 0xFFFF_FFF0 + 16 × bit_and paddr 0xFFFF_FFF0 < self.now.end) }
+        ensures { (self.now.non_empty ≡ true × self.now.start < bit_and paddr 0xFFFF_FFF0 + 16 × bit_and paddr 0xFFFF_FFF0 < self.now.end) → result ≡ true }
+    {
         let line_start = paddr & !0x0Fu32;
         self.overlaps(line_start, 16)
     }
 
     /// Returns `true` iff this footprint is strictly disjoint from `[addr, addr + len)`.
-    pub fn disjoint_from_range(&self, addr: u32, len: u32) -> bool {
+    pub fn disjoint_from_range(&self, addr: u32, len: u32) -> bool
+        ensures { result ≡ false → (self.now.non_empty ≡ true × 0 < len × self.now.start < addr + len × addr < self.now.end) }
+        ensures { (self.now.non_empty ≡ true × 0 < len × self.now.start < addr + len × addr < self.now.end) → result ≡ false }
+    {
         !self.overlaps(addr, len)
     }
 
     /// Returns `true` iff this footprint is strictly disjoint from `paddr`'s 16 B D-cache line.
-    pub fn disjoint_from_dcache_line(&self, paddr: u32) -> bool {
+    pub fn disjoint_from_dcache_line(&self, paddr: u32) -> bool
+        ensures { result ≡ false → (self.now.non_empty ≡ true × self.now.start < bit_and paddr 0xFFFF_FFF0 + 16 × bit_and paddr 0xFFFF_FFF0 < self.now.end) }
+        ensures { (self.now.non_empty ≡ true × self.now.start < bit_and paddr 0xFFFF_FFF0 + 16 × bit_and paddr 0xFFFF_FFF0 < self.now.end) → result ≡ false }
+    {
         !self.overlaps_dcache_line(paddr)
     }
 }
@@ -130,7 +143,10 @@ pub struct DmaLog {
 
 impl DmaLog {
     /// Create an empty DMA write footprint log.
-    pub fn new() -> DmaLog {
+    pub fn new() -> DmaLog
+        ensures { length result.entries ≡ 0 }
+        ensures { result.total_bytes_written ≡ 0 }
+    {
         DmaLog {
             entries: Vec::new(),
             total_bytes_written: 0,
@@ -138,7 +154,13 @@ impl DmaLog {
     }
 
     /// Record a footprint if non-empty.
-    pub fn record(&mut self, fp: DmaFootprint) {
+    pub fn record(&mut self, fp: DmaFootprint)
+        ensures { fp.non_empty ≡ true → fp.start < fp.end → self.new.entries ≡ self.old.entries ++ [ fp ] }
+        ensures { fp.non_empty ≡ true → fp.start < fp.end → length self.new.entries ≡ length self.old.entries + 1 }
+        ensures { fp.non_empty ≡ true → fp.start < fp.end → self.new.total_bytes_written ≡ (self.old.total_bytes_written + (fp.end - fp.start)) % 18446744073709551616 }
+        ensures { fp.non_empty ≡ false → self.new.entries ≡ self.old.entries × self.new.total_bytes_written ≡ self.old.total_bytes_written }
+        ensures { fp.end ≤ fp.start → self.new.entries ≡ self.old.entries × self.new.total_bytes_written ≡ self.old.total_bytes_written }
+    {
         if fp.non_empty && fp.start < fp.end {
             let bytes = fp.end.wrapping_sub(fp.start) as u64;
             self.total_bytes_written = self.total_bytes_written.wrapping_add(bytes);
@@ -147,13 +169,30 @@ impl DmaLog {
     }
 
     /// Clear all recorded footprints.
-    pub fn clear(&mut self) {
+    pub fn clear(&mut self)
+        ensures { length self.new.entries ≡ 0 }
+        ensures { self.new.total_bytes_written ≡ 0 }
+    {
         self.entries = Vec::new();
         self.total_bytes_written = 0;
     }
 
     /// Returns `true` iff any recorded DMA write overlapped `[addr, addr + len)`.
-    pub fn any_overlaps(&self, addr: u32, len: u32) -> bool {
+    pub fn any_overlaps(&self, addr: u32, len: u32) -> bool
+        ensures { result ≡ true → 0 < len × 0 < length self.now.entries }
+        ensures {
+            (k : ℕ) (fp : _) →
+            get_elem? self.now.entries k ≡ Some fp →
+            fp.non_empty ≡ true → 0 < len → fp.start < addr + len → addr < fp.end →
+            result ≡ true
+        }
+        ensures {
+            ((k : ℕ) (fp : _) →
+                get_elem? self.now.entries k ≡ Some fp →
+                ¬(fp.non_empty ≡ true × 0 < len × fp.start < addr + len × addr < fp.end)) →
+            result ≡ false
+        }
+    {
         let n = self.entries.len();
         for i in 0usize..n {
             if i < self.entries.len() && self.entries[i].overlaps(addr, len) {
@@ -164,13 +203,45 @@ impl DmaLog {
     }
 
     /// Returns `true` iff any recorded DMA write overlapped `paddr`'s 16 B D-cache line.
-    pub fn any_overlaps_dcache_line(&self, paddr: u32) -> bool {
+    pub fn any_overlaps_dcache_line(&self, paddr: u32) -> bool
+        ensures { result ≡ true → 0 < length self.now.entries }
+        ensures {
+            (k : ℕ) (fp : _) →
+            get_elem? self.now.entries k ≡ Some fp →
+            fp.non_empty ≡ true →
+            fp.start < bit_and paddr 0xFFFF_FFF0 + 16 →
+            bit_and paddr 0xFFFF_FFF0 < fp.end →
+            result ≡ true
+        }
+        ensures {
+            ((k : ℕ) (fp : _) →
+                get_elem? self.now.entries k ≡ Some fp →
+                ¬(fp.non_empty ≡ true × fp.start < bit_and paddr 0xFFFF_FFF0 + 16 × bit_and paddr 0xFFFF_FFF0 < fp.end)) →
+            result ≡ false
+        }
+    {
         let line_start = paddr & !0x0Fu32;
         self.any_overlaps(line_start, 16)
     }
 
     /// Noninterference predicate: `true` iff NO recorded DMA write touched `paddr`'s 16 B line.
-    pub fn disjoint_from_dcache_line(&self, paddr: u32) -> bool {
+    pub fn disjoint_from_dcache_line(&self, paddr: u32) -> bool
+        ensures { result ≡ false → 0 < length self.now.entries }
+        ensures {
+            (k : ℕ) (fp : _) →
+            get_elem? self.now.entries k ≡ Some fp →
+            fp.non_empty ≡ true →
+            fp.start < bit_and paddr 0xFFFF_FFF0 + 16 →
+            bit_and paddr 0xFFFF_FFF0 < fp.end →
+            result ≡ false
+        }
+        ensures {
+            ((k : ℕ) (fp : _) →
+                get_elem? self.now.entries k ≡ Some fp →
+                ¬(fp.non_empty ≡ true × fp.start < bit_and paddr 0xFFFF_FFF0 + 16 × bit_and paddr 0xFFFF_FFF0 < fp.end)) →
+            result ≡ true
+        }
+    {
         !self.any_overlaps_dcache_line(paddr)
     }
 }

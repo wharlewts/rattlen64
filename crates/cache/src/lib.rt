@@ -14,7 +14,8 @@
 ghost { from native.List use get_elem?, get_or, length };
 #![targets("x86_64-linux")]
 #![total]
-ghost { from Prim.Native.Nat use bit_or };
+ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from Rattle.rattlen64_cache.types use Rdram, CacheClean, CacheDirtyWritten, CacheDirtyNeighbor };
 
 pub mod dcache;
 pub mod icache;
@@ -71,7 +72,10 @@ pub struct DCacheLine {
 }
 
 impl DCacheLine {
-    pub fn empty() -> DCacheLine {
+    pub fn empty() -> DCacheLine
+        ensures { result.valid ≡ false × result.dirty ≡ false × result.tag ≡ 0 × result.written_mask ≡ 0 }
+        ensures { length result.data ≡ 16 × ((i : ℕ) → i < 16 → get_elem? result.data i ≡ Some 0) }
+    {
         DCacheLine {
             valid: false,
             dirty: false,
@@ -92,7 +96,10 @@ pub struct ICacheLine {
 }
 
 impl ICacheLine {
-    pub fn empty() -> ICacheLine {
+    pub fn empty() -> ICacheLine
+        ensures { result.valid ≡ false × result.tag ≡ 0 }
+        ensures { length result.data ≡ 32 × ((i : ℕ) → i < 32 → get_elem? result.data i ≡ Some 0) }
+    {
         ICacheLine {
             valid: false,
             tag: 0,
@@ -115,7 +122,23 @@ pub struct Cache {
 
 impl Cache {
     /// Create a freshly cleared VR4300i cache (all 512 D-cache and 512 I-cache lines invalid).
-    pub fn new() -> Cache {
+    pub fn new() -> Cache
+        ensures { length result.dcache ≡ 512 × length result.icache ≡ 512 }
+        ensures {
+            result.wb_count ≡ 0 × result.fill_count ≡ 0 × result.inval_count ≡ 0 ×
+            result.last_wb_valid ≡ false × result.last_wb_addr ≡ 0
+        }
+        ensures {
+            (i : ℕ) → i < 512 →
+            (line : _) → get_elem? result.dcache i ≡ Some line →
+            line.valid ≡ false × line.dirty ≡ false × line.tag ≡ 0 × line.written_mask ≡ 0
+        }
+        ensures {
+            (i : ℕ) → i < 512 →
+            (line : _) → get_elem? result.icache i ≡ Some line →
+            line.valid ≡ false × line.tag ≡ 0
+        }
+    {
         Cache {
             dcache: vec![DCacheLine::empty(); DCACHE_LINES],
             icache: vec![ICacheLine::empty(); ICACHE_LINES],
@@ -259,7 +282,32 @@ pub fn peek_rdram_u32(rdram: &[u8], paddr: u32) -> u32
 }
 
 /// Side-effect-free CPU-observable byte read: returns D-cache byte on hit, else RDRAM byte.
-pub fn peek_cpu_u8(cache: &Cache, rdram: &[u8], paddr: u32) -> u8 {
+pub fn peek_cpu_u8(cache: &Cache, rdram: &[u8], paddr: u32) -> u8
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        idx < length cache.now.dcache →
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        result ≡ get_or line.data off 0
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in
+        idx ≥ length cache.now.dcache →
+        result ≡ get_or rdram.now paddr 0
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        line.valid ≡ false →
+        result ≡ get_or rdram.now paddr 0
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        ¬ (line.tag ≡ paddr / 4096) →
+        result ≡ get_or rdram.now paddr 0
+    }
+{
     let idx = dcache_index(paddr);
     let tag = dcache_tag(paddr);
     let off = dcache_offset(paddr);
@@ -273,7 +321,51 @@ pub fn peek_cpu_u8(cache: &Cache, rdram: &[u8], paddr: u32) -> u8 {
 }
 
 /// Side-effect-free CPU-observable big-endian 32-bit word (`Y_cpu(S)` for provenance proofs).
-pub fn peek_cpu_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> u32 {
+pub fn peek_cpu_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> u32
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 → idx < length cache.now.dcache →
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        result ≡ bit_or (bit_or (bit_or
+            (get_or line.data off 0 * 16777216)
+            (get_or line.data (off + 1) 0 * 65536))
+            (get_or line.data (off + 2) 0 * 256))
+            (get_or line.data (off + 3) 0)
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 →
+        idx ≥ length cache.now.dcache →
+        result ≡ bit_or (bit_or (bit_or
+            (get_or rdram.now paddr 0 * 16777216)
+            (get_or rdram.now ((paddr + 1) % 4294967296) 0 * 65536))
+            (get_or rdram.now ((paddr + 2) % 4294967296) 0 * 256))
+            (get_or rdram.now ((paddr + 3) % 4294967296) 0)
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 →
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        line.valid ≡ false →
+        result ≡ bit_or (bit_or (bit_or
+            (get_or rdram.now paddr 0 * 16777216)
+            (get_or rdram.now ((paddr + 1) % 4294967296) 0 * 65536))
+            (get_or rdram.now ((paddr + 2) % 4294967296) 0 * 256))
+            (get_or rdram.now ((paddr + 3) % 4294967296) 0)
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 →
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        ¬ (line.tag ≡ paddr / 4096) →
+        result ≡ bit_or (bit_or (bit_or
+            (get_or rdram.now paddr 0 * 16777216)
+            (get_or rdram.now ((paddr + 1) % 4294967296) 0 * 65536))
+            (get_or rdram.now ((paddr + 2) % 4294967296) 0 * 256))
+            (get_or rdram.now ((paddr + 3) % 4294967296) 0)
+    }
+{
     let b0 = peek_cpu_u8(cache, rdram, paddr) as u32;
     let b1 = peek_cpu_u8(cache, rdram, paddr.wrapping_add(1)) as u32;
     let b2 = peek_cpu_u8(cache, rdram, paddr.wrapping_add(2)) as u32;
@@ -282,12 +374,62 @@ pub fn peek_cpu_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> u32 {
 }
 
 /// Returns `true` iff `Y_cpu(S) == Y_ram(S)` at physical word `paddr`.
-pub fn is_coherent_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> bool {
+pub fn is_coherent_u32(cache: &Cache, rdram: &[u8], paddr: u32) -> bool
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 → idx < length cache.now.dcache →
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        let cpu_w = bit_or (bit_or (bit_or
+            (get_or line.data off 0 * 16777216)
+            (get_or line.data (off + 1) 0 * 65536))
+            (get_or line.data (off + 2) 0 * 256))
+            (get_or line.data (off + 3) 0) in
+        let ram_w = bit_or (bit_or (bit_or
+            (get_or rdram.now paddr 0 * 16777216)
+            (get_or rdram.now ((paddr + 1) % 4294967296) 0 * 65536))
+            (get_or rdram.now ((paddr + 2) % 4294967296) 0 * 256))
+            (get_or rdram.now ((paddr + 3) % 4294967296) 0) in
+        (cpu_w ≡ ram_w → result ≡ true) × (¬ (cpu_w ≡ ram_w) → result ≡ false)
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 → idx ≥ length cache.now.dcache → result ≡ true
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 →
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        line.valid ≡ false → result ≡ true
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in let off = paddr % 16 in
+        off + 4 ≤ 16 →
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        ¬ (line.tag ≡ paddr / 4096) → result ≡ true
+    }
+{
     peek_cpu_u32(cache, rdram, paddr) == peek_rdram_u32(rdram, paddr)
 }
 
 /// Query exact byte provenance for physical address `paddr` without mutating cache state.
-pub fn byte_provenance(cache: &Cache, paddr: u32) -> ByteProvenance {
+pub fn byte_provenance(cache: &Cache, paddr: u32) -> ByteProvenance
+    ensures {
+        let idx = (paddr / 16) % 512 in
+        idx ≥ length cache.now.dcache → result ≡ Rdram
+    }
+    ensures {
+        let idx = (paddr / 16) % 512 in
+        (line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+        (line.valid ≡ false → result ≡ Rdram) ×
+        (¬ (line.tag ≡ paddr / 4096) → result ≡ Rdram) ×
+        (line.valid ≡ true → line.tag ≡ paddr / 4096 → line.dirty ≡ false → result ≡ CacheClean) ×
+        (line.valid ≡ true → line.tag ≡ paddr / 4096 → line.dirty ≡ true →
+            ¬ (bit_and line.written_mask ((2 ^ (paddr % 16)) % 65536) ≡ 0) → result ≡ CacheDirtyWritten) ×
+        (line.valid ≡ true → line.tag ≡ paddr / 4096 → line.dirty ≡ true →
+            bit_and line.written_mask ((2 ^ (paddr % 16)) % 65536) ≡ 0 → result ≡ CacheDirtyNeighbor)
+    }
+{
     let idx = dcache_index(paddr);
     let tag = dcache_tag(paddr);
     let off = dcache_offset(paddr);
@@ -308,7 +450,23 @@ pub fn byte_provenance(cache: &Cache, paddr: u32) -> ByteProvenance {
 }
 
 /// Query per-byte provenance for all 4 big-endian bytes of word `paddr..paddr+4`.
-pub fn word_provenance(cache: &Cache, paddr: u32) -> [ByteProvenance; 4] {
+pub fn word_provenance(cache: &Cache, paddr: u32) -> [ByteProvenance; 4]
+    ensures { length result ≡ 4 }
+    ensures {
+        (k : ℕ) → k < 4 →
+        let a = (paddr + k) % 4294967296 in
+        let idx = (a / 16) % 512 in
+        (idx ≥ length cache.now.dcache → get_elem? result k ≡ Some Rdram) ×
+        ((line : _) → get_elem? cache.now.dcache idx ≡ Some line →
+            (line.valid ≡ false → get_elem? result k ≡ Some Rdram) ×
+            (¬ (line.tag ≡ a / 4096) → get_elem? result k ≡ Some Rdram) ×
+            (line.valid ≡ true → line.tag ≡ a / 4096 → line.dirty ≡ false → get_elem? result k ≡ Some CacheClean) ×
+            (line.valid ≡ true → line.tag ≡ a / 4096 → line.dirty ≡ true →
+                ¬ (bit_and line.written_mask ((2 ^ (a % 16)) % 65536) ≡ 0) → get_elem? result k ≡ Some CacheDirtyWritten) ×
+            (line.valid ≡ true → line.tag ≡ a / 4096 → line.dirty ≡ true →
+                bit_and line.written_mask ((2 ^ (a % 16)) % 65536) ≡ 0 → get_elem? result k ≡ Some CacheDirtyNeighbor))
+    }
+{
     [
         byte_provenance(cache, paddr),
         byte_provenance(cache, paddr.wrapping_add(1)),

@@ -140,7 +140,7 @@ fn test_ai_2entry_fifo_enqueue_full() -> bool {
     ai.write_mmio(AI_DACRATE_OFF, 1520);
     ai.write_mmio(AI_BITRATE_OFF, 15);
 
-    let init_ok = ai.read_mmio(AI_STATUS_OFF) == AI_STATUS_DMA_ENABLED
+    let init_ok = ai.read_mmio(AI_STATUS_OFF) == (AI_STATUS_DMA_ENABLED | 0x0110_0000)
         && ai.read_mmio(AI_LEN_OFF) == 0
         && ai.fifo_count == 0
         && !ai.ai_irq;
@@ -164,7 +164,7 @@ fn test_ai_2entry_fifo_enqueue_full() -> bool {
     ai.write_mmio(AI_LEN_OFF, 0x0000_0400);
     let st2 = ai.read_mmio(AI_STATUS_OFF);
     let expected_full = AI_STATUS_FIFO_FULL | AI_STATUS_DMA_BUSY
-        | AI_STATUS_DMA_ENABLED | AI_STATUS_FIFO_FULL_LO;
+        | AI_STATUS_DMA_ENABLED | AI_STATUS_FIFO_FULL_LO | 0x0110_0000;
     let slot2_ok = ai.fifo_count == 2
         && !ai.ai_irq
         && st2 == expected_full

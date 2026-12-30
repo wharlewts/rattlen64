@@ -45,7 +45,17 @@ fn write_rdram_direct(bus: &mut Bus, paddr: u32, val: u8)
 }
 
 /// Write `PI_STATUS` (`0x0460_0010`): bit 0 resets DMA controller, bit 1 clears PI IRQ.
-pub fn pi_write_status(bus: &mut Bus, val: u32) {
+pub fn pi_write_status(bus: &mut Bus, val: u32)
+    ensures { bit_and val 1 ≡ 0 → bit_and val 2 ≡ 0 → bus.new.pi.status ≡ bus.old.pi.status }
+    ensures { ¬(bit_and val 1 ≡ 0) → bit_and val 2 ≡ 0 → bus.new.pi.status ≡ bit_and bus.old.pi.status 0xFFFF_FFFA }
+    ensures { bit_and val 1 ≡ 0 → ¬(bit_and val 2 ≡ 0) → bus.new.pi.status ≡ bit_and bus.old.pi.status 0xFFFF_FFF7 }
+    ensures { ¬(bit_and val 1 ≡ 0) → ¬(bit_and val 2 ≡ 0) → bus.new.pi.status ≡ bit_and (bit_and bus.old.pi.status 0xFFFF_FFFA) 0xFFFF_FFF7 }
+    ensures { bit_and val 2 ≡ 0 → bus.new.mi ≡ bus.old.mi }
+    ensures { ¬(bit_and val 2 ≡ 0) → bus.new.mi.intr ≡ (bit_and bus.old.mi.intr 4294967279) % 64 }
+    ensures { bus.new.mi.mask ≡ bus.old.mi.mask × bus.new.mi.mode ≡ bus.old.mi.mode × bus.new.mi.version ≡ bus.old.mi.version }
+    ensures { bus.new.rdram ≡ bus.old.rdram × bus.new.rom ≡ bus.old.rom }
+    ensures { bus.new.pi.dram_addr ≡ bus.old.pi.dram_addr × bus.new.pi.cart_addr ≡ bus.old.pi.cart_addr × bus.new.pi.rd_len ≡ bus.old.pi.rd_len × bus.new.pi.wr_len ≡ bus.old.pi.wr_len }
+{
     if (val & 0x01) != 0 {
         bus.pi.status = bus.pi.status & !(PI_STATUS_DMA_BUSY | PI_STATUS_ERROR);
     }
@@ -172,7 +182,14 @@ pub fn pi_exec_cart_to_rdram(
     dram_addr: u32,
     cart_addr: u32,
     len_minus_1: u32,
-) -> DmaFootprint {
+) -> DmaFootprint
+    ensures { result.non_empty ≡ false → result.start ≡ 0 × result.end ≡ 0 }
+    ensures { result.non_empty ≡ true → result.start < result.end }
+    ensures { bus.new.rom ≡ bus.old.rom × length bus.new.rdram ≡ length bus.old.rdram }
+    ensures { bus.new.pi.rd_len ≡ bus.old.pi.rd_len × bus.new.mi.mask ≡ bus.old.mi.mask }
+    ensures { bus.new.pi.status ≡ bit_or (bit_and bus.old.pi.status 4294967294) 8 }
+    ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 16) % 64 }
+{
     bus.pi.dram_addr = dram_addr & 0x00FF_FFFE;
     bus.pi.cart_addr = cart_addr & 0xFFFF_FFFE;
     pi_dma_cart_to_rdram(bus, log, len_minus_1)

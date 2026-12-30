@@ -9,6 +9,8 @@
 use crate::Rsp;
 use rattlen64_bits::clz32;
 
+ghost { from native.List use get_elem? };
+
 pub const RSP_RCP_TABLE: [u16; 512] = [
     0xFFFF, 0xFF00, 0xFE01, 0xFD04, 0xFC07, 0xFB0C, 0xFA11, 0xF918,
     0xF81F, 0xF727, 0xF631, 0xF53B, 0xF446, 0xF352, 0xF25F, 0xF16D,
@@ -175,15 +177,20 @@ fn div_calc(input: i32, is_rsq: bool) -> i32 {
 }
 
 /// Execute `VRCP`, `VRCPL`, `VRCPH`, `VMOV`, `VRSQ`, `VRSQL`, `VRSQH`.
-pub fn exec_vdiv(
-    rsp: &mut Rsp,
-    funct: u32,
-    vd: usize,
-    de: usize,
-    vt: u32,
-    e: u32,
-    vt_v: [u16; 8],
-) {
+pub fn exec_vdiv(rsp: &mut Rsp, funct: u32, vd: usize, de: usize, vt: u32, e: u32, vt_v: [u16; 8])
+    ensures {
+        rsp.new.acc_lo ≡ vt_v × rsp.new.acc_hi ≡ rsp.old.acc_hi × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.gpr ≡ rsp.old.gpr × rsp.new.dmem ≡ rsp.old.dmem × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted × rsp.new.cop0 ≡ rsp.old.cop0 × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × ((i : ℕ) → i ≢ vd → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+            × (funct ≡ 51 → rsp.new.div_dp ≡ rsp.old.div_dp × rsp.new.div_in ≡ rsp.old.div_in × rsp.new.div_out ≡ rsp.old.div_out × ((vd < 32 × de < 8) → (row : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some row → get_elem? row de ≡ get_elem? vt_v de))
+            × ((funct ≡ 50) → rsp.new.div_dp ≡ true × rsp.new.div_out ≡ rsp.old.div_out × ((vd < 32 × de < 8) → (row : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some row → get_elem? row de ≡ Some rsp.old.div_out))
+            × ((funct ≡ 54) → rsp.new.div_dp ≡ true × rsp.new.div_out ≡ rsp.old.div_out × ((vd < 32 × de < 8) → (row : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some row → get_elem? row de ≡ Some rsp.old.div_out))
+            × (funct ≡ 48 → rsp.new.div_dp ≡ false × rsp.new.div_in ≡ rsp.old.div_in) × (funct ≡ 49 → rsp.new.div_dp ≡ false × rsp.new.div_in ≡ rsp.old.div_in)
+            × (funct ≡ 52 → rsp.new.div_dp ≡ false × rsp.new.div_in ≡ rsp.old.div_in) × (funct ≡ 53 → rsp.new.div_dp ≡ false × rsp.new.div_in ≡ rsp.old.div_in)
+    }
+{
     rsp.acc_lo = vt_v;
     let vt_idx = (vt & 0x1F) as usize;
     let se = (e & 7) as usize;

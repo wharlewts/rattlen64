@@ -45,6 +45,7 @@ use rattlen64_vi_ai::{Ai, Vi, VI_NTSC_CYCLES_PER_HALFLINE};
 use rattlen64_vr4300::cop0::COP0_STATUS;
 use rattlen64_vr4300::{exec_pure, Cpu};
 
+ghost { from Rattle.rattlen64_n64.specs use execute_imm6, step_imm6_fetch_uncached };
 ghost { from Rattle.rattlen64_n64.specs use step_fetch_hit_data_replacements };
 ghost { from Rattle.rattlen64_n64.specs use step_fetch_miss_data_replacements };
 ghost { from Rattle.rattlen64_n64.specs use execute_sw_repeat, step_sw_fetch_uncached_data_repeat, step_fetch_hit_data_repeat, step_fetch_miss_data_repeat };
@@ -394,6 +395,7 @@ fn exec_word(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
     ensures { execute_lw_dirty_miss n64.old n64.new word }
     ensures { execute_sw_dirty_miss n64.old n64.new word }
     ensures { execute_lw_repeat n64.old n64.new word } ensures { execute_sw_repeat n64.old n64.new word }
+    ensures { execute_imm6 n64.old n64.new word }
 {
     if n64.cop0.effective_mode() != MODE_KERNEL
         && !n64.cop0.is_64bit_mode()
@@ -427,6 +429,7 @@ fn execute(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
     ensures { execute_lw_dirty_miss n64.old n64.new word }
     ensures { execute_sw_dirty_miss n64.old n64.new word }
     ensures { execute_lw_repeat n64.old n64.new word } ensures { execute_sw_repeat n64.old n64.new word }
+    ensures { execute_imm6 n64.old n64.new word }
 {
     let op = mips_opcode(word);
     match op {
@@ -594,7 +597,7 @@ impl N64 {
         ensures { step_sw_fetch_uncached_data_no_writeback self.old self.new }
         ensures { step_fetch_uncached_data_dirty_miss self.old self.new }
         ensures { step_fetch_hit_data_replacements self.old self.new }
-        ensures { step_fetch_miss_data_replacements self.old self.new } ensures { step_lw_fetch_uncached_data_repeat self.old self.new } ensures { step_sw_fetch_uncached_data_repeat self.old self.new } ensures { step_fetch_hit_data_repeat self.old self.new } ensures { step_fetch_miss_data_repeat self.old self.new }
+        ensures { step_fetch_miss_data_replacements self.old self.new } ensures { step_lw_fetch_uncached_data_repeat self.old self.new } ensures { step_sw_fetch_uncached_data_repeat self.old self.new } ensures { step_fetch_hit_data_repeat self.old self.new } ensures { step_fetch_miss_data_repeat self.old self.new } ensures { step_imm6_fetch_uncached self.old self.new }
     {
         let decoded = self.decoded_valid && self.decoded_pc == self.cpu.pc;
         self.decoded_valid = false;

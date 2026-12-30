@@ -11,7 +11,9 @@ pub const JOYBUS_DATA_CRC_POLY: u8 = 0x85;
 pub const JOYBUS_ADDR_CRC_POLY: u8 = 0x15;
 
 /// Update Joybus CRC-8 with one data byte (MSB first).
-fn crc8_byte(mut crc: u8, byte: u8) -> u8 {
+fn crc8_byte(mut crc: u8, byte: u8) -> u8
+    ensures { result ≡ specs.crc8_byte crc byte }
+{
     for bit in 0u8..8 {
         let xor_tap = if (crc & 0x80) != 0 { JOYBUS_DATA_CRC_POLY } else { 0u8 };
         crc = crc << 1;
@@ -25,7 +27,9 @@ fn crc8_byte(mut crc: u8, byte: u8) -> u8 {
 }
 
 /// Compute exact N64 Joybus 32-byte data CRC-8 (`0x85` polynomial, 32 bytes + trailing `0x00`).
-pub fn joybus_crc8(data: &[u8; 32]) -> u8 {
+pub fn joybus_crc8(data: &[u8; 32]) -> u8
+    ensures { result ≡ specs.joybus_crc8 «data».now }
+{
     let mut crc: u8 = 0;
     for i in 0usize..32 {
         crc = crc8_byte(crc, data[i]);
@@ -35,7 +39,9 @@ pub fn joybus_crc8(data: &[u8; 32]) -> u8 {
 
 /// Compute exact N64 Joybus data CRC-8 over up to 32 bytes starting at `buf[start..]`
 /// (zero-padded to 32 bytes if `len < 32` or if `start + i >= buf.len()`).
-pub fn joybus_crc8_slice(buf: &[u8], start: usize, len: usize) -> u8 {
+pub fn joybus_crc8_slice(buf: &[u8], start: usize, len: usize) -> u8
+    ensures { result ≡ specs.joybus_crc8_slice buf.now start len }
+{
     let mut crc: u8 = 0;
     for i in 0usize..32 {
         let idx = start.wrapping_add(i);

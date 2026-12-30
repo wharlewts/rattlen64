@@ -7,6 +7,11 @@
 //! - https://github.com/CTSRD-CHERI/sail-cheri-mips/blob/master/mips/mips_tlb.sail
 //! - US5263140A (Variable page size per entry TLB)
 #![dialect(Rust)]
+ghost { from Prim.Native.Nat use ℕ, bit_and, bit_or };
+ghost { from native.List use get_elem?, length };
+ghost { from std.Option use some };
+ghost { from Rattle.rattlen64_cop0_tlb.types use Miss, Hit };
+ghost { from Rattle.rattlen64_cop0_tlb.specs use norm_page_mask, is_cop0_tlb_entry, entry_matches_spec, tlb_hit_spec };
 
 use crate::cop0::Cop0;
 
@@ -37,7 +42,15 @@ pub struct TlbEntry {
 
 impl TlbEntry {
     /// Create an unmapped TLB entry (`EntryHi = K0BASE`, `V0 = V1 = 0`).
-    pub fn empty() -> TlbEntry {
+    pub fn empty() -> TlbEntry
+        ensures {
+            result.page_mask ≡ 0
+            × result.entry_hi ≡ 0xFFFF_FFFF_8000_0000
+            × result.entry_lo0 ≡ 0
+            × result.entry_lo1 ≡ 0
+            × result.global ≡ false
+        }
+    {
         TlbEntry {
             page_mask: PAGEMASK_4KB,
             entry_hi: UNMAPPED_ENTRY_HI,
@@ -56,7 +69,18 @@ pub struct Tlb {
 
 impl Tlb {
     /// Allocate a 32-entry TLB with all entries unmapped.
-    pub fn new() -> Tlb {
+    pub fn new() -> Tlb
+        ensures {
+            length result.entries ≡ 32
+            × ((i : ℕ) → i < 32 →
+                (e : _) → get_elem? result.entries i ≡ some e →
+                e.page_mask ≡ 0
+                × e.entry_hi ≡ 0xFFFF_FFFF_8000_0000
+                × e.entry_lo0 ≡ 0
+                × e.entry_lo1 ≡ 0
+                × e.global ≡ false)
+        }
+    {
         Tlb {
             entries: [TlbEntry::empty(); 32],
         }
@@ -65,7 +89,13 @@ impl Tlb {
 
 /// Normalize `PageMask` bits `24..13` using VR4300i hardware bit-pair duplication
 /// (`N64_MiSTer` `cpu_cop0.vhd` lines 1236-1237).
-pub fn normalize_page_mask(page_mask: u32) -> u32 {
+pub fn normalize_page_mask(page_mask: u32) -> u32
+    ensures {
+        result ≡ norm_page_mask page_mask
+        × result % 8192 ≡ 0
+        × result ≤ 0x01FF_E000
+    }
+{
     let odd_bits = (page_mask >> 13) & 0x0AAA;
     let norm12 = odd_bits | (odd_bits >> 1);
     norm12 << 13
@@ -73,7 +103,9 @@ pub fn normalize_page_mask(page_mask: u32) -> u32 {
 
 /// Construct a TLB entry from current COP0 `PageMask`/`EntryHi`/`EntryLo0`/`EntryLo1`.
 /// Per VR4300i spec, `global = EntryLo0.G && EntryLo1.G` and masked VPN2 bits are cleared.
-fn entry_from_cop0(cop0: &Cop0) -> TlbEntry {
+fn entry_from_cop0(cop0: &Cop0) -> TlbEntry
+    ensures { is_cop0_tlb_entry cop0.now result }
+{
     let pm = normalize_page_mask(cop0.page_mask);
     let vpn2_keep = !((pm as u64) & 0x01FF_E000);
     let hi = (cop0.entry_hi & 0xC000_00FF_FFFF_E0FF) & vpn2_keep;
@@ -91,7 +123,13 @@ fn entry_from_cop0(cop0: &Cop0) -> TlbEntry {
 }
 
 /// Test whether `entry` matches `(region, vpn2, asid)` under `entry.page_mask`.
-pub fn entry_matches(entry: &TlbEntry, region: u64, vpn2: u64, asid: u8) -> bool {
+pub fn entry_matches(entry: &TlbEntry, region: u64, vpn2: u64, asid: u8) -> bool
+    ensures {
+        (result ≡ true → entry_matches_spec entry.now region vpn2 asid)
+        × (entry_matches_spec entry.now region vpn2 asid → result ≡ true)
+        × (result ≡ false → ¬ (entry_matches_spec entry.now region vpn2 asid))
+    }
+{
     let e_region = (entry.entry_hi >> 62) & 3;
     if e_region != (region & 3) {
         return false;
@@ -113,6 +151,17 @@ pub fn entry_matches(entry: &TlbEntry, region: u64, vpn2: u64, asid: u8) -> bool
 fn find_in_8(tlb: &Tlb, base: usize, region: u64, vpn2: u64, asid: u8) -> usize
     requires { base ≤ 24 }
     ensures { result ≤ 32 }
+    ensures { result < 32 → base ≤ result × result < base + 8 }
+    ensures {
+        result < 32 →
+        (e : _) → get_elem? tlb.now.entries result ≡ some e →
+        entry_matches_spec e region vpn2 asid
+    }
+    ensures {
+        (j : ℕ) → base ≤ j → j < base + 8 → j < result →
+        (e : _) → get_elem? tlb.now.entries j ≡ some e →
+        ¬ (entry_matches_spec e region vpn2 asid)
+    }
 {
     if entry_matches(&tlb.entries[base], region, vpn2, asid) { return base; }
     if entry_matches(&tlb.entries[base.wrapping_add(1)], region, vpn2, asid) { return base.wrapping_add(1); }
@@ -129,6 +178,16 @@ fn find_in_8(tlb: &Tlb, base: usize, region: u64, vpn2: u64, asid: u8) -> usize
 /// Returns `0..31` on hit or `32` on miss.
 fn find_matching_index(tlb: &Tlb, region: u64, vpn2: u64, asid: u8) -> usize
     ensures { result ≤ 32 }
+    ensures {
+        result < 32 →
+        (e : _) → get_elem? tlb.now.entries result ≡ some e →
+        entry_matches_spec e region vpn2 asid
+    }
+    ensures {
+        (j : ℕ) → j < 32 → j < result →
+        (e : _) → get_elem? tlb.now.entries j ≡ some e →
+        ¬ (entry_matches_spec e region vpn2 asid)
+    }
 {
     let r0 = find_in_8(tlb, 0, region, vpn2, asid);
     if r0 < 32 { return r0; }
@@ -141,7 +200,32 @@ fn find_matching_index(tlb: &Tlb, region: u64, vpn2: u64, asid: u8) -> usize
 
 /// Execute `TLBP`: probe the TLB using `cop0.entry_hi` and update `cop0.index`.
 /// Sets `Index = matched_idx` (`P = 0`) on hit, or `0x8000_0000` (`P = 1`) on miss.
-pub fn tlb_probe(cop0: &mut Cop0, tlb: &Tlb) {
+pub fn tlb_probe(cop0: &mut Cop0, tlb: &Tlb)
+    ensures {
+        let r = bit_and (cop0.old.entry_hi / 4611686018427387904) 3 in
+        let v = bit_and (cop0.old.entry_hi / 8192) 0x07FF_FFFF in
+        let a = bit_and cop0.old.entry_hi 255 in
+        (cop0.new.index < 32 →
+            ((e : _) → get_elem? tlb.now.entries cop0.new.index ≡ some e → entry_matches_spec e r v a)
+            × ((j : ℕ) → j < cop0.new.index → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e r v a)))
+        × (32 ≤ cop0.new.index →
+            cop0.new.index ≡ 0x8000_0000
+            × ((j : ℕ) → j < 32 → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e r v a)))
+    }
+    ensures {
+        cop0.new.entry_hi ≡ cop0.old.entry_hi
+        × cop0.new.entry_lo0 ≡ cop0.old.entry_lo0
+        × cop0.new.entry_lo1 ≡ cop0.old.entry_lo1
+        × cop0.new.page_mask ≡ cop0.old.page_mask
+        × cop0.new.wired ≡ cop0.old.wired
+        × cop0.new.random ≡ cop0.old.random
+        × cop0.new.status ≡ cop0.old.status
+        × cop0.new.cause ≡ cop0.old.cause
+        × cop0.new.epc ≡ cop0.old.epc
+        × cop0.new.count ≡ cop0.old.count
+        × cop0.new.compare ≡ cop0.old.compare
+    }
+{
     let region = (cop0.entry_hi >> 62) & 3;
     let vpn2 = (cop0.entry_hi >> 13) & 0x07FF_FFFF;
     let asid = (cop0.entry_hi & 0xFF) as u8;
@@ -155,7 +239,29 @@ pub fn tlb_probe(cop0: &mut Cop0, tlb: &Tlb) {
 
 /// Execute `TLBR`: read `tlb.entries[Index & 31]` into `PageMask`, `EntryHi`,
 /// `EntryLo0`, and `EntryLo1`. Both `EntryLo0.G` and `EntryLo1.G` receive `entry.global`.
-pub fn tlb_read(cop0: &mut Cop0, tlb: &Tlb) {
+pub fn tlb_read(cop0: &mut Cop0, tlb: &Tlb)
+    ensures {
+        (e : _) → get_elem? tlb.now.entries (cop0.old.index % 32) ≡ some e →
+        cop0.new.page_mask ≡ bit_and e.page_mask 0x01FF_E000
+        × cop0.new.entry_hi ≡ bit_and e.entry_hi 0xC000_00FF_FFFF_E0FF
+        × (e.global ≡ true →
+            cop0.new.entry_lo0 ≡ bit_or (bit_and e.entry_lo0 0x03FF_FFFE) 1
+            × cop0.new.entry_lo1 ≡ bit_or (bit_and e.entry_lo1 0x03FF_FFFE) 1)
+        × (e.global ≡ false →
+            cop0.new.entry_lo0 ≡ bit_and e.entry_lo0 0x03FF_FFFE
+            × cop0.new.entry_lo1 ≡ bit_and e.entry_lo1 0x03FF_FFFE)
+    }
+    ensures {
+        cop0.new.index ≡ cop0.old.index
+        × cop0.new.wired ≡ cop0.old.wired
+        × cop0.new.random ≡ cop0.old.random
+        × cop0.new.status ≡ cop0.old.status
+        × cop0.new.cause ≡ cop0.old.cause
+        × cop0.new.epc ≡ cop0.old.epc
+        × cop0.new.count ≡ cop0.old.count
+        × cop0.new.compare ≡ cop0.old.compare
+    }
+{
     let idx = (cop0.index & 0x1F) as usize;
     let entry = tlb.entries[idx];
     let g_bit = if entry.global { 1u64 } else { 0u64 };
@@ -165,10 +271,22 @@ pub fn tlb_read(cop0: &mut Cop0, tlb: &Tlb) {
     cop0.entry_lo1 = (entry.entry_lo1 & 0x03FF_FFFE) | g_bit;
 }
 
-/// Execute `TLBWI`: write current COP0 TLB registers to `tlb.entries[Index & 31]`.
-pub fn tlb_write_index(cop0: &Cop0, tlb: &mut Tlb) {
-    let idx = (cop0.index & 0x1F) as usize;
-    tlb.entries[idx] = entry_from_cop0(cop0);
+/// Execute `TLBWI`: write current COP0 TLB registers to `tlb.entries[Index & 63]`
+/// when `(Index & 63) < 32`. Out-of-range indices `32..=63` are no-ops on VR4300i silicon
+/// (physical N64 `next_tiebreak2` 4504.2).
+pub fn tlb_write_index(cop0: &Cop0, tlb: &mut Tlb)
+    ensures {
+        length tlb.new.entries ≡ length tlb.old.entries
+        × (cop0.now.index % 64 < 32 →
+            ((e : _) → get_elem? tlb.new.entries (cop0.now.index % 64) ≡ some e → is_cop0_tlb_entry cop0.now e)
+            × ((j : ℕ) → j ≢ cop0.now.index % 64 → get_elem? tlb.new.entries j ≡ get_elem? tlb.old.entries j))
+        × (32 ≤ cop0.now.index % 64 → tlb.new.entries ≡ tlb.old.entries)
+    }
+{
+    let idx = (cop0.index & 0x3F) as usize;
+    if idx < 32 {
+        tlb.entries[idx] = entry_from_cop0(cop0);
+    }
 }
 
 /// Execute `TLBWR`: write current COP0 TLB registers to `tlb.entries[Random]`.
@@ -197,7 +315,21 @@ pub enum TlbLookup {
 
 /// Perform a joint TLB lookup for `vaddr` under current `asid` (`EntryHi[7:0]`),
 /// handling all 7 VR4300i page sizes (4 KB..16 MB) and odd/even `EntryLo` selection.
-pub fn tlb_lookup(tlb: &Tlb, vaddr: u64, asid: u8) -> TlbLookup {
+pub fn tlb_lookup(tlb: &Tlb, vaddr: u64, asid: u8) -> TlbLookup
+    ensures {
+        let r = bit_and (vaddr / 4611686018427387904) 3 in
+        let v = bit_and (vaddr / 8192) 0x07FF_FFFF in
+        (result ≡ Miss →
+            (j : ℕ) → j < 32 → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e r v asid))
+        × ((index phys : _) → (valid dirty cached : _) →
+            result ≡ Hit index phys valid dirty cached →
+            index < 32
+            × ((e : _) → get_elem? tlb.now.entries index ≡ some e →
+                entry_matches_spec e r v asid
+                × tlb_hit_spec e vaddr phys valid dirty cached)
+            × ((j : ℕ) → j < index → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e r v asid)))
+    }
+{
     let region = (vaddr >> 62) & 3;
     let vpn2 = (vaddr >> 13) & 0x07FF_FFFF;
     let idx = find_matching_index(tlb, region, vpn2, asid);

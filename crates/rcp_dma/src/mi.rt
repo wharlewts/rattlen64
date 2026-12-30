@@ -32,12 +32,58 @@ pub fn mi_clear_intr(mi: &mut MiRegs, bit: u32)
 }
 
 /// Write `MI_INTR_MASK` (`0x0430_000C`) with exact set/clear bit-pair semantics (`MI.vhd:123-134`).
-pub fn mi_write_mask(mi: &mut MiRegs, val: u32) {
+pub fn mi_write_mask(mi: &mut MiRegs, val: u32)
+    ensures { mi.new.version ≡ mi.old.version × mi.new.intr ≡ mi.old.intr × mi.new.mode ≡ mi.old.mode }
+    ensures { val ≡ 0 → mi.new.mask ≡ mi.old.mask }
+    ensures { val ≡ 1 → mi.new.mask ≡ bit_and mi.old.mask 0xFFFF_FFFE }
+    ensures { val ≡ 2 → mi.new.mask ≡ bit_or mi.old.mask 1 }
+    ensures { val ≡ 4 → mi.new.mask ≡ bit_and mi.old.mask 0xFFFF_FFFD }
+    ensures { val ≡ 8 → mi.new.mask ≡ bit_or mi.old.mask 2 }
+    ensures { val ≡ 16 → mi.new.mask ≡ bit_and mi.old.mask 0xFFFF_FFFB }
+    ensures { val ≡ 32 → mi.new.mask ≡ bit_or mi.old.mask 4 }
+    ensures { val ≡ 64 → mi.new.mask ≡ bit_and mi.old.mask 0xFFFF_FFF7 }
+    ensures { val ≡ 128 → mi.new.mask ≡ bit_or mi.old.mask 8 }
+    ensures { val ≡ 256 → mi.new.mask ≡ bit_and mi.old.mask 0xFFFF_FFEF }
+    ensures { val ≡ 512 → mi.new.mask ≡ bit_or mi.old.mask 16 }
+    ensures { val ≡ 1024 → mi.new.mask ≡ bit_and mi.old.mask 0xFFFF_FFDF }
+    ensures { val ≡ 2048 → mi.new.mask ≡ bit_or mi.old.mask 32 }
+    ensures {
+        ¬(bit_and val 0x003 ≡ 0x001) → ¬(bit_and val 0x003 ≡ 0x002) →
+        ¬(bit_and val 0x00C ≡ 0x004) → ¬(bit_and val 0x00C ≡ 0x008) →
+        ¬(bit_and val 0x030 ≡ 0x010) → ¬(bit_and val 0x030 ≡ 0x020) →
+        ¬(bit_and val 0x0C0 ≡ 0x040) → ¬(bit_and val 0x0C0 ≡ 0x080) →
+        ¬(bit_and val 0x300 ≡ 0x100) → ¬(bit_and val 0x300 ≡ 0x200) →
+        ¬(bit_and val 0xC00 ≡ 0x400) → ¬(bit_and val 0xC00 ≡ 0x800) →
+        mi.new.mask ≡ mi.old.mask
+    }
+    ensures { val ≡ 0xFFE → mi.new.mask ≡ bit_or mi.old.mask 1 }
+    ensures { val ≡ 0xFFB → mi.new.mask ≡ bit_or mi.old.mask 2 }
+    ensures { val ≡ 0xFEF → mi.new.mask ≡ bit_or mi.old.mask 4 }
+    ensures { val ≡ 0xFBF → mi.new.mask ≡ bit_or mi.old.mask 8 }
+    ensures { val ≡ 0xEFF → mi.new.mask ≡ bit_or mi.old.mask 16 }
+    ensures { val ≡ 0xBFF → mi.new.mask ≡ bit_or mi.old.mask 32 }
+{
     mi.write(0x0C, val);
 }
 
 /// Write `MI_MODE` (`0x0430_0000`), including bit 11 clearing `MI_INTR_DP` (`MI.vhd:118`).
-pub fn mi_write_mode(mi: &mut MiRegs, val: u32) {
+pub fn mi_write_mode(mi: &mut MiRegs, val: u32)
+    ensures { mi.new.version ≡ mi.old.version × mi.new.mask ≡ mi.old.mask }
+    ensures { bit_and val 0x800 ≡ 0 → mi.new.intr ≡ mi.old.intr }
+    ensures { ¬(bit_and val 0x800 ≡ 0) → mi.new.intr ≡ bit_and mi.old.intr 0xFFFF_FFDF }
+    ensures { val ≡ 0x80 → mi.new.mode ≡ bit_and mi.old.mode 0xFFFF_FF7F }
+    ensures { val ≡ 0x200 → mi.new.mode ≡ bit_and mi.old.mode 0xFFFF_FEFF }
+    ensures { val ≡ 0x400 → mi.new.mode ≡ bit_or mi.old.mode 0x100 }
+    ensures {
+        bit_and val 0x180 ≡ 0x100 →
+        bit_and val 512 ≡ 0 → bit_and val 1024 ≡ 0 →
+        bit_and val 4096 ≡ 0 → bit_and val 8192 ≡ 0 →
+        mi.new.mode ≡ bit_or (bit_or (bit_and mi.old.mode 0xFFFF_FF00) 0x80) (bit_and val 0x7F)
+    }
+    ensures { val ≡ 0x180 → mi.new.mode ≡ mi.old.mode }
+    ensures { val ≡ 0x1000 → mi.new.mode ≡ bit_and mi.old.mode 0xFFFF_FDFF }
+    ensures { val ≡ 0x2000 → mi.new.mode ≡ bit_or mi.old.mode 512 }
+{
     mi.write(0x00, val);
 }
 

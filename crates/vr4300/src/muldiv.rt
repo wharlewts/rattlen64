@@ -12,6 +12,8 @@
 use crate::Cpu;
 use rattlen64_bits::{mips_funct, mips_rd, mips_rs, mips_rt, sign_ext32};
 
+ghost { from native.List use get_elem? };
+
 /// Unsigned 64x64 -> 128-bit product returning `(hi, lo)` using pure 64-bit arithmetic.
 fn mul64_wide_u(a: u64, b: u64) -> (u64, u64) {
     let a_lo = a & 0xFFFF_FFFF;
@@ -35,7 +37,14 @@ fn mul64_wide_u(a: u64, b: u64) -> (u64, u64) {
     (hi, lo)
 }
 
-fn exec_div32(cpu: &mut Cpu, rs: u64, rt: u64) {
+fn exec_div32(cpu: &mut Cpu, rs: u64, rt: u64)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+{
     let a = (rs as u32) as i32;
     let b = (rt as u32) as i32;
     if b == 0 {
@@ -50,7 +59,21 @@ fn exec_div32(cpu: &mut Cpu, rs: u64, rt: u64) {
     }
 }
 
-fn exec_divu32(cpu: &mut Cpu, rs: u64, rt: u64) {
+fn exec_divu32(cpu: &mut Cpu, rs: u64, rt: u64)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+    ensures {
+        let a = rs % 4294967296 in
+        let b = rt % 4294967296 in
+        (b ≡ 0 → cpu.new.lo ≡ 0xFFFF_FFFF_FFFF_FFFF × cpu.new.hi ≡ a + (a / 2147483648) * 18446744069414584320)
+        × (0 < b → cpu.new.lo ≡ (a / b) + ((a / b) / 2147483648) * 18446744069414584320
+            × cpu.new.hi ≡ (a % b) + ((a % b) / 2147483648) * 18446744069414584320)
+    }
+{
     let a = rs as u32;
     let b = rt as u32;
     if b == 0 {
@@ -62,7 +85,14 @@ fn exec_divu32(cpu: &mut Cpu, rs: u64, rt: u64) {
     }
 }
 
-fn exec_ddiv64(cpu: &mut Cpu, rs: u64, rt: u64) {
+fn exec_ddiv64(cpu: &mut Cpu, rs: u64, rt: u64)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+{
     let a = rs as i64;
     let b = rt as i64;
     if b == 0 {
@@ -77,7 +107,18 @@ fn exec_ddiv64(cpu: &mut Cpu, rs: u64, rt: u64) {
     }
 }
 
-fn exec_ddivu64(cpu: &mut Cpu, rs: u64, rt: u64) {
+fn exec_ddivu64(cpu: &mut Cpu, rs: u64, rt: u64)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+    ensures {
+        (rt ≡ 0 → cpu.new.lo ≡ 0xFFFF_FFFF_FFFF_FFFF × cpu.new.hi ≡ rs)
+        × (0 < rt → cpu.new.lo ≡ rs / rt × cpu.new.hi ≡ rs % rt)
+    }
+{
     if rt == 0 {
         cpu.lo = 0xFFFF_FFFF_FFFF_FFFF;
         cpu.hi = rs;
@@ -88,7 +129,17 @@ fn exec_ddivu64(cpu: &mut Cpu, rs: u64, rt: u64) {
 }
 
 /// Execute MFHI/MTHI/MFLO/MTLO/MULT/MULTU/DIV/DIVU/DMULT/DMULTU/DDIV/DDIVU.
-pub fn exec_special_hilo(cpu: &mut Cpu, word: u32) {
+pub fn exec_special_hilo(cpu: &mut Cpu, word: u32)
+    ensures { get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0 × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ cpu.old.exc_raised }
+    ensures { (word % 64 ≢ 16 → word % 64 ≢ 18 → cpu.new.gpr ≡ cpu.old.gpr) × (word % 64 ≡ 16 → cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × (0 < (word / 2048) % 32 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some cpu.old.hi) × ((i : ℕ) → i ≢ (word / 2048) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)) × (word % 64 ≡ 18 → cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × (0 < (word / 2048) % 32 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some cpu.old.lo) × ((i : ℕ) → i ≢ (word / 2048) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)) }
+    ensures {
+        (a b : ℕ) → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) → ((word / 65536) % 32 ≡ 0 → b ≡ 0) → (0 < (word / 65536) % 32 → get_elem? cpu.old.gpr ((word / 65536) % 32) ≡ Some b)
+        → (word % 64 ≡ 17 → cpu.new.hi ≡ a × cpu.new.lo ≡ cpu.old.lo) × (word % 64 ≡ 19 → cpu.new.lo ≡ a × cpu.new.hi ≡ cpu.old.hi)
+        × (word % 64 ≡ 25 → let p = ((a % 4294967296) * (b % 4294967296)) % 0x1_0000_0000_0000_0000 in let plo = p % 4294967296 in let phi = p / 4294967296 in cpu.new.lo ≡ plo + (plo / 2147483648) * 18446744069414584320 × cpu.new.hi ≡ phi + (phi / 2147483648) * 18446744069414584320)
+        × (word % 64 ≡ 27 → let a32 = a % 4294967296 in let b32 = b % 4294967296 in (b32 ≡ 0 → cpu.new.lo ≡ 0xFFFF_FFFF_FFFF_FFFF × cpu.new.hi ≡ a32 + (a32 / 2147483648) * 18446744069414584320) × (0 < b32 → cpu.new.lo ≡ (a32 / b32) + ((a32 / b32) / 2147483648) * 18446744069414584320 × cpu.new.hi ≡ (a32 % b32) + ((a32 % b32) / 2147483648) * 18446744069414584320))
+        × (word % 64 ≡ 31 → (b ≡ 0 → cpu.new.lo ≡ 0xFFFF_FFFF_FFFF_FFFF × cpu.new.hi ≡ a) × (0 < b → cpu.new.lo ≡ a / b × cpu.new.hi ≡ a % b))
+    }
+{
     let funct = mips_funct(word);
     let rs = cpu.read_gpr(mips_rs(word));
     let rt = cpu.read_gpr(mips_rt(word));

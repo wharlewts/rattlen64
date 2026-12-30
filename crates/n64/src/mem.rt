@@ -873,43 +873,30 @@ fn exec_swl_swr(n64: &mut N64, vaddr: u64, val: u64, is_right: bool, cur_pc: u64
         exec_mi_repeat(n64, 0x2B, p, data);
         return;
     }
+    // Physical N64 silicon (next_tiebreak2 4506.0-3): uncached SWL/SWR to SP DMEM/IMEM
+    // emits a full 32-bit SysAD word from the shifted 64-bit GPR (ignoring byte enables).
+    if !c && is_sp_mem(base) {
+        let word = if is_right {
+            (val << (3u32.wrapping_sub(n) << 3)) as u32
+        } else {
+            (val >> (n << 3)) as u32
+        };
+        write_sp_live_word(n64, base, word);
+        return;
+    }
     if !is_right {
         match n {
-            0 => {
-                vi_write_u8(n64, vbase, base, b0, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(1), b1, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(2), b2, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(3), b3, c);
-            }
-            1 => {
-                vi_write_u8(n64, vbase, base.wrapping_add(1), b0, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(2), b1, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(3), b2, c);
-            }
-            2 => {
-                vi_write_u8(n64, vbase, base.wrapping_add(2), b0, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(3), b1, c);
-            }
+            0 => { vi_write_u8(n64, vbase, base, b0, c); vi_write_u8(n64, vbase, base.wrapping_add(1), b1, c); vi_write_u8(n64, vbase, base.wrapping_add(2), b2, c); vi_write_u8(n64, vbase, base.wrapping_add(3), b3, c); }
+            1 => { vi_write_u8(n64, vbase, base.wrapping_add(1), b0, c); vi_write_u8(n64, vbase, base.wrapping_add(2), b1, c); vi_write_u8(n64, vbase, base.wrapping_add(3), b2, c); }
+            2 => { vi_write_u8(n64, vbase, base.wrapping_add(2), b0, c); vi_write_u8(n64, vbase, base.wrapping_add(3), b1, c); }
             _ => vi_write_u8(n64, vbase, base.wrapping_add(3), b0, c),
         }
     } else {
         match n {
             0 => vi_write_u8(n64, vbase, base, b3, c),
-            1 => {
-                vi_write_u8(n64, vbase, base, b2, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(1), b3, c);
-            }
-            2 => {
-                vi_write_u8(n64, vbase, base, b1, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(1), b2, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(2), b3, c);
-            }
-            _ => {
-                vi_write_u8(n64, vbase, base, b0, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(1), b1, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(2), b2, c);
-                vi_write_u8(n64, vbase, base.wrapping_add(3), b3, c);
-            }
+            1 => { vi_write_u8(n64, vbase, base, b2, c); vi_write_u8(n64, vbase, base.wrapping_add(1), b3, c); }
+            2 => { vi_write_u8(n64, vbase, base, b1, c); vi_write_u8(n64, vbase, base.wrapping_add(1), b2, c); vi_write_u8(n64, vbase, base.wrapping_add(2), b3, c); }
+            _ => { vi_write_u8(n64, vbase, base, b0, c); vi_write_u8(n64, vbase, base.wrapping_add(1), b1, c); vi_write_u8(n64, vbase, base.wrapping_add(2), b2, c); vi_write_u8(n64, vbase, base.wrapping_add(3), b3, c); }
         }
     }
 }
@@ -949,6 +936,30 @@ fn exec_sdl_sdr(n64: &mut N64, vaddr: u64, val: u64, is_right: bool, cur_pc: u64
     let n = if re { raw_n ^ 7 } else { raw_n };
     if !t.cached && base < RDRAM_REGION_END && (n64.bus.mi.mode & 0x80) != 0 {
         repeat_partial_double(n64, base, n, val, is_right);
+        return;
+    }
+    // Physical N64 silicon (next_tiebreak2 4506.4-7): uncached SDL/SDR to SP DMEM/IMEM
+    // issues 32-bit SysAD word writes from the shifted 64-bit GPR (ignoring byte enables).
+    if !t.cached && is_sp_mem(base) {
+        if !is_right {
+            if n == 0 {
+                write_sp_live_word(n64, base, ((val >> 32) & 0xFFFF_FFFF) as u32);
+            } else {
+                let d = val >> (n << 3);
+                if n < 4 {
+                    write_sp_live_word(n64, base, ((d >> 32) & 0xFFFF_FFFF) as u32);
+                }
+                write_sp_live_word(n64, base.wrapping_add(4), (d & 0xFFFF_FFFF) as u32);
+            }
+        } else if n == 7 {
+            write_sp_live_word(n64, base, ((val >> 32) & 0xFFFF_FFFF) as u32);
+        } else {
+            let d = val << (7u32.wrapping_sub(n) << 3);
+            write_sp_live_word(n64, base, ((d >> 32) & 0xFFFF_FFFF) as u32);
+            if n >= 4 {
+                write_sp_live_word(n64, base.wrapping_add(4), (d & 0xFFFF_FFFF) as u32);
+            }
+        }
         return;
     }
     let old = vi_read_u64(n64, vbase, base, t.cached);
@@ -1038,6 +1049,15 @@ fn exec_uncached_special_store(n64: &mut N64, op: u32, p: u32, val: u64) -> bool
             write_sp_live_word(n64, aligned, ((val >> 32) & 0xFFFF_FFFF) as u32);
             return true;
         }
+    }
+    if op == 0x38 || op == 0x3C {
+        // Physical N64 silicon (next_tiebreak2 4507): SC/SCD to Cart ROM must still
+        // update GPR[rt] to 1/0; only latch the write when ll_bit is set.
+        if n64.cpu.ll_bit && is_cart_rom(p) {
+            let latched = if op == 0x3C { ((val >> 32) & 0xFFFF_FFFF) as u32 } else { val as u32 };
+            cart_write_latch(n64, latched);
+        }
+        return false;
     }
     if is_cart_rom(p) {
         let latched = match op {

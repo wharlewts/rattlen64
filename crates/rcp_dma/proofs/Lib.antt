@@ -2,11 +2,15 @@
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
-from native.List use elements, lengths
+from native.List use elements, lengths, get_elem?, length, get_elem?-eq-get_or, get_or-eq_default
 from RattleGenerated.Prelude use ThisTarget
-from Prim.Native.Nat use ◌/◌, ◌%◌, ◌-◌, bit_or, bit_and
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌*◌, ◌/◌, ◌%◌, ◌-◌, bit_or, bit_and
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ◌≡◌
 from native.Bits use
-    bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero
+    bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
+    bit_and-eq-zero, bit_or-eq-add
 use Rattle.rattlen64_rcp_dma.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -58,3 +62,31 @@ vi-vi_advance_line-returns-clause-unnamed-5 known =
 pub sp-sp_dma_sp_to_rdram-loop-i-preserved {𝓁} : needs.sp-sp_dma_sp_to_rdram-loop-i-preserved-goal {𝓁}
 sp-sp_dma_sp_to_rdram-loop-i-preserved known =
     grind (at_set_same, at_set_other, elements, lengths)
+
+pub vi-read_rdram_ro-returns {𝓁} : needs.vi-read_rdram_ro-returns-goal {𝓁}
+vi-read_rdram_ro-returns known =
+    grind (default_tactic, elements, lengths, get_elem?-eq-get_or, get_or-eq_default)
+
+pub vi-vi_read_rdram_u32-returns {𝓁} : needs.vi-vi_read_rdram_u32-returns-goal {𝓁}
+vi-vi_read_rdram_u32-returns known =
+    let a = (known.b0.result * 16777216) % 4294967296 in
+    let b = (known.b1.result * 65536) % 4294967296 in
+    let c = (known.b2.result * 256) % 4294967296 in
+    let d = known.b3.result in
+    let ab = bit_or a b in
+    let abc = bit_or ab c in
+    let h = bit_or-eq-add a b (bit_and-eq-zero 24 a b (omega) (omega)) in
+    let j = bit_or-eq-add ab c (bit_and-eq-zero 16 ab c (omega) (omega)) in
+    let k = bit_or-eq-add abc d (bit_and-eq-zero 8 abc d (omega) (omega)) in
+    grind default_tactic
+
+inside : {A : Type 0} (xs : List A) (i : ℕ) (it : A) → get_elem? xs i ≡ some it → i < length xs
+inside [] i it never = absurd grind_qf
+inside (x ∷ xs) zero it is = omega
+inside (x ∷ xs) (suc i) it is = omega (inside xs i it is)
+
+pub impl-DmaLog-any_overlaps-returns-clause-unnamed-2 {𝓁} : needs.impl-DmaLog-any_overlaps-returns-clause-unnamed-2-goal {𝓁}
+impl-DmaLog-any_overlaps-returns-clause-unnamed-2 known =
+    λ k fp gk ne lpos s_lt a_lt.
+      let k_lt = inside known.args.self.now.entries k fp gk in
+      known.loop-i.invariant k fp (grind (k_lt)) gk ne lpos s_lt a_lt

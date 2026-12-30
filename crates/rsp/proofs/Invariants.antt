@@ -1,0 +1,315 @@
+-- Loop invariants for `rattlen64_rsp`:
+-- broadcast lane mapping, `run` step counter/halt/frame preservation,
+-- and VU/VLS loop frame preservation.
+from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌≢◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from native.List use get_elem?, length
+from std.Bool use true
+
+from Rattle.rattlen64_rsp.crate.given use
+    impl-Rsp-broadcast-given,
+    impl-Rsp-run-given,
+    valu-exec_vmul-given,
+    valu-exec_vrnd-given,
+    vls-load_linear-given,
+    vls-store_linear-given,
+    vls-load_lqv_lrv-given,
+    vls-store_sqv_srv-given,
+    vls-load_packed-given,
+    vls-store_packed-given,
+    vls-load_ltv-given,
+    vls-store_stv-given,
+    vls-load_lfv-given,
+    vls-store_shv-given,
+    vls-store_sfv-given,
+    vls-store_swv-given
+
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+abbrev pub impl-Rsp-broadcast {𝓁} : impl-Rsp-broadcast-given {𝓁, _}
+impl-Rsp-broadcast = record {
+  loop-i = λ now.
+      length now.out ≡ 8
+      × (now.args.e % 16 < 2 → (j : ℕ) → j < now.i → get_elem? now.out j ≡ get_elem? now.src j)
+      × ((2 ≤ now.args.e % 16 × now.args.e % 16 < 4) → (j : ℕ) → j < now.i →
+          get_elem? now.out j ≡ get_elem? now.src ((j / 2) * 2 + now.args.e % 2))
+      × ((4 ≤ now.args.e % 16 × now.args.e % 16 < 8) → (j : ℕ) → j < now.i →
+          get_elem? now.out j ≡ get_elem? now.src ((j / 4) * 4 + now.args.e % 4))
+      × (8 ≤ now.args.e % 16 → (j : ℕ) → j < now.i →
+          get_elem? now.out j ≡ get_elem? now.src (now.args.e % 8));
+}
+
+abbrev pub impl-Rsp-run {𝓁} : impl-Rsp-run-given {𝓁, _}
+impl-Rsp-run = record {
+  loop-_i = λ now.
+      now.count ≡ now._i
+      × (now._i ≡ 0 → now.self.old ≡ now.args.self.old)
+      × (now.args.self.old.halted ≡ true → now._i ≡ 0 × now.self.old ≡ now.args.self.old)
+      × get_elem? now.self.old.gpr 0 ≡ get_elem? now.args.self.old.gpr 0
+      × now.self.old.imem ≡ now.args.self.old.imem;
+}
+
+abbrev pub valu-exec_vmul {𝓁} : valu-exec_vmul-given {𝓁, _}
+valu-exec_vmul = record {
+  loop-i = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.dmem ≡ now.args.rsp.old.dmem
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub valu-exec_vrnd {𝓁} : valu-exec_vrnd-given {𝓁, _}
+valu-exec_vrnd = record {
+  loop-i = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.dmem ≡ now.args.rsp.old.dmem
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub vls-load_linear {𝓁} : vls-load_linear-given {𝓁, _}
+vls-load_linear = record {
+  loop-k = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.dmem ≡ now.args.rsp.old.dmem
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
+}
+
+abbrev pub vls-store_linear {𝓁} : vls-store_linear-given {𝓁, _}
+vls-store_linear = record {
+  loop-k = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.vpr ≡ now.args.rsp.old.vpr
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub vls-load_lqv_lrv {𝓁} : vls-load_lqv_lrv-given {𝓁, _}
+vls-load_lqv_lrv = record {
+  loop-k = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.dmem ≡ now.args.rsp.old.dmem
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
+  loop-k-then-rem-elem = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.dmem ≡ now.args.rsp.old.dmem
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
+}
+
+abbrev pub vls-store_sqv_srv {𝓁} : vls-store_sqv_srv-given {𝓁, _}
+vls-store_sqv_srv = record {
+  loop-k = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.vpr ≡ now.args.rsp.old.vpr
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+  loop-k-else-not-is_right = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.vpr ≡ now.args.rsp.old.vpr
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub vls-load_packed {𝓁} : vls-load_packed-given {𝓁, _}
+vls-load_packed = record {
+  loop-i = λ now.
+      (i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i;
+}
+
+abbrev pub vls-store_packed {𝓁} : vls-store_packed-given {𝓁, _}
+vls-store_packed = record {
+  loop-k = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.vpr ≡ now.args.rsp.old.vpr
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub vls-load_ltv {𝓁} : vls-load_ltv-given {𝓁, _}
+vls-load_ltv = record {
+  loop-i = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.dmem ≡ now.args.rsp.old.dmem
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub vls-store_stv {𝓁} : vls-store_stv-given {𝓁, _}
+vls-store_stv = record {
+  loop-i = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.vpr ≡ now.args.rsp.old.vpr
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub vls-load_lfv {𝓁} : vls-load_lfv-given {𝓁, _}
+vls-load_lfv = record {
+  loop-i = λ now. now.rsp.old ≡ now.args.rsp.old;
+  loop-k = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.dmem ≡ now.args.rsp.old.dmem
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i);
+}
+
+abbrev pub vls-store_shv {𝓁} : vls-store_shv-given {𝓁, _}
+vls-store_shv = record {
+  loop-i = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.vpr ≡ now.args.rsp.old.vpr
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub vls-store_sfv {𝓁} : vls-store_sfv-given {𝓁, _}
+vls-store_sfv = record {
+  loop-k = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.vpr ≡ now.args.rsp.old.vpr
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+  loop-k-2 = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.vpr ≡ now.args.rsp.old.vpr
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub vls-store_swv {𝓁} : vls-store_swv-given {𝓁, _}
+vls-store_swv = record {
+  loop-k = λ now.
+      now.rsp.old.gpr ≡ now.args.rsp.old.gpr
+      × now.rsp.old.imem ≡ now.args.rsp.old.imem
+      × now.rsp.old.vpr ≡ now.args.rsp.old.vpr
+      × now.rsp.old.pc ≡ now.args.rsp.old.pc
+      × now.rsp.old.next_pc ≡ now.args.rsp.old.next_pc
+      × now.rsp.old.in_delay_slot ≡ now.args.rsp.old.in_delay_slot
+      × now.rsp.old.halted ≡ now.args.rsp.old.halted
+      × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
+      × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
+      × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
+      × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}

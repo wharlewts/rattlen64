@@ -428,7 +428,21 @@ pub fn f32_pack_round_ex(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool
 }
 
 /// Round and pack a normalized significand into IEEE-754 single precision.
-pub fn f32_pack_round(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> u32 {
+pub fn f32_pack_round(sign: u32, exp_in: i32, sig_grs: u64, rm: u32, fs: bool) -> u32
+    ensures {
+        ((sign < 2 × positive_part exp_in ≡ 0 × sig_grs < 134217728)
+                → result ≡ sign * 2147483648
+                    + specs.tiny 8388608 sign (negative_part exp_in) sig_grs rm fs)
+            × ((sign < 2 × 0 < positive_part exp_in × positive_part exp_in < 255
+                × 67108864 ≤ sig_grs × sig_grs < 134217728)
+                → result ≡ sign * 2147483648 + (positive_part exp_in - 1) * 8388608
+                    + specs.rounded sign sig_grs rm)
+            × ((sign < 2 × 255 ≤ positive_part exp_in)
+                → (rm % 4 ≡ 0 → result ≡ sign * 2147483648 + 2139095040)
+                × (rm % 4 ≡ 2 + sign → result ≡ sign * 2147483648 + 2139095040)
+                × ((rm % 4 ≢ 0 × rm % 4 ≢ 2 + sign) → result ≡ sign * 2147483648 + 2139095039))
+    }
+{
     f32_pack_round_ex(sign, exp_in, sig_grs, rm, fs).0
 }
 
@@ -623,7 +637,26 @@ pub fn f32_add_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
 }
 
 /// IEEE-754 / VR4300i single-precision addition (`ADD.S`).
-pub fn f32_add(a: u32, b: u32, rm: u32, fs: bool) -> u32 {
+pub fn f32_add(a: u32, b: u32, rm: u32, fs: bool) -> u32
+    ensures {
+        ((2139095040 < a % 2147483648) → result ≡ 2143289343)
+            × ((2139095040 < b % 2147483648) → result ≡ 2143289343)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 ≡ 2139095040 × a ≢ b) → result ≡ 2143289343)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 ≡ 2139095040 × a ≡ b) → result ≡ a)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 < 2139095040) → result ≡ a)
+            × ((b % 2147483648 ≡ 2139095040 × a % 2147483648 < 2139095040) → result ≡ b)
+            × ((a % 2147483648 + b % 2147483648 ≡ 0 × a ≡ b) → result ≡ a)
+            × ((a % 2147483648 + b % 2147483648 ≡ 0 × a ≢ b × rm % 4 ≡ 3) → result ≡ 2147483648)
+            × ((a % 2147483648 + b % 2147483648 ≡ 0 × a ≢ b × rm % 4 ≢ 3) → result ≡ 0)
+            × ((a % 2147483648 ≡ 0 × 8388608 ≤ b % 2147483648 × b % 2147483648 < 2139095040) → result ≡ b)
+            × ((b % 2147483648 ≡ 0 × 8388608 ≤ a % 2147483648 × a % 2147483648 < 2139095040) → result ≡ a)
+            × ((flags : ℕ) × specs.sum 8388608 127 a b rm result flags fs)
+            × ((a % 2147483648 ≡ 0 × 0 < b % 2147483648 × b % 2147483648 < 8388608)
+                → result ≡ specs.bypass 8388608 2147483648 b rm fs)
+            × ((b % 2147483648 ≡ 0 × 0 < a % 2147483648 × a % 2147483648 < 8388608)
+                → result ≡ specs.bypass 8388608 2147483648 a rm fs)
+    }
+{
     f32_add_ex(a, b, rm, fs).0
 }
 
@@ -663,7 +696,27 @@ pub fn f32_sub_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
 }
 
 /// IEEE-754 / VR4300i single-precision subtraction (`SUB.S`).
-pub fn f32_sub(a: u32, b: u32, rm: u32, fs: bool) -> u32 {
+pub fn f32_sub(a: u32, b: u32, rm: u32, fs: bool) -> u32
+    ensures {
+        ((2139095040 < a % 2147483648) → result ≡ 2143289343)
+            × ((2139095040 < b % 2147483648) → result ≡ 2143289343)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 ≡ 2139095040 × a ≡ b) → result ≡ 2143289343)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 ≡ 2139095040 × a ≢ b) → result ≡ a)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 < 2139095040) → result ≡ a)
+            × ((b % 2147483648 ≡ 2139095040 × a % 2147483648 < 2139095040) → result ≡ (b + 2147483648) % 4294967296)
+            × ((a % 2147483648 + b % 2147483648 ≡ 0 × a ≢ b) → result ≡ a)
+            × ((a % 2147483648 + b % 2147483648 ≡ 0 × a ≡ b × rm % 4 ≡ 3) → result ≡ 2147483648)
+            × ((a % 2147483648 + b % 2147483648 ≡ 0 × a ≡ b × rm % 4 ≢ 3) → result ≡ 0)
+            × ((a % 2147483648 ≡ 0 × 8388608 ≤ b % 2147483648 × b % 2147483648 < 2139095040)
+                → result ≡ (b + 2147483648) % 4294967296)
+            × ((b % 2147483648 ≡ 0 × 8388608 ≤ a % 2147483648 × a % 2147483648 < 2139095040) → result ≡ a)
+            × ((flags : ℕ) × specs.sum 8388608 127 a ((b + 2147483648) % 4294967296) rm result flags fs)
+            × ((a % 2147483648 ≡ 0 × 0 < b % 2147483648 × b % 2147483648 < 8388608)
+                → result ≡ specs.bypass 8388608 2147483648 ((b + 2147483648) % 4294967296) rm fs)
+            × ((b % 2147483648 ≡ 0 × 0 < a % 2147483648 × a % 2147483648 < 8388608)
+                → result ≡ specs.bypass 8388608 2147483648 a rm fs)
+    }
+{
     f32_sub_ex(a, b, rm, fs).0
 }
 
@@ -743,7 +796,23 @@ pub fn f32_mul_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
 }
 
 /// IEEE-754 / VR4300i single-precision multiplication (`MUL.S`).
-pub fn f32_mul(a: u32, b: u32, rm: u32, fs: bool) -> u32 {
+pub fn f32_mul(a: u32, b: u32, rm: u32, fs: bool) -> u32
+    ensures {
+        ((2139095040 < a % 2147483648) → result ≡ 2143289343)
+            × ((2139095040 < b % 2147483648) → result ≡ 2143289343)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 ≡ 0) → result ≡ 2143289343)
+            × ((b % 2147483648 ≡ 2139095040 × a % 2147483648 ≡ 0) → result ≡ 2143289343)
+            × ((a % 2147483648 ≡ 2139095040 × 0 < b % 2147483648 × b % 2147483648 ≤ 2139095040)
+                → result ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 + 2139095040)
+            × ((b % 2147483648 ≡ 2139095040 × 0 < a % 2147483648 × a % 2147483648 ≤ 2139095040)
+                → result ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 + 2139095040)
+            × ((a % 2147483648 ≡ 0 × b % 2147483648 < 2139095040)
+                → result ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648)
+            × ((b % 2147483648 ≡ 0 × a % 2147483648 < 2139095040)
+                → result ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648)
+            × ((flags : ℕ) × specs.product 8388608 127 a b rm result flags fs)
+    }
+{
     f32_mul_ex(a, b, rm, fs).0
 }
 
@@ -903,7 +972,23 @@ pub fn f32_div_ex(a: u32, b: u32, rm: u32, fs: bool) -> (u32, u32)
 }
 
 /// IEEE-754 / VR4300i single-precision division (`DIV.S`).
-pub fn f32_div(a: u32, b: u32, rm: u32, fs: bool) -> u32 {
+pub fn f32_div(a: u32, b: u32, rm: u32, fs: bool) -> u32
+    ensures {
+        ((2139095040 < a % 2147483648) → result ≡ 2143289343)
+            × ((2139095040 < b % 2147483648) → result ≡ 2143289343)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 ≡ 2139095040) → result ≡ 2143289343)
+            × ((a % 2147483648 ≡ 0 × b % 2147483648 ≡ 0) → result ≡ 2143289343)
+            × ((0 < a % 2147483648 × a % 2147483648 < 2139095040 × b % 2147483648 ≡ 0)
+                → result ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 + 2139095040)
+            × ((a % 2147483648 ≡ 2139095040 × b % 2147483648 < 2139095040)
+                → result ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648 + 2139095040)
+            × ((a % 2147483648 ≡ 0 × 0 < b % 2147483648 × b % 2147483648 ≤ 2139095040)
+                → result ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648)
+            × ((a % 2147483648 < 2139095040 × b % 2147483648 ≡ 2139095040)
+                → result ≡ ((a / 2147483648 + b / 2147483648) % 2) * 2147483648)
+            × ((flags : ℕ) × specs.ratio 8388608 127 a b rm result flags fs)
+    }
+{
     f32_div_ex(a, b, rm, fs).0
 }
 
@@ -946,7 +1031,16 @@ pub fn f32_sqrt_ex(a: u32, rm: u32, fs: bool) -> (u32, u32)
 }
 
 /// IEEE-754 / VR4300i single-precision square root (`SQRT.S`).
-pub fn f32_sqrt(a: u32, rm: u32, fs: bool) -> u32 {
+pub fn f32_sqrt(a: u32, rm: u32, fs: bool) -> u32
+    ensures {
+        (2139095040 < a % 2147483648 → result ≡ 2143289343)
+            × (a % 2147483648 ≡ 0 → result ≡ a)
+            × ((2147483648 < a × a ≤ 4286578688) → result ≡ 2143289343)
+            × (a ≡ 2139095040 → result ≡ a)
+            × ((0 < a × a < 2139095040)
+                → (flags : ℕ) × specs.finite-root 8388608 127 a rm result flags)
+    }
+{
     f32_sqrt_ex(a, rm, fs).0
 }
 
@@ -1091,13 +1185,33 @@ pub fn f32_cvt_s_w_ex(v: i32, rm: u32) -> (u32, u32)
 }
 
 /// MIPS III `CVT.S.W`: convert signed 32-bit integer to IEEE-754 single-precision float.
-pub fn f32_cvt_s_w(v: i32, rm: u32) -> u32 {
+pub fn f32_cvt_s_w(v: i32, rm: u32) -> u32
+    ensures {
+        (positive_part v + negative_part v ≡ 0 → result ≡ 0)
+            × ((flags : ℕ) × specs.from-int 8388608 127 (positive_part v) (negative_part v) rm result flags)
+    }
+{
     f32_cvt_s_w_ex(v, rm).0
 }
 
 /// MIPS III `TRUNC.W.S`: truncate IEEE-754 single-precision float toward zero to `i32`.
 /// Returns canonical MIPS III invalid-operation integer result `0x7FFF_FFFF` on NaN/Inf/overflow.
-pub fn f32_trunc_w_s(bits: u32) -> i32 {
+pub fn f32_trunc_w_s(bits: u32) -> i32
+    ensures {
+        (bits % 2147483648 < 1065353216 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × (bits ≡ 3472883712 → positive_part result ≡ 0 × negative_part result ≡ 2147483648)
+            × ((1325400064 ≤ bits % 2147483648 × bits ≢ 3472883712)
+                → positive_part result ≡ 2147483647 × negative_part result ≡ 0)
+            × ((1065353216 ≤ bits % 2147483648 × bits % 2147483648 < 1266679808)
+                → specs.signed-result (bits / 2147483648)
+                    ((8388608 + bits % 8388608) / 2 ^ (150 - (bits % 2147483648) / 8388608))
+                    (positive_part result) (negative_part result))
+            × ((1266679808 ≤ bits % 2147483648 × bits % 2147483648 < 1325400064)
+                → specs.signed-result (bits / 2147483648)
+                    ((8388608 + bits % 8388608) * 2 ^ ((bits % 2147483648) / 8388608 - 150))
+                    (positive_part result) (negative_part result))
+    }
+{
     let sign = f32_sign(bits);
     let exp = f32_exp(bits);
     let frac = f32_frac(bits);
@@ -1173,7 +1287,19 @@ pub fn f32_cvt_w_s_ex(bits: u32, rm: u32) -> (i32, u32)
 
 /// MIPS III `CVT.W.S`: convert IEEE-754 single-precision float to `i32` under rounding mode `rm`.
 /// Returns canonical MIPS III invalid-operation integer result `0x7FFF_FFFF` on NaN/Inf/overflow.
-pub fn f32_cvt_w_s(bits: u32, rm: u32) -> i32 {
+pub fn f32_cvt_w_s(bits: u32, rm: u32) -> i32
+    ensures {
+        (bits % 2147483648 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 2147483648 × bits % 2147483648 < 8388608)
+                → ((bits < 2147483648 × rm % 4 ≡ 2) → positive_part result ≡ 1 × negative_part result ≡ 0)
+                × ((2147483648 ≤ bits × rm % 4 ≡ 3) → positive_part result ≡ 0 × negative_part result ≡ 1)
+                × ((bits < 2147483648 × rm % 4 ≢ 2) → positive_part result ≡ 0 × negative_part result ≡ 0)
+                × ((2147483648 ≤ bits × rm % 4 ≢ 3) → positive_part result ≡ 0 × negative_part result ≡ 0))
+            × (8388608 ≤ bits % 2147483648
+                → (flags : ℕ) × specs.to-int 8388608 2147483648 150 158 2147483647 bits rm
+                    (positive_part result) (negative_part result) flags true)
+    }
+{
     if f32_is_subnormal(bits) {
         let sign = f32_sign(bits);
         let inc = round_inc(sign, 0, 0, 1, rm);
@@ -1183,16 +1309,43 @@ pub fn f32_cvt_w_s(bits: u32, rm: u32) -> i32 {
 }
 
 /// MIPS III `ROUND.W.S`: round single-precision float to nearest-even `i32`.
-pub fn f32_round_w_s(bits: u32) -> i32 {
+pub fn f32_round_w_s(bits: u32) -> i32
+    ensures {
+        (bits % 2147483648 < 8388608 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × (8388608 ≤ bits % 2147483648
+                → (flags : ℕ) × specs.to-int 8388608 2147483648 150 158 2147483647 bits 0
+                    (positive_part result) (negative_part result) flags true)
+    }
+{
     f32_cvt_w_s(bits, 0)
 }
 
 /// MIPS III `CEIL.W.S`: round single-precision float toward +inf to `i32`.
-pub fn f32_ceil_w_s(bits: u32) -> i32 {
+pub fn f32_ceil_w_s(bits: u32) -> i32
+    ensures {
+        (bits % 2147483648 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 2147483648 × bits % 2147483648 < 8388608)
+                → (bits < 2147483648 → positive_part result ≡ 1 × negative_part result ≡ 0)
+                × (2147483648 ≤ bits → positive_part result ≡ 0 × negative_part result ≡ 0))
+            × (8388608 ≤ bits % 2147483648
+                → (flags : ℕ) × specs.to-int 8388608 2147483648 150 158 2147483647 bits 2
+                    (positive_part result) (negative_part result) flags true)
+    }
+{
     f32_cvt_w_s(bits, 2)
 }
 
 /// MIPS III `FLOOR.W.S`: round single-precision float toward -inf to `i32`.
-pub fn f32_floor_w_s(bits: u32) -> i32 {
+pub fn f32_floor_w_s(bits: u32) -> i32
+    ensures {
+        (bits % 2147483648 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 2147483648 × bits % 2147483648 < 8388608)
+                → (bits < 2147483648 → positive_part result ≡ 0 × negative_part result ≡ 0)
+                × (2147483648 ≤ bits → positive_part result ≡ 0 × negative_part result ≡ 1))
+            × (8388608 ≤ bits % 2147483648
+                → (flags : ℕ) × specs.to-int 8388608 2147483648 150 158 2147483647 bits 3
+                    (positive_part result) (negative_part result) flags true)
+    }
+{
     f32_cvt_w_s(bits, 3)
 }

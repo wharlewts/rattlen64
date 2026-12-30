@@ -1,0 +1,95 @@
+-- Formal specifications for `rattlen64_pif`:
+-- Joybus CRC-8 (polynomial 0x85) and CIC-NUS-6105 30-nibble challenge/response.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, bit_and, bit_or, bit_xor
+from native.Bits use bit_not
+from native.Bool use eqb, ltb
+from native.List use get_or, length
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+
+-- ---- Joybus CRC-8 (polynomial 0x85 = 133, MSB-first, 32 bytes + trailing 0x00)
+
+abbrev pub crc8_step : (crc byte bit : ℕ) → ℕ
+crc8_step crc byte bit =
+    let tap = cond (eqb (bit_and crc 128) 0) 0 133 in
+    let sh = (crc * 2) % 256 in
+    let inb = bit_and (byte / 2 ^ (7 - bit)) 1 in
+    let c1 = cond (eqb inb 0) sh (bit_or sh 1) in
+    bit_xor c1 tap
+
+abbrev pub crc8_byte_n : (n crc byte : ℕ) → ℕ
+crc8_byte_n zero crc _ = crc
+crc8_byte_n (suc n) crc byte = crc8_step (crc8_byte_n n crc byte) byte n
+
+abbrev pub crc8_byte : (crc byte : ℕ) → ℕ
+crc8_byte crc byte = crc8_byte_n 8 crc byte
+
+abbrev pub crc8_array_n : (n : ℕ) (bytes : List ℕ) → ℕ
+crc8_array_n zero _ = 0
+crc8_array_n (suc n) bytes = crc8_byte (crc8_array_n n bytes) (get_or bytes n 0)
+
+abbrev pub joybus_crc8 : (bytes : List ℕ) → ℕ
+joybus_crc8 bytes = crc8_byte (crc8_array_n 32 bytes) 0
+
+abbrev pub crc8_slice_elem : (buf : List ℕ) (start len i : ℕ) → ℕ
+crc8_slice_elem buf start len i =
+    let idx = (start + i) % 18446744073709551616 in
+    cond (ltb i len) (cond (ltb idx (length buf)) (get_or buf idx 0) 0) 0
+
+abbrev pub crc8_slice_n : (n : ℕ) (buf : List ℕ) (start len : ℕ) → ℕ
+crc8_slice_n zero _ _ _ = 0
+crc8_slice_n (suc n) buf start len =
+    crc8_byte (crc8_slice_n n buf start len) (crc8_slice_elem buf start len n)
+
+abbrev pub joybus_crc8_slice : (buf : List ℕ) (start len : ℕ) → ℕ
+joybus_crc8_slice buf start len = crc8_byte (crc8_slice_n 32 buf start len) 0
+
+-- ---- CIC-NUS-6105 30-nibble challenge/response (X-Scale algorithm)
+
+abbrev pub cic6105_lut0 : List ℕ
+cic6105_lut0 = [ 0x4, 0x7, 0xA, 0x7, 0xE, 0x5, 0xE, 0x1, 0xC, 0xF, 0x8, 0xF, 0x6, 0x3, 0x6, 0x9 ]
+
+abbrev pub cic6105_lut1 : List ℕ
+cic6105_lut1 = [ 0x4, 0x1, 0xA, 0x7, 0xE, 0x5, 0xE, 0x1, 0xC, 0x9, 0x8, 0x5, 0x6, 0x3, 0xC, 0x9 ]
+
+abbrev pub cic6105_lut_spec : (lut_sel idx : ℕ) → ℕ
+cic6105_lut_spec lut_sel idx =
+    let i = bit_and idx 15 in
+    cond (eqb lut_sel 0) (get_or cic6105_lut0 i 0) (get_or cic6105_lut1 i 0)
+
+abbrev pub cic6105_next_lut_spec : (lut_sel nibble : ℕ) → ℕ
+cic6105_next_lut_spec lut_sel nibble =
+    let sgn = bit_and (nibble / 8) 1 in
+    let mag = bit_and (cond (eqb sgn 1) (bit_not 8 nibble) nibble) 7 in
+    let m0 = cond (eqb (mag % 3) 1) sgn ((1 + 256 - sgn) % 256) in
+    let m1 = cond (eqb lut_sel 0) m0 (cond (eqb nibble 1) 1 (cond (eqb nibble 9) 1 m0)) in
+    cond (eqb lut_sel 0) m1 (cond (eqb nibble 11) 0 (cond (eqb nibble 14) 0 m1))
+
+abbrev pub cic6105_chl : (ram : List ℕ) (k : ℕ) → ℕ
+cic6105_chl ram k =
+    let b = get_or ram (48 + k / 2) 0 in
+    cond (eqb (k % 2) 0) (bit_and (b / 16) 15) (bit_and b 15)
+
+pub record Cic6105State : Type 0 where
+  pub key : ℕ
+  pub lut_sel : ℕ
+
+abbrev pub cic6105_step_r : (ram : List ℕ) (k key : ℕ) → ℕ
+cic6105_step_r ram k key = bit_and ((key + ((cic6105_chl ram k * 5) % 256)) % 256) 15
+
+abbrev pub cic6105_state : (ram : List ℕ) (n : ℕ) → Cic6105State
+cic6105_state _ zero = record { key = 11; lut_sel = 0 }
+cic6105_state ram (suc n) =
+    let st = cic6105_state ram n in
+    let r = cic6105_step_r ram n st.key in
+    record {
+      key = cic6105_lut_spec st.lut_sel r;
+      lut_sel = cic6105_next_lut_spec st.lut_sel r;
+    }
+
+abbrev pub cic6105_rsp : (ram : List ℕ) (k : ℕ) → ℕ
+cic6105_rsp ram k = cic6105_step_r ram k (cic6105_state ram k).key
+
+abbrev pub cic6105_byte : (ram : List ℕ) (i : ℕ) → ℕ
+cic6105_byte ram i =
+    bit_or ((cic6105_rsp ram (i * 2) * 16) % 256) (bit_and (cic6105_rsp ram (i * 2 + 1)) 15)

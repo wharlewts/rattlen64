@@ -52,16 +52,9 @@ fn set_bit_u8(mask: u8, bit: u32, val: bool) -> u8
     if val { mask | b } else { mask & !b }
 }
 
-fn exec_vmac_lane(
-    rsp: &mut Rsp,
-    funct: u32,
-    n: usize,
-    a_u: u64,
-    b_u: u64,
-    a_s: i64,
-    b_s: i64,
-    acc_prev: i64,
-) -> u16 {
+fn exec_vmac_lane(rsp: &mut Rsp, funct: u32, n: usize, a_u: u64, b_u: u64, a_s: i64, b_s: i64, acc_prev: i64) -> u16
+    ensures { rsp.new.gpr ≡ rsp.old.gpr × rsp.new.imem ≡ rsp.old.imem × rsp.new.dmem ≡ rsp.old.dmem × rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot × rsp.new.halted ≡ rsp.old.halted × rsp.new.cop0 ≡ rsp.old.cop0 × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing }
+{
     if n >= 8 {
         return 0;
     }
@@ -102,7 +95,9 @@ fn exec_vmac_lane(
     }
 }
 
-fn exec_vmul(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vmul(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures { rsp.new.gpr ≡ rsp.old.gpr × rsp.new.imem ≡ rsp.old.imem × rsp.new.dmem ≡ rsp.old.dmem × rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot × rsp.new.halted ≡ rsp.old.halted × rsp.new.cop0 ≡ rsp.old.cop0 × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing }
+{
     let mut out = [0u16; 8];
     for i in 0u32..8 {
         let n = i as usize;
@@ -153,7 +148,19 @@ fn exec_vmul(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8
     }
 }
 
-fn exec_vabs(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vabs(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     for i in 0u32..8 {
         let n = i as usize;
@@ -183,7 +190,19 @@ fn exec_vabs(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
     }
 }
 
-fn exec_vadd_sub(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vadd_sub(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     let old_vco = rsp.vco;
     let mut new_vco: u16 = 0;
@@ -227,7 +246,19 @@ fn exec_vadd_sub(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u1
     }
 }
 
-fn exec_vlogic(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vlogic(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     for i in 0u32..8 {
         let n = i as usize;
@@ -252,7 +283,19 @@ fn exec_vlogic(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16;
     }
 }
 
-fn exec_vcmp_vmrg(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vcmp_vmrg(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     let old_vco = rsp.vco;
     let old_vcc = rsp.vcc;
@@ -291,7 +334,19 @@ fn exec_vcmp_vmrg(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u
     }
 }
 
-fn exec_vcl(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vcl(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     let old_vco = rsp.vco;
     let mut new_vcc = rsp.vcc;
@@ -334,7 +389,19 @@ fn exec_vcl(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
     }
 }
 
-fn exec_vch(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vch(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     let mut new_vco: u16 = 0;
     let mut new_vcc: u16 = 0;
@@ -374,7 +441,19 @@ fn exec_vch(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
     }
 }
 
-fn exec_vcr(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vcr(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     let mut new_vcc: u16 = 0;
     for i in 0u32..8 {
@@ -416,6 +495,15 @@ fn exec_vsar(rsp: &mut Rsp, vd: usize, e: u32)
             × ((vd < 32 × e ≢ 8 × e ≢ 9 × e ≢ 10) → get_elem? rsp.new.vpr vd ≡ Some (replicate 8 0))
             × ((i : ℕ) → i ≢ vd → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
             × rsp.new.acc_hi ≡ rsp.old.acc_hi × rsp.new.acc_mid ≡ rsp.old.acc_mid × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
 {
     let out = match e {
@@ -429,7 +517,19 @@ fn exec_vsar(rsp: &mut Rsp, vd: usize, e: u32)
     }
 }
 
-fn exec_vrnd(rsp: &mut Rsp, vd: usize, vs: u32, vt_v: [u16; 8], is_pos: bool) {
+fn exec_vrnd(rsp: &mut Rsp, vd: usize, vs: u32, vt_v: [u16; 8], is_pos: bool)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     for i in 0u32..8 {
         let n = i as usize;
@@ -451,7 +551,19 @@ fn exec_vrnd(rsp: &mut Rsp, vd: usize, vs: u32, vt_v: [u16; 8], is_pos: bool) {
     }
 }
 
-fn exec_vmulq(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vmulq(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     for i in 0u32..8 {
         let n = i as usize;
@@ -471,7 +583,19 @@ fn exec_vmulq(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
     }
 }
 
-fn exec_vmacq(rsp: &mut Rsp, vd: usize) {
+fn exec_vmacq(rsp: &mut Rsp, vd: usize)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut out = [0u16; 8];
     for i in 0u32..8 {
         let n = i as usize;
@@ -494,7 +618,19 @@ fn exec_vmacq(rsp: &mut Rsp, vd: usize) {
 
 /// Undocumented RSP VU opcodes (`VSUT`, `VADDB`, ..., `V59`): hardware `VZERO` behavior
 /// (`ares` `interpreter-vpu.cpp:1501`: sets `ACCL = vs + vt`, `vd = 0`).
-fn exec_vzero(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8]) {
+fn exec_vzero(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     for i in 0u32..8 {
         let n = i as usize;
         if n < 8 {
@@ -523,7 +659,16 @@ fn early_sum(rsp: &Rsp, funct: u32, vt: u32, vd: usize) -> bool {
 /// Top-level COP2 Vector ALU dispatcher (`op = 0x12`, bit 25 = 1).
 pub fn exec_cop2_compute(rsp: &mut Rsp, word: u32)
     ensures {
-        (word % 64 ≡ 55 → rsp.new ≡ rsp.old)
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × (word % 64 ≡ 55 → rsp.new ≡ rsp.old)
             × (word % 64 ≡ 63 → rsp.new ≡ rsp.old)
             × (word % 64 ≡ 29
                 → rsp.new.acc_hi ≡ rsp.old.acc_hi × rsp.new.acc_mid ≡ rsp.old.acc_mid × rsp.new.acc_lo ≡ rsp.old.acc_lo

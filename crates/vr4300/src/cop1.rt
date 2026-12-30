@@ -15,7 +15,7 @@
 //! - https://github.com/ares-emulator/ares/blob/master/ares/n64/cpu/interpreter-fpu.cpp
 #![dialect(Rust)]
 
-ghost { from native.List use get_or, set };
+ghost { from native.List use get_elem?, get_or, set };
 ghost { from Prim.Native.Nat use bit_and, bit_or, bit_xor };
 use crate::{cop0, Cpu};
 use rattlen64_bits::{
@@ -35,17 +35,35 @@ pub const FCR0_VR4300: u32 = 0x0000_0A00;
 const FCSR_WRITE_MASK: u32 = 0x0183_FFFF;
 const FCSR_CAUSE_MASK: u32 = 0x0003_F000;
 
-fn cop1_usable(cpu: &Cpu) -> bool {
+fn cop1_usable(cpu: &Cpu) -> bool
+    ensures { bit_and (get_or cpu.now.cop0 12 0) 0x20000000 ≡ 0 → result ≡ false }
+    ensures { ¬(bit_and (get_or cpu.now.cop0 12 0) 0x20000000 ≡ 0) → result ≡ true }
+{
     (cpu.cop0[cop0::COP0_STATUS] & 0x2000_0000) != 0
 }
 
-fn raise_cop1_unusable(cpu: &mut Cpu, cur_pc: u64, was_delay_slot: bool) {
+fn raise_cop1_unusable(cpu: &mut Cpu, cur_pc: u64, was_delay_slot: bool)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.ll_bit ≡ cpu.old.ll_bit
+            × cpu.new.in_delay_slot ≡ false × cpu.new.exc_raised ≡ 11
+    }
+{
     let cause = cpu.cop0[cop0::COP0_CAUSE];
     cpu.cop0[cop0::COP0_CAUSE] = (cause & !0x3000_0000) | 0x1000_0000;
     cpu.raise_exception(11, cur_pc, was_delay_slot);
 }
 
-fn raise_fpu_unimp(cpu: &mut Cpu, cur_pc: u64, was_ds: bool) {
+fn raise_fpu_unimp(cpu: &mut Cpu, cur_pc: u64, was_ds: bool)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit
+            × cpu.new.in_delay_slot ≡ false × cpu.new.exc_raised ≡ 15
+            × cpu.new.fcsr ≡ bit_or (bit_and cpu.old.fcsr 0xFFFC0FFF) 0x20000
+    }
+{
     cpu.fcsr = (cpu.fcsr & !FCSR_CAUSE_MASK) | FP_EXC_E;
     cpu.raise_exception(15, cur_pc, was_ds);
 }
@@ -83,6 +101,13 @@ pub fn write_fpr_u32(cpu: &mut Cpu, reg: u32, val: u32)
     ensures { ¬(bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0) → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 31) (bit_or (bit_and (get_or cpu.old.fpr (bit_and reg 31) 0) 0xFFFFFFFF00000000) val) }
     ensures { bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0 → bit_and reg 1 ≡ 0 → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 30) (bit_or (bit_and (get_or cpu.old.fpr (bit_and reg 30) 0) 0xFFFFFFFF00000000) val) }
     ensures { bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0 → ¬(bit_and reg 1 ≡ 0) → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 30) (bit_or (bit_and (get_or cpu.old.fpr (bit_and reg 30) 0) 0xFFFFFFFF) (val * 4294967296)) }
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.hi ≡ cpu.old.hi
+            × cpu.new.lo ≡ cpu.old.lo × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
 {
     if fr_mode(cpu) {
         let idx = (reg & 0x1F) as usize;
@@ -114,6 +139,13 @@ pub fn read_fpr_u64(cpu: &Cpu, reg: u32) -> u64
 pub fn write_fpr_u64(cpu: &mut Cpu, reg: u32, val: u64)
     ensures { ¬(bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0) → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 31) val }
     ensures { bit_and (get_or cpu.old.cop0 12 0) 0x04000000 ≡ 0 → cpu.new.fpr ≡ set cpu.old.fpr (bit_and reg 30) val }
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.hi ≡ cpu.old.hi
+            × cpu.new.lo ≡ cpu.old.lo × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
 {
     let idx = if fr_mode(cpu) { (reg & 0x1F) as usize } else { (reg & 0x1E) as usize };
     if idx < 32 {
@@ -144,7 +176,15 @@ fn read_ft_u64(cpu: &Cpu, ft: u32) -> u64 {
 }
 
 /// Write 32-bit `fd` result: zero-extends to 64 bits and uses raw 5-bit index (`ares` `fgr_d`).
-fn write_fd_u32(cpu: &mut Cpu, fd: u32, val: u32) {
+fn write_fd_u32(cpu: &mut Cpu, fd: u32, val: u32)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.hi ≡ cpu.old.hi
+            × cpu.new.lo ≡ cpu.old.lo × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+{
     let idx = (fd & 0x1F) as usize;
     if idx < 32 {
         cpu.fpr[idx] = val as u64;
@@ -152,7 +192,15 @@ fn write_fd_u32(cpu: &mut Cpu, fd: u32, val: u32) {
 }
 
 /// Write 64-bit `fd` result: uses raw 5-bit index (`ares` `fgr_d`).
-fn write_fd_u64(cpu: &mut Cpu, fd: u32, val: u64) {
+fn write_fd_u64(cpu: &mut Cpu, fd: u32, val: u64)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.hi ≡ cpu.old.hi
+            × cpu.new.lo ≡ cpu.old.lo × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+{
     let idx = (fd & 0x1F) as usize;
     if idx < 32 {
         cpu.fpr[idx] = val;
@@ -162,7 +210,7 @@ fn write_fd_u64(cpu: &mut Cpu, fd: u32, val: u64) {
 /// Commit FPU exception causes to `FCSR`, raise `FPE` if unimplemented or enabled,
 /// else OR into `FCSR.flags`. Returns `true` iff result should be written to `fd`.
 fn commit_fpu_exc(cpu: &mut Cpu, exc: u32, cur_pc: u64, was_ds: bool) -> bool
-    ensures { cpu.new.fpr ≡ cpu.old.fpr × cpu.new.gpr ≡ cpu.old.gpr }
+    ensures { cpu.new.fpr ≡ cpu.old.fpr × cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
     ensures { result ≡ false → cpu.new.exc_raised ≡ 15 }
     ensures { result ≡ true → cpu.new.exc_raised ≡ cpu.old.exc_raised }
     ensures {
@@ -212,7 +260,9 @@ fn commit_fpu_exc(cpu: &mut Cpu, exc: u32, cur_pc: u64, was_ds: bool) -> bool
 
 /// Check unary/binary single-precision inputs per VR4300i silicon rules.
 /// Returns `0` = normal, `1` = trapped (already raised FPE), `2` = quiet-handled SNaN (write QNAN).
-fn check_inputs_s(cpu: &mut Cpu, a: u32, b: u32, is_bin: bool, cur_pc: u64, was_ds: bool) -> u32 {
+fn check_inputs_s(cpu: &mut Cpu, a: u32, b: u32, is_bin: bool, cur_pc: u64, was_ds: bool) -> u32
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     let a_nan = f32_is_nan(a);
     let b_nan = is_bin && f32_is_nan(b);
     let a_snan = f32_is_snan(a);
@@ -235,7 +285,9 @@ fn check_inputs_s(cpu: &mut Cpu, a: u32, b: u32, is_bin: bool, cur_pc: u64, was_
 }
 
 /// Check unary/binary double-precision inputs per VR4300i silicon rules.
-fn check_inputs_d(cpu: &mut Cpu, a: u64, b: u64, is_bin: bool, cur_pc: u64, was_ds: bool) -> u32 {
+fn check_inputs_d(cpu: &mut Cpu, a: u64, b: u64, is_bin: bool, cur_pc: u64, was_ds: bool) -> u32
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     let a_nan = f64_is_nan(a);
     let b_nan = is_bin && f64_is_nan(b);
     let a_snan = f64_is_snan(a);
@@ -258,7 +310,18 @@ fn check_inputs_d(cpu: &mut Cpu, a: u64, b: u64, is_bin: bool, cur_pc: u64, was_
 }
 
 /// Apply BC1F/BC1T/BC1FL/BC1TL branch (rt 0..3); rt >= 4 raises FPE (Unimplemented).
-fn exec_bc1(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool) {
+fn exec_bc1(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit
+    }
+    ensures {
+        (4 ≤ (word / 65536) % 32 → cpu.new.exc_raised ≡ 15 × cpu.new.in_delay_slot ≡ false
+            × cpu.new.fcsr ≡ bit_or (bit_and cpu.old.fcsr 0xFFFC0FFF) 0x20000)
+        × ((word / 65536) % 32 < 4 → cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised)
+    }
+{
     let rt = mips_rt(word);
     if rt >= 4 {
         raise_fpu_unimp(cpu, cur_pc, was_ds);
@@ -285,7 +348,36 @@ fn exec_bc1(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool) {
 }
 
 /// Execute COP1 register transfer instructions (MFC1/DMFC1/CFC1/MTC1/DMTC1/CTC1).
-fn exec_cop1_move(cpu: &mut Cpu, fmt: u32, rt: u32, fs: u32, cur_pc: u64, was_ds: bool) {
+fn exec_cop1_move(cpu: &mut Cpu, fmt: u32, rt: u32, fs: u32, cur_pc: u64, was_ds: bool)
+    ensures {
+        get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit
+    }
+    ensures {
+        (fmt ≡ 0 → cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.pc ≡ cpu.old.pc
+            × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+            × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised
+            × ((i : ℕ) → i ≢ rt % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i))
+        × (fmt ≡ 1 → cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.pc ≡ cpu.old.pc
+            × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+            × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised
+            × ((i : ℕ) → i ≢ rt % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i))
+        × (fmt ≡ 2 → cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.pc ≡ cpu.old.pc
+            × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+            × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised
+            × ((i : ℕ) → i ≢ rt % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+            × (0 < rt % 32 → fs ≡ 0 → get_elem? cpu.new.gpr (rt % 32) ≡ Some 0x0A00)
+            × (0 < rt % 32 → fs ≡ 31 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (cpu.old.fcsr + (cpu.old.fcsr / 2147483648) * 18446744069414584320)))
+        × (fmt ≡ 4 → cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.pc ≡ cpu.old.pc
+            × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+            × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised)
+        × (fmt ≡ 5 → cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.pc ≡ cpu.old.pc
+            × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+            × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised)
+        × (fmt ≡ 6 → cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr × (fs ≢ 31 → cpu.new ≡ cpu.old))
+        × (3 ≤ fmt → cpu.new.gpr ≡ cpu.old.gpr)
+    }
+{
     match fmt {
         0x00 => cpu.write_gpr(rt, sign_ext32(read_fpr_u32(cpu, fs))),
         0x01 => cpu.write_gpr(rt, read_fpr_u64(cpu, fs)),
@@ -324,7 +416,9 @@ fn finish_cmp(
     result: bool,
     cur_pc: u64,
     was_ds: bool,
-) {
+)
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     cpu.fcsr &= !FCSR_CAUSE_MASK;
     let invalid = (is_nan && (cond & 8) != 0) || is_snan;
     if invalid {
@@ -374,7 +468,9 @@ fn cancel_s(a: u32, b: u32, funct: u32, csr: u32) -> (bool, u32, u32)
 }
 
 /// Execute single-precision (`FMT_S = 0x10`) arithmetic & unary ops (`funct 0x00..0x07`).
-fn exec_fmt_s_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, b: u32, cur_pc: u64, was_ds: bool) {
+fn exec_fmt_s_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, b: u32, cur_pc: u64, was_ds: bool)
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     let rm = cpu.fcsr & 3;
     let fs_bit = (cpu.fcsr & 0x0100_0000) != 0;
     let is_bin = funct <= 0x03;
@@ -408,7 +504,9 @@ fn exec_fmt_s_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, b: u32, cur_pc: 
 }
 
 /// Execute single-precision (`FMT_S = 0x10`) conversion ops (`funct 0x08..0x0F, 0x21, 0x24, 0x25`).
-fn exec_fmt_s_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, cur_pc: u64, was_ds: bool) {
+fn exec_fmt_s_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, cur_pc: u64, was_ds: bool)
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     let rm = cpu.fcsr & 3;
     match funct {
         0x08 | 0x09 | 0x0A | 0x0B | 0x25 => {
@@ -448,7 +546,9 @@ fn exec_fmt_s_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u32, cur_pc: u64, was_d
 }
 
 /// Execute single-precision (`FMT_S = 0x10`) COP1 operations.
-fn exec_fmt_s(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool) {
+fn exec_fmt_s(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool)
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     let funct = mips_funct(word);
     let ft = mips_rt(word);
     let fs = mips_rd(word);
@@ -511,7 +611,9 @@ fn cancel_d(a: u64, b: u64, funct: u32, csr: u32) -> (bool, u64, u32)
 }
 
 /// Execute double-precision (`FMT_D = 0x11`) arithmetic & unary ops (`funct 0x00..0x07`).
-fn exec_fmt_d_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, b: u64, cur_pc: u64, was_ds: bool) {
+fn exec_fmt_d_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, b: u64, cur_pc: u64, was_ds: bool)
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     let rm = cpu.fcsr & 3;
     let fs_bit = (cpu.fcsr & 0x0100_0000) != 0;
     let is_bin = funct <= 0x03;
@@ -545,7 +647,9 @@ fn exec_fmt_d_arith(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, b: u64, cur_pc: 
 }
 
 /// Execute double-precision (`FMT_D = 0x11`) conversion ops (`funct 0x08..0x0F, 0x20, 0x24, 0x25`).
-fn exec_fmt_d_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, cur_pc: u64, was_ds: bool) {
+fn exec_fmt_d_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, cur_pc: u64, was_ds: bool)
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     let rm = cpu.fcsr & 3;
     let fs_bit = (cpu.fcsr & 0x0100_0000) != 0;
     match funct {
@@ -592,7 +696,9 @@ fn exec_fmt_d_cvt(cpu: &mut Cpu, funct: u32, fd: u32, a: u64, cur_pc: u64, was_d
 }
 
 /// Execute double-precision (`FMT_D = 0x11`) COP1 operations.
-fn exec_fmt_d(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool) {
+fn exec_fmt_d(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool)
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     let funct = mips_funct(word);
     let ft = mips_rt(word);
     let fs = mips_rd(word);
@@ -621,7 +727,9 @@ fn exec_fmt_d(cpu: &mut Cpu, word: u32, cur_pc: u64, was_ds: bool) {
 }
 
 /// Execute integer-format (`FMT_W = 0x14`, `FMT_L = 0x15`) COP1 conversions.
-fn exec_fmt_int(cpu: &mut Cpu, fmt: u32, word: u32, cur_pc: u64, was_ds: bool) {
+fn exec_fmt_int(cpu: &mut Cpu, fmt: u32, word: u32, cur_pc: u64, was_ds: bool)
+    ensures { cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit }
+{
     let funct = mips_funct(word);
     let fs = mips_rd(word);
     let fd = mips_sa(word);
@@ -660,7 +768,38 @@ fn exec_fmt_int(cpu: &mut Cpu, fmt: u32, word: u32, cur_pc: u64, was_ds: bool) {
 }
 
 /// Dispatch primary opcode `0x11` (COP1).
-pub fn exec_cop1(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
+pub fn exec_cop1(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures {
+        get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.ll_bit ≡ cpu.old.ll_bit
+    }
+    ensures {
+        bit_and (get_or cpu.old.cop0 12 0) 0x20000000 ≡ 0 →
+            cpu.new.gpr ≡ cpu.old.gpr × cpu.new.fpr ≡ cpu.old.fpr
+            × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.in_delay_slot ≡ false × cpu.new.exc_raised ≡ 11
+    }
+    ensures {
+        let fmt = (word / 2097152) % 32 in
+        let rt = (word / 65536) % 32 in
+        let fs = (word / 2048) % 32 in
+        ¬(bit_and (get_or cpu.old.cop0 12 0) 0x20000000 ≡ 0) →
+            (3 ≤ fmt → cpu.new.gpr ≡ cpu.old.gpr)
+            × (fmt ≡ 2 → cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+                × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+                × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.cop0 ≡ cpu.old.cop0
+                × cpu.new.exc_raised ≡ cpu.old.exc_raised
+                × (0 < rt → fs ≡ 0 → get_elem? cpu.new.gpr rt ≡ Some 0x0A00)
+                × (0 < rt → fs ≡ 31 → get_elem? cpu.new.gpr rt ≡ Some (cpu.old.fcsr + (cpu.old.fcsr / 2147483648) * 18446744069414584320)))
+            × (fmt ≡ 6 → cpu.new.fpr ≡ cpu.old.fpr × (fs ≢ 31 → cpu.new ≡ cpu.old))
+            × (fmt ≡ 8 → cpu.new.fpr ≡ cpu.old.fpr
+                × (4 ≤ rt → cpu.new.exc_raised ≡ 15 × cpu.new.in_delay_slot ≡ false × cpu.new.fcsr ≡ bit_or (bit_and cpu.old.fcsr 0xFFFC0FFF) 0x20000)
+                × (rt < 4 → cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised))
+            × (fmt ≡ 3 → cpu.new.fpr ≡ cpu.old.fpr × cpu.new.exc_raised ≡ 15 × cpu.new.in_delay_slot ≡ false × cpu.new.fcsr ≡ bit_or (bit_and cpu.old.fcsr 0xFFFC0FFF) 0x20000)
+            × (fmt ≡ 7 → cpu.new.fpr ≡ cpu.old.fpr × cpu.new.exc_raised ≡ 15 × cpu.new.in_delay_slot ≡ false × cpu.new.fcsr ≡ bit_or (bit_and cpu.old.fcsr 0xFFFC0FFF) 0x20000)
+            × (9 ≤ fmt → fmt ≤ 15 → cpu.new.fpr ≡ cpu.old.fpr × cpu.new.exc_raised ≡ 15 × cpu.new.in_delay_slot ≡ false × cpu.new.fcsr ≡ bit_or (bit_and cpu.old.fcsr 0xFFFC0FFF) 0x20000)
+            × (22 ≤ fmt → cpu.new.fpr ≡ cpu.old.fpr × cpu.new.exc_raised ≡ 15 × cpu.new.in_delay_slot ≡ false × cpu.new.fcsr ≡ bit_or (bit_and cpu.old.fcsr 0xFFFC0FFF) 0x20000)
+    }
+{
     if !cop1_usable(cpu) {
         raise_cop1_unusable(cpu, cur_pc, was_delay_slot);
         return;
@@ -681,7 +820,29 @@ pub fn exec_cop1(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool) {
 }
 
 /// Dispatch primary opcodes `0x31` (LWC1), `0x35` (LDC1), `0x39` (SWC1), `0x3D` (SDC1).
-pub fn exec_cop1_mem(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_slot: bool) {
+pub fn exec_cop1_mem(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_slot: bool)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.ll_bit ≡ cpu.old.ll_bit
+    }
+    ensures {
+        bit_and (get_or cpu.old.cop0 12 0) 0x20000000 ≡ 0 →
+            bus.new ≡ bus.old × cpu.new.fpr ≡ cpu.old.fpr
+            × cpu.new.in_delay_slot ≡ false × cpu.new.exc_raised ≡ 11
+    }
+    ensures {
+        ¬(bit_and (get_or cpu.old.cop0 12 0) 0x20000000 ≡ 0) →
+            cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+            × (word / 67108864 ≡ 49 → bus.new ≡ bus.old)
+            × (word / 67108864 ≡ 53 → bus.new ≡ bus.old)
+            × (word / 67108864 ≡ 57 → cpu.new ≡ cpu.old)
+            × (word / 67108864 ≡ 61 → cpu.new ≡ cpu.old)
+            × (word / 67108864 ≢ 49 → word / 67108864 ≢ 53 → word / 67108864 ≢ 57 → word / 67108864 ≢ 61 →
+                cpu.new ≡ cpu.old × bus.new ≡ bus.old)
+    }
+{
     if !cop1_usable(cpu) {
         raise_cop1_unusable(cpu, cur_pc, was_delay_slot);
         return;

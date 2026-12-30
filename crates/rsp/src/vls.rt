@@ -12,6 +12,8 @@
 use crate::Rsp;
 use rattlen64_bits::{mips_rd, mips_rs, mips_rt};
 
+ghost { from native.List use get_elem? };
+
 fn sign_ext7_i32(word: u32) -> i32 {
     let raw = (word & 0x7F) as u32;
     if (raw & 0x40) != 0 {
@@ -22,7 +24,22 @@ fn sign_ext7_i32(word: u32) -> i32 {
 }
 
 /// Execute COP2 scalar/vector moves (`MFC2`, `CFC2`, `MTC2`, `CTC2`).
-pub fn exec_cop2_move(rsp: &mut Rsp, word: u32) {
+pub fn exec_cop2_move(rsp: &mut Rsp, word: u32)
+    ensures {
+        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × (((word / 2097152) % 32 ≢ 0 × (word / 2097152) % 32 ≢ 2) → rsp.new.gpr ≡ rsp.old.gpr)
+            × ((word / 2097152) % 32 ≢ 4 → rsp.new.vpr ≡ rsp.old.vpr)
+            × ((i : ℕ) → i ≢ (word / 2048) % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+    }
+{
     let rs = mips_rs(word);
     let rt = mips_rt(word);
     let rd = mips_rd(word);
@@ -65,7 +82,23 @@ pub fn exec_cop2_move(rsp: &mut Rsp, word: u32) {
     }
 }
 
-fn load_linear(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, width: u32) {
+fn load_linear(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, width: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+    }
+{
     for k in 0u32..width {
         let dst = elem.wrapping_add(k);
         if dst < 16 {
@@ -75,14 +108,45 @@ fn load_linear(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, width: u32) {
     }
 }
 
-fn store_linear(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, width: u32) {
+fn store_linear(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, width: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     for k in 0u32..width {
         let b = rsp.vpr_read_byte(vt, elem.wrapping_add(k) & 0x0F);
         rsp.write_dmem_u8(addr.wrapping_add(k), b);
     }
 }
 
-fn load_lqv_lrv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool) {
+fn load_lqv_lrv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+    }
+{
     let rem = addr & 0x0F;
     if !is_right {
         // LQV: load from addr up to next 16-byte boundary, clipped at byte 15 of VPR
@@ -107,7 +171,22 @@ fn load_lqv_lrv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool) {
     }
 }
 
-fn store_sqv_srv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool) {
+fn store_sqv_srv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let rem = addr & 0x0F;
     if !is_right {
         // SQV: store from addr up to next 16-byte boundary, wrapping VPR element
@@ -127,7 +206,23 @@ fn store_sqv_srv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool) {
     }
 }
 
-fn load_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, shift: u32, stride: u32) {
+fn load_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, shift: u32, stride: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+    }
+{
     let r = (vt & 0x1F) as usize;
     let idx = (addr & 7).wrapping_sub(elem);
     let aligned = addr & 0x0FF8;
@@ -142,7 +237,22 @@ fn load_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, shift: u32, stride:
     }
 }
 
-fn store_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_suv: bool) {
+fn store_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_suv: bool)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let r = (vt & 0x1F) as usize;
     for k in 0u32..8 {
         let ei = elem.wrapping_add(k) & 0x0F;
@@ -160,7 +270,22 @@ fn store_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_suv: bool) {
     }
 }
 
-fn load_ltv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+fn load_ltv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let begin = addr & 0x0FF8;
     let vt_base = vt & 0x18;
     let mut cur = begin.wrapping_add(elem.wrapping_add(addr & 8) & 0x0F);
@@ -176,7 +301,22 @@ fn load_ltv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
     }
 }
 
-fn store_stv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+fn store_stv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let e_even = elem & 0x0E;
     let vt_base = vt & 0x18;
     let mut el = 16u32.wrapping_sub(e_even);
@@ -195,7 +335,23 @@ fn store_stv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
     }
 }
 
-fn load_lfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+fn load_lfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+    }
+{
     let idx = (addr & 7).wrapping_sub(elem);
     let aligned = addr & 0x0FF8;
     let mut tmp = [0u16; 8];
@@ -221,7 +377,22 @@ fn load_lfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
     }
 }
 
-fn store_shv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+fn store_shv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let idx = addr & 7;
     let aligned = addr & 0x0FF8;
     for i in 0u32..8 {
@@ -233,7 +404,22 @@ fn store_shv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
     }
 }
 
-fn store_sfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+fn store_sfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let r = (vt & 0x1F) as usize;
     let v = if r < 32 { rsp.vpr[r] } else { [0u16; 8] };
     let base = addr & 7;
@@ -260,7 +446,22 @@ fn store_sfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
     }
 }
 
-fn store_swv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
+fn store_swv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+{
     let mut base = addr & 7;
     let aligned = addr & 0x0FF8;
     for k in 0u32..16 {
@@ -271,7 +472,25 @@ fn store_swv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32) {
 }
 
 /// Execute `LWC2` (opcode `0x32`) vector loads (`US5812147` DMEM -> VPR).
-pub fn exec_lwc2(rsp: &mut Rsp, word: u32) {
+pub fn exec_lwc2(rsp: &mut Rsp, word: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × ((word / 2048) % 32 ≢ 11 →
+                (i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+            × (12 ≤ (word / 2048) % 32 → rsp.new ≡ rsp.old)
+    }
+{
     let base = rsp.read_gpr(mips_rs(word));
     let vt = mips_rt(word);
     let ls_op = mips_rd(word);
@@ -294,7 +513,23 @@ pub fn exec_lwc2(rsp: &mut Rsp, word: u32) {
 }
 
 /// Execute `SWC2` (opcode `0x3A`) vector stores (`US5812147` VPR -> DMEM).
-pub fn exec_swc2(rsp: &mut Rsp, word: u32) {
+pub fn exec_swc2(rsp: &mut Rsp, word: u32)
+    ensures {
+        rsp.new.gpr ≡ rsp.old.gpr
+            × rsp.new.imem ≡ rsp.old.imem
+            × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ rsp.old.next_pc
+            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted
+            × rsp.new.cop0 ≡ rsp.old.cop0
+            × rsp.new.acc_hi ≡ rsp.old.acc_hi
+            × rsp.new.acc_mid ≡ rsp.old.acc_mid
+            × rsp.new.acc_lo ≡ rsp.old.acc_lo
+            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × (12 ≤ (word / 2048) % 32 → rsp.new ≡ rsp.old)
+    }
+{
     let base = rsp.read_gpr(mips_rs(word));
     let vt = mips_rt(word);
     let ls_op = mips_rd(word);

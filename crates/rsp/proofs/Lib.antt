@@ -1,7 +1,7 @@
 -- Default proof tactic for rattlen64_rsp.
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
-from native.List use elements, get_elem?, lengths
+from native.List use elements, get_elem?, lengths, get_elem?-eq-get_or, get_or-eq_default
 
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌
 from Prim.Native.Nat use ℕ, ◌^◌, ◌/◌, ◌+◌, ◌%◌, ◌*◌, ◌<◌, bit_or, bit_and
@@ -23,6 +23,116 @@ impl-Rsp-write_gpr-returns known =
 pub impl-Rsp-read_dmem_u8-returns {𝓁} : needs.impl-Rsp-read_dmem_u8-returns-goal {𝓁}
 impl-Rsp-read_dmem_u8-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 12 known.args.addr)
+
+pub impl-Rsp-read_dmem_u8-returns-clause-unnamed-2 {𝓁} : needs.impl-Rsp-read_dmem_u8-returns-clause-unnamed-2-goal {𝓁}
+impl-Rsp-read_dmem_u8-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 12 known.args.addr,
+           get_elem?-eq-get_or, get_or-eq_default)
+
+pub impl-Rsp-read_dmem_u16-returns {𝓁} : needs.impl-Rsp-read_dmem_u16-returns-goal {𝓁}
+impl-Rsp-read_dmem_u16-returns known =
+    let a = (known.b0.result * 256) % 65536 in
+    let b = known.b1.result in
+    let h = bit_or-eq-add a b (bit_and-eq-zero 8 a b (omega) (omega)) in
+    grind default_tactic
+
+pub impl-Rsp-write_dmem_u16-returns {𝓁} : needs.impl-Rsp-write_dmem_u16-returns-goal {𝓁}
+impl-Rsp-write_dmem_u16-returns known =
+    let m0 = bit_and-two-pow-sub-one 8 known.args.val in
+    let m8 = bit_and-two-pow-sub-one 8 (known.args.val / 256) in
+    grind default_tactic
+
+pub impl-Rsp-read_dmem_u32-returns {𝓁} : needs.impl-Rsp-read_dmem_u32-returns-goal {𝓁}
+impl-Rsp-read_dmem_u32-returns known =
+    let a = (known.b0.result * 16777216) % 4294967296 in
+    let b = (known.b1.result * 65536) % 4294967296 in
+    let c = (known.b2.result * 256) % 4294967296 in
+    let d = known.b3.result in
+    let ab = bit_or a b in
+    let abc = bit_or ab c in
+    let h = bit_or-eq-add a b (bit_and-eq-zero 24 a b (omega) (omega)) in
+    let j = bit_or-eq-add ab c (bit_and-eq-zero 16 ab c (omega) (omega)) in
+    let k = bit_or-eq-add abc d (bit_and-eq-zero 8 abc d (omega) (omega)) in
+    grind default_tactic
+
+pub impl-Rsp-write_dmem_u32-returns {𝓁} : needs.impl-Rsp-write_dmem_u32-returns-goal {𝓁}
+impl-Rsp-write_dmem_u32-returns known =
+    let m0 = bit_and-two-pow-sub-one 8 known.args.val in
+    let m8 = bit_and-two-pow-sub-one 8 (known.args.val / 256) in
+    let m16 = bit_and-two-pow-sub-one 8 (known.args.val / 65536) in
+    let m24 = bit_and-two-pow-sub-one 8 (known.args.val / 16777216) in
+    grind default_tactic
+
+pub impl-Rsp-read_imem_u32-returns {𝓁} : needs.impl-Rsp-read_imem_u32-returns-goal {𝓁}
+impl-Rsp-read_imem_u32-returns known =
+    let mb = bit_and-bit_not-add 12 known.args.addr 3 in
+    let m2 = bit_and-two-pow-sub-one 2 known.args.addr in
+    grind (default_tactic, get_elem?-eq-get_or, get_or-eq_default,
+           bit_or-eq-add, bit_and-eq-zero 24, bit_and-eq-zero 16, bit_and-eq-zero 8)
+
+pub impl-Rsp-write_imem_u32-returns {𝓁} : needs.impl-Rsp-write_imem_u32-returns-goal {𝓁}
+impl-Rsp-write_imem_u32-returns known =
+    let mb = bit_and-bit_not-add 12 known.args.addr 3 in
+    let m2 = bit_and-two-pow-sub-one 2 known.args.addr in
+    let w0 = bit_and-two-pow-sub-one 8 known.args.word in
+    let w8 = bit_and-two-pow-sub-one 8 (known.args.word / 256) in
+    let w16 = bit_and-two-pow-sub-one 8 (known.args.word / 65536) in
+    let w24 = bit_and-two-pow-sub-one 8 (known.args.word / 16777216) in
+    grind default_tactic
+
+pub impl-Rsp-acc_get_i64-returns {𝓁} : needs.impl-Rsp-acc_get_i64-returns-goal {𝓁}
+impl-Rsp-acc_get_i64-returns known =
+    let a = (known.element-self-acc_hi.value * 4294967296) % 18446744073709551616 in
+    let b = (known.element-self-acc_mid.value * 65536) % 18446744073709551616 in
+    let c = known.element-self-acc_lo.value in
+    let ab = bit_or a b in
+    let h = bit_or-eq-add a b (bit_and-eq-zero 32 a b (omega) (omega)) in
+    let j = bit_or-eq-add ab c (bit_and-eq-zero 16 ab c (omega) (omega)) in
+    grind (default_tactic, get_elem?-eq-get_or, get_or-eq_default)
+
+pub impl-Rsp-step-returns {𝓁} : needs.impl-Rsp-step-returns-goal {𝓁}
+impl-Rsp-step-returns known =
+    grind (default_tactic,
+           bit_and-bit_not-add 12 known.args.self.old.next_pc 3,
+           bit_and-two-pow-sub-one 2 known.args.self.old.next_pc,
+           bit_and-bit_not-add 12 known.wrapping_add-3.result 3,
+           bit_and-two-pow-sub-one 2 known.wrapping_add-3.result)
+
+pub scalar-exec_branch-returns {𝓁} : needs.scalar-exec_branch-returns-goal {𝓁}
+scalar-exec_branch-returns known =
+    let w10 = bit_and-two-pow-sub-one 10 known.args.word in
+    let shifted = (known.args.word % 1024) * 4 in
+    grind (default_tactic,
+           bit_and-bit_not-add 12 shifted 3,
+           bit_and-two-pow-sub-one 2 shifted)
+
+pub scalar-exec_cop0-returns {𝓁} : needs.scalar-exec_cop0-returns-goal {𝓁}
+scalar-exec_cop0-returns known =
+    grind (default_tactic, bit_and-two-pow-sub-one 4 known.mips_rd.result)
+
+pub vls-load_packed-loop-i-preserved {𝓁} : needs.vls-load_packed-loop-i-preserved-goal {𝓁}
+vls-load_packed-loop-i-preserved known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.vt)
+
+pub impl-Rsp-broadcast-loop-i-preserved {𝓁} : needs.impl-Rsp-broadcast-loop-i-preserved-goal {𝓁}
+impl-Rsp-broadcast-loop-i-preserved known =
+    let i = known.loop-i.i in
+    let eb = known.eb.result in
+    let me = bit_and-two-pow-sub-one 4 known.args.e in
+    let i6 = bit_and i 6 in
+    let e1 = bit_and eb 1 in
+    let i4 = bit_and i 4 in
+    let e3 = bit_and eb 3 in
+    let mi6 = bit_and-bit_not-add 3 i 1 in
+    let mi1 = bit_and-two-pow-sub-one 1 i in
+    let me1 = bit_and-two-pow-sub-one 1 eb in
+    let mi4 = bit_and-bit_not-add 3 i 3 in
+    let mi2 = bit_and-two-pow-sub-one 2 i in
+    let me2 = bit_and-two-pow-sub-one 2 eb in
+    let me3 = bit_and-two-pow-sub-one 3 eb in
+    let h2 = bit_or-eq-add i6 e1 (bit_and-eq-zero 1 i6 e1 (omega) (omega)) in
+    let h4 = bit_or-eq-add i4 e3 (bit_and-eq-zero 2 i4 e3 (omega) (omega)) in
+    grind default_tactic
 
 pub impl-Rsp-set_pc-returns {𝓁} : needs.impl-Rsp-set_pc-returns-goal {𝓁}
 impl-Rsp-set_pc-returns known =

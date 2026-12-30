@@ -498,7 +498,33 @@ pub fn f64_add_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32)
 }
 
 /// IEEE-754 / VR4300i double-precision addition (`ADD.D`).
-pub fn f64_add(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
+pub fn f64_add(a: u64, b: u64, rm: u32, fs: bool) -> u64
+    ensures {
+        ((9218868437227405312 < a % 9223372036854775808) → result ≡ 9221120237041090559)
+            × ((9218868437227405312 < b % 9223372036854775808) → result ≡ 9221120237041090559)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × b % 9223372036854775808 ≡ 9218868437227405312 × a ≢ b)
+                → result ≡ 9221120237041090559)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × b % 9223372036854775808 ≡ 9218868437227405312 × a ≡ b)
+                → result ≡ a)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × b % 9223372036854775808 < 9218868437227405312)
+                → result ≡ a)
+            × ((b % 9223372036854775808 ≡ 9218868437227405312 × a % 9223372036854775808 < 9218868437227405312)
+                → result ≡ b)
+            × ((a % 9223372036854775808 + b % 9223372036854775808 ≡ 0 × a ≡ b) → result ≡ a)
+            × ((a % 9223372036854775808 + b % 9223372036854775808 ≡ 0 × a ≢ b × rm % 4 ≡ 3)
+                → result ≡ 9223372036854775808)
+            × ((a % 9223372036854775808 + b % 9223372036854775808 ≡ 0 × a ≢ b × rm % 4 ≢ 3) → result ≡ 0)
+            × ((a % 9223372036854775808 ≡ 0 × 4503599627370496 ≤ b % 9223372036854775808 × b % 9223372036854775808 < 9218868437227405312)
+                → result ≡ b)
+            × ((b % 9223372036854775808 ≡ 0 × 4503599627370496 ≤ a % 9223372036854775808 × a % 9223372036854775808 < 9218868437227405312)
+                → result ≡ a)
+            × ((flags : ℕ) × specs.sum 4503599627370496 1023 a b rm result flags fs)
+            × ((a % 9223372036854775808 ≡ 0 × 0 < b % 9223372036854775808 × b % 9223372036854775808 < 4503599627370496)
+                → result ≡ specs.bypass 4503599627370496 9223372036854775808 b rm fs)
+            × ((b % 9223372036854775808 ≡ 0 × 0 < a % 9223372036854775808 × a % 9223372036854775808 < 4503599627370496)
+                → result ≡ specs.bypass 4503599627370496 9223372036854775808 a rm fs)
+    }
+{
     f64_add_ex(a, b, rm, fs).0
 }
 
@@ -538,7 +564,33 @@ pub fn f64_sub_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32)
 }
 
 /// IEEE-754 / VR4300i double-precision subtraction (`SUB.D`).
-pub fn f64_sub(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
+pub fn f64_sub(a: u64, b: u64, rm: u32, fs: bool) -> u64
+    ensures {
+        ((9218868437227405312 < a % 9223372036854775808) → result ≡ 9221120237041090559)
+            × ((9218868437227405312 < b % 9223372036854775808) → result ≡ 9221120237041090559)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × b % 9223372036854775808 ≡ 9218868437227405312 × a ≡ b)
+                → result ≡ 9221120237041090559)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × b % 9223372036854775808 ≡ 9218868437227405312 × a ≢ b)
+                → result ≡ a)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × b % 9223372036854775808 < 9218868437227405312)
+                → result ≡ a)
+            × ((b % 9223372036854775808 ≡ 9218868437227405312 × a % 9223372036854775808 < 9218868437227405312)
+                → result ≡ (b + 9223372036854775808) % 18446744073709551616)
+            × ((a % 9223372036854775808 + b % 9223372036854775808 ≡ 0 × a ≢ b) → result ≡ a)
+            × ((a % 9223372036854775808 + b % 9223372036854775808 ≡ 0 × a ≡ b × rm % 4 ≡ 3)
+                → result ≡ 9223372036854775808)
+            × ((a % 9223372036854775808 + b % 9223372036854775808 ≡ 0 × a ≡ b × rm % 4 ≢ 3) → result ≡ 0)
+            × ((a % 9223372036854775808 ≡ 0 × 4503599627370496 ≤ b % 9223372036854775808 × b % 9223372036854775808 < 9218868437227405312)
+                → result ≡ (b + 9223372036854775808) % 18446744073709551616)
+            × ((b % 9223372036854775808 ≡ 0 × 4503599627370496 ≤ a % 9223372036854775808 × a % 9223372036854775808 < 9218868437227405312)
+                → result ≡ a)
+            × ((flags : ℕ) × specs.sum 4503599627370496 1023 a ((b + 9223372036854775808) % 18446744073709551616) rm result flags fs)
+            × ((a % 9223372036854775808 ≡ 0 × 0 < b % 9223372036854775808 × b % 9223372036854775808 < 4503599627370496)
+                → result ≡ specs.bypass 4503599627370496 9223372036854775808 ((b + 9223372036854775808) % 18446744073709551616) rm fs)
+            × ((b % 9223372036854775808 ≡ 0 × 0 < a % 9223372036854775808 × a % 9223372036854775808 < 4503599627370496)
+                → result ≡ specs.bypass 4503599627370496 9223372036854775808 a rm fs)
+    }
+{
     f64_sub_ex(a, b, rm, fs).0
 }
 
@@ -620,7 +672,23 @@ pub fn f64_mul_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32)
 }
 
 /// IEEE-754 / VR4300i double-precision multiplication (`MUL.D`).
-pub fn f64_mul(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
+pub fn f64_mul(a: u64, b: u64, rm: u32, fs: bool) -> u64
+    ensures {
+        ((9218868437227405312 < a % 9223372036854775808) → result ≡ 9221120237041090559)
+            × ((9218868437227405312 < b % 9223372036854775808) → result ≡ 9221120237041090559)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × b % 9223372036854775808 ≡ 0) → result ≡ 9221120237041090559)
+            × ((b % 9223372036854775808 ≡ 9218868437227405312 × a % 9223372036854775808 ≡ 0) → result ≡ 9221120237041090559)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × 0 < b % 9223372036854775808 × b % 9223372036854775808 ≤ 9218868437227405312)
+                → result ≡ ((a / 9223372036854775808 + b / 9223372036854775808) % 2) * 9223372036854775808 + 9218868437227405312)
+            × ((b % 9223372036854775808 ≡ 9218868437227405312 × 0 < a % 9223372036854775808 × a % 9223372036854775808 ≤ 9218868437227405312)
+                → result ≡ ((a / 9223372036854775808 + b / 9223372036854775808) % 2) * 9223372036854775808 + 9218868437227405312)
+            × ((a % 9223372036854775808 ≡ 0 × b % 9223372036854775808 < 9218868437227405312)
+                → result ≡ ((a / 9223372036854775808 + b / 9223372036854775808) % 2) * 9223372036854775808)
+            × ((b % 9223372036854775808 ≡ 0 × a % 9223372036854775808 < 9218868437227405312)
+                → result ≡ ((a / 9223372036854775808 + b / 9223372036854775808) % 2) * 9223372036854775808)
+            × ((flags : ℕ) × specs.product 4503599627370496 1023 a b rm result flags fs)
+    }
+{
     f64_mul_ex(a, b, rm, fs).0
 }
 
@@ -743,7 +811,24 @@ pub fn f64_div_ex(a: u64, b: u64, rm: u32, fs: bool) -> (u64, u32)
 }
 
 /// IEEE-754 / VR4300i double-precision division (`DIV.D`).
-pub fn f64_div(a: u64, b: u64, rm: u32, fs: bool) -> u64 {
+pub fn f64_div(a: u64, b: u64, rm: u32, fs: bool) -> u64
+    ensures {
+        ((9218868437227405312 < a % 9223372036854775808) → result ≡ 9221120237041090559)
+            × ((9218868437227405312 < b % 9223372036854775808) → result ≡ 9221120237041090559)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × b % 9223372036854775808 ≡ 9218868437227405312)
+                → result ≡ 9221120237041090559)
+            × ((a % 9223372036854775808 ≡ 0 × b % 9223372036854775808 ≡ 0) → result ≡ 9221120237041090559)
+            × ((0 < a % 9223372036854775808 × a % 9223372036854775808 < 9218868437227405312 × b % 9223372036854775808 ≡ 0)
+                → result ≡ ((a / 9223372036854775808 + b / 9223372036854775808) % 2) * 9223372036854775808 + 9218868437227405312)
+            × ((a % 9223372036854775808 ≡ 9218868437227405312 × b % 9223372036854775808 < 9218868437227405312)
+                → result ≡ ((a / 9223372036854775808 + b / 9223372036854775808) % 2) * 9223372036854775808 + 9218868437227405312)
+            × ((a % 9223372036854775808 ≡ 0 × 0 < b % 9223372036854775808 × b % 9223372036854775808 ≤ 9218868437227405312)
+                → result ≡ ((a / 9223372036854775808 + b / 9223372036854775808) % 2) * 9223372036854775808)
+            × ((a % 9223372036854775808 < 9218868437227405312 × b % 9223372036854775808 ≡ 9218868437227405312)
+                → result ≡ ((a / 9223372036854775808 + b / 9223372036854775808) % 2) * 9223372036854775808)
+            × ((flags : ℕ) × specs.ratio 4503599627370496 1023 a b rm result flags fs)
+    }
+{
     f64_div_ex(a, b, rm, fs).0
 }
 
@@ -786,7 +871,16 @@ pub fn f64_sqrt_ex(a: u64, rm: u32, fs: bool) -> (u64, u32)
 }
 
 /// IEEE-754 / VR4300i double-precision square root (`SQRT.D`).
-pub fn f64_sqrt(a: u64, rm: u32, fs: bool) -> u64 {
+pub fn f64_sqrt(a: u64, rm: u32, fs: bool) -> u64
+    ensures {
+        (9218868437227405312 < a % 9223372036854775808 → result ≡ 9221120237041090559)
+            × (a % 9223372036854775808 ≡ 0 → result ≡ a)
+            × ((9223372036854775808 < a × a ≤ 18442240474082181120) → result ≡ 9221120237041090559)
+            × (a ≡ 9218868437227405312 → result ≡ a)
+            × ((0 < a × a < 9218868437227405312)
+                → (flags : ℕ) × specs.finite-root 4503599627370496 1023 a rm result flags)
+    }
+{
     f64_sqrt_ex(a, rm, fs).0
 }
 
@@ -849,7 +943,19 @@ pub fn f64_cvt_s_d_ex(a: u64, rm: u32, fs: bool) -> (u32, u32)
 }
 
 /// IEEE-754 / VR4300i `CVT.S.D`: narrow double-precision float to single-precision float.
-pub fn f64_cvt_s_d(a: u64, rm: u32, fs: bool) -> u32 {
+pub fn f64_cvt_s_d(a: u64, rm: u32, fs: bool) -> u32
+    ensures {
+        (9218868437227405312 < a % 9223372036854775808 → result ≡ 2143289343)
+            × (a % 9223372036854775808 ≡ 0 → result ≡ (a / 9223372036854775808) * 2147483648)
+            × (a % 9223372036854775808 ≡ 9218868437227405312
+                → result ≡ (a / 9223372036854775808) * 2147483648 + 2139095040)
+            × ((0 < a % 9223372036854775808 × a % 9223372036854775808 < 9218868437227405312)
+                → (flags : ℕ) × specs.mul-finish 8388608 127 (a / 9223372036854775808)
+                    (specs.exp64 4503599627370496 2048 a - 960)
+                    (960 - specs.exp64 4503599627370496 2048 a)
+                    (specs.jam (specs.mantissa 4503599627370496 2048 a) 67108864) rm result flags fs)
+    }
+{
     f64_cvt_s_d_ex(a, rm, fs).0
 }
 
@@ -909,7 +1015,12 @@ pub fn f64_cvt_d_l_ex(v: i64, rm: u32) -> (u64, u32)
 }
 
 /// MIPS III `CVT.D.L`: convert signed 64-bit integer to IEEE-754 double-precision float.
-pub fn f64_cvt_d_l(v: i64, rm: u32) -> u64 {
+pub fn f64_cvt_d_l(v: i64, rm: u32) -> u64
+    ensures {
+        (positive_part v + negative_part v ≡ 0 → result ≡ 0)
+            × ((flags : ℕ) × specs.from-int 4503599627370496 1023 (positive_part v) (negative_part v) rm result flags)
+    }
+{
     if v == 0 {
         return 0;
     }
@@ -976,7 +1087,12 @@ pub fn f32_cvt_s_l_ex(v: i64, rm: u32) -> (u32, u32)
 }
 
 /// MIPS III `CVT.S.L`: convert signed 64-bit integer to IEEE-754 single-precision float.
-pub fn f32_cvt_s_l(v: i64, rm: u32) -> u32 {
+pub fn f32_cvt_s_l(v: i64, rm: u32) -> u32
+    ensures {
+        (positive_part v + negative_part v ≡ 0 → result ≡ 0)
+            × ((flags : ℕ) × specs.from-int 8388608 127 (positive_part v) (negative_part v) rm result flags)
+    }
+{
     if v == 0 {
         return 0;
     }
@@ -1042,7 +1158,19 @@ pub fn f64_cvt_w_d_ex(bits: u64, rm: u32) -> (i32, u32)
 }
 
 /// MIPS III `CVT.W.D` under rounding mode `rm` (0=RN, 1=RZ, 2=RP, 3=RM).
-pub fn f64_cvt_w_d(bits: u64, rm: u32) -> i32 {
+pub fn f64_cvt_w_d(bits: u64, rm: u32) -> i32
+    ensures {
+        (bits % 9223372036854775808 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 9223372036854775808 × bits % 9223372036854775808 < 4503599627370496)
+                → ((bits < 9223372036854775808 × rm % 4 ≡ 2) → positive_part result ≡ 1 × negative_part result ≡ 0)
+                × ((9223372036854775808 ≤ bits × rm % 4 ≡ 3) → positive_part result ≡ 0 × negative_part result ≡ 1)
+                × ((bits < 9223372036854775808 × rm % 4 ≢ 2) → positive_part result ≡ 0 × negative_part result ≡ 0)
+                × ((9223372036854775808 ≤ bits × rm % 4 ≢ 3) → positive_part result ≡ 0 × negative_part result ≡ 0))
+            × (4503599627370496 ≤ bits % 9223372036854775808
+                → (flags : ℕ) × specs.to-int 4503599627370496 9223372036854775808 1075 1054 2147483647 bits rm
+                    (positive_part result) (negative_part result) flags true)
+    }
+{
     if f64_is_subnormal(bits) {
         let sign = f64_sign(bits) as u32;
         let inc = round_inc(sign, 0, 0, 1, rm);
@@ -1052,22 +1180,56 @@ pub fn f64_cvt_w_d(bits: u64, rm: u32) -> i32 {
 }
 
 /// MIPS III `ROUND.W.D` (round to nearest-even).
-pub fn f64_round_w_d(bits: u64) -> i32 {
+pub fn f64_round_w_d(bits: u64) -> i32
+    ensures {
+        (bits % 9223372036854775808 < 4503599627370496 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × (4503599627370496 ≤ bits % 9223372036854775808
+                → (flags : ℕ) × specs.to-int 4503599627370496 9223372036854775808 1075 1054 2147483647 bits 0
+                    (positive_part result) (negative_part result) flags true)
+    }
+{
     f64_cvt_w_d(bits, 0)
 }
 
 /// MIPS III `TRUNC.W.D` (truncate toward zero).
-pub fn f64_trunc_w_d(bits: u64) -> i32 {
+pub fn f64_trunc_w_d(bits: u64) -> i32
+    ensures {
+        (bits % 9223372036854775808 < 4503599627370496 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × (4503599627370496 ≤ bits % 9223372036854775808
+                → (flags : ℕ) × specs.to-int 4503599627370496 9223372036854775808 1075 1054 2147483647 bits 1
+                    (positive_part result) (negative_part result) flags true)
+    }
+{
     f64_cvt_w_d(bits, 1)
 }
 
 /// MIPS III `CEIL.W.D` (round toward +inf).
-pub fn f64_ceil_w_d(bits: u64) -> i32 {
+pub fn f64_ceil_w_d(bits: u64) -> i32
+    ensures {
+        (bits % 9223372036854775808 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 9223372036854775808 × bits % 9223372036854775808 < 4503599627370496)
+                → (bits < 9223372036854775808 → positive_part result ≡ 1 × negative_part result ≡ 0)
+                × (9223372036854775808 ≤ bits → positive_part result ≡ 0 × negative_part result ≡ 0))
+            × (4503599627370496 ≤ bits % 9223372036854775808
+                → (flags : ℕ) × specs.to-int 4503599627370496 9223372036854775808 1075 1054 2147483647 bits 2
+                    (positive_part result) (negative_part result) flags true)
+    }
+{
     f64_cvt_w_d(bits, 2)
 }
 
 /// MIPS III `FLOOR.W.D` (round toward -inf).
-pub fn f64_floor_w_d(bits: u64) -> i32 {
+pub fn f64_floor_w_d(bits: u64) -> i32
+    ensures {
+        (bits % 9223372036854775808 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 9223372036854775808 × bits % 9223372036854775808 < 4503599627370496)
+                → (bits < 9223372036854775808 → positive_part result ≡ 0 × negative_part result ≡ 0)
+                × (9223372036854775808 ≤ bits → positive_part result ≡ 0 × negative_part result ≡ 1))
+            × (4503599627370496 ≤ bits % 9223372036854775808
+                → (flags : ℕ) × specs.to-int 4503599627370496 9223372036854775808 1075 1054 2147483647 bits 3
+                    (positive_part result) (negative_part result) flags true)
+    }
+{
     f64_cvt_w_d(bits, 3)
 }
 
@@ -1141,7 +1303,29 @@ pub fn f32_cvt_l_s_ex(bits: u32, rm: u32) -> (i64, u32)
 }
 
 /// MIPS III `CVT.L.D` under rounding mode `rm` (0=RN, 1=RZ, 2=RP, 3=RM).
-pub fn f64_cvt_l_d(bits: u64, rm: u32) -> i64 {
+pub fn f64_cvt_l_d(bits: u64, rm: u32) -> i64
+    ensures {
+        (bits % 9223372036854775808 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 9223372036854775808 × bits % 9223372036854775808 < 4503599627370496)
+                → ((bits < 9223372036854775808 × rm % 4 ≡ 2) → positive_part result ≡ 1 × negative_part result ≡ 0)
+                × ((9223372036854775808 ≤ bits × rm % 4 ≡ 3) → positive_part result ≡ 0 × negative_part result ≡ 1)
+                × ((bits < 9223372036854775808 × rm % 4 ≢ 2) → positive_part result ≡ 0 × negative_part result ≡ 0)
+                × ((9223372036854775808 ≤ bits × rm % 4 ≢ 3) → positive_part result ≡ 0 × negative_part result ≡ 0))
+            × (bits ≡ 14114281232179134464 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((4890909195324358656 ≤ bits % 9223372036854775808 × bits ≢ 14114281232179134464)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((4841369599423283200 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4890909195324358656)
+                → specs.signed-result (bits / 9223372036854775808)
+                    ((4503599627370496 + bits % 4503599627370496) * 2 ^ ((bits % 9223372036854775808) / 4503599627370496 - 1075))
+                    (positive_part result) (negative_part result))
+            × ((4503599627370496 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4841369599423283200)
+                → specs.signed-result (bits / 9223372036854775808)
+                    (specs.rounded (bits / 9223372036854775808)
+                        (specs.shifted (8 * (4503599627370496 + bits % 4503599627370496))
+                            (1075 - (bits % 9223372036854775808) / 4503599627370496)) rm)
+                    (positive_part result) (negative_part result))
+    }
+{
     if f64_is_nan(bits) || f64_is_inf(bits) {
         return 0x7FFF_FFFF_FFFF_FFFFu64 as i64;
     }
@@ -1177,13 +1361,109 @@ pub fn f64_cvt_l_d(bits: u64, rm: u32) -> i64 {
 }
 
 /// MIPS III `ROUND.L.D`, `TRUNC.L.D`, `CEIL.L.D`, `FLOOR.L.D`.
-pub fn f64_round_l_d(bits: u64) -> i64 { f64_cvt_l_d(bits, 0) }
-pub fn f64_trunc_l_d(bits: u64) -> i64 { f64_cvt_l_d(bits, 1) }
-pub fn f64_ceil_l_d(bits: u64) -> i64 { f64_cvt_l_d(bits, 2) }
-pub fn f64_floor_l_d(bits: u64) -> i64 { f64_cvt_l_d(bits, 3) }
+pub fn f64_round_l_d(bits: u64) -> i64
+    ensures {
+        (bits % 9223372036854775808 < 4503599627370496 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × (bits ≡ 14114281232179134464 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((4890909195324358656 ≤ bits % 9223372036854775808 × bits ≢ 14114281232179134464)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((4841369599423283200 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4890909195324358656)
+                → specs.signed-result (bits / 9223372036854775808)
+                    ((4503599627370496 + bits % 4503599627370496) * 2 ^ ((bits % 9223372036854775808) / 4503599627370496 - 1075))
+                    (positive_part result) (negative_part result))
+            × ((4503599627370496 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4841369599423283200)
+                → specs.signed-result (bits / 9223372036854775808)
+                    (specs.rounded (bits / 9223372036854775808)
+                        (specs.shifted (8 * (4503599627370496 + bits % 4503599627370496))
+                            (1075 - (bits % 9223372036854775808) / 4503599627370496)) 0)
+                    (positive_part result) (negative_part result))
+    }
+{ f64_cvt_l_d(bits, 0) }
+pub fn f64_trunc_l_d(bits: u64) -> i64
+    ensures {
+        (bits % 9223372036854775808 < 4503599627370496 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × (bits ≡ 14114281232179134464 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((4890909195324358656 ≤ bits % 9223372036854775808 × bits ≢ 14114281232179134464)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((4841369599423283200 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4890909195324358656)
+                → specs.signed-result (bits / 9223372036854775808)
+                    ((4503599627370496 + bits % 4503599627370496) * 2 ^ ((bits % 9223372036854775808) / 4503599627370496 - 1075))
+                    (positive_part result) (negative_part result))
+            × ((4503599627370496 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4841369599423283200)
+                → specs.signed-result (bits / 9223372036854775808)
+                    (specs.rounded (bits / 9223372036854775808)
+                        (specs.shifted (8 * (4503599627370496 + bits % 4503599627370496))
+                            (1075 - (bits % 9223372036854775808) / 4503599627370496)) 1)
+                    (positive_part result) (negative_part result))
+    }
+{ f64_cvt_l_d(bits, 1) }
+pub fn f64_ceil_l_d(bits: u64) -> i64
+    ensures {
+        (bits % 9223372036854775808 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 9223372036854775808 × bits % 9223372036854775808 < 4503599627370496)
+                → (bits < 9223372036854775808 → positive_part result ≡ 1 × negative_part result ≡ 0)
+                × (9223372036854775808 ≤ bits → positive_part result ≡ 0 × negative_part result ≡ 0))
+            × (bits ≡ 14114281232179134464 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((4890909195324358656 ≤ bits % 9223372036854775808 × bits ≢ 14114281232179134464)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((4841369599423283200 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4890909195324358656)
+                → specs.signed-result (bits / 9223372036854775808)
+                    ((4503599627370496 + bits % 4503599627370496) * 2 ^ ((bits % 9223372036854775808) / 4503599627370496 - 1075))
+                    (positive_part result) (negative_part result))
+            × ((4503599627370496 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4841369599423283200)
+                → specs.signed-result (bits / 9223372036854775808)
+                    (specs.rounded (bits / 9223372036854775808)
+                        (specs.shifted (8 * (4503599627370496 + bits % 4503599627370496))
+                            (1075 - (bits % 9223372036854775808) / 4503599627370496)) 2)
+                    (positive_part result) (negative_part result))
+    }
+{ f64_cvt_l_d(bits, 2) }
+pub fn f64_floor_l_d(bits: u64) -> i64
+    ensures {
+        (bits % 9223372036854775808 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 9223372036854775808 × bits % 9223372036854775808 < 4503599627370496)
+                → (bits < 9223372036854775808 → positive_part result ≡ 0 × negative_part result ≡ 0)
+                × (9223372036854775808 ≤ bits → positive_part result ≡ 0 × negative_part result ≡ 1))
+            × (bits ≡ 14114281232179134464 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((4890909195324358656 ≤ bits % 9223372036854775808 × bits ≢ 14114281232179134464)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((4841369599423283200 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4890909195324358656)
+                → specs.signed-result (bits / 9223372036854775808)
+                    ((4503599627370496 + bits % 4503599627370496) * 2 ^ ((bits % 9223372036854775808) / 4503599627370496 - 1075))
+                    (positive_part result) (negative_part result))
+            × ((4503599627370496 ≤ bits % 9223372036854775808 × bits % 9223372036854775808 < 4841369599423283200)
+                → specs.signed-result (bits / 9223372036854775808)
+                    (specs.rounded (bits / 9223372036854775808)
+                        (specs.shifted (8 * (4503599627370496 + bits % 4503599627370496))
+                            (1075 - (bits % 9223372036854775808) / 4503599627370496)) 3)
+                    (positive_part result) (negative_part result))
+    }
+{ f64_cvt_l_d(bits, 3) }
 
 /// MIPS III `CVT.L.S` under rounding mode `rm` (0=RN, 1=RZ, 2=RP, 3=RM).
-pub fn f32_cvt_l_s(bits: u32, rm: u32) -> i64 {
+pub fn f32_cvt_l_s(bits: u32, rm: u32) -> i64
+    ensures {
+        (bits % 2147483648 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 2147483648 × bits % 2147483648 < 8388608)
+                → ((bits < 2147483648 × rm % 4 ≡ 2) → positive_part result ≡ 1 × negative_part result ≡ 0)
+                × ((2147483648 ≤ bits × rm % 4 ≡ 3) → positive_part result ≡ 0 × negative_part result ≡ 1)
+                × ((bits < 2147483648 × rm % 4 ≢ 2) → positive_part result ≡ 0 × negative_part result ≡ 0)
+                × ((2147483648 ≤ bits × rm % 4 ≢ 3) → positive_part result ≡ 0 × negative_part result ≡ 0))
+            × (bits ≡ 3741319168 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((1593835520 ≤ bits % 2147483648 × bits ≢ 3741319168)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((1258291200 ≤ bits % 2147483648 × bits % 2147483648 < 1593835520)
+                → specs.signed-result (bits / 2147483648)
+                    ((8388608 + bits % 8388608) * 2 ^ ((bits % 2147483648) / 8388608 - 150))
+                    (positive_part result) (negative_part result))
+            × ((8388608 ≤ bits % 2147483648 × bits % 2147483648 < 1258291200)
+                → specs.signed-result (bits / 2147483648)
+                    (specs.rounded (bits / 2147483648)
+                        (specs.shifted (8 * (8388608 + bits % 8388608))
+                            (150 - (bits % 2147483648) / 8388608)) rm)
+                    (positive_part result) (negative_part result))
+    }
+{
     if f32_is_nan(bits) || f32_is_inf(bits) {
         return 0x7FFF_FFFF_FFFF_FFFFu64 as i64;
     }
@@ -1219,10 +1499,84 @@ pub fn f32_cvt_l_s(bits: u32, rm: u32) -> i64 {
 }
 
 /// MIPS III `ROUND.L.S`, `TRUNC.L.S`, `CEIL.L.S`, `FLOOR.L.S`.
-pub fn f32_round_l_s(bits: u32) -> i64 { f32_cvt_l_s(bits, 0) }
-pub fn f32_trunc_l_s(bits: u32) -> i64 { f32_cvt_l_s(bits, 1) }
-pub fn f32_ceil_l_s(bits: u32) -> i64 { f32_cvt_l_s(bits, 2) }
-pub fn f32_floor_l_s(bits: u32) -> i64 { f32_cvt_l_s(bits, 3) }
+pub fn f32_round_l_s(bits: u32) -> i64
+    ensures {
+        (bits % 2147483648 < 8388608 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × (bits ≡ 3741319168 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((1593835520 ≤ bits % 2147483648 × bits ≢ 3741319168)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((1258291200 ≤ bits % 2147483648 × bits % 2147483648 < 1593835520)
+                → specs.signed-result (bits / 2147483648)
+                    ((8388608 + bits % 8388608) * 2 ^ ((bits % 2147483648) / 8388608 - 150))
+                    (positive_part result) (negative_part result))
+            × ((8388608 ≤ bits % 2147483648 × bits % 2147483648 < 1258291200)
+                → specs.signed-result (bits / 2147483648)
+                    (specs.rounded (bits / 2147483648)
+                        (specs.shifted (8 * (8388608 + bits % 8388608))
+                            (150 - (bits % 2147483648) / 8388608)) 0)
+                    (positive_part result) (negative_part result))
+    }
+{ f32_cvt_l_s(bits, 0) }
+pub fn f32_trunc_l_s(bits: u32) -> i64
+    ensures {
+        (bits % 2147483648 < 8388608 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × (bits ≡ 3741319168 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((1593835520 ≤ bits % 2147483648 × bits ≢ 3741319168)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((1258291200 ≤ bits % 2147483648 × bits % 2147483648 < 1593835520)
+                → specs.signed-result (bits / 2147483648)
+                    ((8388608 + bits % 8388608) * 2 ^ ((bits % 2147483648) / 8388608 - 150))
+                    (positive_part result) (negative_part result))
+            × ((8388608 ≤ bits % 2147483648 × bits % 2147483648 < 1258291200)
+                → specs.signed-result (bits / 2147483648)
+                    (specs.rounded (bits / 2147483648)
+                        (specs.shifted (8 * (8388608 + bits % 8388608))
+                            (150 - (bits % 2147483648) / 8388608)) 1)
+                    (positive_part result) (negative_part result))
+    }
+{ f32_cvt_l_s(bits, 1) }
+pub fn f32_ceil_l_s(bits: u32) -> i64
+    ensures {
+        (bits % 2147483648 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 2147483648 × bits % 2147483648 < 8388608)
+                → (bits < 2147483648 → positive_part result ≡ 1 × negative_part result ≡ 0)
+                × (2147483648 ≤ bits → positive_part result ≡ 0 × negative_part result ≡ 0))
+            × (bits ≡ 3741319168 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((1593835520 ≤ bits % 2147483648 × bits ≢ 3741319168)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((1258291200 ≤ bits % 2147483648 × bits % 2147483648 < 1593835520)
+                → specs.signed-result (bits / 2147483648)
+                    ((8388608 + bits % 8388608) * 2 ^ ((bits % 2147483648) / 8388608 - 150))
+                    (positive_part result) (negative_part result))
+            × ((8388608 ≤ bits % 2147483648 × bits % 2147483648 < 1258291200)
+                → specs.signed-result (bits / 2147483648)
+                    (specs.rounded (bits / 2147483648)
+                        (specs.shifted (8 * (8388608 + bits % 8388608))
+                            (150 - (bits % 2147483648) / 8388608)) 2)
+                    (positive_part result) (negative_part result))
+    }
+{ f32_cvt_l_s(bits, 2) }
+pub fn f32_floor_l_s(bits: u32) -> i64
+    ensures {
+        (bits % 2147483648 ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0)
+            × ((0 < bits % 2147483648 × bits % 2147483648 < 8388608)
+                → (bits < 2147483648 → positive_part result ≡ 0 × negative_part result ≡ 0)
+                × (2147483648 ≤ bits → positive_part result ≡ 0 × negative_part result ≡ 1))
+            × (bits ≡ 3741319168 → positive_part result ≡ 0 × negative_part result ≡ 9223372036854775808)
+            × ((1593835520 ≤ bits % 2147483648 × bits ≢ 3741319168)
+                → positive_part result ≡ 9223372036854775807 × negative_part result ≡ 0)
+            × ((1258291200 ≤ bits % 2147483648 × bits % 2147483648 < 1593835520)
+                → specs.signed-result (bits / 2147483648)
+                    ((8388608 + bits % 8388608) * 2 ^ ((bits % 2147483648) / 8388608 - 150))
+                    (positive_part result) (negative_part result))
+            × ((8388608 ≤ bits % 2147483648 × bits % 2147483648 < 1258291200)
+                → specs.signed-result (bits / 2147483648)
+                    (specs.rounded (bits / 2147483648)
+                        (specs.shifted (8 * (8388608 + bits % 8388608))
+                            (150 - (bits % 2147483648) / 8388608)) 3)
+                    (positive_part result) (negative_part result))
+    }
+{ f32_cvt_l_s(bits, 3) }
 
 /// IEEE-754 double-precision ordered equality (`C.EQ.D`).
 pub fn f64_cmp_eq(a: u64, b: u64) -> bool

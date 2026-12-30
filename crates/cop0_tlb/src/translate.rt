@@ -118,7 +118,16 @@ fn translate_via_tlb(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool) -> Tran
 /// (`vaddr >> 32 == 0xFFFF_FFFF`) is required, otherwise AddressError is raised.
 /// Normalize a faulting virtual address for `BadVAddr`/`EntryHi` per VR4300i silicon:
 /// in 32-bit User mode with bit 31 = 0, bits `63..62` (R) and `39..32` are cleared.
-pub fn fault_vaddr(cop0: &Cop0, vaddr: u64) -> u64 {
+pub fn fault_vaddr(cop0: &Cop0, vaddr: u64) -> u64
+    ensures {
+        (bit_and cop0.now.status 6 ≡ 0 → 2 ≤ (cop0.now.status / 8) % 4 → bit_and cop0.now.status 32 ≡ 0 → bit_and vaddr 0x8000_0000 ≡ 0 →
+            result ≡ bit_and vaddr 0x3FFF_FF00_FFFF_FFFF)
+        × (0 < bit_and cop0.now.status 6 → result ≡ vaddr)
+        × ((cop0.now.status / 8) % 4 < 2 → result ≡ vaddr)
+        × (0 < bit_and cop0.now.status 32 → result ≡ vaddr)
+        × (0 < bit_and vaddr 0x8000_0000 → result ≡ vaddr)
+    }
+{
     if cop0.effective_mode() == MODE_USER && !cop0.is_64bit_mode() && (vaddr & 0x8000_0000) == 0 {
         vaddr & !0xC000_00FF_0000_0000u64
     } else {

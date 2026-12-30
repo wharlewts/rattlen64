@@ -10,6 +10,9 @@ use crate::Cpu;
 use rattlen64_bits::{mips_funct, mips_rd, mips_rs, mips_rt, sign_ext32};
 use rattlen64_bus::Bus;
 
+ghost { from native.List use get_elem? };
+ghost { from Prim.Native.Nat use bit_and, bit_or };
+
 pub const COP0_INDEX: usize = 0;
 pub const COP0_RANDOM: usize = 1;
 pub const COP0_ENTRYLO0: usize = 2;
@@ -32,12 +35,32 @@ pub const COP0_WATCHHI: usize = 19;
 pub const COP0_XCONTEXT: usize = 20;
 pub const COP0_ERROREPC: usize = 30;
 
-fn read_cop0_reg(cpu: &Cpu, reg: u32) -> u64 {
+fn read_cop0_reg(cpu: &Cpu, reg: u32) -> u64
+    ensures { get_elem? cpu.now.cop0 (reg % 32) ≡ Some result }
+{
     let idx = (reg & 0x1F) as usize;
     if idx < 32 { cpu.cop0[idx] } else { 0 }
 }
 
-fn write_cop0_reg(cpu: &mut Cpu, reg: u32, val: u64) {
+fn write_cop0_reg(cpu: &mut Cpu, reg: u32, val: u64)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.hi ≡ cpu.old.hi
+            × cpu.new.lo ≡ cpu.old.lo × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+    ensures {
+        (reg % 32 ≡ 1 → cpu.new.cop0 ≡ cpu.old.cop0)
+            × (reg % 32 ≡ 8 → cpu.new.cop0 ≡ cpu.old.cop0)
+            × (reg % 32 ≡ 15 → cpu.new.cop0 ≡ cpu.old.cop0)
+            × (reg % 32 ≡ 11 → get_elem? cpu.new.cop0 11 ≡ Some (bit_and val 0xFFFFFFFF))
+            × (reg % 32 ≡ 13 → (c : ℕ) → get_elem? cpu.old.cop0 13 ≡ Some c →
+                get_elem? cpu.new.cop0 13 ≡ Some (bit_or (bit_and c 0xFFFFFFFFFFFFFCFF) (bit_and val 768)))
+            × (reg % 32 ≢ 1 → reg % 32 ≢ 8 → reg % 32 ≢ 11 → reg % 32 ≢ 13 → reg % 32 ≢ 15 →
+                get_elem? cpu.new.cop0 (reg % 32) ≡ Some val
+                × ((i : ℕ) → i ≢ reg % 32 → get_elem? cpu.new.cop0 i ≡ get_elem? cpu.old.cop0 i))
+    }
+{
     let idx = (reg & 0x1F) as usize;
     if idx >= 32 {
         return;
@@ -58,7 +81,22 @@ fn write_cop0_reg(cpu: &mut Cpu, reg: u32, val: u64) {
     }
 }
 
-fn exec_eret(cpu: &mut Cpu) {
+fn exec_eret(cpu: &mut Cpu)
+    ensures {
+        cpu.new.gpr ≡ cpu.old.gpr × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+            × cpu.new.in_delay_slot ≡ false × cpu.new.ll_bit ≡ false
+            × cpu.new.next_pc ≡ (cpu.new.pc + 4) % 0x1_0000_0000_0000_0000
+    }
+    ensures {
+        (s epc err : ℕ) → get_elem? cpu.old.cop0 12 ≡ Some s
+            → get_elem? cpu.old.cop0 14 ≡ Some epc
+            → get_elem? cpu.old.cop0 30 ≡ Some err
+            → (0 < bit_and s 4 → cpu.new.pc ≡ err × get_elem? cpu.new.cop0 12 ≡ Some (bit_and s 0xFFFFFFFFFFFFFFFB))
+            × (bit_and s 4 ≡ 0 → cpu.new.pc ≡ epc × get_elem? cpu.new.cop0 12 ≡ Some (bit_and s 0xFFFFFFFFFFFFFFFD))
+    }
+{
     let status = cpu.cop0[COP0_STATUS];
     let target = if (status & 0x04) != 0 {
         cpu.cop0[COP0_STATUS] = status & !0x04;
@@ -74,7 +112,45 @@ fn exec_eret(cpu: &mut Cpu) {
 }
 
 /// Execute COP0 instructions (MFC0, DMFC0, MTC0, DMTC0, ERET, and TLB stubs).
-pub fn exec_cop0(cpu: &mut Cpu, word: u32) {
+pub fn exec_cop0(cpu: &mut Cpu, word: u32)
+    ensures {
+        get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+    ensures {
+        (16 ≤ (word / 2097152) % 32 → word % 64 ≡ 24 →
+            cpu.new.gpr ≡ cpu.old.gpr × cpu.new.in_delay_slot ≡ false × cpu.new.ll_bit ≡ false
+            × cpu.new.next_pc ≡ (cpu.new.pc + 4) % 0x1_0000_0000_0000_0000)
+        × (16 ≤ (word / 2097152) % 32 → word % 64 ≢ 24 → cpu.new ≡ cpu.old)
+    }
+    ensures {
+        (v : ℕ) → get_elem? cpu.old.cop0 ((word / 2048) % 32) ≡ Some v →
+        ((word / 2097152) % 32 ≡ 0 →
+            cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.ll_bit ≡ cpu.old.ll_bit
+            × (0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((v % 4294967296) + ((v % 4294967296) / 2147483648) * 18446744069414584320))
+            × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i))
+        × ((word / 2097152) % 32 ≡ 1 →
+            cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.ll_bit ≡ cpu.old.ll_bit
+            × (0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some v)
+            × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i))
+    }
+    ensures {
+        (v : ℕ) → ((word / 65536) % 32 ≡ 0 → v ≡ 0)
+        → (0 < (word / 65536) % 32 → get_elem? cpu.old.gpr ((word / 65536) % 32) ≡ Some v)
+        → ((word / 2097152) % 32 ≡ 4 →
+            cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.ll_bit ≡ cpu.old.ll_bit)
+        × ((word / 2097152) % 32 ≡ 5 →
+            cpu.new.gpr ≡ cpu.old.gpr × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.ll_bit ≡ cpu.old.ll_bit
+            × ((word / 2048) % 32 ≢ 1 → (word / 2048) % 32 ≢ 8 → (word / 2048) % 32 ≢ 11 → (word / 2048) % 32 ≢ 13 → (word / 2048) % 32 ≢ 15 →
+                get_elem? cpu.new.cop0 ((word / 2048) % 32) ≡ Some v))
+    }
+{
     let rs = mips_rs(word);
     let rt = mips_rt(word);
     let rd = mips_rd(word);
@@ -97,4 +173,6 @@ pub fn exec_cop0(cpu: &mut Cpu, word: u32) {
 }
 
 /// Execute CACHE (opcode 0x2F). No-op architectural hook ready for `crates/cache`.
-pub fn exec_cache(_cpu: &mut Cpu, _bus: &mut Bus, _word: u32) {}
+pub fn exec_cache(cpu: &mut Cpu, bus: &mut Bus, _word: u32)
+    ensures { cpu.new ≡ cpu.old × bus.new ≡ bus.old }
+{}

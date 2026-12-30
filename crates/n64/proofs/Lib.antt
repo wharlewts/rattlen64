@@ -2017,3 +2017,42 @@ pub mem-prepare_dcache_access-returns-clause-unnamed-4 {𝓁} : needs.mem-prepar
 unfolding clean_fill
 mem-prepare_dcache_access-returns-clause-unnamed-4 known =
     grind (default_tactic)
+
+pub impl-N64-step-returns-clause-unnamed-23 {𝓁} : needs.impl-N64-step-returns-clause-unnamed-23-goal {𝓁}
+impl-N64-step-returns-clause-unnamed-23 known =
+    λ word base untimed halted kernel masked in_kseg1 aligned in_ram fetched low high based.
+    let go = known.if-try_interrupt.is in
+    let cpu0 : known.borrow-try_interrupt.new.cpu ≡ known.args.self.old.cpu =
+        grind only (known.try_interrupt.ensures.unnamed-5, go) in
+    let frame = known.try_interrupt.ensures.unnamed-6 go in
+    let bus0 : known.borrow-try_interrupt.new.bus ≡ known.args.self.old.bus = grind only (frame) in
+    let rsp0 : known.borrow-try_interrupt.new.rsp ≡ known.args.self.old.rsp = grind only (frame) in
+    let on0 : known.borrow-try_interrupt.new.power_on ≡ known.args.self.old.power_on = grind only (frame) in
+    let status0 : known.borrow-try_interrupt.new.cop0.status ≡ known.args.self.old.cop0.status = grind only (frame) in
+    let direct : known.in-Mapped.field-0 ≡ record { phys = known.args.self.old.cpu.pc - 0xFFFFFFFFA0000000; cached = false } =
+        grind only (known.translate_vaddr.ensures.unnamed-2, known.in-Mapped.is, cpu0, status0, kernel, in_kseg1, aligned, in_ram) in
+    let big : known.if-is_reverse_endian.p ≡ known.args.self.old.cpu.pc - 0xFFFFFFFFA0000000 =
+        grind only (known.is_reverse_endian.ensures.value, known.if-is_reverse_endian, status0, kernel, direct) in
+    let same : known.after-if-decoded.self ≡ known.borrow-try_interrupt.new =
+        grind only (known.after-if-decoded, on0, untimed, direct) in
+    let read : known.after-if-decoded.word ≡ word =
+        grind only (known.after-if-decoded, on0, untimed, direct, big, bus0, in_ram, fetched) in
+    let cache0 : known.borrow-try_interrupt.new.cache ≡ known.args.self.old.cache = grind only (frame) in
+    let done = known.exec_word.ensures.unnamed-11 base
+        (grind only (read, low)) (grind only (read, high)) (grind only (same, on0, untimed)) (grind only (same, status0, kernel))
+        (grind only (read, same, cpu0, based)) in
+    let idle : known.borrow-step_rsp_n64.new ≡ known.borrow-exec_word.new =
+        grind only (known.step_rsp_n64.ensures.value, done, same, on0, untimed, rsp0, halted) in
+    let ram : known.borrow-tick_timers-2.new.bus.rdram ≡ known.borrow-exec_word.new.bus.rdram =
+        grind only (known.tick_timers-2.ensures.value, idle, done, same, on0, untimed) in
+    let cpu1 : known.borrow-tick_timers-2.new.cpu ≡ known.borrow-exec_word.new.cpu =
+        grind only (known.tick_timers-2.ensures.unnamed-2, idle, done, same, on0, untimed) in
+    let cache1 : known.borrow-tick_timers-2.new.cache ≡ known.borrow-exec_word.new.cache =
+        grind only (known.tick_timers-2.ensures.unnamed-11, idle, done, same, on0, untimed) in
+    let tlb0 : known.borrow-try_interrupt.new.tlb ≡ known.args.self.old.tlb = grind only (frame) in
+    let config3 : known.borrow-try_interrupt.new.cop0.config ≡ known.args.self.old.cop0.config = grind only (frame) in
+    let rest1 = known.tick_timers-2.ensures.unnamed-12 in
+    let status1 = known.tick_timers-2.ensures.unnamed-6 in
+    let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+        grind only (idle, done, on0, untimed, same) in
+    grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)

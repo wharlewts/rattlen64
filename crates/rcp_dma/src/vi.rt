@@ -7,6 +7,7 @@
 //! - https://n64brew.dev/wiki/Video_Interface
 #![dialect(Rust)]
 ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from native.List use length, get_elem?, get_or };
 
 use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_VI};
 use rattlen64_bus::Bus;
@@ -56,7 +57,15 @@ pub fn vi_clear_irq(bus: &mut Bus)
 
 /// Read-only framebuffer word fetch from `VI_ORIGIN + byte_offset` directly in RDRAM.
 /// Takes `&Bus` (immutable), proving VI cannot mutate RDRAM.
-pub fn vi_read_rdram_u32(bus: &Bus, byte_offset: u32) -> u32 {
+pub fn vi_read_rdram_u32(bus: &Bus, byte_offset: u32) -> u32
+    ensures {
+        result ≡
+            get_or bus.now.rdram ((bit_and bus.now.vi.origin 0x00FF_FFFF + byte_offset) % 4294967296) 0 * 16777216
+            + get_or bus.now.rdram (((bit_and bus.now.vi.origin 0x00FF_FFFF + byte_offset) % 4294967296 + 1) % 4294967296) 0 * 65536
+            + get_or bus.now.rdram (((bit_and bus.now.vi.origin 0x00FF_FFFF + byte_offset) % 4294967296 + 2) % 4294967296) 0 * 256
+            + get_or bus.now.rdram (((bit_and bus.now.vi.origin 0x00FF_FFFF + byte_offset) % 4294967296 + 3) % 4294967296) 0
+    }
+{
     let paddr = (bus.vi.origin & 0x00FF_FFFF).wrapping_add(byte_offset);
     let b0 = read_rdram_ro(bus, paddr) as u32;
     let b1 = read_rdram_ro(bus, paddr.wrapping_add(1)) as u32;
@@ -65,7 +74,11 @@ pub fn vi_read_rdram_u32(bus: &Bus, byte_offset: u32) -> u32 {
     (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
 }
 
-fn read_rdram_ro(bus: &Bus, paddr: u32) -> u8 {
+fn read_rdram_ro(bus: &Bus, paddr: u32) -> u8
+    ensures { result ≡ get_or bus.now.rdram paddr 0 }
+    ensures { paddr < length bus.now.rdram → get_elem? bus.now.rdram paddr ≡ Some result }
+    ensures { length bus.now.rdram ≤ paddr → result ≡ 0 }
+{
     let idx = paddr as usize;
     if idx < bus.rdram.len() {
         bus.rdram[idx]

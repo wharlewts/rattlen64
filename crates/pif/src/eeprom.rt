@@ -10,8 +10,12 @@ use crate::{
     JCMD_RESET, JOYBUS_ERR_BAD_LEN, JOYBUS_ERR_NO_DEVICE, JOYBUS_ERR_OK,
 };
 
+ghost { from native.List use get_elem?, length };
+ghost { from Rattle.rattlen64_pif.types use Eeprom4k, Eeprom16k };
+
 /// Compute the verified 8-byte-aligned EEPROM byte offset for `block_idx` in 4kbit mode.
 pub fn eeprom_4k_block_offset(block_idx: u8) -> usize
+    ensures { result ≡ (block_idx % 64) * 8 }
     ensures { (result % 8) ≡ 0 }
     ensures { result + 7 < 512 }
     ensures { result + 7 < 2048 }
@@ -26,6 +30,11 @@ pub fn eeprom_4k_block_offset(block_idx: u8) -> usize
 pub fn eeprom_block_offset(block_idx: u8, kind: EepromKind) -> usize
     ensures { (result % 8) ≡ 0 }
     ensures { result + 7 < 2048 }
+    ensures {
+        (kind ≡ types.None → result ≡ 0)
+        × (kind ≡ Eeprom4k → result ≡ (block_idx % 64) * 8)
+        × (kind ≡ Eeprom16k → result ≡ block_idx * 8)
+    }
 {
     match kind {
         EepromKind::None => 0,
@@ -46,7 +55,14 @@ pub fn eeprom_byte_size(kind: EepromKind) -> usize
 }
 
 /// Read an 8-byte block from EEPROM backing storage using formally bounded indexing.
-pub fn eeprom_read_block(eeprom: &[u8; 2048], kind: EepromKind, block_idx: u8) -> [u8; 8] {
+pub fn eeprom_read_block(eeprom: &[u8; 2048], kind: EepromKind, block_idx: u8) -> [u8; 8]
+    ensures { length result ≡ 8 }
+    ensures {
+        (kind ≡ types.None → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? eeprom.now i)
+        × (kind ≡ Eeprom4k → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? eeprom.now ((block_idx % 64) * 8 + i))
+        × (kind ≡ Eeprom16k → (i : ℕ) → i < 8 → get_elem? result i ≡ get_elem? eeprom.now (block_idx * 8 + i))
+    }
+{
     let base = eeprom_block_offset(block_idx, kind);
     let mut out = [0u8; 8];
     for i in 0usize..8 {
@@ -61,7 +77,22 @@ pub fn eeprom_write_block(
     kind: EepromKind,
     block_idx: u8,
     data: [u8; 8],
-) {
+)
+    ensures { length eeprom.new ≡ length eeprom.old }
+    ensures {
+        (kind ≡ types.None →
+            ((i : ℕ) → i < 8 → get_elem? eeprom.new i ≡ get_elem? «data» i)
+            × ((j : ℕ) → 8 ≤ j → get_elem? eeprom.new j ≡ get_elem? eeprom.old j))
+        × (kind ≡ Eeprom4k →
+            ((i : ℕ) → i < 8 → get_elem? eeprom.new ((block_idx % 64) * 8 + i) ≡ get_elem? «data» i)
+            × ((j : ℕ) → j < (block_idx % 64) * 8 → get_elem? eeprom.new j ≡ get_elem? eeprom.old j)
+            × ((j : ℕ) → (block_idx % 64) * 8 + 8 ≤ j → get_elem? eeprom.new j ≡ get_elem? eeprom.old j))
+        × (kind ≡ Eeprom16k →
+            ((i : ℕ) → i < 8 → get_elem? eeprom.new (block_idx * 8 + i) ≡ get_elem? «data» i)
+            × ((j : ℕ) → j < block_idx * 8 → get_elem? eeprom.new j ≡ get_elem? eeprom.old j)
+            × ((j : ℕ) → block_idx * 8 + 8 ≤ j → get_elem? eeprom.new j ≡ get_elem? eeprom.old j))
+    }
+{
     let base = eeprom_block_offset(block_idx, kind);
     for i in 0usize..8 {
         eeprom[base + i] = data[i];

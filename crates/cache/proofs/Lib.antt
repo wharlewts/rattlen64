@@ -1,7 +1,8 @@
 -- Default proof tactic for rattlen64_cache.
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
-from native.List use elements, lengths, get_elem?-eq-get_or, get_or-eq_default
+from native.List use elements, lengths, get_elem?-eq-get_or, get_or-eq_default, get_elem?-eq-none, length-replicate, get_or-replicate, replicate
+from Rattle.core.specs.Lemmas.Traits.Clone use clone_of_repeated, exact_copies, equal_copies
 
 from RattleGenerated.Prelude use ThisTarget, ◌≡◌
 from Prim.Native.Nat use ℕ, ◌/◌, ◌%◌, ◌*◌, ◌+◌, ◌<◌, bit_or
@@ -112,6 +113,50 @@ icache-peek_icache_u32_vi-returns-then-tag-tag known =
 pub ops-cache_op_vi_mi-returns-clause-unnamed-2 {𝓁} : needs.ops-cache_op_vi_mi-returns-clause-unnamed-2-goal {𝓁}
 ops-cache_op_vi_mi-returns-clause-unnamed-2 known =
     grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.op)
+
+pub ops-cache_op_vi_mi-returns-clause-unnamed-3 {𝓁} : needs.ops-cache_op_vi_mi-returns-clause-unnamed-3-goal {𝓁}
+ops-cache_op_vi_mi-returns-clause-unnamed-3 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.op)
+
+pub ops-cache_op_vi_mi-returns-clause-unnamed-4 {𝓁} : needs.ops-cache_op_vi_mi-returns-clause-unnamed-4-goal {𝓁}
+ops-cache_op_vi_mi-returns-clause-unnamed-4 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.op)
+
+pub ops-cache_op_vi_mi-returns-clause-unnamed-5 {𝓁} : needs.ops-cache_op_vi_mi-returns-clause-unnamed-5-goal {𝓁}
+ops-cache_op_vi_mi-returns-clause-unnamed-5 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.op)
+
+pub ops-cache_op_vi_mi-returns-clause-unnamed-6 {𝓁} : needs.ops-cache_op_vi_mi-returns-clause-unnamed-6-goal {𝓁}
+ops-cache_op_vi_mi-returns-clause-unnamed-6 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.op)
+
+pub impl-DCacheLine-empty-returns-clause-unnamed-2 {𝓁} : needs.impl-DCacheLine-empty-returns-clause-unnamed-2-goal {𝓁}
+impl-DCacheLine-empty-returns-clause-unnamed-2 known =
+    let z : ℕ = 0 in
+    let len = length-replicate 16 z in
+    (len, λ i h. grind (get_elem?-eq-get_or (replicate 16 z) z {n = i}, get_or-replicate z z {i = i} 16 h, len, h))
+
+pub impl-ICacheLine-empty-returns-clause-unnamed-2 {𝓁} : needs.impl-ICacheLine-empty-returns-clause-unnamed-2-goal {𝓁}
+impl-ICacheLine-empty-returns-clause-unnamed-2 known =
+    let z : ℕ = 0 in
+    let len = length-replicate 32 z in
+    (len, λ i h. grind (get_elem?-eq-get_or (replicate 32 z) z {n = i}, get_or-replicate z z {i = i} 32 h, len, h))
+
+pub impl-Cache-new-returns-clause-unnamed-3 {𝓁} : needs.impl-Cache-new-returns-clause-unnamed-3-goal {𝓁}
+impl-Cache-new-returns-clause-unnamed-3 known =
+    grind (default_tactic, clone_of_repeated, exact_copies, equal_copies)
+
+pub impl-Cache-new-returns-clause-unnamed-4 {𝓁} : needs.impl-Cache-new-returns-clause-unnamed-4-goal {𝓁}
+impl-Cache-new-returns-clause-unnamed-4 known =
+    grind (default_tactic, clone_of_repeated, exact_copies, equal_copies)
+
+pub peek_cpu_u8-returns-then-tag-tag {𝓁} : needs.peek_cpu_u8-returns-then-tag-tag-goal {𝓁}
+peek_cpu_u8-returns-then-tag-tag known =
+    grind (default_tactic, get_elem?-eq-get_or)
+
+pub byte_provenance-returns-clause-unnamed-2 {𝓁} : needs.byte_provenance-returns-clause-unnamed-2-goal {𝓁}
+byte_provenance-returns-clause-unnamed-2 known =
+    grind (default_tactic, get_elem?-eq-none)
 
 pub dcache-dcache_read_u8_vi-returns {𝓁} : needs.dcache-dcache_read_u8_vi-returns-goal {𝓁}
 dcache-dcache_read_u8_vi-returns known =

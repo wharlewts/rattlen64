@@ -10,7 +10,20 @@ use crate::Cpu;
 use rattlen64_bits::{mips_imm16, mips_opcode, mips_rs, mips_rt, sign_ext16, sign_ext32};
 use rattlen64_bus::{kseg_to_phys, Bus};
 
-fn exec_lwl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
+ghost { from native.List use get_elem?, get_or, set };
+
+fn exec_lwl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
+    ensures {
+        ((i : ℕ) → i ≢ rt % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+            × get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0
+            × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+{
     let old32 = cpu.read_gpr(rt) as u32;
     let word = bus.read_u32(phys & !3);
     let merged = match phys & 3 {
@@ -22,7 +35,18 @@ fn exec_lwl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
     cpu.write_gpr(rt, sign_ext32(merged));
 }
 
-fn exec_lwr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
+fn exec_lwr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
+    ensures {
+        ((i : ℕ) → i ≢ rt % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+            × get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0
+            × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+{
     let old = cpu.read_gpr(rt);
     let word = bus.read_u32(phys & !3);
     let res = match phys & 3 {
@@ -34,7 +58,18 @@ fn exec_lwr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
     cpu.write_gpr(rt, res);
 }
 
-fn exec_ldl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
+fn exec_ldl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
+    ensures {
+        ((i : ℕ) → i ≢ rt % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+            × get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0
+            × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+{
     let old = cpu.read_gpr(rt);
     let dword = bus.read_u64(phys & !7);
     let n = phys & 7;
@@ -48,7 +83,18 @@ fn exec_ldl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
     cpu.write_gpr(rt, merged);
 }
 
-fn exec_ldr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
+fn exec_ldr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
+    ensures {
+        ((i : ℕ) → i ≢ rt % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+            × get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0
+            × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc
+            × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot
+            × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo
+            × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+            × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+            × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+{
     let old = cpu.read_gpr(rt);
     let dword = bus.read_u64(phys & !7);
     let n = phys & 7;
@@ -64,7 +110,20 @@ fn exec_ldr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32) {
 }
 
 /// Execute MIPS III load instructions (LB/LBU/LH/LHU/LW/LWU/LD/LWL/LWR/LDL/LDR/LL/LLD).
-pub fn exec_load(cpu: &mut Cpu, bus: &Bus, word: u32) {
+pub fn exec_load(cpu: &mut Cpu, bus: &Bus, word: u32)
+    ensures { get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0 × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i) × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.exc_raised ≡ cpu.old.exc_raised }
+    ensures { (word / 67108864 ≡ 48 → cpu.new.ll_bit ≡ true × ((i : ℕ) → i ≢ 17 → get_elem? cpu.new.cop0 i ≡ get_elem? cpu.old.cop0 i)) × (word / 67108864 ≡ 52 → cpu.new.ll_bit ≡ true × ((i : ℕ) → i ≢ 17 → get_elem? cpu.new.cop0 i ≡ get_elem? cpu.old.cop0 i)) × (word / 67108864 ≢ 48 → word / 67108864 ≢ 52 → cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0) }
+    ensures {
+        (base : ℕ) → ((word / 2097152) % 32 ≡ 0 → base ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some base) → 0 < (word / 65536) % 32
+        → let imm = word % 65536 in let vaddr = (base + imm + (imm / 32768) * 18446744073709486080) % 0x1_0000_0000_0000_0000 in let phys = vaddr % 536870912 in
+          (vaddr % 4294967296) / 1073741824 ≡ 2
+          → (word / 67108864 ≡ 36 → phys < 0x03F00000 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (get_or bus.now.rdram phys 0))
+          × (word / 67108864 ≡ 37 → phys + 2 ≤ 0x03F00000 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (get_or bus.now.rdram (phys + 0) 0 * 256 + get_or bus.now.rdram (phys + 1) 0 * 1))
+          × (word / 67108864 ≡ 39 → phys + 4 ≤ 0x03F00000 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (get_or bus.now.rdram (phys + 0) 0 * 16777216 + get_or bus.now.rdram (phys + 1) 0 * 65536 + get_or bus.now.rdram (phys + 2) 0 * 256 + get_or bus.now.rdram (phys + 3) 0 * 1))
+          × (word / 67108864 ≡ 35 → phys + 4 ≤ 0x03F00000 → let w = get_or bus.now.rdram (phys + 0) 0 * 16777216 + get_or bus.now.rdram (phys + 1) 0 * 65536 + get_or bus.now.rdram (phys + 2) 0 * 256 + get_or bus.now.rdram (phys + 3) 0 * 1 in get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (w + (w / 2147483648) * 18446744069414584320))
+          × (word / 67108864 ≡ 55 → phys + 8 ≤ 0x03F00000 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (get_or bus.now.rdram (phys + 0) 0 * 72057594037927936 + get_or bus.now.rdram (phys + 1) 0 * 281474976710656 + get_or bus.now.rdram (phys + 2) 0 * 1099511627776 + get_or bus.now.rdram (phys + 3) 0 * 4294967296 + get_or bus.now.rdram (phys + 4) 0 * 16777216 + get_or bus.now.rdram (phys + 5) 0 * 65536 + get_or bus.now.rdram (phys + 6) 0 * 256 + get_or bus.now.rdram (phys + 7) 0 * 1))
+    }
+{
     let op = mips_opcode(word);
     let base = cpu.read_gpr(mips_rs(word));
     let rt = mips_rt(word);
@@ -177,7 +236,19 @@ fn exec_sdr(bus: &mut Bus, phys: u32, val: u64) {
 }
 
 /// Execute MIPS III store instructions (SB/SH/SW/SD/SWL/SWR/SDL/SDR/SC/SCD).
-pub fn exec_store(cpu: &mut Cpu, bus: &mut Bus, word: u32) {
+pub fn exec_store(cpu: &mut Cpu, bus: &mut Bus, word: u32)
+    ensures { get_elem? cpu.new.gpr 0 ≡ get_elem? cpu.old.gpr 0 × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i) × cpu.new.pc ≡ cpu.old.pc × cpu.new.next_pc ≡ cpu.old.next_pc × cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot × cpu.new.hi ≡ cpu.old.hi × cpu.new.lo ≡ cpu.old.lo × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0 × cpu.new.exc_raised ≡ cpu.old.exc_raised }
+    ensures { (word / 67108864 ≢ 56 → word / 67108864 ≢ 60 → cpu.new ≡ cpu.old) × (word / 67108864 ≡ 56 → (cpu.old.ll_bit ≡ false → bus.new ≡ bus.old × (0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some 0)) × (cpu.old.ll_bit ≡ true → 0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some 1)) × (word / 67108864 ≡ 60 → (cpu.old.ll_bit ≡ false → bus.new ≡ bus.old × (0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some 0)) × (cpu.old.ll_bit ≡ true → 0 < (word / 65536) % 32 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some 1)) }
+    ensures {
+        (base val : ℕ) → ((word / 2097152) % 32 ≡ 0 → base ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some base) → ((word / 65536) % 32 ≡ 0 → val ≡ 0) → (0 < (word / 65536) % 32 → get_elem? cpu.old.gpr ((word / 65536) % 32) ≡ Some val)
+        → let imm = word % 65536 in let vaddr = (base + imm + (imm / 32768) * 18446744073709486080) % 0x1_0000_0000_0000_0000 in let phys = vaddr % 536870912 in
+          (vaddr % 4294967296) / 1073741824 ≡ 2
+          → (word / 67108864 ≡ 40 → phys < 0x03F00000 → phys < length bus.old.rdram → bus.new.rdram ≡ set bus.old.rdram phys (val % 256))
+          × (word / 67108864 ≡ 41 → phys + 2 ≤ 0x03F00000 → phys + 2 ≤ length bus.old.rdram → bus.new.rdram ≡ set (set bus.old.rdram (phys + 0) ((val % 65536) / 256 % 256)) (phys + 1) ((val % 65536) / 1 % 256))
+          × (word / 67108864 ≡ 43 → phys + 4 ≤ 0x03F00000 → phys + 4 ≤ length bus.old.rdram → let w = val % 4294967296 in bus.new.rdram ≡ set (set (set (set bus.old.rdram (phys + 0) ((w / 16777216) % 256)) (phys + 1) ((w / 65536) % 256)) (phys + 2) ((w / 256) % 256)) (phys + 3) ((w / 1) % 256))
+          × (word / 67108864 ≡ 63 → phys + 8 ≤ 0x03F00000 → phys + 8 ≤ length bus.old.rdram → bus.new.rdram ≡ set (set (set (set (set (set (set (set bus.old.rdram (phys + 0) ((val / 72057594037927936) % 256)) (phys + 1) ((val / 281474976710656) % 256)) (phys + 2) ((val / 1099511627776) % 256)) (phys + 3) ((val / 4294967296) % 256)) (phys + 4) ((val / 16777216) % 256)) (phys + 5) ((val / 65536) % 256)) (phys + 6) ((val / 256) % 256)) (phys + 7) ((val / 1) % 256))
+    }
+{
     let op = mips_opcode(word);
     let base = cpu.read_gpr(mips_rs(word));
     let rt = mips_rt(word);
