@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 import check_ai
+import check_alu64
 import check_blind
 import check_burst
 import check_conflict
@@ -21,6 +22,7 @@ import check_fill
 import check_fine
 import check_flush
 import check_fp
+import check_fpext
 import check_gap
 import check_ip
 import check_irq
@@ -43,6 +45,7 @@ import check_queue
 import check_regs
 import check_retained
 import check_rg
+import check_rspvu
 import check_si
 import check_sibits
 import check_siword
@@ -53,6 +56,7 @@ import check_terminal
 import check_earlyack
 import check_sled
 import check_sp
+import check_tlbext
 import check_tones
 import check_zero
 import check_vi
@@ -64,13 +68,13 @@ import boot_image as boot
 sys.path.pop(0)
 
 CHECKERS = (
-    check_ai, check_blind, check_burst, check_conflict, check_cpu, check_cross, check_edge,
-    check_edges, check_exc, check_fifo, check_fill, check_fine, check_flush, check_fp,
+    check_ai, check_alu64, check_blind, check_burst, check_conflict, check_cpu, check_cross, check_edge,
+    check_edges, check_exc, check_fifo, check_fill, check_fine, check_flush, check_fp, check_fpext,
     check_gap, check_ip, check_irq, check_join, check_latch, check_line, check_markdma,
     check_marker, check_maskall, check_multi, check_nested, check_offsets, check_order,
     check_paused, check_phase, check_pi, check_post, check_predict, check_queue, check_regs,
-    check_retained, check_rg, check_si, check_sibits, check_siword, check_repeat, check_swap, check_progress, check_terminal, check_earlyack, check_sled, check_sp,
-    check_tones, check_vi, check_zero,
+    check_retained, check_rg, check_rspvu, check_si, check_sibits, check_siword, check_repeat, check_swap, check_progress, check_terminal, check_earlyack, check_sled, check_sp,
+    check_tlbext, check_tones, check_vi, check_zero,
 )
 CHECKS = {"next_" + c.__name__.removeprefix("check_"): c for c in CHECKERS}
 STAGE1 = "29ffcd7b324acc744137796a26014931d746baac48400e2102bb0a4f95fce429"

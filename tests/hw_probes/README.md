@@ -124,6 +124,10 @@ Images and raw logs remain in the ignored `build/` directory.
 | next_maskall | 2201–2212 | 128 | Sweep 4,096 mask commands from each of 64 initial states |
 | next_zero | 2251–2280 | 124 | Submit short and masked-zero audio lengths at three queue depths |
 | next_paused | 2401–2418 | 112 | Repeat short audio submissions while disabled, then enable playback |
+| next_alu64 | 4000–4009 | 127 | 64-bit shifts, 32-bit non-canonical shifts, 64/32-bit multiply/divide, unaligned loads/stores, overflow traps |
+| next_fpext | 4100–4109 | 119 | COP1 subnormal flush/traps, explicit rounding conversions, 64-bit CVT.L bounds, all 16 C.cond codes, SQRT/ABS/NEG, enabled FPU traps |
+| next_tlbext | 4200–4209 | 111 | Variable PageMask sizes, Global/ASID matching, TLB Modified/Invalid/Refill stores, TLBP/TLBR masking, register and immediate traps |
+| next_rspvu | 4300–4309 | 126 | RSP Vector Unit multiply/accumulate, saturation, add/sub/carry, comparisons/VCL/VCH/VCR, RCP/RSQ reciprocal tables, vector loads/stores and shuffles |
 
 The [active VI timing study](vibank.md) uses separate diagnostic builds.
 Its Count differences are outside the fixed regression totals.

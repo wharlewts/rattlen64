@@ -13,6 +13,7 @@ import zlib
 
 import ai
 import ai_queue
+import alu64
 import blind
 import burst
 import conflict
@@ -26,6 +27,7 @@ import fill
 import fine
 import flush
 import fp
+import fpext
 import gap
 import ip
 import irq
@@ -46,6 +48,7 @@ import post
 import predict
 import regs
 import retained
+import rspvu
 import si
 import sibits
 import siword
@@ -56,6 +59,7 @@ import terminal
 import earlyack
 import sled
 import sp
+import tlbext
 import tones
 import zero
 import vi
@@ -93,10 +97,10 @@ EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in en
 
 
 PROFILES = (
-    ai, ai_queue, blind, burst, conflict, cpu, cross, edge, edges, exc, fifo, fill, fine, flush,
-    fp, gap, ip, irq, join, latch, line, markdma, marker, maskall, multi, nested, offsets,
-    order, paused, phase, pi, post, predict, regs, retained, si, sibits, siword, repeat, swap, progress, terminal, earlyack, sled, sp,
-    tones, vi, zero,
+    ai, ai_queue, alu64, blind, burst, conflict, cpu, cross, edge, edges, exc, fifo, fill, fine, flush,
+    fp, fpext, gap, ip, irq, join, latch, line, markdma, marker, maskall, multi, nested, offsets,
+    order, paused, phase, pi, post, predict, regs, retained, rspvu, si, sibits, siword, repeat, swap, progress, terminal, earlyack, sled, sp,
+    tlbext, tones, vi, zero,
 )
 PLATFORM = ("next_rg", *("next_" + p.__name__.removeprefix("ai_") for p in PROFILES))
 GROUPS.update({"next_" + p.__name__.removeprefix("ai_"): p.GROUP for p in PROFILES})
@@ -183,6 +187,10 @@ CHECKPOINTS = {
     "next_rg": (1, 5, 13), "next_fp": (1, 7, 13, 17, 22, 34),
     "next_sp": (18, 30), "next_vi": (11, 23), "next_join": (61,),
     "next_edge": (17, 33, 57, 81, 97), "next_si": (32,),
+    "next_alu64": alu64.CHECKPOINTS,
+    "next_fpext": fpext.CHECKPOINTS,
+    "next_tlbext": tlbext.CHECKPOINTS,
+    "next_rspvu": rspvu.CHECKPOINTS,
 }
 
 

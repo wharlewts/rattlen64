@@ -40,7 +40,12 @@ class Interpreter(unittest.TestCase):
         first, full = read("first"),read("observe")
         self.assertEqual(first["core_sha256"],full["core_sha256"])
         self.assertTrue(full["observe"])
-        names = [g+s for g in run.PLATFORM for s in ("","-silent")]
+        # Archived Mupen64Plus receipts cover the original 49 platform groups
+        # recorded prior to adding the extended functional probe packs.
+        post_archive = {"next_alu64", "next_fpext", "next_tlbext", "next_rspvu"}
+        archived_groups = [g for g in run.PLATFORM if g not in post_archive]
+        self.assertEqual(len(archived_groups), 49)
+        names = [g+s for g in archived_groups for s in ("","-silent")]
         self.assertEqual([a["profile"] for a in first["rows"]],names)
         by_name = {a["profile"]:a for a in first["rows"]}
         self.assertEqual(Counter(a["status"] for a in first["rows"]),
