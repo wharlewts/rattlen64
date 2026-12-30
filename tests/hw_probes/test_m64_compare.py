@@ -42,7 +42,7 @@ class Interpreter(unittest.TestCase):
         self.assertTrue(full["observe"])
         # Archived Mupen64Plus receipts cover the original 49 platform groups
         # recorded prior to adding the extended functional probe packs.
-        post_archive = {"next_alu64", "next_fpext", "next_tlbext", "next_rspvu"}
+        post_archive = {"next_alu64", "next_fpext", "next_tlbext", "next_rspvu", "next_silicon"}
         archived_groups = [g for g in run.PLATFORM if g not in post_archive]
         self.assertEqual(len(archived_groups), 49)
         names = [g+s for g in archived_groups for s in ("","-silent")]

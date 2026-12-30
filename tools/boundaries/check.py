@@ -25,7 +25,7 @@ def predictions():
     yield ('P',0,8,14,17,0x01020304,0x05060708)
     for length in (0,1,2,7,8,126,127,128,0xfffffe,0xffffff,0xffffffff):
         n=2*((length%2**24)//2+1)
-        yield ('R',length,n,(n-4)%2**32,(n-4)%2**24,10,18,127,0x01020304)
+        yield ('R',length,n,(n-4)%2**32,((n+3)&~7)%2**24,10,18,127,0x01020304)
     for i in range(-4,4):
         yield ('B',i%2**32,int.from_bytes(bytes(max(t+1,0) for t in range(i,i+4)),'big'))
     yield ('I',0x01020304,0x01020304,0x01020304,0x11223344,0x80020304,2,2)
@@ -40,7 +40,7 @@ if __name__=='__main__':
     raw = subprocess.check_output([binary],timeout=20)
     rows = [(kind,*map(int,fields)) for kind,*fields in (r.split() for r in raw.decode().splitlines())]
     check(rows,expected)
-    if hashlib.sha256(raw).hexdigest() != "9cbb6465bdbac0f0f7964dfe5781d71850c3808408810efa4f195773a1bd16b4":
+    if hashlib.sha256(raw).hexdigest() != "a9a683cd2b891f276c247ff2387093d17f5da0f3c0d84b82182592b9f225a2f6":
         raise ValueError("output differs from the bounded regression baseline")
     for kind in 'FSDTPRBI':
         i=next(i for i,r in enumerate(expected) if r[0]==kind and r[-1] is not None)

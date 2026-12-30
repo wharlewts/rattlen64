@@ -1,0 +1,412 @@
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index 41bfd0d..e838fe0 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -131,9 +131,11 @@ fn sync_after_sp_dma(n64: &mut N64)
+     if !n64.rsp.halted {
+         let pc = n64.rsp.pc;
+         let next_pc = n64.rsp.next_pc;
++        let in_ds = n64.rsp.in_delay_slot;
+         sync_bus_to_rsp(n64);
+         n64.rsp.pc = pc;
+         n64.rsp.next_pc = next_pc;
++        n64.rsp.in_delay_slot = in_ds;
+     }
+ }
+ 
+diff --git a/crates/rcp_dma/proofs/Invariants.antt b/crates/rcp_dma/proofs/Invariants.antt
+index 9c2bf99..c965176 100644
+--- a/crates/rcp_dma/proofs/Invariants.antt
++++ b/crates/rcp_dma/proofs/Invariants.antt
+@@ -4,6 +4,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
+ 
+ from Rattle.rattlen64_rcp_dma.crate.given use
+     pi-pi_copy_cart_block-given, pi-pi_dma_cart_to_rdram-given,
++    si-si_dma_pif_to_rdram-given, si-si_dma_rdram_to_pif-given,
+     sp-sp_dma_rdram_to_sp-given,
+     sp-sp_dma_sp_to_rdram-given
+ from native.List use length, get_elem?
+@@ -48,3 +49,23 @@ pi-pi_dma_cart_to_rdram = record {
+       × now.bus.old.rom ≡ now.args.bus.old.rom
+       × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
+ }
++
++abbrev pub si-si_dma_pif_to_rdram {𝓁} : si-si_dma_pif_to_rdram-given {𝓁, _}
++si-si_dma_pif_to_rdram = record {
++  loop-i = λ now. now.bus.old.si.pif_ad_rd64b ≡ now.args.pif_addr
++      × now.bus.old.si.status ≡ now.args.bus.old.si.status
++      × now.bus.old.mi ≡ now.args.bus.old.mi
++      × now.bus.old.pif_ram ≡ now.args.bus.old.pif_ram
++      × now.bus.old.rom ≡ now.args.bus.old.rom
++      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
++}
++
++abbrev pub si-si_dma_rdram_to_pif {𝓁} : si-si_dma_rdram_to_pif-given {𝓁, _}
++si-si_dma_rdram_to_pif = record {
++  loop-i = λ now. now.bus.old.si.pif_ad_wr64b ≡ now.args.pif_addr
++      × now.bus.old.si.status ≡ now.args.bus.old.si.status
++      × now.bus.old.mi ≡ now.args.bus.old.mi
++      × now.bus.old.rdram ≡ now.args.bus.old.rdram
++      × now.bus.old.rom ≡ now.args.bus.old.rom
++      × length now.bus.old.pif_ram ≡ length now.args.bus.old.pif_ram;
++}
+diff --git a/crates/rcp_dma/src/pi.rt b/crates/rcp_dma/src/pi.rt
+index 9d609be..651c860 100644
+--- a/crates/rcp_dma/src/pi.rt
++++ b/crates/rcp_dma/src/pi.rt
+@@ -182,7 +182,7 @@ pub fn pi_exec_cart_to_rdram(
+ /// Read-only on RDRAM (zero write footprint); raises `PI_STATUS_IRQ` and `MI_INTR_PI`.
+ pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32
+     ensures { result ≡ bit_and (((bit_and rd_len_val 16777215 + 1) % 4294967296 + 1) % 4294967296) 4294967294 }
+-    ensures { bus.new.pi.dram_addr ≡ bit_and ((bit_and bus.old.pi.dram_addr 16777214 + result) % 4294967296) 16777214 }
++    ensures { bus.new.pi.dram_addr ≡ bit_and (((bit_and bus.old.pi.dram_addr 16777214 + result) % 4294967296 + 7) % 4294967296) 16777208 }
+     ensures { bus.new.pi.cart_addr ≡ bit_and ((bit_and bus.old.pi.cart_addr 4294967294 + result) % 4294967296) 4294967294 }
+     ensures { bus.new.pi.rd_len ≡ 127 }
+     ensures { bus.new.pi.status ≡ bit_or (bit_and bus.old.pi.status 4294967294) 8 }
+@@ -202,7 +202,7 @@ pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32
+     let even_len = raw_len.wrapping_add(1) & !1u32;
+     let dram = bus.pi.dram_addr & 0x00FF_FFFE;
+     let cart = bus.pi.cart_addr & 0xFFFF_FFFE;
+-    bus.pi.dram_addr = dram.wrapping_add(even_len) & 0x00FF_FFFE;
++    bus.pi.dram_addr = dram.wrapping_add(even_len).wrapping_add(7) & 0x00FF_FFF8;
+     bus.pi.cart_addr = cart.wrapping_add(even_len) & 0xFFFF_FFFE;
+     bus.pi.rd_len = 0x7F;
+     bus.pi.status = (bus.pi.status & !PI_STATUS_DMA_BUSY) | PI_STATUS_IRQ;
+diff --git a/crates/rcp_dma/src/si.rt b/crates/rcp_dma/src/si.rt
+index f3977d8..98653c0 100644
+--- a/crates/rcp_dma/src/si.rt
++++ b/crates/rcp_dma/src/si.rt
+@@ -9,6 +9,9 @@ use crate::mi::{mi_clear_intr, mi_raise_intr, MI_INTR_SI};
+ use crate::{DmaFootprint, DmaLog, DmaSource};
+ use rattlen64_bus::Bus;
+ 
++ghost { from native.List use length };
++ghost { from Prim.Native.Nat use bit_and, bit_or };
++
+ /// SI DMA always transfers exactly 64 bytes (`SI.vhd:227-295`).
+ pub const SI_DMA_BYTES: u32 = 64;
+ /// `SI_STATUS` interrupt bit (bit 12 = `0x1000`).
+@@ -24,21 +27,30 @@ pub fn si_clear_irq(bus: &mut Bus) {
+ ///
+ /// Writes directly to `bus.rdram` (bypassing VR4300i D-cache!), raises `SI_STATUS_IRQ` +
+ /// `MI_INTR_SI`, and records the exact `[dram, dram + 64)` footprint in `log`.
+-pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> DmaFootprint {
++pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> DmaFootprint
++    ensures { bus.new.si.pif_ad_rd64b ≡ pif_addr }
++    ensures { bus.new.si.status ≡ bit_or bus.old.si.status 4096 }
++    ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 2) % 64 }
++    ensures { bus.new.pif_ram ≡ bus.old.pif_ram × bus.new.rom ≡ bus.old.rom }
++    ensures { length bus.new.rdram ≡ length bus.old.rdram }
++    ensures { result.non_empty ≡ true × result.start ≡ bit_and bus.old.si.dram_addr 16777208 }
++    ensures { result.end ≡ (bit_and bus.old.si.dram_addr 16777208 + 64) % 4294967296 }
++{
+     bus.si.pif_ad_rd64b = pif_addr;
+     let dram = bus.si.dram_addr & 0x00FF_FFF8;
+-    let mut pif_check = pif_addr & 0x07FF;
++    // 64-byte SI DMA addresses the 64B-aligned PIF block (`pif_addr & 0x07C0`):
++    // PIF RAM (0x07C0..0x07FF) transfers all 64 bytes; locked-out PIF ROM reads 0.
++    let is_pif_ram = (pif_addr & 0x07C0) == 0x07C0;
+     for i in 0usize..64 {
+-        let b = if pif_check < 0x07C0 {
+-            0u8
+-        } else {
++        let b = if is_pif_ram {
+             bus.pif_ram[i]
++        } else {
++            0u8
+         };
+         let dst = dram.wrapping_add(i as u32) as usize;
+         if dst < bus.rdram.len() {
+             bus.rdram[dst] = b;
+         }
+-        pif_check = pif_check.wrapping_add(1) & 0x07FF;
+     }
+     bus.si.status = bus.si.status | SI_STATUS_IRQ;
+     mi_raise_intr(&mut bus.mi, MI_INTR_SI);
+@@ -50,10 +62,16 @@ pub fn si_dma_pif_to_rdram(bus: &mut Bus, log: &mut DmaLog, pif_addr: u32) -> Dm
+ /// Execute non-coherent 64-byte SI DMA from RDRAM -> PIF RAM (`SI_PIF_AD_WR64B`, `0x0480_0010`).
+ ///
+ /// Reads directly from `bus.rdram` (bypassing VR4300i D-cache!). Zero RDRAM write footprint.
+-pub fn si_dma_rdram_to_pif(bus: &mut Bus, pif_addr: u32) {
++pub fn si_dma_rdram_to_pif(bus: &mut Bus, pif_addr: u32)
++    ensures { bus.new.si.pif_ad_wr64b ≡ pif_addr }
++    ensures { bus.new.si.status ≡ bit_or bus.old.si.status 4096 }
++    ensures { bus.new.mi.intr ≡ (bit_or bus.old.mi.intr 2) % 64 }
++    ensures { bus.new.rdram ≡ bus.old.rdram × bus.new.rom ≡ bus.old.rom }
++    ensures { length bus.new.pif_ram ≡ length bus.old.pif_ram }
++{
+     bus.si.pif_ad_wr64b = pif_addr;
+     let dram = bus.si.dram_addr & 0x00FF_FFF8;
+-    let mut pif_check = pif_addr & 0x07FF;
++    let is_pif_ram = (pif_addr & 0x07C0) == 0x07C0;
+     for i in 0usize..64 {
+         let src = dram.wrapping_add(i as u32) as usize;
+         let b = if src < bus.rdram.len() {
+@@ -61,10 +79,9 @@ pub fn si_dma_rdram_to_pif(bus: &mut Bus, pif_addr: u32) {
+         } else {
+             0u8
+         };
+-        if pif_check >= 0x07C0 {
++        if is_pif_ram {
+             bus.pif_ram[i] = b;
+         }
+-        pif_check = pif_check.wrapping_add(1) & 0x07FF;
+     }
+     bus.si.status = bus.si.status | SI_STATUS_IRQ;
+     mi_raise_intr(&mut bus.mi, MI_INTR_SI);
+diff --git a/crates/rsp/proofs/Lib.antt b/crates/rsp/proofs/Lib.antt
+index 9441480..069633a 100644
+--- a/crates/rsp/proofs/Lib.antt
++++ b/crates/rsp/proofs/Lib.antt
+@@ -31,6 +31,13 @@ impl-Rsp-set_pc-returns known =
+            bit_and-bit_not-add 12 ((known.aligned.result + 4) % 65536) 3,
+            bit_and-two-pow-sub-one 2 ((known.aligned.result + 4) % 65536))
+ 
++pub scalar-take_branch-returns {𝓁} : needs.scalar-take_branch-returns-goal {𝓁}
++scalar-take_branch-returns known =
++    grind (default_tactic, bit_and-bit_not-add 12 known.args.target 3,
++           bit_and-two-pow-sub-one 2 known.args.target,
++           bit_and-bit_not-add 12 ((known.tgt.result + 4) % 65536) 3,
++           bit_and-two-pow-sub-one 2 ((known.tgt.result + 4) % 65536))
++
+ pub impl-Rsp-write_dmem_u8-returns {𝓁} : needs.impl-Rsp-write_dmem_u8-returns-goal {𝓁}
+ impl-Rsp-write_dmem_u8-returns known =
+     grind (default_tactic, bit_and-two-pow-sub-one 12 known.args.addr)
+diff --git a/crates/rsp/src/lib.rt b/crates/rsp/src/lib.rt
+index e8e985b..8f46dee 100644
+--- a/crates/rsp/src/lib.rt
++++ b/crates/rsp/src/lib.rt
+@@ -60,6 +60,7 @@ pub struct Rsp {
+     pub vce: u8,
+     pub pc: u16,
+     pub next_pc: u16,
++    pub in_delay_slot: bool,
+     pub halted: bool,
+     pub broke: bool,
+     pub dmem: [u8; 4096],
+@@ -98,6 +99,7 @@ impl Rsp {
+             vce: 0,
+             pc: 0,
+             next_pc: 4,
++            in_delay_slot: false,
+             halted: true,
+             broke: false,
+             dmem: [0u8; 4096],
+@@ -155,6 +157,7 @@ impl Rsp {
+         let aligned = addr & 0x0FFC;
+         self.pc = aligned;
+         self.next_pc = aligned.wrapping_add(4) & 0x0FFC;
++        self.in_delay_slot = false;
+     }
+ 
+     /// Clear `halted` and `broke` flags so `step` / `run` can execute microcode.
+@@ -456,14 +459,16 @@ impl Rsp {
+         self.cop0_read_sem = false;
+         let cur_pc = self.pc & 0x0FFC;
+         let word = self.read_imem_u32(cur_pc as u32);
+-        let seq_next = self.next_pc & 0x0FFC;
+-        let link_addr = seq_next.wrapping_add(4) & 0x0FFC;
+-        self.pc = seq_next;
+-        self.next_pc = link_addr;
++        let in_ds = self.in_delay_slot;
++        let seq_next = cur_pc.wrapping_add(4) & 0x0FFC;
++        let link_addr = cur_pc.wrapping_add(8) & 0x0FFC;
++        self.pc = self.next_pc & 0x0FFC;
++        self.next_pc = self.pc.wrapping_add(4) & 0x0FFC;
++        self.in_delay_slot = false;
+         if self.pipeline_timing {
+-            self.issue_pipeline(word, seq_next, link_addr);
++            self.issue_pipeline(word, seq_next, link_addr, in_ds);
+         } else {
+-            self.dispatch(word, seq_next, link_addr);
++            self.dispatch(word, seq_next, link_addr, in_ds);
+         }
+         true
+     }
+@@ -480,7 +485,7 @@ impl Rsp {
+         count
+     }
+ 
+-    fn issue_pipeline(&mut self, word: u32, seq_next: u16, link_addr: u16) {
++    fn issue_pipeline(&mut self, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
+         let op = mips_opcode(word);
+         let rt = (word >> 16) & 31;
+         let lqv = op == 0x32 && (word >> 11) & 31 == 4;
+@@ -488,7 +493,7 @@ impl Rsp {
+         if lqv && rt < 32 {
+             next = Load { reg: rt, before: self.vpr[rt as usize] };
+         }
+-        self.dispatch(word, seq_next, link_addr);
++        self.dispatch(word, seq_next, link_addr, in_ds);
+         // A subsequent vector write can supersede a previous load. Retain
+         // history across scalar issues and consecutive LQVs only.
+         self.oldest = if self.halted || op == 0x12 || (op == 0x32 && !lqv) { no_load() } else { self.older };
+@@ -500,13 +505,13 @@ impl Rsp {
+         self.recent = next;
+     }
+ 
+-    fn dispatch(&mut self, word: u32, seq_next: u16, link_addr: u16) {
++    fn dispatch(&mut self, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
+         let op = mips_opcode(word);
+         match op {
+-            0x00 => scalar::exec_special(self, word, link_addr),
+-            0x01 => scalar::exec_regimm(self, word, seq_next, link_addr),
++            0x00 => scalar::exec_special(self, word, link_addr, in_ds),
++            0x01 => scalar::exec_regimm(self, word, seq_next, link_addr, in_ds),
+             0x02 | 0x03 | 0x04 | 0x05 | 0x06 | 0x07 => {
+-                scalar::exec_branch(self, word, seq_next, link_addr)
++                scalar::exec_branch(self, word, seq_next, link_addr, in_ds)
+             }
+             0x08 | 0x09 | 0x0A | 0x0B | 0x0C | 0x0D | 0x0E | 0x0F => {
+                 scalar::exec_imm(self, word)
+diff --git a/crates/rsp/src/scalar.rt b/crates/rsp/src/scalar.rt
+index 661ccca..403f91c 100644
+--- a/crates/rsp/src/scalar.rt
++++ b/crates/rsp/src/scalar.rt
+@@ -13,8 +13,31 @@ fn sign_ext16_u32(imm: u32) -> u32 {
+     ((imm as u16) as i16) as i32 as u32
+ }
+ 
++/// Commit a taken RSP branch/jump. On N64 RSP silicon, a taken branch in a delay
++/// slot squashes the outer branch's fetched target and jumps directly to `target`.
++fn take_branch(rsp: &mut Rsp, target: u16, in_ds: bool)
++    ensures {
++        (in_ds ≡ true → rsp.new.pc ≡ ((target / 4) % 1024) * 4
++            × rsp.new.next_pc ≡ (((target / 4) + 1) % 1024) * 4
++            × rsp.new.in_delay_slot ≡ false)
++            × (in_ds ≡ false → rsp.new.pc ≡ rsp.old.pc
++            × rsp.new.next_pc ≡ ((target / 4) % 1024) * 4
++            × rsp.new.in_delay_slot ≡ true)
++    }
++{
++    let tgt = target & 0x0FFC;
++    if in_ds {
++        rsp.pc = tgt;
++        rsp.next_pc = tgt.wrapping_add(4) & 0x0FFC;
++        rsp.in_delay_slot = false;
++    } else {
++        rsp.next_pc = tgt;
++        rsp.in_delay_slot = true;
++    }
++}
++
+ /// Execute RSP SPECIAL (opcode `0x00`) scalar shifts, jumps, BREAK, and ALU ops.
+-pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16) {
++pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16, in_ds: bool) {
+     let funct = mips_funct(word);
+     let rs = rsp.read_gpr(mips_rs(word));
+     let rt = rsp.read_gpr(mips_rt(word));
+@@ -27,10 +50,10 @@ pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16) {
+         0x04 => rsp.write_gpr(rd, rt << (rs & 0x1F)),
+         0x06 => rsp.write_gpr(rd, rt >> (rs & 0x1F)),
+         0x07 => rsp.write_gpr(rd, ((rt as i32) >> (rs & 0x1F)) as u32),
+-        0x08 => rsp.next_pc = (rs & 0x0FFC) as u16,
++        0x08 => take_branch(rsp, (rs & 0x0FFC) as u16, in_ds),
+         0x09 => {
+             rsp.write_gpr(rd, link_addr as u32);
+-            rsp.next_pc = (rs & 0x0FFC) as u16;
++            take_branch(rsp, (rs & 0x0FFC) as u16, in_ds);
+         }
+         0x0D => {
+             rsp.halted = true;
+@@ -45,12 +68,13 @@ pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16) {
+         0x27 => rsp.write_gpr(rd, !(rs | rt)),
+         0x2A => rsp.write_gpr(rd, if (rs as i32) < (rt as i32) { 1 } else { 0 }),
+         0x2B => rsp.write_gpr(rd, if rs < rt { 1 } else { 0 }),
+-        _ => {}
++        // Unallocated RSP SPECIAL functs execute `SRLV rd, rs, rs` on silicon.
++        _ => rsp.write_gpr(rd, rs >> (rs & 0x1F)),
+     }
+ }
+ 
+ /// Execute RSP REGIMM (opcode `0x01`) branches: BLTZ, BGEZ, BLTZAL, BGEZAL.
+-pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
++pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
+     let rs = rsp.read_gpr(mips_rs(word)) as i32;
+     let rt = mips_rt(word);
+     let disp = ((mips_imm16(word) as u16) << 2) & 0x0FFC;
+@@ -58,24 +82,24 @@ pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
+     match rt {
+         0x00 => {
+             if rs < 0 {
+-                rsp.next_pc = target;
++                take_branch(rsp, target, in_ds);
+             }
+         }
+         0x01 => {
+             if rs >= 0 {
+-                rsp.next_pc = target;
++                take_branch(rsp, target, in_ds);
+             }
+         }
+         0x10 => {
+             rsp.write_gpr(31, link_addr as u32);
+             if rs < 0 {
+-                rsp.next_pc = target;
++                take_branch(rsp, target, in_ds);
+             }
+         }
+         0x11 => {
+             rsp.write_gpr(31, link_addr as u32);
+             if rs >= 0 {
+-                rsp.next_pc = target;
++                take_branch(rsp, target, in_ds);
+             }
+         }
+         _ => {}
+@@ -83,7 +107,7 @@ pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
+ }
+ 
+ /// Execute RSP direct jumps & conditional branches: J, JAL, BEQ, BNE, BLEZ, BGTZ.
+-pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
++pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
+     let op = mips_opcode(word);
+     let rs = rsp.read_gpr(mips_rs(word));
+     let rt = rsp.read_gpr(mips_rt(word));
+@@ -91,29 +115,29 @@ pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
+     let rel_target = seq_next.wrapping_add(disp) & 0x0FFC;
+     let abs_target = (((word & 0x03FF) << 2) as u16) & 0x0FFC;
+     match op {
+-        0x02 => rsp.next_pc = abs_target,
++        0x02 => take_branch(rsp, abs_target, in_ds),
+         0x03 => {
+             rsp.write_gpr(31, link_addr as u32);
+-            rsp.next_pc = abs_target;
++            take_branch(rsp, abs_target, in_ds);
+         }
+         0x04 => {
+             if rs == rt {
+-                rsp.next_pc = rel_target;
++                take_branch(rsp, rel_target, in_ds);
+             }
+         }
+         0x05 => {
+             if rs != rt {
+-                rsp.next_pc = rel_target;
++                take_branch(rsp, rel_target, in_ds);
+             }
+         }
+         0x06 => {
+             if (rs as i32) <= 0 {
+-                rsp.next_pc = rel_target;
++                take_branch(rsp, rel_target, in_ds);
+             }
+         }
+         0x07 => {
+             if (rs as i32) > 0 {
+-                rsp.next_pc = rel_target;
++                take_branch(rsp, rel_target, in_ds);
+             }
+         }
+         _ => {}
+@@ -217,7 +241,9 @@ pub fn exec_cop0(rsp: &mut Rsp, word: u32) {
+             write_sp_status(rsp, val);
+         } else if rd == COP0_SP_SEMAPHORE {
+             rsp.cop0[COP0_SP_SEMAPHORE] = 0;
+-        } else {
++        } else if rd != 5 && rd != 6 && rd != 10 && rd < 12 {
++            // Read-only SP_DMA_FULL(5), SP_DMA_BUSY(6), DPC_CURRENT(10),
++            // and DPC_CLOCK(12)..DPC_TMEM(15) ignore RSP MTC0 writes.
+             rsp.cop0[rd] = val;
+         }
+     }

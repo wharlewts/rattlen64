@@ -4,6 +4,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.rattlen64_rcp_dma.crate.given use
     pi-pi_copy_cart_block-given, pi-pi_dma_cart_to_rdram-given,
+    si-si_dma_pif_to_rdram-given, si-si_dma_rdram_to_pif-given,
     sp-sp_dma_rdram_to_sp-given,
     sp-sp_dma_sp_to_rdram-given
 from native.List use length, get_elem?
@@ -47,4 +48,24 @@ pi-pi_dma_cart_to_rdram = record {
       × now.bus.old.mi ≡ now.args.bus.old.mi
       × now.bus.old.rom ≡ now.args.bus.old.rom
       × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
+}
+
+abbrev pub si-si_dma_pif_to_rdram {𝓁} : si-si_dma_pif_to_rdram-given {𝓁, _}
+si-si_dma_pif_to_rdram = record {
+  loop-i = λ now. now.bus.old.si.pif_ad_rd64b ≡ now.args.pif_addr
+      × now.bus.old.si.status ≡ now.args.bus.old.si.status
+      × now.bus.old.mi ≡ now.args.bus.old.mi
+      × now.bus.old.pif_ram ≡ now.args.bus.old.pif_ram
+      × now.bus.old.rom ≡ now.args.bus.old.rom
+      × length now.bus.old.rdram ≡ length now.args.bus.old.rdram;
+}
+
+abbrev pub si-si_dma_rdram_to_pif {𝓁} : si-si_dma_rdram_to_pif-given {𝓁, _}
+si-si_dma_rdram_to_pif = record {
+  loop-i = λ now. now.bus.old.si.pif_ad_wr64b ≡ now.args.pif_addr
+      × now.bus.old.si.status ≡ now.args.bus.old.si.status
+      × now.bus.old.mi ≡ now.args.bus.old.mi
+      × now.bus.old.rdram ≡ now.args.bus.old.rdram
+      × now.bus.old.rom ≡ now.args.bus.old.rom
+      × length now.bus.old.pif_ram ≡ length now.args.bus.old.pif_ram;
 }

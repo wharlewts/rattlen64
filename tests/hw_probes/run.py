@@ -51,6 +51,7 @@ import retained
 import rspvu
 import si
 import sibits
+import silicon
 import siword
 import repeat
 import swap
@@ -99,7 +100,7 @@ EXPECTED.update({(cid, i): w for cid, words in REGRESSION.items() for i, w in en
 PROFILES = (
     ai, ai_queue, alu64, blind, burst, conflict, cpu, cross, edge, edges, exc, fifo, fill, fine, flush,
     fp, fpext, gap, ip, irq, join, latch, line, markdma, marker, maskall, multi, nested, offsets,
-    order, paused, phase, pi, post, predict, regs, retained, rspvu, si, sibits, siword, repeat, swap, progress, terminal, earlyack, sled, sp,
+    order, paused, phase, pi, post, predict, regs, retained, rspvu, si, sibits, silicon, siword, repeat, swap, progress, terminal, earlyack, sled, sp,
     tlbext, tones, vi, zero,
 )
 PLATFORM = ("next_rg", *("next_" + p.__name__.removeprefix("ai_") for p in PROFILES))
@@ -191,6 +192,7 @@ CHECKPOINTS = {
     "next_fpext": fpext.CHECKPOINTS,
     "next_tlbext": tlbext.CHECKPOINTS,
     "next_rspvu": rspvu.CHECKPOINTS,
+    "next_silicon": silicon.CHECKPOINTS,
 }
 
 

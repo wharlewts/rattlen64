@@ -182,7 +182,7 @@ pub fn pi_exec_cart_to_rdram(
 /// Read-only on RDRAM (zero write footprint); raises `PI_STATUS_IRQ` and `MI_INTR_PI`.
 pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32
     ensures { result ≡ bit_and (((bit_and rd_len_val 16777215 + 1) % 4294967296 + 1) % 4294967296) 4294967294 }
-    ensures { bus.new.pi.dram_addr ≡ bit_and ((bit_and bus.old.pi.dram_addr 16777214 + result) % 4294967296) 16777214 }
+    ensures { bus.new.pi.dram_addr ≡ bit_and (((bit_and bus.old.pi.dram_addr 16777214 + result) % 4294967296 + 7) % 4294967296) 16777208 }
     ensures { bus.new.pi.cart_addr ≡ bit_and ((bit_and bus.old.pi.cart_addr 4294967294 + result) % 4294967296) 4294967294 }
     ensures { bus.new.pi.rd_len ≡ 127 }
     ensures { bus.new.pi.status ≡ bit_or (bit_and bus.old.pi.status 4294967294) 8 }
@@ -202,7 +202,7 @@ pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32
     let even_len = raw_len.wrapping_add(1) & !1u32;
     let dram = bus.pi.dram_addr & 0x00FF_FFFE;
     let cart = bus.pi.cart_addr & 0xFFFF_FFFE;
-    bus.pi.dram_addr = dram.wrapping_add(even_len) & 0x00FF_FFFE;
+    bus.pi.dram_addr = dram.wrapping_add(even_len).wrapping_add(7) & 0x00FF_FFF8;
     bus.pi.cart_addr = cart.wrapping_add(even_len) & 0xFFFF_FFFE;
     bus.pi.rd_len = 0x7F;
     bus.pi.status = (bus.pi.status & !PI_STATUS_DMA_BUSY) | PI_STATUS_IRQ;

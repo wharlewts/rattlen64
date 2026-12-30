@@ -29,9 +29,13 @@ PRESERVE_PATCH = 'ef9058a3a124b91af0504bef0b2c761bf38ce2f605aeb50fc8023d28baffb9
 MASKED = '249596f47f7bf1b6f98a6e81340e8c0e185a8d3ce1d9b3dda6be9bc6eaddc40f'
 MASK_PATCH = '0cb38502406944e101b10dea80598723d55d266347b4285c136ec637b7de499d'
 
-VERSIONS = (BASE, PATCHED, EXTENDED, PRESERVED, MASKED)
+SILICON_FIXES = '4acbc2cea9c1838d89b90cfd5f298c279beb252762d15db0bf40ba750c6ec55e'
+SILICON_PATCH = '73c8072bb3eb2e18e659ae67ab91b6e9df0f3fc7223e91ba473ab0807975dee1'
+
+VERSIONS = (BASE, PATCHED, EXTENDED, PRESERVED, MASKED, SILICON_FIXES)
 DIFFS = (('repeat-step', OVERLAY), ('repeat-paths', PATHS),
-         ('repeat-preserve', PRESERVE_PATCH), ('repeat-mask', MASK_PATCH))
+         ('repeat-preserve', PRESERVE_PATCH), ('repeat-mask', MASK_PATCH),
+         ('silicon-fixes', SILICON_PATCH))
 
 
 def change_version(tree, start, end):

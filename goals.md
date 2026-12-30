@@ -1,5 +1,33 @@
 # N64 validation work plan
 
+## Multi-emulator differential fuzzing → physical-N64 tie-break → dual-kernel certification
+
+### Standing methodology goal
+
+Use fast multi-emulator differential sweeps (`rattlen64`, Ares, Gopher64, CEN64) as a high-throughput **functional lead generator** before spending physical N64 lab time or clean-room `antt-core` proof time:
+
+1. **Generate & sweep at scale (seconds, parallel CPUs):** Build handwritten big-endian MIPS probe packs and targeted fuzz ROMs covering under-exercised architectural corners (CPU/COP0/TLB, COP1 FPU, RSP SU/VU, RCP PI/SI/SP/DP DMA). Run 4-way differential sweeps and cluster every disagreement into: (a) 4-way unanimous functional probes ready for physical batch confirmation, (b) `rattlen64`-outlier bug leads, (c) third-party emulator bugs (`rattlen64 == majority != outlier`), and (d) 3-way/4-way microarchitectural quirks.
+2. **Backtrack through physical N64 silicon (never trust emulators alone):** Pack all candidate bug leads and disputed tie-breakers into hardware-safe paired ROMs (normal + silent, bounded polls, full teardown, pre-run manifest, echoed host nonce, warm/cold separation). Execute `3 normal + 3 silent` captures per pack after passing `self`/`bad`/`self-cp` controls and audit via `tests/hw_probes/audit_pair.py`.
+3. **Fix ONLY hardware-confirmed bugs, prove with dual-kernel `antt-core`, and lock with regression probes:** Apply minimal `#![total]` fixes + explicit contracts in `crates/`, wire a reversible version-chain patch in `tools/lw_sw_witness/prove_repeat_lw.py`, pass the fast functional regression gate (both timing modes + `tools/boundaries/check.py`), promote deterministic silicon-verified checks into `tests/hw_probes/`, and re-certify the live console tree plus all four live timing-candidate trees with fresh clean-room dual-kernel `antt-core` (`new` + `proved`) + `25/25` standard mutations + directed panels.
+
+### Latest cycle results (December 29, 2026)
+
+| Stage | Scope & Result | Verdict |
+|---|---|---|
+| 4-emulator fuzz sweep | 135 new fuzz ROMs (`14,916` records across CPU/COP0/Cache, COP1 FPU, RSP VU & RCP DMA) + 4 new handwritten expansion packs (`483` checks) | 0 COP1 FPU bugs, 3,994/3,994 RSP VU bit-exact, 8 candidate `rattlen64` leads + 6 Ares tie-breakers queued for silicon |
+| Physical N64 expansion packs | 24 paired warm captures (`6` each of `next_alu64`, `next_fpext`, `next_tlbext`, `next_rspvu`), `720x480`, `audit_pair.py` verified | **483 / 483 (100.0%)** exact match vs physical N64 (`0` diffs), integrated into `tests/hw_probes/` |
+| Physical N64 tie-breaker (`next_tiebreak`) | 6 paired warm captures (`115` records across 14 disputed cases), 5-way comparison (`N64` vs 4 emulators) | **Saved us from 2 false emulator "bugs"** (`3400` `SC`/`SCD` `LLBit=0` & `3401` CPU BDS `EPC` — Ares/Gopher64/CEN64 wrong, `rattlen64` matched N64!); **confirmed 5 real `rattlen64` bugs** (`3403` RSP BDS squash+link, `3404` RSP `MTC0` RO regs, `3405` RSP undef `SPECIAL` `SRLV`, `3406` SI DMA locked-out PIF ROM zeros, `3407` `PI_RD_LEN` 8B `DRAM_ADDR` align); documented 1 ISA-undefined hardware quirk (`3402` non-canonical `DIV`) |
+| Post-fix verification & regression | All 5 silicon-confirmed bugs fixed in `crates/{rsp,rcp_dma,n64}` with 3 new explicit contracts (`take_branch`, `si_dma_pif_to_rdram`, `si_dma_rdram_to_pif`); deterministic 101-check `next_silicon` pack added | `next_tiebreak` rose `84/115 -> 104/115` (`100%` on all fixed cases, beating Ares, Gopher64, and CEN64 on physical silicon); platform suite expanded `4,432 -> 5,016` checks across `54` paired probes (`100%` both modes) |
+
+### Next multi-emulator fuzz → silicon targets
+
+1. **COP0/TLB & Cache edge fuzzing:** 64-bit `KX=1`/`SX`/`UX` XTLB refill boundaries, wired/random TLB probe collisions, `CACHE` Hit/Index ops on dirty/alias lines, and exception priority ties (interrupt vs TLB vs AdEL in delay slots).
+2. **RSP VU/SU dual-issue & DMA wrap fuzzing:** 4 KiB DMEM/IMEM wrap boundaries on `LTV`/`STV`/`LQV`/`SQV`, `SP_RD_LEN`/`SP_WR_LEN` skip wraparound, and `BREAK` + `INT_ON_BREAK` + `SINGLE_STEP` edge transitions.
+3. **RDP & VI/AI functional register corners:** Non-timing MMIO masks, `DPC_STATUS` simultaneous set/clear bit combinations, and `VI_V_INTR` / `AI_STATUS` edge readbacks.
+4. **Keep timing UNPINNED:** Never use emulator consensus to tune timing constants; timing work remains exclusively physical-N64-driven under the lab boundary rules below.
+
+---
+
 ## Three-hour follow-up
 
 ### Current decisions

@@ -128,6 +128,7 @@ Images and raw logs remain in the ignored `build/` directory.
 | next_fpext | 4100–4109 | 119 | COP1 subnormal flush/traps, explicit rounding conversions, 64-bit CVT.L bounds, all 16 C.cond codes, SQRT/ABS/NEG, enabled FPU traps |
 | next_tlbext | 4200–4209 | 111 | Variable PageMask sizes, Global/ASID matching, TLB Modified/Invalid/Refill stores, TLBP/TLBR masking, register and immediate traps |
 | next_rspvu | 4300–4309 | 126 | RSP Vector Unit multiply/accumulate, saturation, add/sub/carry, comparisons/VCL/VCH/VCR, RCP/RSQ reciprocal tables, vector loads/stores and shuffles |
+| next_silicon | 4400–4413 (excl. 4402) | 101 | Physical-N64-confirmed SC/SCD with LLBit=0, CPU/RSP branch-in-delay-slot, RSP read-only COP0 and undef SPECIAL, SI PIF ROM lockout, PI_RD_LEN alignment, COP1 BC1*/O\|I traps/FS=1 cancellation, Config EP mask, KX=0 TLBL Refill, *AL $ra and LWL/LWR/LDL/LDR BadVAddr |
 
 The [active VI timing study](vibank.md) uses separate diagnostic builds.
 Its Count differences are outside the fixed regression totals.

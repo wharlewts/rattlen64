@@ -131,9 +131,11 @@ fn sync_after_sp_dma(n64: &mut N64)
     if !n64.rsp.halted {
         let pc = n64.rsp.pc;
         let next_pc = n64.rsp.next_pc;
+        let in_ds = n64.rsp.in_delay_slot;
         sync_bus_to_rsp(n64);
         n64.rsp.pc = pc;
         n64.rsp.next_pc = next_pc;
+        n64.rsp.in_delay_slot = in_ds;
     }
 }
 

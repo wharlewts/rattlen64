@@ -6,15 +6,41 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The contract audit passes.** All 12 console crates proved, both kernels checked 8,965 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [eight-hour plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
+**The contract audit passes.** All 12 console crates proved, both kernels checked 8,978 modules and the prover rejected all 25 standard mutations. The six [earlier size violations](docs/validation/combined-review.json) are resolved. See the [current audit](docs/validation/console-audit.json), [silicon tie-breaker report](docs/validation/multi-emu-silicon-tiebreak.md), [work plan](goals.md), [run prompt](goal-prompt.md), [completed work](goals-history.md) and [hardware milestones](#how-close-are-we-to-a-11-proof).
 
 <p align="center">
   <a href="#console-update">
-    <img src="assets/contract-coverage-546c51a6.svg" width="800" alt="Contract coverage rose to 54.1% of functions, 70.7% of dependency names and 100% of called dependency names.">
+    <img src="assets/contract-coverage-4acbc2ce.svg" width="800" alt="Contract coverage rose to 54.4% of functions, 71.2% of dependency names and 100% of called dependency names.">
   </a>
 </p>
 
 ## Current checkpoint
+
+**Multi-emulator fuzzing and physical N64 silicon fixes.** A 4-emulator
+differential campaign (`rattlen64`, Ares, Gopher64, CEN64) across 135
+fuzz ROMs (`14,916` records) and four new handwritten probe packs
+(`483` checks) was backtracked across 30 paired warm physical N64
+captures (`6` each of `next_alu64`, `next_fpext`, `next_tlbext`,
+`next_rspvu`, and `next_tiebreak`; see the
+[silicon tie-breaker report](docs/validation/multi-emu-silicon-tiebreak.md)).
+All **483/483 (100.0%)** checks in the four expansion packs matched
+physical N64 silicon with zero differences. On `next_tiebreak`, physical
+hardware confirmed `rattlen64` was already right on eight disputed
+cases where Ares, Gopher64, or CEN64 disagreed (including `SC`/`SCD`
+faults with `LLBit=0` and CPU branch-in-delay-slot `EPC`) and confirmed
+**five real `rattlen64` bugs** (RSP branch-in-delay-slot squash/link,
+RSP `MTC0` clobbering read-only SP/DP COP0 registers, RSP unallocated
+`SPECIAL` functs executing `SRLV rd, rs, rs`, SI DMA returning zeros on
+locked-out PIF ROM addresses, and `PI_RD_LEN` 8-byte alignment of
+post-DMA `PI_DRAM_ADDR`). All five fixes plus three new formal contracts
+(`take_branch`, `si_dma_pif_to_rdram`, `si_dma_rdram_to_pif`) proved
+across all 12 crates with dual-kernel `antt-core` replay (`8,978`
+modules/kernel on main; `9,013` modules/kernel across all four live
+timing-candidate builds), lifting `next_tiebreak` exact physical match
+from **84/115 (73.0%)** to **104/115 (90.4%)** (`101/101` deterministic
+checks locked in `next_silicon`). Non-canonical 32-bit `DIV` (`3402`,
+ISA-undefined input where all four emulators differ from silicon)
+remains documented as an open hardware quirk.
 
 **Experimental DP retirement** now reproduces all 72 delayed interrupt
 observations in the [historical comparison](docs/validation/dp-retirement.md).
@@ -163,10 +189,13 @@ or read the [architecture references](docs/validation/architecture-sources.md).
 
 ## Run the platform regression
 
-Use `make regression` to run **4,432 checks across 49 paired probes** in
+Use `make regression` to run **5,016 checks across 54 paired probes** in
 both default and pipeline timing modes. The probes cover CPU and floating
 point operations, caches, DMA, interrupts, RSP, DP, video, audio and
-controllers. They build from source without external cartridge data.
+controllers, including the 483 silicon-verified expansion checks
+(`next_alu64`, `next_fpext`, `next_tlbext`, `next_rspvu`) and 101
+deterministic tie-breaker checks (`next_silicon`). They build from
+source without external cartridge data.
 
 On x86-64 Linux, install GNU big-endian MIPS cross tools, Python 3.10+
 and Make. The full model run also requires the Rattle preview kit.
@@ -285,6 +314,9 @@ remains unresolved.
 
 | Measure | Recorded result | Rate |
 |---|---:|---:|
+| [Physical N64 expansion packs](docs/validation/multi-emu-silicon-tiebreak.md) (`alu64`, `fpext`, `tlbext`, `rspvu`; 24 warm captures) | 483 / 483 | 100% |
+| [Physical N64 tie-breaker deterministic checks](docs/validation/multi-emu-silicon-tiebreak.md) (`next_silicon`, post-fix) | 101 / 101 | 100% |
+| [Physical N64 tie-breaker all records](docs/validation/silicon-tiebreak-2026-12-29.json) (`next_tiebreak`, post-fix vs 84/115 pre-fix) | 104 / 115 | 90.4% |
 | [Model runs](docs/validation/hourly-ack.csv) across both timing modes | 336 / 336 | 100% |
 | [Usable blind audio recordings](docs/validation/architecture.md#three-register-and-queue-corrections) | 9 / 12 | 75.0% |
 | [Active video contrasts](docs/validation/architecture.md#active-video-and-clean-cache-conflicts) reproduced by pipeline mode | 0 / 16 | 0% |
@@ -343,8 +375,8 @@ python3 -B -m unittest discover -s tests/hw_probes -p test_campaign.py
 
 | What the audit counts | Earlier | Current | Still uncovered |
 |---|---:|---:|---:|
-| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 428 / 791 (54.1%) | 363 |
-| Public dependency names under `strict` | 241 / 389 (62.0%) | 275 / 389 (70.7%) | 114 |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | 431 / 792 (54.4%) | 361 |
+| Public dependency names under `strict` | 241 / 389 (62.0%) | 277 / 389 (71.2%) | 112 |
 | Called dependency names under `used_functional` | 17 / 28 (60.7%) | 28 / 28 (100%) | 0 |
 
 The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28–29 contract patches, using [Maraca 0.1.17](docs/validation/dependency-coverage.json) with explicit sibling dependency paths. The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
@@ -355,12 +387,12 @@ The first row compares all 12 console crates with Window 63. The other two compa
 | Crate | Functions with postconditions | Missing | Strict dependency names covered | Missing |
 |---|---:|---:|---:|---:|
 | `n64` | 33 / 139 (23.7%) | 106 | — | — |
-| `rsp` | 19 / 74 (25.7%) | 55 | 14 / 34 (41.2%) | 20 |
+| `rsp` | 20 / 75 (26.7%) | 55 | 14 / 34 (41.2%) | 20 |
 | `vr4300` | 21 / 72 (29.2%) | 51 | 16 / 24 (66.7%) | 8 |
 | `history` | 27 / 64 (42.2%) | 37 | — | — |
 | `bits` | 93 / 128 (72.7%) | 35 | 68 / 103 (66.0%) | 35 |
 | `pif` | 23 / 47 (48.9%) | 24 | 24 / 37 (64.9%) | 13 |
-| `rcp_dma` | 20 / 41 (48.8%) | 21 | 16 / 32 (50.0%) | 16 |
+| `rcp_dma` | 22 / 41 (53.7%) | 19 | 18 / 32 (56.2%) | 14 |
 | `cache` | 46 / 59 (78.0%) | 13 | 42 / 54 (77.8%) | 12 |
 | `cop0_tlb` | 32 / 45 (71.1%) | 13 | 28 / 38 (73.7%) | 10 |
 | `bus` | 45 / 52 (86.5%) | 7 | 19 / 19 (100.0%) | 0 |
@@ -371,7 +403,7 @@ A dash means the crate is outside this dependency report. The counts use the [fu
 
 </details>
 
-The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags. Contracts cover AI transfer accounting, MI mode and mask commands, SI address readback and countdown, PI write gating, DP command readiness and VI field arithmetic. The audit records 1,672 postconditions. Each independent AnTT kernel checked **8,965 modules**, including 2,758 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
+The update revises COP1 rounding near minimum normal, cancellation, integer conversion and exception flags, and adds the five silicon-confirmed RSP/SI/PI fixes plus formal contracts on `take_branch`, `si_dma_pif_to_rdram` and `si_dma_rdram_to_pif`. Contracts cover AI transfer accounting, MI mode and mask commands, SI address readback, DMA and countdown, PI write gating and 8-byte RDRAM alignment, DP command readiness, RSP branch-delay control and VI field arithmetic. The audit records 1,702 postconditions. Each independent AnTT kernel checked **8,978 modules**, including 2,771 console modules. The [audit inventory](docs/validation/console-audit.json) records the source digest and assumptions. The loader and host runner are outside this proof.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 
@@ -457,7 +489,7 @@ The [model audit](docs/validation/console-audit.json) checks whether the code sa
 
 | Milestone | Status | What remains |
 |---|---|---|
-| M1 · Verify the model against its contracts | Passed for the recorded source | Cover the remaining 114 dependency names and pass strict verification across the workspace. |
+| M1 · Verify the model against its contracts | Passed for the recorded source | Cover the remaining 112 dependency names and pass strict verification across the workspace. |
 | M2 · Specify hardware behavior independently | In progress | Specify inputs, reset states, undefined values and timing rules for each subsystem. |
 | M3 · Check the specification on physical consoles | In progress | Resolve timer, COP2 and rendering differences. Check held-out predictions separately on warm resets and cold boots. |
 | M4 · Prove each subsystem matches its specification | Open | Show that each transition preserves the relationship between model and reference states. |

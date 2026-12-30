@@ -60,6 +60,7 @@ pub struct Rsp {
     pub vce: u8,
     pub pc: u16,
     pub next_pc: u16,
+    pub in_delay_slot: bool,
     pub halted: bool,
     pub broke: bool,
     pub dmem: [u8; 4096],
@@ -98,6 +99,7 @@ impl Rsp {
             vce: 0,
             pc: 0,
             next_pc: 4,
+            in_delay_slot: false,
             halted: true,
             broke: false,
             dmem: [0u8; 4096],
@@ -155,6 +157,7 @@ impl Rsp {
         let aligned = addr & 0x0FFC;
         self.pc = aligned;
         self.next_pc = aligned.wrapping_add(4) & 0x0FFC;
+        self.in_delay_slot = false;
     }
 
     /// Clear `halted` and `broke` flags so `step` / `run` can execute microcode.
@@ -456,14 +459,16 @@ impl Rsp {
         self.cop0_read_sem = false;
         let cur_pc = self.pc & 0x0FFC;
         let word = self.read_imem_u32(cur_pc as u32);
-        let seq_next = self.next_pc & 0x0FFC;
-        let link_addr = seq_next.wrapping_add(4) & 0x0FFC;
-        self.pc = seq_next;
-        self.next_pc = link_addr;
+        let in_ds = self.in_delay_slot;
+        let seq_next = cur_pc.wrapping_add(4) & 0x0FFC;
+        let link_addr = cur_pc.wrapping_add(8) & 0x0FFC;
+        self.pc = self.next_pc & 0x0FFC;
+        self.next_pc = self.pc.wrapping_add(4) & 0x0FFC;
+        self.in_delay_slot = false;
         if self.pipeline_timing {
-            self.issue_pipeline(word, seq_next, link_addr);
+            self.issue_pipeline(word, seq_next, link_addr, in_ds);
         } else {
-            self.dispatch(word, seq_next, link_addr);
+            self.dispatch(word, seq_next, link_addr, in_ds);
         }
         true
     }
@@ -480,7 +485,7 @@ impl Rsp {
         count
     }
 
-    fn issue_pipeline(&mut self, word: u32, seq_next: u16, link_addr: u16) {
+    fn issue_pipeline(&mut self, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
         let op = mips_opcode(word);
         let rt = (word >> 16) & 31;
         let lqv = op == 0x32 && (word >> 11) & 31 == 4;
@@ -488,7 +493,7 @@ impl Rsp {
         if lqv && rt < 32 {
             next = Load { reg: rt, before: self.vpr[rt as usize] };
         }
-        self.dispatch(word, seq_next, link_addr);
+        self.dispatch(word, seq_next, link_addr, in_ds);
         // A subsequent vector write can supersede a previous load. Retain
         // history across scalar issues and consecutive LQVs only.
         self.oldest = if self.halted || op == 0x12 || (op == 0x32 && !lqv) { no_load() } else { self.older };
@@ -500,13 +505,13 @@ impl Rsp {
         self.recent = next;
     }
 
-    fn dispatch(&mut self, word: u32, seq_next: u16, link_addr: u16) {
+    fn dispatch(&mut self, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
         let op = mips_opcode(word);
         match op {
-            0x00 => scalar::exec_special(self, word, link_addr),
-            0x01 => scalar::exec_regimm(self, word, seq_next, link_addr),
+            0x00 => scalar::exec_special(self, word, link_addr, in_ds),
+            0x01 => scalar::exec_regimm(self, word, seq_next, link_addr, in_ds),
             0x02 | 0x03 | 0x04 | 0x05 | 0x06 | 0x07 => {
-                scalar::exec_branch(self, word, seq_next, link_addr)
+                scalar::exec_branch(self, word, seq_next, link_addr, in_ds)
             }
             0x08 | 0x09 | 0x0A | 0x0B | 0x0C | 0x0D | 0x0E | 0x0F => {
                 scalar::exec_imm(self, word)

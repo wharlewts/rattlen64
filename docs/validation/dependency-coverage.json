@@ -1,5 +1,5 @@
 {
-  "binary": "1ad107fbb524751457ce440d7f73e41aca221e18ad590e68d7ac52f2648a07da",
+  "binary": "0874604b784b8b4785282990d924c8dd4df768a66a556437e0ec3b86a02fcab8",
   "dependencies": {
     "rattlen64_bits": {
       "called": 9,
@@ -113,7 +113,7 @@
     "rattlen64_rcp_dma": {
       "called": 4,
       "called_covered": 4,
-      "covered": 16,
+      "covered": 18,
       "gaps": [
         "any_overlaps",
         "any_overlaps_dcache_line",
@@ -128,8 +128,6 @@
         "pi_write_status",
         "record",
         "si_clear_irq",
-        "si_dma_pif_to_rdram",
-        "si_dma_rdram_to_pif",
         "vi_read_rdram_u32"
       ],
       "public": 32
@@ -200,9 +198,9 @@
   "totals": {
     "called": 28,
     "called_covered": 28,
-    "covered": 275,
+    "covered": 277,
     "public": 389
   },
-  "tree": "249596f47f7bf1b6f98a6e81340e8c0e185a8d3ce1d9b3dda6be9bc6eaddc40f",
-  "version": "maraca 0.1.12"
+  "tree": "4acbc2cea9c1838d89b90cfd5f298c279beb252762d15db0bf40ba750c6ec55e",
+  "version": "maraca 0.1.17"
 }

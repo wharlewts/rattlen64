@@ -31,6 +31,13 @@ impl-Rsp-set_pc-returns known =
            bit_and-bit_not-add 12 ((known.aligned.result + 4) % 65536) 3,
            bit_and-two-pow-sub-one 2 ((known.aligned.result + 4) % 65536))
 
+pub scalar-take_branch-returns {𝓁} : needs.scalar-take_branch-returns-goal {𝓁}
+scalar-take_branch-returns known =
+    grind (default_tactic, bit_and-bit_not-add 12 known.args.target 3,
+           bit_and-two-pow-sub-one 2 known.args.target,
+           bit_and-bit_not-add 12 ((known.tgt.result + 4) % 65536) 3,
+           bit_and-two-pow-sub-one 2 ((known.tgt.result + 4) % 65536))
+
 pub impl-Rsp-write_dmem_u8-returns {𝓁} : needs.impl-Rsp-write_dmem_u8-returns-goal {𝓁}
 impl-Rsp-write_dmem_u8-returns known =
     grind (default_tactic, bit_and-two-pow-sub-one 12 known.args.addr)

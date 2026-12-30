@@ -13,8 +13,31 @@ fn sign_ext16_u32(imm: u32) -> u32 {
     ((imm as u16) as i16) as i32 as u32
 }
 
+/// Commit a taken RSP branch/jump. On N64 RSP silicon, a taken branch in a delay
+/// slot squashes the outer branch's fetched target and jumps directly to `target`.
+fn take_branch(rsp: &mut Rsp, target: u16, in_ds: bool)
+    ensures {
+        (in_ds ≡ true → rsp.new.pc ≡ ((target / 4) % 1024) * 4
+            × rsp.new.next_pc ≡ (((target / 4) + 1) % 1024) * 4
+            × rsp.new.in_delay_slot ≡ false)
+            × (in_ds ≡ false → rsp.new.pc ≡ rsp.old.pc
+            × rsp.new.next_pc ≡ ((target / 4) % 1024) * 4
+            × rsp.new.in_delay_slot ≡ true)
+    }
+{
+    let tgt = target & 0x0FFC;
+    if in_ds {
+        rsp.pc = tgt;
+        rsp.next_pc = tgt.wrapping_add(4) & 0x0FFC;
+        rsp.in_delay_slot = false;
+    } else {
+        rsp.next_pc = tgt;
+        rsp.in_delay_slot = true;
+    }
+}
+
 /// Execute RSP SPECIAL (opcode `0x00`) scalar shifts, jumps, BREAK, and ALU ops.
-pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16) {
+pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16, in_ds: bool) {
     let funct = mips_funct(word);
     let rs = rsp.read_gpr(mips_rs(word));
     let rt = rsp.read_gpr(mips_rt(word));
@@ -27,10 +50,10 @@ pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16) {
         0x04 => rsp.write_gpr(rd, rt << (rs & 0x1F)),
         0x06 => rsp.write_gpr(rd, rt >> (rs & 0x1F)),
         0x07 => rsp.write_gpr(rd, ((rt as i32) >> (rs & 0x1F)) as u32),
-        0x08 => rsp.next_pc = (rs & 0x0FFC) as u16,
+        0x08 => take_branch(rsp, (rs & 0x0FFC) as u16, in_ds),
         0x09 => {
             rsp.write_gpr(rd, link_addr as u32);
-            rsp.next_pc = (rs & 0x0FFC) as u16;
+            take_branch(rsp, (rs & 0x0FFC) as u16, in_ds);
         }
         0x0D => {
             rsp.halted = true;
@@ -45,12 +68,13 @@ pub fn exec_special(rsp: &mut Rsp, word: u32, link_addr: u16) {
         0x27 => rsp.write_gpr(rd, !(rs | rt)),
         0x2A => rsp.write_gpr(rd, if (rs as i32) < (rt as i32) { 1 } else { 0 }),
         0x2B => rsp.write_gpr(rd, if rs < rt { 1 } else { 0 }),
-        _ => {}
+        // Unallocated RSP SPECIAL functs execute `SRLV rd, rs, rs` on silicon.
+        _ => rsp.write_gpr(rd, rs >> (rs & 0x1F)),
     }
 }
 
 /// Execute RSP REGIMM (opcode `0x01`) branches: BLTZ, BGEZ, BLTZAL, BGEZAL.
-pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
+pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
     let rs = rsp.read_gpr(mips_rs(word)) as i32;
     let rt = mips_rt(word);
     let disp = ((mips_imm16(word) as u16) << 2) & 0x0FFC;
@@ -58,24 +82,24 @@ pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
     match rt {
         0x00 => {
             if rs < 0 {
-                rsp.next_pc = target;
+                take_branch(rsp, target, in_ds);
             }
         }
         0x01 => {
             if rs >= 0 {
-                rsp.next_pc = target;
+                take_branch(rsp, target, in_ds);
             }
         }
         0x10 => {
             rsp.write_gpr(31, link_addr as u32);
             if rs < 0 {
-                rsp.next_pc = target;
+                take_branch(rsp, target, in_ds);
             }
         }
         0x11 => {
             rsp.write_gpr(31, link_addr as u32);
             if rs >= 0 {
-                rsp.next_pc = target;
+                take_branch(rsp, target, in_ds);
             }
         }
         _ => {}
@@ -83,7 +107,7 @@ pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
 }
 
 /// Execute RSP direct jumps & conditional branches: J, JAL, BEQ, BNE, BLEZ, BGTZ.
-pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
+pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_ds: bool) {
     let op = mips_opcode(word);
     let rs = rsp.read_gpr(mips_rs(word));
     let rt = rsp.read_gpr(mips_rt(word));
@@ -91,29 +115,29 @@ pub fn exec_branch(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16) {
     let rel_target = seq_next.wrapping_add(disp) & 0x0FFC;
     let abs_target = (((word & 0x03FF) << 2) as u16) & 0x0FFC;
     match op {
-        0x02 => rsp.next_pc = abs_target,
+        0x02 => take_branch(rsp, abs_target, in_ds),
         0x03 => {
             rsp.write_gpr(31, link_addr as u32);
-            rsp.next_pc = abs_target;
+            take_branch(rsp, abs_target, in_ds);
         }
         0x04 => {
             if rs == rt {
-                rsp.next_pc = rel_target;
+                take_branch(rsp, rel_target, in_ds);
             }
         }
         0x05 => {
             if rs != rt {
-                rsp.next_pc = rel_target;
+                take_branch(rsp, rel_target, in_ds);
             }
         }
         0x06 => {
             if (rs as i32) <= 0 {
-                rsp.next_pc = rel_target;
+                take_branch(rsp, rel_target, in_ds);
             }
         }
         0x07 => {
             if (rs as i32) > 0 {
-                rsp.next_pc = rel_target;
+                take_branch(rsp, rel_target, in_ds);
             }
         }
         _ => {}
@@ -217,7 +241,9 @@ pub fn exec_cop0(rsp: &mut Rsp, word: u32) {
             write_sp_status(rsp, val);
         } else if rd == COP0_SP_SEMAPHORE {
             rsp.cop0[COP0_SP_SEMAPHORE] = 0;
-        } else {
+        } else if rd != 5 && rd != 6 && rd != 10 && rd < 12 {
+            // Read-only SP_DMA_FULL(5), SP_DMA_BUSY(6), DPC_CURRENT(10),
+            // and DPC_CLOCK(12)..DPC_TMEM(15) ignore RSP MTC0 writes.
             rsp.cop0[rd] = val;
         }
     }
