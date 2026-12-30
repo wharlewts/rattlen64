@@ -333,3 +333,50 @@ vls-load_lfv-loop-k-preserved known =
 pub scalar-exec_cop0-returns-clause-unnamed-2 {𝓁} : needs.scalar-exec_cop0-returns-clause-unnamed-2-goal {𝓁}
 scalar-exec_cop0-returns-clause-unnamed-2 known =
     grind (default_tactic, bit_and-two-pow-sub-one 4 known.mips_rd.result)
+
+pub vtable-exec_vdiv-returns-clause-unnamed-2 {𝓁} : needs.vtable-exec_vdiv-returns-clause-unnamed-2-goal {𝓁}
+vtable-exec_vdiv-returns-clause-unnamed-2 known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths,
+           bit_and-two-pow-sub-one 5 known.args.vt,
+           bit_and-two-pow-sub-one 3 known.args.e)
+
+pub vls-exec_cop2_move-returns-clause-unnamed-2 {𝓁} : needs.vls-exec_cop2_move-returns-clause-unnamed-2-goal {𝓁}
+vls-exec_cop2_move-returns-clause-unnamed-2 known =
+    grind (default_tactic,
+           bit_and-two-pow-sub-one 4 (known.args.word / 128),
+           bit_and-two-pow-sub-one 2 known.mips_rd-rd.result,
+           bit_and-two-pow-sub-one 16,
+           bit_and-two-pow-sub-one 8)
+
+pub vls-exec_swc2-returns-clause-unnamed-2 {𝓁} : needs.vls-exec_swc2-returns-clause-unnamed-2-goal {𝓁}
+vls-exec_swc2-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 4 (known.args.word / 128))
+
+pub vls-store_sqv_srv-loop-k-else-not-is_right-preserved {𝓁} : needs.vls-store_sqv_srv-loop-k-else-not-is_right-preserved-goal {𝓁}
+vls-store_sqv_srv-loop-k-else-not-is_right-preserved known =
+    grind (default_tactic,
+           bit_and-two-pow-sub-one 4 known.args.addr,
+           bit_and-two-pow-sub-one 4 known.wrapping_add-else-not-is_right.result,
+           bit_and-div-two-pow 4 known.args.addr 4080,
+           bit_and-mod-two-pow 4 known.args.addr 4080,
+           bit_and-zero (known.args.addr % 16),
+           bit_and-two-pow-sub-one 8 (known.args.addr / 16))
+
+pub vls-store_sqv_srv-returns-clause-unnamed-2 {𝓁} : needs.vls-store_sqv_srv-returns-clause-unnamed-2-goal {𝓁}
+vls-store_sqv_srv-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 4 known.args.addr)
+
+pub vls-store_swv-loop-k-init {𝓁} : needs.vls-store_swv-loop-k-init-goal {𝓁}
+vls-store_swv-loop-k-init known =
+    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.addr)
+
+pub vls-store_swv-loop-k-preserved {𝓁} : needs.vls-store_swv-loop-k-preserved-goal {𝓁}
+vls-store_swv-loop-k-preserved known =
+    grind (default_tactic,
+           bit_and-two-pow-sub-one 3 known.args.addr,
+           bit_and-two-pow-sub-one 4 known.loop-k.base,
+           bit_and-two-pow-sub-one 4 known.wrapping_add.result,
+           bit_and-div-two-pow 3 known.args.addr 4088,
+           bit_and-mod-two-pow 3 known.args.addr 4088,
+           bit_and-zero (known.args.addr % 8),
+           bit_and-two-pow-sub-one 9 (known.args.addr / 8))

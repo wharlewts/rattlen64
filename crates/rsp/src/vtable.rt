@@ -195,6 +195,13 @@ pub fn exec_vdiv(rsp: &mut Rsp, funct: u32, vd: usize, de: usize, vt: u32, e: u3
             × (funct ≡ 48 → rsp.new.div_dp ≡ false × rsp.new.div_in ≡ rsp.old.div_in) × (funct ≡ 49 → rsp.new.div_dp ≡ false × rsp.new.div_in ≡ rsp.old.div_in)
             × (funct ≡ 52 → rsp.new.div_dp ≡ false × rsp.new.div_in ≡ rsp.old.div_in) × (funct ≡ 53 → rsp.new.div_dp ≡ false × rsp.new.div_in ≡ rsp.old.div_in)
     }
+    ensures {
+        (row : List ℕ) → rsp.old.div_dp ≡ false → get_elem? rsp.old.vpr (vt % 32) ≡ Some row → get_elem? row (e % 8) ≡ Some 0 →
+        (funct ≡ 48 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
+        × (funct ≡ 49 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
+        × (funct ≡ 52 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
+        × (funct ≡ 53 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
+    }
 {
     rsp.acc_lo = vt_v;
     let vt_idx = (vt & 0x1F) as usize;

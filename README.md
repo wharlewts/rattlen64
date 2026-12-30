@@ -16,6 +16,8 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Current checkpoint
 
+Wave 6 proof-only contract hardening in `rsp` and `vr4300` lifted unseen seed `20261234` from **81/107 (75.7%)** to **91/107 (85.0%)** (**RSP 9/9**, **VR4300 9/9**), and killed **78/107 (72.9%)** on fresh unseen seed `20261235` (**VR4300 7/9**). Commercial active SP+VI remains **313/317 (98.7%)**, with root-cause diagnosis of the final four non-booting titles documented in [Wave 6 last-4 diagnosis](docs/validation/wave6-last4-diagnosis.md).
+
 Wave 5 killed **101/106 valid mutants (95.3%)** on the frozen panel and **81/107 (75.7%)** on unseen seed `20261234`. On that seed, RSP killed 3/9 and VR4300 killed 5/9. [Mutation panel](docs/validation/wave5-mutation-hardening.md)
 
 Explicit PAL handoff and EEPROM options recovered five commercial titles in Wave 5. **313/317 ROMs (98.7%)** reached active SP and VI, and **286/317 (90.2%)** met the clean-run criteria. The VI bank-conflict overlay remains experimental. [Commercial rerun](docs/validation/wave5-commercial.md) · [VI timing projection](docs/validation/wave5-vi-bank-conflict.md)

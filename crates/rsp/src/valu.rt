@@ -412,6 +412,11 @@ fn exec_vch(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
     ensures { (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit rsp.new.vco 8 ≡ false }
+    ensures {
+        (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b →
+        (bit_and (bit_xor a b) 32768 ≡ 0 → (32768 ≤ b → test_bit rsp.new.vcc 0 ≡ true) × (b < 32768 → test_bit rsp.new.vcc 0 ≡ false))
+        × (bit_and (bit_xor a b) 32768 ≢ 0 → (32768 ≤ b → test_bit rsp.new.vcc 8 ≡ true) × (b < 32768 → test_bit rsp.new.vcc 8 ≡ false) × test_bit rsp.new.vco 0 ≡ true)
+    }
 {
     let mut out = [0u16; 8];
     let mut new_vco: u16 = 0;

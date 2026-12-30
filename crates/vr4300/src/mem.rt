@@ -24,6 +24,16 @@ fn exec_lwl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
             × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
             × cpu.new.exc_raised ≡ cpu.old.exc_raised
     }
+    ensures {
+        (old : ℕ) → bit_and phys 0xFFFFFFFC + 4 ≤ 0x03F00000 → 0 < rt % 32 → get_elem? cpu.old.gpr (rt % 32) ≡ Some old →
+        let p = bit_and phys 0xFFFFFFFC in
+        let w = get_or bus.now.rdram p 0 * 16777216 + get_or bus.now.rdram (p + 1) 0 * 65536 + get_or bus.now.rdram (p + 2) 0 * 256 + get_or bus.now.rdram (p + 3) 0 in
+        let o32 = old % 4294967296 in
+        (bit_and phys 3 ≡ 0 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (w + (w / 2147483648) * 18446744069414584320))
+        × (bit_and phys 3 ≡ 1 → let m = bit_or ((w * 256) % 4294967296) (bit_and o32 0x000000FF) in get_elem? cpu.new.gpr (rt % 32) ≡ Some (m + (m / 2147483648) * 18446744069414584320))
+        × (bit_and phys 3 ≡ 2 → let m = bit_or ((w * 65536) % 4294967296) (bit_and o32 0x0000FFFF) in get_elem? cpu.new.gpr (rt % 32) ≡ Some (m + (m / 2147483648) * 18446744069414584320))
+        × (bit_and phys 3 ≡ 3 → let m = bit_or ((w * 16777216) % 4294967296) (bit_and o32 0x00FFFFFF) in get_elem? cpu.new.gpr (rt % 32) ≡ Some (m + (m / 2147483648) * 18446744069414584320))
+    }
 {
     let old32 = cpu.read_gpr(rt) as u32;
     let word = bus.read_u32(phys & !3);
@@ -47,7 +57,15 @@ fn exec_lwr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
             × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
             × cpu.new.exc_raised ≡ cpu.old.exc_raised
     }
-    ensures { (old : ℕ) → bit_and phys 3 ≡ 1 → bit_and phys 0xFFFFFFFC + 4 ≤ 0x03F00000 → 0 < rt % 32 → get_elem? cpu.old.gpr (rt % 32) ≡ Some old → let p = bit_and phys 0xFFFFFFFC in get_elem? cpu.new.gpr (rt % 32) ≡ Some (bit_or (bit_and old 0xFFFFFFFFFFFF0000) ((get_or bus.now.rdram p 0 * 16777216 + get_or bus.now.rdram (p + 1) 0 * 65536 + get_or bus.now.rdram (p + 2) 0 * 256 + get_or bus.now.rdram (p + 3) 0) / 65536)) }
+    ensures {
+        (old : ℕ) → bit_and phys 0xFFFFFFFC + 4 ≤ 0x03F00000 → 0 < rt % 32 → get_elem? cpu.old.gpr (rt % 32) ≡ Some old →
+        let p = bit_and phys 0xFFFFFFFC in
+        let w = get_or bus.now.rdram p 0 * 16777216 + get_or bus.now.rdram (p + 1) 0 * 65536 + get_or bus.now.rdram (p + 2) 0 * 256 + get_or bus.now.rdram (p + 3) 0 in
+        (bit_and phys 3 ≡ 0 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (bit_or (bit_and old 0xFFFFFFFFFFFFFF00) (w / 16777216)))
+        × (bit_and phys 3 ≡ 1 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (bit_or (bit_and old 0xFFFFFFFFFFFF0000) (w / 65536)))
+        × (bit_and phys 3 ≡ 2 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (bit_or (bit_and old 0xFFFFFFFFFF000000) (w / 256)))
+        × (bit_and phys 3 ≡ 3 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (w + (w / 2147483648) * 18446744069414584320))
+    }
 {
     let old = cpu.read_gpr(rt);
     let word = bus.read_u32(phys & !3);
@@ -101,6 +119,15 @@ fn exec_ldr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
             × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
             × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
             × cpu.new.exc_raised ≡ cpu.old.exc_raised
+    }
+    ensures {
+        let pa = bit_and phys 0xFFFFFFF8 in pa + 8 ≤ 0x03F00000 →
+        get_or bus.now.rdram pa 0 ≡ 0 → get_or bus.now.rdram (pa + 1) 0 ≡ 0 → get_or bus.now.rdram (pa + 2) 0 ≡ 0 → get_or bus.now.rdram (pa + 3) 0 ≡ 0 →
+        get_or bus.now.rdram (pa + 4) 0 ≡ 0 → get_or bus.now.rdram (pa + 5) 0 ≡ 0 → get_or bus.now.rdram (pa + 6) 0 ≡ 0 → get_or bus.now.rdram (pa + 7) 0 ≡ 0 →
+        let r = rt % 32 in 0 < r → (v : ℕ) → get_elem? cpu.old.gpr r ≡ Some v →
+        (phys % 8 ≡ 0 → get_elem? cpu.new.gpr r ≡ Some (bit_and v 0xFFFFFFFFFFFFFF00))
+        × (phys % 8 ≡ 1 → get_elem? cpu.new.gpr r ≡ Some (bit_and v 0xFFFFFFFFFFFF0000))
+        × (phys % 8 ≡ 7 → get_elem? cpu.new.gpr r ≡ Some 0)
     }
 {
     let old = cpu.read_gpr(rt);

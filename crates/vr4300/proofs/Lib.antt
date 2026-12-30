@@ -159,3 +159,8 @@ mem-exec_ldl-returns-clause-unnamed-2 known =
 
 pub mem-exec_lwr-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_lwr-returns-clause-unnamed-2-goal {𝓁}
 mem-exec_lwr-returns-clause-unnamed-2 known = grind_qf
+
+pub mem-exec_ldr-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_ldr-returns-clause-unnamed-2-goal {𝓁}
+mem-exec_ldr-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.phys,
+           bit_and-bit_not-add 32 known.args.phys 7, bit_or-zero, bit_or_comm)

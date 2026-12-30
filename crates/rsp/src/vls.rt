@@ -13,6 +13,7 @@ use crate::Rsp;
 use rattlen64_bits::{mips_rd, mips_rs, mips_rt};
 
 ghost { from native.List use get_elem? };
+ghost { from Prim.Native.Nat use bit_or };
 ghost { from RattleIntegers.Integer use positive_part, negative_part };
 
 fn sign_ext7_i32(word: u32) -> i32
@@ -30,18 +31,18 @@ fn sign_ext7_i32(word: u32) -> i32
 /// Execute COP2 scalar/vector moves (`MFC2`, `CFC2`, `MTC2`, `CTC2`).
 pub fn exec_cop2_move(rsp: &mut Rsp, word: u32)
     ensures {
-        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
-            × rsp.new.imem ≡ rsp.old.imem
-            × rsp.new.dmem ≡ rsp.old.dmem
-            × rsp.new.pc ≡ rsp.old.pc
-            × rsp.new.next_pc ≡ rsp.old.next_pc
-            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
-            × rsp.new.halted ≡ rsp.old.halted
-            × rsp.new.cop0 ≡ rsp.old.cop0
-            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0 × rsp.new.imem ≡ rsp.old.imem × rsp.new.dmem ≡ rsp.old.dmem
+            × rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+            × rsp.new.halted ≡ rsp.old.halted × rsp.new.cop0 ≡ rsp.old.cop0 × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
             × (((word / 2097152) % 32 ≢ 0 × (word / 2097152) % 32 ≢ 2) → rsp.new.gpr ≡ rsp.old.gpr)
             × ((word / 2097152) % 32 ≢ 4 → rsp.new.vpr ≡ rsp.old.vpr)
             × ((i : ℕ) → i ≢ (word / 2048) % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+    }
+    ensures {
+        let rs = (word / 2097152) % 32 in let rt = (word / 65536) % 32 in let rd = (word / 2048) % 32 in
+        (rs ≡ 0 → 0 < rt → (word / 128) % 16 ≡ 0 → (row : List ℕ) → (hw : ℕ) → get_elem? rsp.old.vpr rd ≡ Some row → get_elem? row 0 ≡ Some hw → let h = bit_or ((hw / 256) * 256) (hw % 256) in get_elem? rsp.new.gpr rt ≡ Some (h + (h / 32768) * 4294901760))
+        × (rs ≡ 2 → 0 < rt → (rd % 4 ≡ 0 → get_elem? rsp.new.gpr rt ≡ Some (rsp.old.vco + (rsp.old.vco / 32768) * 4294901760)) × (rd % 4 ≡ 1 → get_elem? rsp.new.gpr rt ≡ Some (rsp.old.vcc + (rsp.old.vcc / 32768) * 4294901760)) × (2 ≤ rd % 4 → get_elem? rsp.new.gpr rt ≡ Some rsp.old.vce))
+        × (rs ≡ 6 → (v : ℕ) → (rt ≡ 0 → v ≡ 0) → (0 < rt → get_elem? rsp.old.gpr rt ≡ Some v) → (rd % 4 ≡ 0 → rsp.new.vco ≡ v % 65536) × (rd % 4 ≡ 1 → rsp.new.vcc ≡ v % 65536) × (2 ≤ rd % 4 → rsp.new.vce ≡ v % 256))
     }
 {
     let rs = mips_rs(word);
@@ -191,6 +192,13 @@ fn store_sqv_srv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool)
             × rsp.new.acc_mid ≡ rsp.old.acc_mid
             × rsp.new.acc_lo ≡ rsp.old.acc_lo
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+    }
+    ensures {
+        (row : List ℕ) → get_elem? rsp.old.vpr (vt % 32) ≡ Some row →
+        (is_right ≡ true → addr % 16 ≡ 1 → elem ≡ 1 → (hw : ℕ) → get_elem? row 0 ≡ Some hw →
+            get_elem? rsp.new.dmem (((addr / 16) * 16) % 4096) ≡ Some (hw / 256))
+        × (is_right ≡ false → addr % 16 ≡ 15 → elem ≡ 0 → (hw : ℕ) → get_elem? row 0 ≡ Some hw →
+            get_elem? rsp.new.dmem (addr % 4096) ≡ Some (hw / 256))
     }
 {
     let rem = addr & 0x0F;
@@ -469,6 +477,11 @@ fn store_swv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
             × rsp.new.acc_lo ≡ rsp.old.acc_lo
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
+    ensures {
+        addr % 16 ≡ 1 → elem ≡ 0 → (row : List ℕ) → (hw : ℕ) →
+        get_elem? rsp.old.vpr (vt % 32) ≡ Some row → get_elem? row 0 ≡ Some hw →
+        get_elem? rsp.new.dmem (addr % 4096) ≡ Some (hw / 256)
+    }
 {
     let mut base = addr & 7;
     let aligned = addr & 0x0FF8;
@@ -536,6 +549,14 @@ pub fn exec_swc2(rsp: &mut Rsp, word: u32)
             × rsp.new.acc_lo ≡ rsp.old.acc_lo
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
             × (12 ≤ (word / 2048) % 32 → rsp.new ≡ rsp.old)
+    }
+    ensures {
+        (base : ℕ) → ((word / 2097152) % 32 ≡ 0 → base ≡ 0) →
+        (0 < (word / 2097152) % 32 → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some base) →
+        (word / 2048) % 32 ≡ 5 → (word / 128) % 16 ≡ 1 → word % 128 ≡ 1 → base % 16 ≡ 1 →
+        (row : List ℕ) → (hw : ℕ) → get_elem? rsp.old.vpr ((word / 65536) % 32) ≡ Some row →
+        get_elem? row 0 ≡ Some hw →
+        get_elem? rsp.new.dmem ((((base + 16) / 16) * 16) % 4096) ≡ Some (hw / 256)
     }
 {
     let base = rsp.read_gpr(mips_rs(word));

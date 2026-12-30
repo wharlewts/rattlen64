@@ -336,29 +336,19 @@ fn write_sp_status(rsp: &mut Rsp, val: u32)
 /// Execute RSP COP0 register transfers (`MFC0` / `MTC0`, regs 0..15).
 pub fn exec_cop0(rsp: &mut Rsp, word: u32)
     ensures {
-        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
-            × rsp.new.imem ≡ rsp.old.imem
-            × rsp.new.dmem ≡ rsp.old.dmem
-            × rsp.new.vpr ≡ rsp.old.vpr
-            × rsp.new.pc ≡ rsp.old.pc
-            × rsp.new.next_pc ≡ rsp.old.next_pc
-            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
-            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
-            × get_elem? rsp.new.cop0 5 ≡ get_elem? rsp.old.cop0 5
-            × get_elem? rsp.new.cop0 6 ≡ get_elem? rsp.old.cop0 6
-            × get_elem? rsp.new.cop0 10 ≡ get_elem? rsp.old.cop0 10
+        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0 × rsp.new.imem ≡ rsp.old.imem × rsp.new.dmem ≡ rsp.old.dmem × rsp.new.vpr ≡ rsp.old.vpr
+            × rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × get_elem? rsp.new.cop0 5 ≡ get_elem? rsp.old.cop0 5 × get_elem? rsp.new.cop0 6 ≡ get_elem? rsp.old.cop0 6 × get_elem? rsp.new.cop0 10 ≡ get_elem? rsp.old.cop0 10
             × ((i : ℕ) → 12 ≤ i → get_elem? rsp.new.cop0 i ≡ get_elem? rsp.old.cop0 i)
-            × ((word / 2097152) % 32 ≡ 0 →
-                rsp.new.halted ≡ rsp.old.halted × rsp.new.broke ≡ rsp.old.broke
-                × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.gpr i ≡ get_elem? rsp.old.gpr i)
-                × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 1 × rsp.new.cop0_read_sem ≡ true))
-            × ((word / 2097152) % 32 ≡ 4 →
-                rsp.new.gpr ≡ rsp.old.gpr
-                × rsp.new.cop0_write_pending ≡ true
-                × rsp.new.cop0_write_reg ≡ (word / 2048) % 16
-                × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 0))
+            × ((word / 2097152) % 32 ≡ 0 → rsp.new.halted ≡ rsp.old.halted × rsp.new.broke ≡ rsp.old.broke × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.gpr i ≡ get_elem? rsp.old.gpr i) × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 1 × rsp.new.cop0_read_sem ≡ true))
+            × ((word / 2097152) % 32 ≡ 4 → rsp.new.gpr ≡ rsp.old.gpr × rsp.new.cop0_write_pending ≡ true × rsp.new.cop0_write_reg ≡ (word / 2048) % 16 × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 0))
     }
-    ensures { let r = (word / 65536) % 32 in (word / 2097152) % 32 ≡ 0 → (word / 2048) % 16 ≡ 4 → 0 < r → (status : ℕ) → get_elem? rsp.old.cop0 4 ≡ Some status → rsp.old.halted ≡ true → rsp.old.broke ≡ false → get_elem? rsp.new.gpr r ≡ Some (bit_or (bit_and status 0xFFFF_FFFC) 1) }
+    ensures {
+        let r = (word / 65536) % 32 in (word / 2097152) % 32 ≡ 0 → (word / 2048) % 16 ≡ 4 → 0 < r → (status : ℕ) → get_elem? rsp.old.cop0 4 ≡ Some status →
+        (rsp.old.halted ≡ true → rsp.old.broke ≡ false → get_elem? rsp.new.gpr r ≡ Some (bit_or (bit_and status 0xFFFF_FFFC) 1))
+        × (rsp.old.halted ≡ false → rsp.old.broke ≡ true → get_elem? rsp.new.gpr r ≡ Some (bit_or (bit_and status 0xFFFF_FFFC) 2))
+        × (rsp.old.halted ≡ false → rsp.old.broke ≡ false → get_elem? rsp.new.gpr r ≡ Some (bit_and status 0xFFFF_FFFC))
+    }
 {
     let rs = mips_rs(word);
     let rt = mips_rt(word);

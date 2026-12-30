@@ -191,7 +191,10 @@ vls-store_sqv_srv = record {
       × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × (now.args.is_right ≡ false → now.args.addr % 16 ≡ 15 → now.args.elem ≡ 0 → 0 < now.k →
+          (row : _) → (hw : ℕ) → get_elem? now.args.rsp.old.vpr (now.args.vt % 32) ≡ Some row →
+          get_elem? row 0 ≡ Some hw → get_elem? now.rsp.old.dmem (now.args.addr % 4096) ≡ Some (hw / 256));
   loop-k-else-not-is_right = λ now.
       now.rsp.old.gpr ≡ now.args.rsp.old.gpr
       × now.rsp.old.imem ≡ now.args.rsp.old.imem
@@ -204,7 +207,10 @@ vls-store_sqv_srv = record {
       × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × (now.args.is_right ≡ true → now.args.addr % 16 ≡ 1 → now.args.elem ≡ 1 → 0 < now.k →
+          (row : _) → (hw : ℕ) → get_elem? now.args.rsp.old.vpr (now.args.vt % 32) ≡ Some row →
+          get_elem? row 0 ≡ Some hw → get_elem? now.rsp.old.dmem (((now.args.addr / 16) * 16) % 4096) ≡ Some (hw / 256));
 }
 
 abbrev pub vls-load_packed {𝓁} : vls-load_packed-given {𝓁, _}
@@ -347,7 +353,12 @@ vls-store_swv = record {
       × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × (now.args.addr % 16 ≡ 1 → now.args.elem ≡ 0 →
+          now.base ≡ 1 + now.k
+          × (0 < now.k → (row : _) → (hw : ℕ) →
+              get_elem? now.args.rsp.old.vpr (now.args.vt % 32) ≡ Some row →
+              get_elem? row 0 ≡ Some hw → get_elem? now.rsp.old.dmem (now.args.addr % 4096) ≡ Some (hw / 256)));
 }
 
 abbrev pub valu-exec_vadd_sub {𝓁} : valu-exec_vadd_sub-given {𝓁, _}
@@ -371,7 +382,9 @@ valu-exec_vch = record {
   loop-i = λ now.
     0 < now.i →
     (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
-    bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit now.new_vco 8 ≡ false;
+    (bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit now.new_vco 8 ≡ false)
+    × (bit_and (bit_xor a b) 32768 ≡ 0 → (32768 ≤ b → test_bit now.new_vcc 0 ≡ true) × (b < 32768 → test_bit now.new_vcc 0 ≡ false))
+    × (bit_and (bit_xor a b) 32768 ≢ 0 → (32768 ≤ b → test_bit now.new_vcc 8 ≡ true) × (b < 32768 → test_bit now.new_vcc 8 ≡ false) × test_bit now.new_vco 0 ≡ true);
 }
 
 abbrev pub valu-exec_vabs {𝓁} : valu-exec_vabs-given {𝓁, _}
