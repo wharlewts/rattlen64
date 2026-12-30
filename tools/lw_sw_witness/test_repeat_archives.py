@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import sys
 import unittest
 
-from prove_repeat_lw import EXTENDED, PRESERVED, MASKED, SILICON_FIXES, M1_STRICT_WAVE2, FULL_100PCT_CONTRACTS, WAVE4, ROOT, HERE, materialize, tree_digest
+from prove_repeat_lw import EXTENDED, PRESERVED, MASKED, SILICON_FIXES, M1_STRICT_WAVE2, FULL_100PCT_CONTRACTS, WAVE4_HARDENED, ROOT, HERE, materialize, tree_digest
 
 sys.path.insert(0, str(ROOT / 'tools/verify_cleanroom'))
 from check_dashboard import validate, validate_modules
@@ -24,7 +24,7 @@ class Archives(unittest.TestCase):
                 self.assertEqual(tree_digest(tree), version)
 
     def test_release(self):
-        self.assertEqual(tree_digest(ROOT / 'crates'), WAVE4)
+        self.assertEqual(tree_digest(ROOT / 'crates'), WAVE4_HARDENED)
         matrix = json.loads((HERE / 'repeat-matrix.json').read_bytes())
         self.assertEqual(matrix['jobs'], 336)
         self.assertEqual(matrix['passed'], 336)

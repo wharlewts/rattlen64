@@ -9,7 +9,7 @@
 
 use crate::{vtable, Rsp};
 
-ghost { from Prim.Native.Nat use ◌^◌ };
+ghost { from Prim.Native.Nat use ◌^◌, bit_and, bit_xor };
 ghost { from native.Bits use test_bit };
 ghost { from native.List use get_elem?, replicate };
 ghost { from RattleIntegers.Integer use positive_part, negative_part };
@@ -208,6 +208,7 @@ fn exec_vadd_sub(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u1
             × rsp.new.cop0 ≡ rsp.old.cop0
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
+    ensures { funct ≡ 0x14 → (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → (a + b < 65536 → test_bit rsp.new.vco 0 ≡ false) × (65536 ≤ a + b → test_bit rsp.new.vco 0 ≡ true) }
 {
     let mut out = [0u16; 8];
     let old_vco = rsp.vco;
@@ -409,6 +410,7 @@ fn exec_vch(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
             × rsp.new.cop0 ≡ rsp.old.cop0
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
+    ensures { (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit rsp.new.vco 8 ≡ false }
 {
     let mut out = [0u16; 8];
     let mut new_vco: u16 = 0;
@@ -461,6 +463,7 @@ fn exec_vcr(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
             × rsp.new.cop0 ≡ rsp.old.cop0
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
+    ensures { (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → bit_and (bit_xor a b) 32768 ≡ 0 → a ≡ b → get_elem? rsp.new.acc_lo 0 ≡ Some a }
 {
     let mut out = [0u16; 8];
     let mut new_vcc: u16 = 0;

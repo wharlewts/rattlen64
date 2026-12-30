@@ -329,3 +329,7 @@ vls-load_lfv-loop-k-preserved known =
            bit_and-two-pow-sub-one 1 known.wrapping_add-b.result,
            bit_and-two-pow-sub-one 8 (get_or known.loop-i.tmp 0 0),
            row_eq, hw_eq, hw0_eq, tmp0_eq)
+
+pub scalar-exec_cop0-returns-clause-unnamed-2 {𝓁} : needs.scalar-exec_cop0-returns-clause-unnamed-2-goal {𝓁}
+scalar-exec_cop0-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 4 known.mips_rd.result)

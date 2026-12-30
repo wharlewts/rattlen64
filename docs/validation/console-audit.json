@@ -1,27 +1,6 @@
 {
-  "audit": {
-    "mutations_skipped": false,
-    "requested_checks_passed": true,
-    "overall_passed": true,
-    "crates_audited": 12,
-    "crates_proved": 12,
-    "total_proved_fns": 819,
-    "hygiene_violations": 0,
-    "kit_check_passed": true,
-    "antt_core_passed": true,
-    "mutants_killed": 25,
-    "mutants_total": 25,
-    "total_cleanroom_prove_sec": 324.125,
-    "total_mutation_sec": 625.775
-  },
-  "inventory": {
-    "tree": "03e12905994bf8e5e6cbe19e044d79e50f4a2be8ffc87672d84db4bfa370ec9a",
-    "functions": 819,
-    "postconditions": 2582,
-    "annotated": 819
-  },
   "replay": {
-    "crates_sha256": "03e12905994bf8e5e6cbe19e044d79e50f4a2be8ffc87672d84db4bfa370ec9a",
+    "crates_sha256": "74a4bc9583727d12fc7597d25fbbb7a9d2c8605ea763dc529dd5d5f5afbc8e54",
     "crates": [
       "bits",
       "bus",
@@ -112,7 +91,28 @@
       "rattlen64_n64.typing.cache": 1
     },
     "checked": 9188,
-    "elapsed_seconds": 877.66
+    "elapsed_seconds": 875.37
+  },
+  "inventory": {
+    "tree": "74a4bc9583727d12fc7597d25fbbb7a9d2c8605ea763dc529dd5d5f5afbc8e54",
+    "functions": 819,
+    "postconditions": 2593,
+    "annotated": 819
+  },
+  "audit": {
+    "mutations_skipped": false,
+    "requested_checks_passed": true,
+    "overall_passed": true,
+    "crates_audited": 12,
+    "crates_proved": 12,
+    "total_proved_fns": 819,
+    "hygiene_violations": 0,
+    "kit_check_passed": true,
+    "antt_core_passed": true,
+    "mutants_killed": 25,
+    "mutants_total": 25,
+    "total_cleanroom_prove_sec": 374.878,
+    "total_mutation_sec": 762.168
   },
   "rejected": [
     "M01_bits_shift_bounds",

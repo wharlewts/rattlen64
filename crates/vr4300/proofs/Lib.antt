@@ -6,7 +6,7 @@ from native.List use get_elem?-eq-get_or, elements, get_elem?, lengths
 from RattleGenerated.Prelude use ThisTarget, inl, inr, ◌≡◌
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌%◌, ◌≤◌, bit_and
 from native.Nat use mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
-from native.Bits use bit_and-le_right, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_or_comm
+from native.Bits use bit_and-le_right, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_or_comm, bit_or-zero, bit_and-bit_not-add
 use Rattle.rattlen64_vr4300.crate.needs as needs
 
 mod proofs ⦃this_target : ThisTarget⦄ where
@@ -151,3 +151,8 @@ muldiv-mul64_wide_u-returns known =
     let disjoint = bit_and-eq-zero 32 hi lo (omega) (omega) in
     grind (default_tactic, bit_or_comm lo hi, bit_or-eq-add hi lo disjoint,
            limb-expansion x y u v)
+
+pub mem-exec_ldl-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_ldl-returns-clause-unnamed-2-goal {𝓁}
+mem-exec_ldl-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.phys,
+           bit_and-bit_not-add 32 known.args.phys 7, bit_or-zero, bit_or_comm)

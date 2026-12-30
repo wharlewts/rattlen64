@@ -1,0 +1,264 @@
+--- a/crates/n64/proofs/Lib.antt
++++ b/crates/n64/proofs/Lib.antt
+@@ -7,7 +7,7 @@
+ from std.Logic use ◌⊎◌
+ from native.Bits use
+     bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
+-    bit_and-eq-zero, bit_or-eq-add
++    bit_and-eq-zero, bit_or-eq-add, test_bit-bit_and, test_bit-bit_or, test_bit-two-pow
+ from Rattle.rattlen64_n64.specs use word_at, effective, fetch_index, clean_fill, clean_allocation, dirty_fill, dirty_allocation
+ from std.Option use some
+ from Rattle.rattlen64_n64.specs use step_lw_fetch_uncached_data_dirty_miss, step_sw_fetch_uncached_data_dirty_miss
+@@ -2056,3 +2056,15 @@
+     let quiet : known.borrow-step_rsp_n64.new.power_on.pipeline_timing ≡ false =
+         grind only (idle, done, on0, untimed, same) in
+     grind (at_set_other, elements, lengths, rest1 quiet, status1 quiet, known.tick_timers-2.ensures.unnamed-15 quiet, idle, tlb0, config3, rsp0, status0, known.end-self, known.wrapping_add-next_pc.ensures.value, done, same, ram, cpu1, cpu0, bus0, cache1, cache0)
++
++pub mem-exec_cop1_mem_n64-returns-then-status-eq0-clause-unnamed-3 {𝓁} : needs.mem-exec_cop1_mem_n64-returns-then-status-eq0-clause-unnamed-3-goal {𝓁}
++unfolding native.Bits.test_bit RattleSpecs.ThisTarget.usize_bits
++mem-exec_cop1_mem_n64-returns-then-status-eq0-clause-unnamed-3 known =
++    let cause = known.borrow-raise_n64_exc.new.cop0.cause in
++    let masked = bit_and cause 0xCFFF_FFFF in
++    grind (default_tactic, test_bit-bit_or masked 0x1000_0000,
++           test_bit-bit_and cause 0xCFFF_FFFF, test_bit-two-pow 28)
++
++pub mem-write_sp_live_word-returns-clause-unnamed-3 {𝓁} : needs.mem-write_sp_live_word-returns-clause-unnamed-3-goal {𝓁}
++mem-write_sp_live_word-returns-clause-unnamed-3 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 8 known.args.word)
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -17,6 +17,7 @@
+ ghost { from Rattle.rattlen64_n64.specs use execute_sw_uncached, execute_sw_hit, hit_mask, hit_account };
+ ghost { from native.List use get_elem?, get_or, length, set };
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
++ghost { from native.Bits use test_bit };
+ ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word, line_index, sdl_aligned_uncached };
+ ghost { from Rattle.rattlen64_cop0_tlb.types use TlbRefill, TlbInvalid, AddressError, TlbRefillLoad, TlbRefillStore, TlbInvalidLoad, TlbInvalidStore, AddressErrorLoad, AddressErrorStore };
+ 
+@@ -377,6 +378,7 @@
+         × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb
+         × n64.new.cache ≡ n64.old.cache
+     }
++    ensures { n64.old.rsp.halted ≡ false → bit_and aligned 4096 ≡ 0 → get_elem? n64.new.rsp.dmem (bit_and aligned 0x0FFC + 3) ≡ Some (word % 256) }
+ {
+     n64.bus.write_u32(aligned, word);
+     if !n64.rsp.halted {
+@@ -474,6 +476,12 @@
+     ensures {
+         cached ≡ false → phys < 0x03F0_0000 →
+         n64.new ≡ n64.old × result ≡ get_or n64.old.bus.rdram phys 0
++    }
++    ensures {
++        cached ≡ true → phys < 0x03F0_0000 → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
++        let slot = (phys / 16) % 512 in slot < length n64.old.cache.dcache →
++        (line : _) → get_elem? n64.old.cache.dcache slot ≡ Some line → line.valid ≡ true → line.tag ≡ phys / 4096 →
++        n64.new ≡ n64.old × result ≡ get_or line.data (phys % 16) 0
+     }
+ {
+     if cached && phys < RDRAM_REGION_END {
+@@ -1052,6 +1060,9 @@
+         pa < 0x03F0_0000 → pa < length n64.old.bus.rdram →
+         get_elem? n64.new.bus.rdram pa ≡ Some ((bit_and val 255) % 256)
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.cache ≡ n64.old.cache
++    }
++    ensures {
++        is_right ≡ true → n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 → n64.old.rsp.halted ≡ false → vaddr ≡ 0xFFFF_FFFF_A400_0003 → get_elem? n64.new.rsp.dmem 3 ≡ Some (val % 256)
+     }
+ {
+     let (ok, t) = translate_access(n64, vaddr, 0, true, cur_pc, was_ds);
+@@ -1364,6 +1375,7 @@
+         n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.cache ≡ n64.old.cache
+         × n64.new.cpu.gpr ≡ n64.old.cpu.gpr × n64.new.cpu.cop0 ≡ set n64.old.cpu.cop0 12 n64.old.cop0.status
+     }
++    ensures { bit_and n64.old.cop0.status 0x2000_0000 ≡ 0 → test_bit n64.new.cop0.cause 28 ≡ true × test_bit n64.new.cop0.cause 29 ≡ false }
+ {
+     if (n64.cop0.status & 0x2000_0000) == 0 {
+         raise_n64_exc(n64, cur_pc, was_ds, ExcCode::CoprocessorUnusable, 0);
+--- a/crates/n64/src/rsp_ops.rt
++++ b/crates/n64/src/rsp_ops.rt
+@@ -315,6 +315,7 @@
+ /// `SINGLE_STEP`, and `INT_ON_BREAK`.
+ pub fn step_rsp_n64(n64: &mut N64)
+     ensures { n64.old.rsp.halted ≡ true → n64.new ≡ n64.old }
++    ensures { n64.old.rsp.halted ≡ false → n64.old.rsp.sstep_skid ≡ 0 → (status : ℕ) → get_elem? n64.old.rsp.cop0 4 ≡ Some status → bit_and status 32 ≢ 0 → n64.new.rsp.halted ≡ true × n64.new.rsp.broke ≡ true }
+ {
+     if n64.rsp.halted {
+         return;
+--- a/crates/rsp/proofs/Invariants.antt
++++ b/crates/rsp/proofs/Invariants.antt
+@@ -2,7 +2,7 @@
+ -- broadcast lane mapping, `run` step counter/halt/frame preservation,
+ -- and VU/VLS loop frame preservation.
+ from RattleGenerated.Prelude use ThisTarget, Some, ◌≡◌, ◌≢◌
+-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
++from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and, bit_xor
+ from native.Bits use test_bit
+ from native.List use get_elem?, length, replicate
+ from std.Bool use true, false
+@@ -13,6 +13,9 @@
+     scalar-write_sp_status-given,
+     valu-exec_vcmp_vmrg-given,
+     valu-exec_vmul-given,
++    valu-exec_vadd_sub-given,
++    valu-exec_vcr-given,
++    valu-exec_vch-given,
+     valu-exec_vrnd-given,
+     vls-load_linear-given,
+     vls-store_linear-given,
+@@ -345,3 +348,27 @@
+       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+ }
++
++abbrev pub valu-exec_vadd_sub {𝓁} : valu-exec_vadd_sub-given {𝓁, _}
++valu-exec_vadd_sub = record {
++  loop-i = λ now.
++    now.args.funct ≡ 0x14 → 0 < now.i →
++    (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
++    (a + b < 65536 → test_bit now.new_vco 0 ≡ false) × (65536 ≤ a + b → test_bit now.new_vco 0 ≡ true);
++}
++
++abbrev pub valu-exec_vcr {𝓁} : valu-exec_vcr-given {𝓁, _}
++valu-exec_vcr = record {
++  loop-i = λ now.
++    0 < now.i →
++    (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
++    bit_and (bit_xor a b) 32768 ≡ 0 → a ≡ b → get_elem? now.rsp.old.acc_lo 0 ≡ Some a;
++}
++
++abbrev pub valu-exec_vch {𝓁} : valu-exec_vch-given {𝓁, _}
++valu-exec_vch = record {
++  loop-i = λ now.
++    0 < now.i →
++    (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
++    bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit now.new_vco 8 ≡ false;
++}
+--- a/crates/rsp/proofs/Lib.antt
++++ b/crates/rsp/proofs/Lib.antt
+@@ -329,3 +329,7 @@
+            bit_and-two-pow-sub-one 1 known.wrapping_add-b.result,
+            bit_and-two-pow-sub-one 8 (get_or known.loop-i.tmp 0 0),
+            row_eq, hw_eq, hw0_eq, tmp0_eq)
++
++pub scalar-exec_cop0-returns-clause-unnamed-2 {𝓁} : needs.scalar-exec_cop0-returns-clause-unnamed-2-goal {𝓁}
++scalar-exec_cop0-returns-clause-unnamed-2 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 4 known.mips_rd.result)
+--- a/crates/rsp/src/lib.rt
++++ b/crates/rsp/src/lib.rt
+@@ -21,6 +21,7 @@
+ use rattlen64_bits::mips_opcode;
+ 
+ ghost { from native.List use get_elem?, get_or, length, replicate };
++ghost { from Prim.Native.Nat use bit_and };
+ ghost { from RattleIntegers.Integer use positive_part, negative_part };
+ 
+ /// RSP COP0 register index: `SP_STATUS` (bit 0 = HALT, bit 1 = BROKE).
+@@ -713,6 +714,7 @@
+                 × ((self.old.next_pc < 4096 × self.old.next_pc % 4 ≡ 0) → self.new.next_pc < 4096 × self.new.next_pc % 4 ≡ 0)
+         }
+         ensures { word / 67108864 ≡ 63 → self.new ≡ self.old }
++        ensures { word / 67108864 ≡ 18 → bit_and word 0x0200_0000 ≢ 0 → word % 64 ≡ 29 → (word / 2097152) % 16 ≡ 8 → get_elem? self.new.vpr ((word / 64) % 32) ≡ Some self.old.acc_hi }
+     {
+         let op = mips_opcode(word);
+         match op {
+--- a/crates/rsp/src/scalar.rt
++++ b/crates/rsp/src/scalar.rt
+@@ -357,6 +357,7 @@
+                 × rsp.new.cop0_write_reg ≡ (word / 2048) % 16
+                 × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 0))
+     }
++    ensures { let r = (word / 65536) % 32 in (word / 2097152) % 32 ≡ 0 → (word / 2048) % 16 ≡ 4 → 0 < r → (status : ℕ) → get_elem? rsp.old.cop0 4 ≡ Some status → rsp.old.halted ≡ true → rsp.old.broke ≡ false → get_elem? rsp.new.gpr r ≡ Some (bit_or (bit_and status 0xFFFF_FFFC) 1) }
+ {
+     let rs = mips_rs(word);
+     let rt = mips_rt(word);
+--- a/crates/rsp/src/valu.rt
++++ b/crates/rsp/src/valu.rt
+@@ -9,7 +9,7 @@
+ 
+ use crate::{vtable, Rsp};
+ 
+-ghost { from Prim.Native.Nat use ◌^◌ };
++ghost { from Prim.Native.Nat use ◌^◌, bit_and, bit_xor };
+ ghost { from native.Bits use test_bit };
+ ghost { from native.List use get_elem?, replicate };
+ ghost { from RattleIntegers.Integer use positive_part, negative_part };
+@@ -208,6 +208,7 @@
+             × rsp.new.cop0 ≡ rsp.old.cop0
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+     }
++    ensures { funct ≡ 0x14 → (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → (a + b < 65536 → test_bit rsp.new.vco 0 ≡ false) × (65536 ≤ a + b → test_bit rsp.new.vco 0 ≡ true) }
+ {
+     let mut out = [0u16; 8];
+     let old_vco = rsp.vco;
+@@ -409,6 +410,7 @@
+             × rsp.new.cop0 ≡ rsp.old.cop0
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+     }
++    ensures { (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit rsp.new.vco 8 ≡ false }
+ {
+     let mut out = [0u16; 8];
+     let mut new_vco: u16 = 0;
+@@ -461,6 +463,7 @@
+             × rsp.new.cop0 ≡ rsp.old.cop0
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+     }
++    ensures { (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → bit_and (bit_xor a b) 32768 ≡ 0 → a ≡ b → get_elem? rsp.new.acc_lo 0 ≡ Some a }
+ {
+     let mut out = [0u16; 8];
+     let mut new_vcc: u16 = 0;
+--- a/crates/vr4300/proofs/Lib.antt
++++ b/crates/vr4300/proofs/Lib.antt
+@@ -6,7 +6,7 @@
+ from RattleGenerated.Prelude use ThisTarget, inl, inr, ◌≡◌
+ from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌%◌, ◌≤◌, bit_and
+ from native.Nat use mul-le-mul, mul_assoc, mul_left_comm, add-mul, mul-add
+-from native.Bits use bit_and-le_right, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_or_comm
++from native.Bits use bit_and-le_right, bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add, bit_or_comm, bit_or-zero, bit_and-bit_not-add
+ use Rattle.rattlen64_vr4300.crate.needs as needs
+ 
+ mod proofs ⦃this_target : ThisTarget⦄ where
+@@ -151,3 +151,8 @@
+     let disjoint = bit_and-eq-zero 32 hi lo (omega) (omega) in
+     grind (default_tactic, bit_or_comm lo hi, bit_or-eq-add hi lo disjoint,
+            limb-expansion x y u v)
++
++pub mem-exec_ldl-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_ldl-returns-clause-unnamed-2-goal {𝓁}
++mem-exec_ldl-returns-clause-unnamed-2 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.phys,
++           bit_and-bit_not-add 32 known.args.phys 7, bit_or-zero, bit_or_comm)
+--- a/crates/vr4300/src/alu.rt
++++ b/crates/vr4300/src/alu.rt
+@@ -26,7 +26,7 @@
+             × (word / 67108864 ≡ 14 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (bit_xor a (word % 65536)))
+             × (word / 67108864 ≡ 9 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) + (((a + word % 65536 + ((word % 65536) / 32768) * 4294901760) % 4294967296) / 2147483648) * 18446744069414584320))
+             × (word / 67108864 ≡ 15 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((word % 65536) * 65536 + ((word % 65536) / 32768) * 18446744069414584320))
+-            × (word / 67108864 ≡ 25 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((a + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616))
++            × (word / 67108864 ≡ 25 → get_elem? cpu.new.gpr ((word / 65536) % 32) ≡ Some ((a + word % 65536 + ((word % 65536) / 32768) * 18446744073709486080) % 18446744073709551616)) × (word / 67108864 ≡ 8 → word % 65536 ≡ 0 → a % 4294967296 ≡ 2147483648 → cpu.new.exc_raised ≡ cpu.old.exc_raised)
+     }
+     ensures {
+         (word / 67108864 ≢ 9 → 11 < word / 67108864) → (word / 67108864 ≢ 25 → word / 67108864 < 16) → ((i : ℕ) → 0 < i → i ≢ (word / 65536) % 32 → get_elem? cpu.new.gpr i ≡ get_elem? cpu.old.gpr i)
+@@ -210,6 +210,9 @@
+             × (word % 64 ≡ 39 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (bit_not 64 (bit_or a b)))
+             × (word % 64 ≡ 45 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((a + b) % 18446744073709551616))
+             × (word % 64 ≡ 47 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((a + (18446744073709551616 - b)) % 18446744073709551616))
++            × (word % 64 ≡ 44 → let sum = (a + b) % 18446744073709551616 in
++                (bit_and (bit_and (bit_xor a sum) (bit_xor b sum)) 0x8000_0000_0000_0000 ≢ 0 → cpu.new.exc_raised ≡ 12 × cpu.new.gpr ≡ cpu.old.gpr)
++                × (bit_and (bit_and (bit_xor a sum) (bit_xor b sum)) 0x8000_0000_0000_0000 ≡ 0 → cpu.new.exc_raised ≡ cpu.old.exc_raised))
+     }
+ {
+     let funct = mips_funct(word);
+--- a/crates/vr4300/src/mem.rt
++++ b/crates/vr4300/src/mem.rt
+@@ -69,6 +69,12 @@
+             × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
+             × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
+             × cpu.new.exc_raised ≡ cpu.old.exc_raised
++    }
++    ensures {
++        let pa = phys - 1 in phys % 8 ≡ 1 → pa + 8 ≤ 0x03F00000 →
++        get_or bus.now.rdram pa 0 ≡ 0 → get_or bus.now.rdram (pa + 1) 0 ≡ 0 → get_or bus.now.rdram (pa + 2) 0 ≡ 0 → get_or bus.now.rdram (pa + 3) 0 ≡ 0 →
++        get_or bus.now.rdram (pa + 4) 0 ≡ 0 → get_or bus.now.rdram (pa + 5) 0 ≡ 0 → get_or bus.now.rdram (pa + 6) 0 ≡ 0 → get_or bus.now.rdram (pa + 7) 0 ≡ 0 →
++        let r = rt % 32 in 0 < r → (v : ℕ) → get_elem? cpu.old.gpr r ≡ Some v → get_elem? cpu.new.gpr r ≡ Some (bit_and v 255)
+     }
+ {
+     let old = cpu.read_gpr(rt);

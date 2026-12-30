@@ -6,7 +6,7 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The Wave 4 audit proved 819 of 819 functions across all 12 console crates.** The audited source contains 2,582 postconditions and 49 preconditions. The independent `new` and `proved` kernels each checked 9,188 modules on main, and the prover rejected all 25 standard mutations. Maraca 0.1.17 reported 402/402 strict public dependency functions and 29/29 called dependency functions covered. [Console audit](docs/validation/console-audit.json) · [Maraca coverage](docs/validation/dependency-coverage.json)
+**The Wave 4 audit proved 819 of 819 functions across all 12 console crates.** The audited source contains 2,593 postconditions and 49 preconditions. The independent `new` and `proved` kernels each checked 9,188 modules on main, and the prover rejected all 25 standard mutations. Maraca 0.1.17 reported 402/402 strict public dependency functions and 29/29 called dependency functions covered. [Console audit](docs/validation/console-audit.json) · [Maraca coverage](docs/validation/dependency-coverage.json)
 
 <p align="center">
   <a href="#console-update">
@@ -15,6 +15,8 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 </p>
 
 ## Current checkpoint
+
+The contract-hardening follow-up raised the targeted mutation score in RSP, N64, and VR4300 from 9/25 to 21/25. The frozen 108-mutant holdout killed 85/106 valid mutants (80.2%). [Mutation hardening results](docs/validation/wave4-mutation-hardening.md)
 
 The pre-Wave 4 commercial sweep covered 317 ROMs. It combined 62 recorded input streams with 255 attract-mode runs, each bounded at one billion emulator cycles. In that sweep, 301 reached active SP and VI and 277 met the clean-run criteria. All eight CIC-6105 titles were among the 40 non-clean cases. Wave 4 replayed those 40 cases and verified every receipt. Five met the clean-run criteria, all CIC-6105. Seven of the eight CIC-6105 titles reached active SP and VI. [Wave 4 commercial rerun](docs/validation/wave4-commercial.md)
 
@@ -503,7 +505,7 @@ The [model audit](docs/validation/console-audit.json) checks whether the code sa
 
 | Milestone | Status | What remains |
 |---|---|---|
-| M1 · Verify the model against its contracts | **Passed (`strict: true`, 402/402; workspace 819/819 = 100.0%)** | All 12 console crates at `100.0%` function coverage (`2,582` postconditions, `0` unannotated) and all 10 dependency crates at `100.0%` strict public coverage (`0` gaps); deepen blinded mutation-kill strength across newly annotated functions. |
+| M1 · Verify the model against its contracts | **Passed (`strict: true`, 402/402; workspace 819/819 = 100.0%)** | All 12 console crates at `100.0%` function coverage (`2,593` postconditions, `0` unannotated) and all 10 dependency crates at `100.0%` strict public coverage (`0` gaps); deepen blinded mutation-kill strength across newly annotated functions. |
 | M2 · Specify hardware behavior independently | In progress | Specify inputs, reset states, undefined values and timing rules for each subsystem. |
 | M3 · Check the specification on physical consoles | In progress | Resolve timer, COP2 and rendering differences. Check held-out predictions separately on warm resets and cold boots. |
 | M4 · Prove each subsystem matches its specification | Open | Show that each transition preserves the relationship between model and reference states. |

@@ -2,7 +2,7 @@
 -- broadcast lane mapping, `run` step counter/halt/frame preservation,
 -- and VU/VLS loop frame preservation.
 from RattleGenerated.Prelude use ThisTarget, Some, ◌≡◌, ◌≢◌
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and, bit_xor
 from native.Bits use test_bit
 from native.List use get_elem?, length, replicate
 from std.Bool use true, false
@@ -13,6 +13,9 @@ from Rattle.rattlen64_rsp.crate.given use
     scalar-write_sp_status-given,
     valu-exec_vcmp_vmrg-given,
     valu-exec_vmul-given,
+    valu-exec_vadd_sub-given,
+    valu-exec_vcr-given,
+    valu-exec_vch-given,
     valu-exec_vrnd-given,
     vls-load_linear-given,
     vls-store_linear-given,
@@ -344,4 +347,28 @@ vls-store_swv = record {
       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+}
+
+abbrev pub valu-exec_vadd_sub {𝓁} : valu-exec_vadd_sub-given {𝓁, _}
+valu-exec_vadd_sub = record {
+  loop-i = λ now.
+    now.args.funct ≡ 0x14 → 0 < now.i →
+    (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
+    (a + b < 65536 → test_bit now.new_vco 0 ≡ false) × (65536 ≤ a + b → test_bit now.new_vco 0 ≡ true);
+}
+
+abbrev pub valu-exec_vcr {𝓁} : valu-exec_vcr-given {𝓁, _}
+valu-exec_vcr = record {
+  loop-i = λ now.
+    0 < now.i →
+    (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
+    bit_and (bit_xor a b) 32768 ≡ 0 → a ≡ b → get_elem? now.rsp.old.acc_lo 0 ≡ Some a;
+}
+
+abbrev pub valu-exec_vch {𝓁} : valu-exec_vch-given {𝓁, _}
+valu-exec_vch = record {
+  loop-i = λ now.
+    0 < now.i →
+    (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
+    bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit now.new_vco 8 ≡ false;
 }

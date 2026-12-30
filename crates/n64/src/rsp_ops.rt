@@ -315,6 +315,7 @@ pub fn tick_rcp(n64: &mut N64)
 /// `SINGLE_STEP`, and `INT_ON_BREAK`.
 pub fn step_rsp_n64(n64: &mut N64)
     ensures { n64.old.rsp.halted ≡ true → n64.new ≡ n64.old }
+    ensures { n64.old.rsp.halted ≡ false → n64.old.rsp.sstep_skid ≡ 0 → (status : ℕ) → get_elem? n64.old.rsp.cop0 4 ≡ Some status → bit_and status 32 ≢ 0 → n64.new.rsp.halted ≡ true × n64.new.rsp.broke ≡ true }
 {
     if n64.rsp.halted {
         return;

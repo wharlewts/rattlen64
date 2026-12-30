@@ -357,6 +357,7 @@ pub fn exec_cop0(rsp: &mut Rsp, word: u32)
                 × rsp.new.cop0_write_reg ≡ (word / 2048) % 16
                 × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 0))
     }
+    ensures { let r = (word / 65536) % 32 in (word / 2097152) % 32 ≡ 0 → (word / 2048) % 16 ≡ 4 → 0 < r → (status : ℕ) → get_elem? rsp.old.cop0 4 ≡ Some status → rsp.old.halted ≡ true → rsp.old.broke ≡ false → get_elem? rsp.new.gpr r ≡ Some (bit_or (bit_and status 0xFFFF_FFFC) 1) }
 {
     let rs = mips_rs(word);
     let rt = mips_rt(word);

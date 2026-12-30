@@ -12,7 +12,9 @@ Use fast multi-emulator differential sweeps (`rattlen64`, Ares, Gopher64, CEN64)
 
 ### Wave 4 software qualification
 
-The integrated candidate includes the staged CIC boot, cartridge and controller storage, WatchLo, functional postcondition, and RDP write-bound changes. Its static inventory contains 819 functions with postconditions and 2,582 postconditions. Clean-room replay passed on all five trees with both independent kernels. Main checked 9,188 modules per kernel, and each timing variant checked 9,230. [Timing replay records](docs/validation/wave4-timing-replay.json) All 40 commercial reruns produced verified receipts. Five CIC-6105 titles ran cleanly and seven reached active SP and VI. [Commercial rerun](docs/validation/wave4-commercial.md) Historical hardware captures for seven further discovery probes are archived with emitted-word checks and per-capture provenance. [Wave 4 discovery probes](docs/validation/wave4-silicon-discovery.md)
+The contract-hardening follow-up raised the targeted mutation score in RSP, N64, and VR4300 from 9/25 to 21/25. The frozen 108-mutant holdout killed 85/106 valid mutants (80.2%). [Mutation hardening results](docs/validation/wave4-mutation-hardening.md)
+
+The integrated candidate includes the staged CIC boot, cartridge and controller storage, WatchLo, functional postcondition, and RDP write-bound changes. Its static inventory contains 819 functions with postconditions and 2,593 postconditions. Clean-room replay passed on all five trees with both independent kernels. Main checked 9,188 modules per kernel, and each timing variant checked 9,230. [Timing replay records](docs/validation/wave4-timing-replay.json) All 40 commercial reruns produced verified receipts. Five CIC-6105 titles ran cleanly and seven reached active SP and VI. [Commercial rerun](docs/validation/wave4-commercial.md) Historical hardware captures for seven further discovery probes are archived with emitted-word checks and per-capture provenance. [Wave 4 discovery probes](docs/validation/wave4-silicon-discovery.md)
 
 ### Latest cycle results (December 30, 2026 — Wave 3 Silicon Fixes + Tier-1 Mutation Hardening)
 

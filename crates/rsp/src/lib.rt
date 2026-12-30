@@ -21,6 +21,7 @@ pub mod vtable;
 use rattlen64_bits::mips_opcode;
 
 ghost { from native.List use get_elem?, get_or, length, replicate };
+ghost { from Prim.Native.Nat use bit_and };
 ghost { from RattleIntegers.Integer use positive_part, negative_part };
 
 /// RSP COP0 register index: `SP_STATUS` (bit 0 = HALT, bit 1 = BROKE).
@@ -713,6 +714,7 @@ impl Rsp {
                 × ((self.old.next_pc < 4096 × self.old.next_pc % 4 ≡ 0) → self.new.next_pc < 4096 × self.new.next_pc % 4 ≡ 0)
         }
         ensures { word / 67108864 ≡ 63 → self.new ≡ self.old }
+        ensures { word / 67108864 ≡ 18 → bit_and word 0x0200_0000 ≢ 0 → word % 64 ≡ 29 → (word / 2097152) % 16 ≡ 8 → get_elem? self.new.vpr ((word / 64) % 32) ≡ Some self.old.acc_hi }
     {
         let op = mips_opcode(word);
         match op {

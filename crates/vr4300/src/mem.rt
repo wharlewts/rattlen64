@@ -70,6 +70,12 @@ fn exec_ldl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
             × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.cop0 ≡ cpu.old.cop0
             × cpu.new.exc_raised ≡ cpu.old.exc_raised
     }
+    ensures {
+        let pa = phys - 1 in phys % 8 ≡ 1 → pa + 8 ≤ 0x03F00000 →
+        get_or bus.now.rdram pa 0 ≡ 0 → get_or bus.now.rdram (pa + 1) 0 ≡ 0 → get_or bus.now.rdram (pa + 2) 0 ≡ 0 → get_or bus.now.rdram (pa + 3) 0 ≡ 0 →
+        get_or bus.now.rdram (pa + 4) 0 ≡ 0 → get_or bus.now.rdram (pa + 5) 0 ≡ 0 → get_or bus.now.rdram (pa + 6) 0 ≡ 0 → get_or bus.now.rdram (pa + 7) 0 ≡ 0 →
+        let r = rt % 32 in 0 < r → (v : ℕ) → get_elem? cpu.old.gpr r ≡ Some v → get_elem? cpu.new.gpr r ≡ Some (bit_and v 255)
+    }
 {
     let old = cpu.read_gpr(rt);
     let dword = bus.read_u64(phys & !7);

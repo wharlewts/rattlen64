@@ -17,6 +17,7 @@ ghost { from Rattle.rattlen64_n64.specs use aligned_lw_uncached, aligned_lw_hit 
 ghost { from Rattle.rattlen64_n64.specs use execute_sw_uncached, execute_sw_hit, hit_mask, hit_account };
 ghost { from native.List use get_elem?, get_or, length, set };
 ghost { from Prim.Native.Nat use bit_and, bit_or };
+ghost { from native.Bits use test_bit };
 ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word, line_index, sdl_aligned_uncached };
 ghost { from Rattle.rattlen64_cop0_tlb.types use TlbRefill, TlbInvalid, AddressError, TlbRefillLoad, TlbRefillStore, TlbInvalidLoad, TlbInvalidStore, AddressErrorLoad, AddressErrorStore };
 
@@ -377,6 +378,7 @@ fn write_sp_live_word(n64: &mut N64, aligned: u32, word: u32)
         × n64.new.power_on ≡ n64.old.power_on × n64.new.tlb ≡ n64.old.tlb
         × n64.new.cache ≡ n64.old.cache
     }
+    ensures { n64.old.rsp.halted ≡ false → bit_and aligned 4096 ≡ 0 → get_elem? n64.new.rsp.dmem (bit_and aligned 0x0FFC + 3) ≡ Some (word % 256) }
 {
     n64.bus.write_u32(aligned, word);
     if !n64.rsp.halted {
@@ -474,6 +476,12 @@ pub fn phys_read_u8(n64: &mut N64, phys: u32, cached: bool) -> u8
     ensures {
         cached ≡ false → phys < 0x03F0_0000 →
         n64.new ≡ n64.old × result ≡ get_or n64.old.bus.rdram phys 0
+    }
+    ensures {
+        cached ≡ true → phys < 0x03F0_0000 → n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.bus.mi.mode 128 ≡ 0 →
+        let slot = (phys / 16) % 512 in slot < length n64.old.cache.dcache →
+        (line : _) → get_elem? n64.old.cache.dcache slot ≡ Some line → line.valid ≡ true → line.tag ≡ phys / 4096 →
+        n64.new ≡ n64.old × result ≡ get_or line.data (phys % 16) 0
     }
 {
     if cached && phys < RDRAM_REGION_END {
@@ -1053,6 +1061,9 @@ fn exec_swl_swr(n64: &mut N64, vaddr: u64, val: u64, is_right: bool, cur_pc: u64
         get_elem? n64.new.bus.rdram pa ≡ Some ((bit_and val 255) % 256)
         × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.cache ≡ n64.old.cache
     }
+    ensures {
+        is_right ≡ true → n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 → n64.old.rsp.halted ≡ false → vaddr ≡ 0xFFFF_FFFF_A400_0003 → get_elem? n64.new.rsp.dmem 3 ≡ Some (val % 256)
+    }
 {
     let (ok, t) = translate_access(n64, vaddr, 0, true, cur_pc, was_ds);
     if !ok { return; }
@@ -1364,6 +1375,7 @@ pub fn exec_cop1_mem_n64(n64: &mut N64, word: u32, cur_pc: u64, was_ds: bool)
         n64.new.bus ≡ n64.old.bus × n64.new.cop0 ≡ n64.old.cop0 × n64.new.cache ≡ n64.old.cache
         × n64.new.cpu.gpr ≡ n64.old.cpu.gpr × n64.new.cpu.cop0 ≡ set n64.old.cpu.cop0 12 n64.old.cop0.status
     }
+    ensures { bit_and n64.old.cop0.status 0x2000_0000 ≡ 0 → test_bit n64.new.cop0.cause 28 ≡ true × test_bit n64.new.cop0.cause 29 ≡ false }
 {
     if (n64.cop0.status & 0x2000_0000) == 0 {
         raise_n64_exc(n64, cur_pc, was_ds, ExcCode::CoprocessorUnusable, 0);
