@@ -17,6 +17,10 @@ of truth for downstream emulator implementations.
   paths out of tracked reports.
 - Require explicit authorization before accessing physical N64 hardware,
   flashing cartridges, power cycling or executing hardware probes.
+- When authorized to cold-boot or recover a hung physical N64 (where soft
+  reset does not respond or a full RDRAM clear is needed), use the garage
+  power strip MCP control and wait 3–5 seconds between OFF and ON so
+  capacitors/RDRAM discharge and SummerCart64 re-initializes cleanly.
 - Use software-only experiments during unattended runs.
 - Preserve existing user changes and unrelated working-tree changes.
 - Require authorization before publishing, deploying or pushing changes.

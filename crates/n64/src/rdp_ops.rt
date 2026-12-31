@@ -893,6 +893,13 @@ fn copy_triangle(n64: &mut N64, addr: u32, cmd: u64)
 // Signed nine-bit color conversion. Leave clamping to the final stage.
 fn converted_rgb(n64: &N64, u: i32, v: i32, y: i32) -> (i32, i32, i32)
     ensures { positive_part u ≡ 0 → negative_part u ≡ 0 → positive_part v ≡ 0 → negative_part v ≡ 0 → result.0 ≡ y × result.1 ≡ y × result.2 ≡ y }
+    ensures {
+        n64.now.rdp.convert_coeffs ≡ 0 →
+        positive_part u ≡ 256 → negative_part u ≡ 0 →
+        positive_part v ≡ 0 → negative_part v ≡ 0 →
+        positive_part y ≡ 0 → negative_part y ≡ 0 →
+        positive_part result.2 ≡ 1 × negative_part result.2 ≡ 0
+    }
 {
     if u == 0 && v == 0 { return (y, y, y); }
     let k = n64.rdp.convert_coeffs;
@@ -1097,6 +1104,14 @@ fn span_component(payload: &[u64; 22], addr: u32, component: u32, y: i32, major:
 // The color and depth gradients use the same scanline rounding as STW.
 fn span_start(v: i32, dx: i32, de: i32, dy: i32, y: i32, major: i32, offset: bool) -> u32
     ensures { result % 1024 ≡ 0 }
+    ensures {
+        positive_part v ≡ 0 → negative_part v ≡ 0 →
+        positive_part dx ≡ 0 → negative_part dx ≡ 0 →
+        positive_part dy ≡ 0 → negative_part dy ≡ 0 →
+        positive_part y ≡ 0 → negative_part y ≡ 0 →
+        positive_part de ≡ 2048 → negative_part de ≡ 0 →
+        offset ≡ true → result ≡ 1024
+    }
 {
     let step = v.wrapping_add(y.wrapping_mul(de)) & !511;
     let e = de & !511;

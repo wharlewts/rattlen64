@@ -393,7 +393,9 @@ valu-exec_vcr = record {
   loop-i = λ now.
     0 < now.i →
     (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
-    bit_and (bit_xor a b) 32768 ≡ 0 → a ≡ b → get_elem? now.rsp.old.acc_lo 0 ≡ Some a;
+    (bit_and (bit_xor a b) 32768 ≡ 0 → a ≡ b → get_elem? now.rsp.old.acc_lo 0 ≡ Some a)
+    × (bit_and (bit_xor a b) 32768 ≡ 0 → (32768 ≤ b → test_bit now.new_vcc 0 ≡ true) × (b < 32768 → test_bit now.new_vcc 0 ≡ false))
+    × (bit_and (bit_xor a b) 32768 ≢ 0 → (32768 ≤ b → test_bit now.new_vcc 8 ≡ true) × (b < 32768 → test_bit now.new_vcc 8 ≡ false));
 }
 
 abbrev pub valu-exec_vch {𝓁} : valu-exec_vch-given {𝓁, _}

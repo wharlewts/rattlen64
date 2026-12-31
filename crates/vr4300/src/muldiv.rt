@@ -50,6 +50,13 @@ fn exec_div32(cpu: &mut Cpu, rs: u64, rt: u64)
             × cpu.new.fpr ≡ cpu.old.fpr × cpu.new.fcsr ≡ cpu.old.fcsr
             × cpu.new.ll_bit ≡ cpu.old.ll_bit × cpu.new.exc_raised ≡ cpu.old.exc_raised
     }
+    ensures {
+        let a = rs % 4294967296 in
+        let b = rt % 4294967296 in
+        (b ≡ 0 → (2147483648 ≤ a → cpu.new.lo ≡ 1) × (a < 2147483648 → cpu.new.lo ≡ 0xFFFF_FFFF_FFFF_FFFF))
+        × (a ≡ 2147483648 → b ≡ 4294967295 → cpu.new.lo ≡ 0xFFFF_FFFF_8000_0000 × cpu.new.hi ≡ 0)
+        × (a ≡ 1 → b ≡ 4294967295 → cpu.new.lo ≡ 0xFFFF_FFFF_FFFF_FFFF × cpu.new.hi ≡ 0)
+    }
 {
     let a = (rs as u32) as i32;
     let b = (rt as u32) as i32;

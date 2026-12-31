@@ -141,6 +141,13 @@ pub fn exec_regimm(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: bool)
           × (sub ≡ 14 → (a ≢ imm_se → cpu.new.exc_raised ≡ 13 × cpu.new.in_delay_slot ≡ false) × (a ≡ imm_se → cpu.new ≡ cpu.old)))
     }
     ensures { (a : ℕ) → (word / 65536) % 32 ≡ 11 → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a) → (a < word % 65536 + (word % 65536 / 32768) * 18446744073709486080 → cpu.new.exc_raised ≡ 13) × (word % 65536 + (word % 65536 / 32768) * 18446744073709486080 ≤ a → cpu.new ≡ cpu.old) }
+    ensures {
+        (a : ℕ) → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) → (0 < (word / 2097152) % 32 → get_elem? cpu.old.gpr ((word / 2097152) % 32) ≡ Some a)
+        → let sub = (word / 65536) % 32 in let imm = word % 65536 in
+          let tgt = (cpu.old.pc + imm * 4 + (imm / 32768) * 18446744073709289472) % 0x1_0000_0000_0000_0000 in
+          ((sub ≡ 18 → (9223372036854775808 ≤ a → cpu.new.next_pc ≡ tgt × cpu.new.in_delay_slot ≡ true) × (a < 9223372036854775808 → cpu.new.in_delay_slot ≡ false))
+          × (sub ≡ 19 → (a < 9223372036854775808 → cpu.new.next_pc ≡ tgt × cpu.new.in_delay_slot ≡ true) × (9223372036854775808 ≤ a → cpu.new.in_delay_slot ≡ false)))
+    }
 {
     let sub = mips_rt(word);
     let rs = cpu.read_gpr(mips_rs(word));
