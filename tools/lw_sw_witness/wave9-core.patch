@@ -1,0 +1,701 @@
+diff --git a/crates/n64/proofs/Invariants.antt b/crates/n64/proofs/Invariants.antt
+index 870139f..ce1c780 100644
+--- a/crates/n64/proofs/Invariants.antt
++++ b/crates/n64/proofs/Invariants.antt
+@@ -10,3 +10,5 @@ from Rattle.rattlen64_n64.crate.given use
+     rdp_ops-zap_span-given,
+-    rdp_ops-unshaded_triangle-given,
++    rdp_ops-triangle-given,
++    rdp_ops-default_fill_rect-given,
++    rdp_ops-fill_triangle_span-given,
+     rdp_ops-rdp_run_commands-given,
+@@ -17,3 +19,4 @@ from Rattle.rattlen64_n64.crate.given use
+     mem-exec_mi_repeat-given
+-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌≤◌, ◌<◌, bit_and
++from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌%◌, ◌≤◌, ◌<◌, bit_and
++from RattleGenerated.Prelude use Some
+ from native.List use get_elem?, get_or, length
+@@ -83,4 +86,38 @@ rdp_ops-zap_span = record {
+
+-abbrev pub rdp_ops-unshaded_triangle {𝓁} : rdp_ops-unshaded_triangle-given {𝓁, _}
+-rdp_ops-unshaded_triangle = record {
++abbrev pub rdp_ops-default_fill_rect {𝓁} : rdp_ops-default_fill_rect-given {𝓁, _}
++rdp_ops-default_fill_rect = record {
++  loop-row = λ now. now.row ≤ 4;
++  loop-row-measure = λ now. 4 - now.row;
++  loop-y = λ now.
++      now.n64.old.cpu ≡ now.args.n64.old.cpu
++      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
++      × now.n64.old.rdp ≡ now.args.n64.old.rdp
++      × now.n64.old.power_on ≡ now.args.n64.old.power_on
++      × now.n64.old.tlb ≡ now.args.n64.old.tlb
++      × now.n64.old.cache ≡ now.args.n64.old.cache;
++  loop-x = λ now.
++      now.n64.old.cpu ≡ now.args.n64.old.cpu
++      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
++      × now.n64.old.rdp ≡ now.args.n64.old.rdp
++      × now.n64.old.power_on ≡ now.args.n64.old.power_on
++      × now.n64.old.tlb ≡ now.args.n64.old.tlb
++      × now.n64.old.cache ≡ now.args.n64.old.cache;
++}
++
++abbrev pub rdp_ops-fill_triangle_span {𝓁} : rdp_ops-fill_triangle_span-given {𝓁, _}
++rdp_ops-fill_triangle_span = record {
++  loop-x = λ now.
++      now.n64.old.cpu ≡ now.args.n64.old.cpu
++      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
++      × now.n64.old.rdp ≡ now.args.n64.old.rdp
++      × now.n64.old.power_on ≡ now.args.n64.old.power_on
++      × now.n64.old.tlb ≡ now.args.n64.old.tlb
++      × now.n64.old.cache ≡ now.args.n64.old.cache
++      × now.args.first ≤ now.x
++      × (now.args.n64.old.rdp.color_image_size ≡ 1 → length now.n64.old.bus.rdram ≡ length now.args.n64.old.bus.rdram)
++      × (now.args.first ≡ now.args.last → now.args.row < 1024 → now.args.first < 1024 → now.args.first < now.x → now.args.n64.old.rdp.color_image_size ≡ 1 → let idx = now.args.row * (now.args.n64.old.rdp.color_image_width + 1) + now.args.first in let dst = now.args.n64.old.rdp.color_image_addr + idx in dst < length now.args.n64.old.bus.rdram → dst < 4294967296 → bit_and dst 3 ≡ 0 → get_elem? now.n64.old.bus.rdram dst ≡ Some ((now.args.color / 16777216) % 256));
++}
++
++abbrev pub rdp_ops-triangle {𝓁} : rdp_ops-triangle-given {𝓁, _}
++rdp_ops-triangle = record {
+   loop-row = λ now.
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index f232b11..a9bd9fb 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -29,3 +29,3 @@ use rattlen64_bits::{mips_imm16, mips_opcode, mips_rs, mips_rt, sign_ext16, sign
+ use rattlen64_bus::{
+-    CART_ROM_END, CART_ROM_START, ISV_BUF_END, ISV_BUF_START, ISV_WRITE_LEN, PIF_RAM_END,
++    CART_ROM_END, CART_ROM_START, ISV_BUF_END, ISV_BUF_START, ISV_REG_START, ISV_WRITE_LEN, PIF_RAM_END,
+     PIF_RAM_START, RDRAM_REGION_END,
+@@ -76,2 +76,3 @@ fn pif_process_ram_n64(n64: &mut N64)
+     ensures { (b : ℕ) → get_elem? n64.new.pif.ram 63 ≡ Some b → b % 2 ≡ 0 }
++    ensures { (b : ℕ) → get_elem? n64.old.bus.pif_ram 63 ≡ Some b → (bit_and b 1 ≢ 0 → n64.new.pif_joybus_armed ≡ true) × (bit_and b 1 ≡ 0 → bit_and b 2 ≢ 0 → n64.new.pif_joybus_armed ≡ false) }
+     ensures {
+@@ -216,2 +217,3 @@ fn sp_dma_cpu_rd(n64: &mut N64, val: u32)
+     ensures { n64.new.bus.sp.dma_busy ≡ 0 × n64.new.bus.sp.dma_full ≡ 0 }
++    ensures { n64.old.bus.mi.intr ≡ 1 → n64.new.bus.mi.intr ≢ 0 }
+ {
+@@ -229,2 +231,3 @@ fn sp_dma_cpu_wr(n64: &mut N64, val: u32)
+     ensures { n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 }
++    ensures { n64.old.bus.mi.intr ≡ 1 → n64.new.bus.mi.intr ≢ 0 }
+ {
+@@ -243,2 +246,3 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32)
+     ensures { bit_and val 0x08 ≡ 0 → bit_and val 0x10 ≡ 0 → n64.new.bus.mi.intr ≡ n64.old.bus.mi.intr }
++    ensures { bit_and n64.old.bus.sp.status 1 ≢ 0 → bit_and n64.new.bus.sp.status 1 ≢ 0 → (bit_and n64.new.bus.sp.status 2 ≢ 0 → n64.new.rsp.broke ≡ true) × (bit_and n64.new.bus.sp.status 2 ≡ 0 → n64.new.rsp.broke ≡ false) }
+ {
+@@ -351,2 +355,3 @@ fn is_cart_rom(phys: u32) -> bool
+         && phys <= CART_ROM_END
++        && (phys & !3u32) != ISV_REG_START
+         && phys != ISV_WRITE_LEN
+@@ -838,2 +843,12 @@ fn translate_access(
+     let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
++    // Short-DMA and idle captures constrain the usual service time for
++    // these word reads. Arbitration can extend it beyond this estimate.
++    if ok && n64.power_on.pipeline_timing && !write && align == 3 {
++        if t.phys == 0x0460_0010 {
++            crate::pipeline::stall(n64, 22); // PI_STATUS
++        } else if t.phys == 0x0430_0008 {
++            crate::pipeline::stall(n64, 10); // MI_INTR
++        }
++    }
++
+     if ok && n64.power_on.pipeline_timing && !write && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
+@@ -870,2 +885,10 @@ fn exec_lwl_lwr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
+     }
++    ensures {
++        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
++        is_right ≡ false → bit_and vaddr 3 ≡ 1 →
++        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
++        let pa = bit_and (vaddr - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFFC in pa + 4 ≤ 0x03F0_0000 →
++        (old_v : ℕ) → 0 < rt → rt < 32 → get_elem? n64.old.cpu.gpr rt ≡ Some old_v →
++        get_elem? n64.new.cpu.gpr rt ≡ Some (sign_word (bit_or ((word_at n64.old.bus.rdram pa * 256) % 4294967296) (bit_and (old_v % 4294967296) 255)))
++    }
+ {
+diff --git a/crates/n64/src/ports.rt b/crates/n64/src/ports.rt
+index 3d33e7b..be8997f 100644
+--- a/crates/n64/src/ports.rt
++++ b/crates/n64/src/ports.rt
+@@ -57,4 +57,5 @@ pub fn cart_clocks(pi: &PiRegs) -> u32
+ /// bits determine whether even a short transfer crosses a page boundary.
+-fn dma_clocks(pi: &PiRegs, length: u32) -> u64
++fn dma_clocks(pi: &PiRegs, length: u32, to_ram: bool) -> u64
+     ensures { 45 ≤ result }
++    ensures { to_ram ≡ true → pi.now.cart_addr ≡ 0 → pi.now.dram_addr ≡ 2044 → pi.now.bsd_dom1_lat ≡ 0 → pi.now.bsd_dom1_pwd ≡ 0 → pi.now.bsd_dom1_rls ≡ 0 → pi.now.bsd_dom1_pgs ≡ 15 → length ≡ 15 → result ≡ 87 }
+ {
+@@ -72,3 +73,20 @@ fn dma_clocks(pi: &PiRegs, length: u32) -> u64
+     let strobes = (last >> 1).wrapping_add(1);
+-    let buffers = (last >> 7).wrapping_add(1);
++    let mut extra_buffers = last >> 7;
++    if to_ram {
++        // Match the transfer's 128-byte buffer capacity and 2 KiB row
++        // boundaries. The first buffer loses the destination's low bytes.
++        let dram = pi.dram_addr & 0x00FF_FFFE;
++        let misalign = dram & 7;
++        let row_bytes = 2048u32.wrapping_sub(dram & 0x7FF);
++        let size = last.wrapping_add(1);
++        let first_row_bytes = if size < row_bytes { size } else { row_bytes };
++        extra_buffers = first_row_bytes.wrapping_sub(1).wrapping_add(misalign) >> 7;
++        if size > row_bytes {
++            // A row-ending first block with fewer than eight bytes also
++            // reduces the capacity of the next block by the initial skew.
++            let carry = if row_bytes < 8 { misalign } else { 0 };
++            let rest = size.wrapping_sub(row_bytes).wrapping_add(carry);
++            extra_buffers = extra_buffers.wrapping_add(rest.wrapping_add(127) >> 7);
++        }
++    }
+     let setup = (lat & 255).wrapping_add(15);
+@@ -77,3 +95,3 @@ fn dma_clocks(pi: &PiRegs, length: u32) -> u64
+         .wrapping_add((strobes as u64).wrapping_mul(beat as u64))
+-        .wrapping_add((buffers as u64).wrapping_mul(28))
++        .wrapping_add((extra_buffers as u64).wrapping_mul(28).wrapping_add(28))
+ }
+@@ -115,3 +133,3 @@ pub fn start_pi(n64: &mut N64, to_ram: bool, val: u32)
+     }
+-    n64.ports.pi_remaining = dma_clocks(&n64.bus.pi, val);
++    n64.ports.pi_remaining = dma_clocks(&n64.bus.pi, val, to_ram);
+     n64.ports.pi_length = val;
+diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
+index c748e91..a927350 100644
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -15,3 +15,4 @@ use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
+ use rattlen64_rdp::{
+-    align_dp_addr, fetch_cmd_word, RdramBounds, DPC_CLR_FREEZE, OP_FILL_RECT, OP_TRI_UNSHADED,
++    align_dp_addr, fetch_cmd_word, RdramBounds, DPC_CLR_FREEZE, OP_FILL_RECT,
++    OP_TRI_UNSHADED, OP_TRI_SHADED_TEXTURE_Z,
+     STEP_EXECUTED,
+@@ -237,2 +238,68 @@ fn fill_rect_rgb(n64: &N64, cycle_type: u32) -> u32
+
++// The default render mode requests the first coverage sample and stores
++// coverage minus one. The eight sample locations alternate across quarter
++// rows. Rectangles have zero shade inputs, so an RGB combiner with a zero
++// multiplier and an independent add source is constant across the rectangle.
++fn default_rect_rgb(n64: &N64) -> Option<u32>
++    ensures {
++        (n64.now.rdp.other_modes ≢ 0 → result ≡ None)
++        × (n64.now.rdp.color_image_format ≢ 0 → result ≡ None)
++        × (n64.now.rdp.color_image_size < 2 → result ≡ None)
++        × (bit_and (n64.now.rdp.combine_mode / 4294967296) 31 < 16 → result ≡ None)
++        × (n64.now.rdp.other_modes ≡ 0 → n64.now.rdp.color_image_format ≡ 0 → n64.now.rdp.color_image_size ≥ 2 → bit_and (n64.now.rdp.combine_mode / 4294967296) 31 ≥ 16 → (bit_and (n64.now.rdp.combine_mode / 64) 7 ≡ 3 → result ≡ Some n64.now.rdp.prim_color) × (bit_and (n64.now.rdp.combine_mode / 64) 7 ≡ 5 → result ≡ Some n64.now.rdp.env_color))
++    }
++{
++    let combine = n64.rdp.combine_mode;
++    if n64.rdp.other_modes != 0 || (combine >> 32) & 31 < 16 || n64.rdp.color_image_format != 0
++        || n64.rdp.color_image_size < 2 {
++        return None;
++    }
++    match (combine >> 6) & 7 {
++        3 => Some(n64.rdp.prim_color),
++        4 | 7 => Some(0),
++        5 => Some(n64.rdp.env_color),
++        6 => Some(0xFFFF_FFFF),
++        _ => None,
++    }
++}
++
++fn default_fill_rect(n64: &mut N64, cmd: u64, rgb: u32)
++    ensures {
++        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
++        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
++        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
++    }
++{
++    let mut left = ((cmd >> 12) & 0xFFF) as u32;
++    let mut right = ((cmd >> 44) & 0xFFF) as u32;
++    let mut top = (cmd & 0xFFF) as u32;
++    let mut bottom = ((cmd >> 32) & 0xFFF) as u32;
++    if n64.rdp.scissor_set {
++        if left < n64.rdp.scissor_xh as u32 { left = n64.rdp.scissor_xh as u32; }
++        if right > n64.rdp.scissor_xl as u32 { right = n64.rdp.scissor_xl as u32; }
++        if top < n64.rdp.scissor_yh as u32 { top = n64.rdp.scissor_yh as u32; }
++        if bottom > n64.rdp.scissor_yl as u32 { bottom = n64.rdp.scissor_yl as u32; }
++    }
++    for y in top.wrapping_add(3) >> 2..bottom.wrapping_add(3) >> 2 {
++        if n64.rdp.scissor_field && ((y & 1) != 0) != n64.rdp.scissor_odd { continue; }
++        for x in left.wrapping_add(3) >> 2..right.wrapping_add(3) >> 2 {
++            let mut samples = 0u32;
++            for row in 0u32..4 {
++                if ((y << 2) | row) >= bottom { break; }
++                let sample_x = (x << 2) | (row & 1);
++                if sample_x < right { samples = samples.wrapping_add(1); }
++                if sample_x.wrapping_add(2) < right { samples = samples.wrapping_add(1); }
++            }
++            let coverage = samples.wrapping_sub(1);
++            let size = n64.rdp.color_image_size;
++            let rgb = dither_rgb(rgb, 0, x, y);
++            let packed = rect_color(rgb, size);
++            let coverage_bit = (coverage >> 2) & 1;
++            let color = if size == 2 { (packed & 0xFFFE_FFFE) | (coverage_bit << 16) | coverage_bit }
++                else { (packed & 0xFFFF_FF00) | (coverage << 5) };
++            rdp_write_fill_pixel(n64, x, y, color, false);
++        }
++    }
++}
++
+ /// Execute RDP `FillRectangle` (`0x36`) pixel fills into `bus.rdram`.
+@@ -245,2 +312,6 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
+ {
++    if let Some(rgb) = default_rect_rgb(n64) {
++        default_fill_rect(n64, cmd, rgb);
++        return;
++    }
+     let cycle_type = ((n64.rdp.other_modes >> 52) & 3) as u32;
+@@ -337,4 +408,3 @@ fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32)
+
+-fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
+-    ensures { n64.old.rdp.color_image_format ≢ 0 → n64.new ≡ n64.old }
++fn fill_triangle_span(n64: &mut N64, row: u32, first: u32, last: u32, color: u32)
+     ensures {
+@@ -343,2 +413,24 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
+         × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
++        × (first ≡ last → row < 1024 → first < 1024 → n64.old.rdp.color_image_size ≡ 1 → let idx = row * (n64.old.rdp.color_image_width + 1) + first in let dst = n64.old.rdp.color_image_addr + idx in dst < length n64.old.bus.rdram → dst < 4294967296 → bit_and dst 3 ≡ 0 → get_elem? n64.new.bus.rdram dst ≡ Some ((color / 16777216) % 256))
++    }
++{
++    for x in first..last.wrapping_add(1) {
++        if n64.rdp.color_image_size == 1 {
++            let idx = row.wrapping_mul((n64.rdp.color_image_width as u32).wrapping_add(1)).wrapping_add(x);
++            let dst = n64.rdp.color_image_addr.wrapping_add(idx) as usize;
++            if dst < n64.bus.rdram.len() {
++                let shift = 24u32.wrapping_sub(((dst & 3) as u32) << 3);
++                n64.bus.rdram[dst] = (color >> shift) as u8;
++            }
++        } else {
++            rdp_write_fill_pixel(n64, x, row, color, false);
++        }
++    }
++}
++
++fn triangle(n64: &mut N64, addr: u32, cmd: u64, op: u8)
++    ensures {
++        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
++        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
++        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache × (bit_and (n64.old.rdp.other_modes / 4503599627370496) 3 ≡ 3 → (bit_and n64.old.rdp.other_modes 112 ≢ 0 → n64.new ≡ n64.old) × (n64.old.rdp.color_image_size ≡ 0 → n64.new ≡ n64.old))
+     }
+@@ -346,4 +438,9 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
+     let m = n64.rdp.other_modes;
+-    if !opaque_blend_rect(m & !8) || m & 0x330 != 0x200 || n64.rdp.color_image_format != 0 { return; }
+-    let color = rect_color(n64.rdp.blend_color, n64.rdp.color_image_size);
++    let fill = (m >> 52) & 3 == 3;
++    if fill {
++        if m & 0x70 != 0 || n64.rdp.color_image_size == 0 { return; }
++    } else if op != OP_TRI_UNSHADED || !opaque_blend_rect(m & !8) || m & 0x330 != 0x200 || n64.rdp.color_image_format != 0 {
++        return;
++    }
++    let color = if fill { n64.rdp.fill_color } else { rect_color(n64.rdp.blend_color, n64.rdp.color_image_size) };
+     let (xl, dl) = edge(n64, addr.wrapping_add(8));
+@@ -356,4 +453,9 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
+     let aa = m & 8 != 0;
+-    let clip = if aa { n64.rdp.scissor_yh as i32 } else { (n64.rdp.scissor_yh as i32).wrapping_add(3) & !3 };
++    let clip = if fill || aa { n64.rdp.scissor_yh as i32 } else { (n64.rdp.scissor_yh as i32).wrapping_add(3) & !3 };
+     let end = n64.rdp.scissor_yl as i32;
++    let clip_left = (n64.rdp.scissor_xh as i32) << 14;
++    let clip_right = (n64.rdp.scissor_xl as i32) << 14;
++    let mut first = 1024u32;
++    let mut last = 0u32;
++    let mut fill_row = 0u32;
+     // Edges start at the integer scanline containing YH. Switching at
+@@ -364,6 +466,20 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
+         if y == ym { xm = xl; dm = dl; }
++        if fill && y & 3 == 0 && first <= last {
++            fill_triangle_span(n64, fill_row, first, last, color);
++            first = 1024;
++            last = 0;
++        }
+         let field = !n64.rdp.scissor_field || ((y & 4) != 0) == n64.rdp.scissor_odd;
+         if y >= yh && y >= clip && field {
+-            if left { zap_span(n64, y, xh, xm, color); }
+-            else { zap_span(n64, y, xm, xh, color); }
++            let (a, b) = if left { (xh, xm) } else { (xm, xh) };
++            if fill {
++                // Fill writes the inclusive span across all subrows, including disjoint spans.
++                if a >> 14 <= b >> 14 && b >= clip_left && a < clip_right {
++                    let start = (if a < clip_left { clip_left } else { a }) as u32 >> 16;
++                    let stop = (if b > clip_right { clip_right } else { b }) as u32 >> 16;
++                    if start < first { first = start; }
++                    if stop > last { last = stop; }
++                    fill_row = (y as u32) >> 2;
++                }
++            } else { zap_span(n64, y, a, b, color); }
+         }
+@@ -372,2 +488,3 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
+     }
++    if fill && first <= last { fill_triangle_span(n64, fill_row, first, last, color); }
+ }
+@@ -415,4 +532,4 @@ pub fn rdp_run_commands(n64: &mut N64)
+             rdp_exec_fill_rect(n64, w0);
+-        } else if op == OP_TRI_UNSHADED {
+-            unshaded_triangle(n64, cmd_addr, w0);
++        } else if op >= OP_TRI_UNSHADED && op <= OP_TRI_SHADED_TEXTURE_Z {
++            triangle(n64, cmd_addr, w0, op);
+         }
+diff --git a/crates/rsp/proofs/Invariants.antt b/crates/rsp/proofs/Invariants.antt
+index 5b1fec2..04d1e46 100644
+--- a/crates/rsp/proofs/Invariants.antt
++++ b/crates/rsp/proofs/Invariants.antt
+@@ -4,3 +4,3 @@
+ from RattleGenerated.Prelude use ThisTarget, Some, ◌≡◌, ◌≢◌
+-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and, bit_xor
++from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and, bit_or, bit_xor
+ from native.Bits use test_bit
+@@ -76,3 +76,5 @@ valu-exec_vcmp_vmrg = record {
+       × (now.args.funct ≡ 33 → now.args.rsp.old.vco ≡ 0 → now.args.vs_v ≡ now.args.vt_v →
+-          (j : ℕ) → j < now.i → test_bit now.new_vcc j ≡ true);
++          (j : ℕ) → j < now.i → test_bit now.new_vcc j ≡ true)
++      × (now.args.funct ≡ 32 → now.args.rsp.old.vco ≡ 0 → (j : ℕ) → j < now.i → get_elem? now.args.vs_v j ≡ Some 0 → get_elem? now.args.vt_v j ≡ Some 1 → test_bit now.new_vcc j ≡ true)
++      × (now.args.funct ≡ 32 → now.args.rsp.old.vco ≡ 0 → (j : ℕ) → j < now.i → get_elem? now.args.vs_v j ≡ Some 1 → get_elem? now.args.vt_v j ≡ Some 0 → test_bit now.new_vcc j ≡ false);
+ }
+@@ -193,3 +195,6 @@ vls-store_sqv_srv = record {
+       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
++      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
++      × (now.args.is_right ≡ false → now.args.addr % 16 ≡ 15 → now.args.elem ≡ 0 → 0 < now.k →
++          (row : _) → (hw : ℕ) → get_elem? now.args.rsp.old.vpr (now.args.vt % 32) ≡ Some row →
++          get_elem? row 0 ≡ Some hw → get_elem? now.rsp.old.dmem (now.args.addr % 4096) ≡ Some (hw / 256));
+   loop-k-else-not-is_right = λ now.
+@@ -206,3 +211,6 @@ vls-store_sqv_srv = record {
+       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
++      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
++      × (now.args.is_right ≡ true → now.args.addr % 16 ≡ 1 → now.args.elem ≡ 1 → 0 < now.k →
++          (row : _) → (hw : ℕ) → get_elem? now.args.rsp.old.vpr (now.args.vt % 32) ≡ Some row →
++          get_elem? row 0 ≡ Some hw → get_elem? now.rsp.old.dmem (((now.args.addr / 16) * 16) % 4096) ≡ Some (hw / 256));
+ }
+@@ -247,3 +255,5 @@ vls-load_ltv = record {
+       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
++      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
++      × (now.args.vt ≡ 0 → now.args.elem ≡ 0 → now.args.addr ≡ 0 → now.voff ≡ now.i % 8 × now.cur ≡ (now.i * 2) % 16)
++      × (now.args.vt ≡ 0 → now.args.elem ≡ 0 → now.args.addr ≡ 0 → 2 ≤ now.i → (b0 : ℕ) → (b1 : ℕ) → get_elem? now.args.rsp.old.dmem 2 ≡ Some b0 → get_elem? now.args.rsp.old.dmem 3 ≡ Some b1 → (v : _) → get_elem? now.rsp.old.vpr 1 ≡ Some v → get_elem? v 1 ≡ Some (b0 * 256 + b1));
+ }
+@@ -270,3 +280,4 @@ vls-load_lfv = record {
+   loop-i = λ now. now.rsp.old ≡ now.args.rsp.old
+-      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.i → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → get_elem? now.tmp 0 ≡ Some ((b * 128) % 65536));
++      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.i → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → get_elem? now.tmp 0 ≡ Some ((b * 128) % 65536))
++      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.i → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 7) % 4096) ≡ Some b → get_elem? now.tmp 4 ≡ Some ((b * 128) % 65536));
+   loop-k = λ now.
+@@ -285,3 +296,4 @@ vls-load_lfv = record {
+       × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
+-      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.k → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256);
++      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.k → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256)
++      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 8 ≤ now.k → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 7) % 4096) ≡ Some b → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 4 ≡ Some hw → hw / 256 ≡ b / 2);
+ }
+@@ -349,3 +361,8 @@ vls-store_swv = record {
+       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
+-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
++      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
++      × (now.args.addr % 16 ≡ 1 → now.args.elem ≡ 0 →
++          now.base ≡ 1 + now.k
++          × (0 < now.k → (row : _) → (hw : ℕ) →
++              get_elem? now.args.rsp.old.vpr (now.args.vt % 32) ≡ Some row →
++              get_elem? row 0 ≡ Some hw → get_elem? now.rsp.old.dmem (now.args.addr % 4096) ≡ Some (hw / 256)));
+ }
+@@ -373,3 +390,5 @@ valu-exec_vch = record {
+     (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
+-    bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit now.new_vco 8 ≡ false;
++    (bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit now.new_vco 8 ≡ false)
++    × (bit_and (bit_xor a b) 32768 ≡ 0 → (32768 ≤ b → test_bit now.new_vcc 0 ≡ true) × (b < 32768 → test_bit now.new_vcc 0 ≡ false))
++    × (bit_and (bit_xor a b) 32768 ≢ 0 → (32768 ≤ b → test_bit now.new_vcc 8 ≡ true) × (b < 32768 → test_bit now.new_vcc 8 ≡ false) × test_bit now.new_vco 0 ≡ true);
+ }
+diff --git a/crates/rsp/proofs/Lib.antt b/crates/rsp/proofs/Lib.antt
+index d20e532..af61183 100644
+--- a/crates/rsp/proofs/Lib.antt
++++ b/crates/rsp/proofs/Lib.antt
+@@ -318,2 +318,15 @@ vls-load_lfv-loop-i-preserved known =
+
++pub vls-load_ltv-loop-i-preserved {𝓁} : needs.vls-load_ltv-loop-i-preserved-goal {𝓁}
++vls-load_ltv-loop-i-preserved known =
++    let drow = replicate 8 0 in
++    let row0_eq = get_elem?-eq-get_or known.loop-i.rsp.vpr drow {n = 1} (omega) in
++    let row1_eq = get_elem?-eq-get_or known.borrow-vpr_write_byte.new.vpr drow {n = 1} (omega) in
++    let hw0_eq = get_elem?-eq-get_or (get_or known.loop-i.rsp.vpr 1 drow) 0 {n = 1} (grind (default_tactic, row0_eq)) in
++    let hw1_eq = get_elem?-eq-get_or (get_or known.borrow-vpr_write_byte.new.vpr 1 drow) 0 {n = 1} (grind (default_tactic, row1_eq)) in
++    grind (default_tactic, elements, lengths,
++           bit_and-two-pow-sub-one 3 known.wrapping_add-6.result,
++           bit_or_comm 0 known.loop-i.voff,
++           bit_or-eq-add known.loop-i.voff 0 (bit_and-zero known.loop-i.voff),
++           row0_eq, row1_eq, hw0_eq, hw1_eq)
++
+ pub vls-load_lfv-loop-k-preserved {𝓁} : needs.vls-load_lfv-loop-k-preserved-goal {𝓁}
+@@ -326,3 +339,5 @@ vls-load_lfv-loop-k-preserved known =
+     let hw0_eq = get_elem?-eq-get_or row 0 {n = 0} (grind (default_tactic, row_eq)) in
++    let hw4_eq = get_elem?-eq-get_or row 0 {n = 4} (grind (default_tactic, row_eq)) in
+     let tmp0_eq = get_elem?-eq-get_or known.loop-i.tmp 0 {n = 0} (omega) in
++    let tmp4_eq = get_elem?-eq-get_or known.loop-i.tmp 0 {n = 4} (omega) in
+     grind (default_tactic, elements, lengths,
+@@ -330,3 +345,4 @@ vls-load_lfv-loop-k-preserved known =
+            bit_and-two-pow-sub-one 8 (get_or known.loop-i.tmp 0 0),
+-           row_eq, hw_eq, hw0_eq, tmp0_eq)
++           bit_and-two-pow-sub-one 8 (get_or known.loop-i.tmp 4 0 / 256),
++           row_eq, hw_eq, hw0_eq, hw4_eq, tmp0_eq, tmp4_eq)
+
+@@ -335 +351,54 @@ scalar-exec_cop0-returns-clause-unnamed-2 known =
+     grind (default_tactic, bit_and-two-pow-sub-one 4 known.mips_rd.result)
++
++pub vtable-exec_vdiv-returns-clause-unnamed-2 {𝓁} : needs.vtable-exec_vdiv-returns-clause-unnamed-2-goal {𝓁}
++vtable-exec_vdiv-returns-clause-unnamed-2 known =
++    grind (default_tactic, at_set_same, at_set_other, elements, lengths,
++           bit_and-two-pow-sub-one 5 known.args.vt,
++           bit_and-two-pow-sub-one 3 known.args.e)
++
++pub vtable-exec_vdiv-returns-clause-unnamed-3 {𝓁} : needs.vtable-exec_vdiv-returns-clause-unnamed-3-goal {𝓁}
++vtable-exec_vdiv-returns-clause-unnamed-3 known =
++    grind (default_tactic, at_set_same, at_set_other, elements, lengths,
++           bit_and-two-pow-sub-one 5 known.args.vt,
++           bit_and-two-pow-sub-one 3 known.args.e)
++
++pub vls-exec_cop2_move-returns-clause-unnamed-2 {𝓁} : needs.vls-exec_cop2_move-returns-clause-unnamed-2-goal {𝓁}
++vls-exec_cop2_move-returns-clause-unnamed-2 known =
++    grind (default_tactic,
++           bit_and-two-pow-sub-one 4 (known.args.word / 128),
++           bit_and-two-pow-sub-one 2 known.mips_rd-rd.result,
++           bit_and-two-pow-sub-one 16,
++           bit_and-two-pow-sub-one 8)
++
++pub vls-exec_swc2-returns-clause-unnamed-2 {𝓁} : needs.vls-exec_swc2-returns-clause-unnamed-2-goal {𝓁}
++vls-exec_swc2-returns-clause-unnamed-2 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 4 (known.args.word / 128))
++
++pub vls-store_sqv_srv-loop-k-else-not-is_right-preserved {𝓁} : needs.vls-store_sqv_srv-loop-k-else-not-is_right-preserved-goal {𝓁}
++vls-store_sqv_srv-loop-k-else-not-is_right-preserved known =
++    grind (default_tactic,
++           bit_and-two-pow-sub-one 4 known.args.addr,
++           bit_and-two-pow-sub-one 4 known.wrapping_add-else-not-is_right.result,
++           bit_and-div-two-pow 4 known.args.addr 4080,
++           bit_and-mod-two-pow 4 known.args.addr 4080,
++           bit_and-zero (known.args.addr % 16),
++           bit_and-two-pow-sub-one 8 (known.args.addr / 16))
++
++pub vls-store_sqv_srv-returns-clause-unnamed-2 {𝓁} : needs.vls-store_sqv_srv-returns-clause-unnamed-2-goal {𝓁}
++vls-store_sqv_srv-returns-clause-unnamed-2 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 4 known.args.addr)
++
++pub vls-store_swv-loop-k-init {𝓁} : needs.vls-store_swv-loop-k-init-goal {𝓁}
++vls-store_swv-loop-k-init known =
++    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.addr)
++
++pub vls-store_swv-loop-k-preserved {𝓁} : needs.vls-store_swv-loop-k-preserved-goal {𝓁}
++vls-store_swv-loop-k-preserved known =
++    grind (default_tactic,
++           bit_and-two-pow-sub-one 3 known.args.addr,
++           bit_and-two-pow-sub-one 4 known.loop-k.base,
++           bit_and-two-pow-sub-one 4 known.wrapping_add.result,
++           bit_and-div-two-pow 3 known.args.addr 4088,
++           bit_and-mod-two-pow 3 known.args.addr 4088,
++           bit_and-zero (known.args.addr % 8),
++           bit_and-two-pow-sub-one 9 (known.args.addr / 8))
+diff --git a/crates/rsp/src/scalar.rt b/crates/rsp/src/scalar.rt
+index 2db2bf3..4083daf 100644
+--- a/crates/rsp/src/scalar.rt
++++ b/crates/rsp/src/scalar.rt
+@@ -120,2 +120,5 @@ pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_d
+             × ((rsp.old.next_pc < 4096 × rsp.old.next_pc % 4 ≡ 0) → rsp.new.next_pc < 4096 × rsp.new.next_pc % 4 ≡ 0)
++            × ((word / 65536) % 32 ≡ 0 → (rs : ℕ) → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some rs → rs < 2147483648 → rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot)
++            × ((word / 65536) % 32 ≡ 0 → 0 < (word / 2097152) % 32 → in_ds ≡ false → (rs : ℕ) → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some rs → rs ≥ 2147483648 → rsp.new.in_delay_slot ≡ true × rsp.new.pc ≡ rsp.old.pc)
++            × ((word / 65536) % 32 ≡ 1 → in_ds ≡ false → (rs : ℕ) → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some rs → rs < 2147483648 → rsp.new.in_delay_slot ≡ true × rsp.new.pc ≡ rsp.old.pc)
+     }
+@@ -338,25 +341,15 @@ pub fn exec_cop0(rsp: &mut Rsp, word: u32)
+     ensures {
+-        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
+-            × rsp.new.imem ≡ rsp.old.imem
+-            × rsp.new.dmem ≡ rsp.old.dmem
+-            × rsp.new.vpr ≡ rsp.old.vpr
+-            × rsp.new.pc ≡ rsp.old.pc
+-            × rsp.new.next_pc ≡ rsp.old.next_pc
+-            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+-            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+-            × get_elem? rsp.new.cop0 5 ≡ get_elem? rsp.old.cop0 5
+-            × get_elem? rsp.new.cop0 6 ≡ get_elem? rsp.old.cop0 6
+-            × get_elem? rsp.new.cop0 10 ≡ get_elem? rsp.old.cop0 10
++        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0 × rsp.new.imem ≡ rsp.old.imem × rsp.new.dmem ≡ rsp.old.dmem × rsp.new.vpr ≡ rsp.old.vpr
++            × rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
++            × get_elem? rsp.new.cop0 5 ≡ get_elem? rsp.old.cop0 5 × get_elem? rsp.new.cop0 6 ≡ get_elem? rsp.old.cop0 6 × get_elem? rsp.new.cop0 10 ≡ get_elem? rsp.old.cop0 10
+             × ((i : ℕ) → 12 ≤ i → get_elem? rsp.new.cop0 i ≡ get_elem? rsp.old.cop0 i)
+-            × ((word / 2097152) % 32 ≡ 0 →
+-                rsp.new.halted ≡ rsp.old.halted × rsp.new.broke ≡ rsp.old.broke
+-                × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.gpr i ≡ get_elem? rsp.old.gpr i)
+-                × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 1 × rsp.new.cop0_read_sem ≡ true))
+-            × ((word / 2097152) % 32 ≡ 4 →
+-                rsp.new.gpr ≡ rsp.old.gpr
+-                × rsp.new.cop0_write_pending ≡ true
+-                × rsp.new.cop0_write_reg ≡ (word / 2048) % 16
+-                × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 0))
++            × ((word / 2097152) % 32 ≡ 0 → rsp.new.halted ≡ rsp.old.halted × rsp.new.broke ≡ rsp.old.broke × ((i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.gpr i ≡ get_elem? rsp.old.gpr i) × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 1 × rsp.new.cop0_read_sem ≡ true))
++            × ((word / 2097152) % 32 ≡ 4 → rsp.new.gpr ≡ rsp.old.gpr × rsp.new.cop0_write_pending ≡ true × rsp.new.cop0_write_reg ≡ (word / 2048) % 16 × ((word / 2048) % 16 ≡ 7 → get_elem? rsp.new.cop0 7 ≡ Some 0))
++    }
++    ensures {
++        let r = (word / 65536) % 32 in (word / 2097152) % 32 ≡ 0 → (word / 2048) % 16 ≡ 4 → 0 < r → (status : ℕ) → get_elem? rsp.old.cop0 4 ≡ Some status →
++        (rsp.old.halted ≡ true → rsp.old.broke ≡ false → get_elem? rsp.new.gpr r ≡ Some (bit_or (bit_and status 0xFFFF_FFFC) 1))
++        × (rsp.old.halted ≡ false → rsp.old.broke ≡ true → get_elem? rsp.new.gpr r ≡ Some (bit_or (bit_and status 0xFFFF_FFFC) 2))
++        × (rsp.old.halted ≡ false → rsp.old.broke ≡ false → get_elem? rsp.new.gpr r ≡ Some (bit_and status 0xFFFF_FFFC))
+     }
+-    ensures { let r = (word / 65536) % 32 in (word / 2097152) % 32 ≡ 0 → (word / 2048) % 16 ≡ 4 → 0 < r → (status : ℕ) → get_elem? rsp.old.cop0 4 ≡ Some status → rsp.old.halted ≡ true → rsp.old.broke ≡ false → get_elem? rsp.new.gpr r ≡ Some (bit_or (bit_and status 0xFFFF_FFFC) 1) }
+ {
+diff --git a/crates/rsp/src/valu.rt b/crates/rsp/src/valu.rt
+index a12fcbf..da3019c 100644
+--- a/crates/rsp/src/valu.rt
++++ b/crates/rsp/src/valu.rt
+@@ -306,2 +306,4 @@ fn exec_vcmp_vmrg(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u
+             × (funct ≡ 33 → rsp.old.vco ≡ 0 → vs_v ≡ vt_v → (j : ℕ) → j < 8 → test_bit rsp.new.vcc j ≡ true)
++            × (funct ≡ 32 → rsp.old.vco ≡ 0 → (j : ℕ) → j < 8 → get_elem? vs_v j ≡ Some 0 → get_elem? vt_v j ≡ Some 1 → test_bit rsp.new.vcc j ≡ true)
++            × (funct ≡ 32 → rsp.old.vco ≡ 0 → (j : ℕ) → j < 8 → get_elem? vs_v j ≡ Some 1 → get_elem? vt_v j ≡ Some 0 → test_bit rsp.new.vcc j ≡ false)
+     }
+@@ -414,2 +416,7 @@ fn exec_vch(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+     ensures { (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b → bit_and (bit_xor a b) 32768 ≢ 0 → a + b ≡ 65536 → test_bit rsp.new.vco 8 ≡ false }
++    ensures {
++        (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b →
++        (bit_and (bit_xor a b) 32768 ≡ 0 → (32768 ≤ b → test_bit rsp.new.vcc 0 ≡ true) × (b < 32768 → test_bit rsp.new.vcc 0 ≡ false))
++        × (bit_and (bit_xor a b) 32768 ≢ 0 → (32768 ≤ b → test_bit rsp.new.vcc 8 ≡ true) × (b < 32768 → test_bit rsp.new.vcc 8 ≡ false) × test_bit rsp.new.vco 0 ≡ true)
++    }
+ {
+diff --git a/crates/rsp/src/vls.rt b/crates/rsp/src/vls.rt
+index cb6931e..d6735ae 100644
+--- a/crates/rsp/src/vls.rt
++++ b/crates/rsp/src/vls.rt
+@@ -15,2 +15,3 @@ use rattlen64_bits::{mips_rd, mips_rs, mips_rt};
+ ghost { from native.List use get_elem? };
++ghost { from Prim.Native.Nat use bit_or };
+ ghost { from RattleIntegers.Integer use positive_part, negative_part };
+@@ -32,11 +33,5 @@ pub fn exec_cop2_move(rsp: &mut Rsp, word: u32)
+     ensures {
+-        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0
+-            × rsp.new.imem ≡ rsp.old.imem
+-            × rsp.new.dmem ≡ rsp.old.dmem
+-            × rsp.new.pc ≡ rsp.old.pc
+-            × rsp.new.next_pc ≡ rsp.old.next_pc
+-            × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
+-            × rsp.new.halted ≡ rsp.old.halted
+-            × rsp.new.cop0 ≡ rsp.old.cop0
+-            × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
++        get_elem? rsp.new.gpr 0 ≡ get_elem? rsp.old.gpr 0 × rsp.new.imem ≡ rsp.old.imem × rsp.new.dmem ≡ rsp.old.dmem
++            × rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot
++            × rsp.new.halted ≡ rsp.old.halted × rsp.new.cop0 ≡ rsp.old.cop0 × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+             × (((word / 2097152) % 32 ≢ 0 × (word / 2097152) % 32 ≢ 2) → rsp.new.gpr ≡ rsp.old.gpr)
+@@ -45,2 +40,8 @@ pub fn exec_cop2_move(rsp: &mut Rsp, word: u32)
+     }
++    ensures {
++        let rs = (word / 2097152) % 32 in let rt = (word / 65536) % 32 in let rd = (word / 2048) % 32 in
++        (rs ≡ 0 → 0 < rt → (word / 128) % 16 ≡ 0 → (row : List ℕ) → (hw : ℕ) → get_elem? rsp.old.vpr rd ≡ Some row → get_elem? row 0 ≡ Some hw → let h = bit_or ((hw / 256) * 256) (hw % 256) in get_elem? rsp.new.gpr rt ≡ Some (h + (h / 32768) * 4294901760))
++        × (rs ≡ 2 → 0 < rt → (rd % 4 ≡ 0 → get_elem? rsp.new.gpr rt ≡ Some (rsp.old.vco + (rsp.old.vco / 32768) * 4294901760)) × (rd % 4 ≡ 1 → get_elem? rsp.new.gpr rt ≡ Some (rsp.old.vcc + (rsp.old.vcc / 32768) * 4294901760)) × (2 ≤ rd % 4 → get_elem? rsp.new.gpr rt ≡ Some rsp.old.vce))
++        × (rs ≡ 6 → (v : ℕ) → (rt ≡ 0 → v ≡ 0) → (0 < rt → get_elem? rsp.old.gpr rt ≡ Some v) → (rd % 4 ≡ 0 → rsp.new.vco ≡ v % 65536) × (rd % 4 ≡ 1 → rsp.new.vcc ≡ v % 65536) × (2 ≤ rd % 4 → rsp.new.vce ≡ v % 256))
++    }
+ {
+@@ -194,2 +195,9 @@ fn store_sqv_srv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, is_right: bool)
+     }
++    ensures {
++        (row : List ℕ) → get_elem? rsp.old.vpr (vt % 32) ≡ Some row →
++        (is_right ≡ true → addr % 16 ≡ 1 → elem ≡ 1 → (hw : ℕ) → get_elem? row 0 ≡ Some hw →
++            get_elem? rsp.new.dmem (((addr / 16) * 16) % 4096) ≡ Some (hw / 256))
++        × (is_right ≡ false → addr % 16 ≡ 15 → elem ≡ 0 → (hw : ℕ) → get_elem? row 0 ≡ Some hw →
++            get_elem? rsp.new.dmem (addr % 4096) ≡ Some (hw / 256))
++    }
+ {
+@@ -293,2 +301,3 @@ fn load_ltv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
++            × (vt ≡ 0 → elem ≡ 0 → addr ≡ 0 → (b0 : ℕ) → (b1 : ℕ) → get_elem? rsp.old.dmem 2 ≡ Some b0 → get_elem? rsp.old.dmem 3 ≡ Some b1 → (v : _) → get_elem? rsp.new.vpr 1 ≡ Some v → get_elem? v 1 ≡ Some (b0 * 256 + b1))
+     }
+@@ -360,2 +369,3 @@ fn load_lfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+             × (addr % 16 ≡ 0 → elem ≡ 1 → (b : ℕ) → get_elem? rsp.old.dmem ((addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256)
++            × (addr % 16 ≡ 0 → elem ≡ 1 → (b : ℕ) → get_elem? rsp.old.dmem ((addr + 7) % 4096) ≡ Some b → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 4 ≡ Some hw → hw / 256 ≡ b / 2)
+     }
+@@ -471,2 +481,7 @@ fn store_swv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
+     }
++    ensures {
++        addr % 16 ≡ 1 → elem ≡ 0 → (row : List ℕ) → (hw : ℕ) →
++        get_elem? rsp.old.vpr (vt % 32) ≡ Some row → get_elem? row 0 ≡ Some hw →
++        get_elem? rsp.new.dmem (addr % 4096) ≡ Some (hw / 256)
++    }
+ {
+@@ -539,2 +554,10 @@ pub fn exec_swc2(rsp: &mut Rsp, word: u32)
+     }
++    ensures {
++        (base : ℕ) → ((word / 2097152) % 32 ≡ 0 → base ≡ 0) →
++        (0 < (word / 2097152) % 32 → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some base) →
++        (word / 2048) % 32 ≡ 5 → (word / 128) % 16 ≡ 1 → word % 128 ≡ 1 → base % 16 ≡ 1 →
++        (row : List ℕ) → (hw : ℕ) → get_elem? rsp.old.vpr ((word / 65536) % 32) ≡ Some row →
++        get_elem? row 0 ≡ Some hw →
++        get_elem? rsp.new.dmem ((((base + 16) / 16) * 16) % 4096) ≡ Some (hw / 256)
++    }
+ {
+diff --git a/crates/rsp/src/vtable.rt b/crates/rsp/src/vtable.rt
+index b98cc46..c5e8289 100644
+--- a/crates/rsp/src/vtable.rt
++++ b/crates/rsp/src/vtable.rt
+@@ -152,2 +152,3 @@ fn div_calc(input: i32, is_rsq: bool) -> i32
+     ensures { positive_part input ≡ 0 → negative_part input ≡ 1 → is_rsq ≡ false → positive_part result ≡ 0 × negative_part result ≡ 2147467265 }
++    ensures { positive_part input ≡ 32768 → negative_part input ≡ 0 → is_rsq ≡ false → positive_part result ≡ 65535 × negative_part result ≡ 0 }
+ {
+@@ -197,2 +198,10 @@ pub fn exec_vdiv(rsp: &mut Rsp, funct: u32, vd: usize, de: usize, vt: u32, e: u3
+     }
++    ensures {
++        (row : List ℕ) → rsp.old.div_dp ≡ false → get_elem? rsp.old.vpr (vt % 32) ≡ Some row → get_elem? row (e % 8) ≡ Some 0 →
++        (funct ≡ 48 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
++        × (funct ≡ 49 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
++        × (funct ≡ 52 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
++        × (funct ≡ 53 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
++    }
++    ensures { (row : List ℕ) → rsp.old.div_dp ≡ true → rsp.old.div_in ≡ 0 → get_elem? rsp.old.vpr (vt % 32) ≡ Some row → get_elem? row (e % 8) ≡ Some 32768 → funct ≡ 49 → rsp.new.div_out ≡ 0 }
+ {
+diff --git a/crates/vr4300/proofs/Lib.antt b/crates/vr4300/proofs/Lib.antt
+index 1869917..c4cc71d 100644
+--- a/crates/vr4300/proofs/Lib.antt
++++ b/crates/vr4300/proofs/Lib.antt
+@@ -161 +161,6 @@ pub mem-exec_lwr-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_lwr-returns-cl
+ mem-exec_lwr-returns-clause-unnamed-2 known = grind_qf
++
++pub mem-exec_ldr-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_ldr-returns-clause-unnamed-2-goal {𝓁}
++mem-exec_ldr-returns-clause-unnamed-2 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.phys,
++           bit_and-bit_not-add 32 known.args.phys 7, bit_or-zero, bit_or_comm)
+diff --git a/crates/vr4300/src/mem.rt b/crates/vr4300/src/mem.rt
+index 7bffda0..3230968 100644
+--- a/crates/vr4300/src/mem.rt
++++ b/crates/vr4300/src/mem.rt
+@@ -26,2 +26,12 @@ fn exec_lwl(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
+     }
++    ensures {
++        (old : ℕ) → bit_and phys 0xFFFFFFFC + 4 ≤ 0x03F00000 → 0 < rt % 32 → get_elem? cpu.old.gpr (rt % 32) ≡ Some old →
++        let p = bit_and phys 0xFFFFFFFC in
++        let w = get_or bus.now.rdram p 0 * 16777216 + get_or bus.now.rdram (p + 1) 0 * 65536 + get_or bus.now.rdram (p + 2) 0 * 256 + get_or bus.now.rdram (p + 3) 0 in
++        let o32 = old % 4294967296 in
++        (bit_and phys 3 ≡ 0 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (w + (w / 2147483648) * 18446744069414584320))
++        × (bit_and phys 3 ≡ 1 → let m = bit_or ((w * 256) % 4294967296) (bit_and o32 0x000000FF) in get_elem? cpu.new.gpr (rt % 32) ≡ Some (m + (m / 2147483648) * 18446744069414584320))
++        × (bit_and phys 3 ≡ 2 → let m = bit_or ((w * 65536) % 4294967296) (bit_and o32 0x0000FFFF) in get_elem? cpu.new.gpr (rt % 32) ≡ Some (m + (m / 2147483648) * 18446744069414584320))
++        × (bit_and phys 3 ≡ 3 → let m = bit_or ((w * 16777216) % 4294967296) (bit_and o32 0x00FFFFFF) in get_elem? cpu.new.gpr (rt % 32) ≡ Some (m + (m / 2147483648) * 18446744069414584320))
++    }
+ {
+@@ -49,3 +59,11 @@ fn exec_lwr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
+     }
+-    ensures { (old : ℕ) → bit_and phys 3 ≡ 1 → bit_and phys 0xFFFFFFFC + 4 ≤ 0x03F00000 → 0 < rt % 32 → get_elem? cpu.old.gpr (rt % 32) ≡ Some old → let p = bit_and phys 0xFFFFFFFC in get_elem? cpu.new.gpr (rt % 32) ≡ Some (bit_or (bit_and old 0xFFFFFFFFFFFF0000) ((get_or bus.now.rdram p 0 * 16777216 + get_or bus.now.rdram (p + 1) 0 * 65536 + get_or bus.now.rdram (p + 2) 0 * 256 + get_or bus.now.rdram (p + 3) 0) / 65536)) }
++    ensures {
++        (old : ℕ) → bit_and phys 0xFFFFFFFC + 4 ≤ 0x03F00000 → 0 < rt % 32 → get_elem? cpu.old.gpr (rt % 32) ≡ Some old →
++        let p = bit_and phys 0xFFFFFFFC in
++        let w = get_or bus.now.rdram p 0 * 16777216 + get_or bus.now.rdram (p + 1) 0 * 65536 + get_or bus.now.rdram (p + 2) 0 * 256 + get_or bus.now.rdram (p + 3) 0 in
++        (bit_and phys 3 ≡ 0 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (bit_or (bit_and old 0xFFFFFFFFFFFFFF00) (w / 16777216)))
++        × (bit_and phys 3 ≡ 1 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (bit_or (bit_and old 0xFFFFFFFFFFFF0000) (w / 65536)))
++        × (bit_and phys 3 ≡ 2 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (bit_or (bit_and old 0xFFFFFFFFFF000000) (w / 256)))
++        × (bit_and phys 3 ≡ 3 → get_elem? cpu.new.gpr (rt % 32) ≡ Some (w + (w / 2147483648) * 18446744069414584320))
++    }
+ {
+@@ -104,2 +122,11 @@ fn exec_ldr(cpu: &mut Cpu, bus: &Bus, phys: u32, rt: u32)
+     }
++    ensures {
++        let pa = bit_and phys 0xFFFFFFF8 in pa + 8 ≤ 0x03F00000 →
++        get_or bus.now.rdram pa 0 ≡ 0 → get_or bus.now.rdram (pa + 1) 0 ≡ 0 → get_or bus.now.rdram (pa + 2) 0 ≡ 0 → get_or bus.now.rdram (pa + 3) 0 ≡ 0 →
++        get_or bus.now.rdram (pa + 4) 0 ≡ 0 → get_or bus.now.rdram (pa + 5) 0 ≡ 0 → get_or bus.now.rdram (pa + 6) 0 ≡ 0 → get_or bus.now.rdram (pa + 7) 0 ≡ 0 →
++        let r = rt % 32 in 0 < r → (v : ℕ) → get_elem? cpu.old.gpr r ≡ Some v →
++        (phys % 8 ≡ 0 → get_elem? cpu.new.gpr r ≡ Some (bit_and v 0xFFFFFFFFFFFFFF00))
++        × (phys % 8 ≡ 1 → get_elem? cpu.new.gpr r ≡ Some (bit_and v 0xFFFFFFFFFFFF0000))
++        × (phys % 8 ≡ 7 → get_elem? cpu.new.gpr r ≡ Some 0)
++    }
+ {
+diff --git a/crates/vr4300/src/muldiv.rt b/crates/vr4300/src/muldiv.rt
+index eb67549..3e14224 100644
+--- a/crates/vr4300/src/muldiv.rt
++++ b/crates/vr4300/src/muldiv.rt
+@@ -145,2 +145,8 @@ pub fn exec_special_hilo(cpu: &mut Cpu, word: u32)
+         × (word % 64 ≡ 27 → let a32 = a % 4294967296 in let b32 = b % 4294967296 in (b32 ≡ 0 → cpu.new.lo ≡ 0xFFFF_FFFF_FFFF_FFFF × cpu.new.hi ≡ a32 + (a32 / 2147483648) * 18446744069414584320) × (0 < b32 → cpu.new.lo ≡ (a32 / b32) + ((a32 / b32) / 2147483648) * 18446744069414584320 × cpu.new.hi ≡ (a32 % b32) + ((a32 % b32) / 2147483648) * 18446744069414584320))
++        × (word % 64 ≡ 28 →
++            cpu.new.lo ≡ (a * b) % 18446744073709551616
++            × (a < 9223372036854775808 → b < 9223372036854775808 → cpu.new.hi ≡ (a * b) / 18446744073709551616)
++            × (9223372036854775808 ≤ a → b < 9223372036854775808 → cpu.new.hi ≡ (((a * b) / 18446744073709551616) + 18446744073709551616 - b) % 18446744073709551616)
++            × (a < 9223372036854775808 → 9223372036854775808 ≤ b → cpu.new.hi ≡ (((a * b) / 18446744073709551616) + 18446744073709551616 - a) % 18446744073709551616))
++        × (word % 64 ≡ 29 → cpu.new.hi ≡ (a * b) / 18446744073709551616 × cpu.new.lo ≡ (a * b) % 18446744073709551616)
+         × (word % 64 ≡ 31 → (b ≡ 0 → cpu.new.lo ≡ 0xFFFF_FFFF_FFFF_FFFF × cpu.new.hi ≡ a) × (0 < b → cpu.new.lo ≡ a / b × cpu.new.hi ≡ a % b))

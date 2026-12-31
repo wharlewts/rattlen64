@@ -9,6 +9,12 @@ from Rattle.rattlen64_n64.crate.given use
     rdp_ops-rdp_exec_fill_rect-given,
     rdp_ops-zap_span-given,
     rdp_ops-triangle-given,
+    rdp_ops-textured_triangle-given,
+    rdp_ops-texture_row-given,
+    rdp_ops-textured_rectangle-given,
+    rdp_ops-copy_triangle-given,
+    rdp_ops-copy_span-given,
+    rdp_ops-copy_rectangle-given,
     rdp_ops-default_fill_rect-given,
     rdp_ops-fill_triangle_span-given,
     rdp_ops-rdp_run_commands-given,
@@ -116,6 +122,94 @@ rdp_ops-fill_triangle_span = record {
       × now.args.first ≤ now.x
       × (now.args.n64.old.rdp.color_image_size ≡ 1 → length now.n64.old.bus.rdram ≡ length now.args.n64.old.bus.rdram)
       × (now.args.first ≡ now.args.last → now.args.row < 1024 → now.args.first < 1024 → now.args.first < now.x → now.args.n64.old.rdp.color_image_size ≡ 1 → let idx = now.args.row * (now.args.n64.old.rdp.color_image_width + 1) + now.args.first in let dst = now.args.n64.old.rdp.color_image_addr + idx in dst < length now.args.n64.old.bus.rdram → dst < 4294967296 → bit_and dst 3 ≡ 0 → get_elem? now.n64.old.bus.rdram dst ≡ Some ((now.args.color / 16777216) % 256));
+}
+
+abbrev pub rdp_ops-copy_rectangle {𝓁} : rdp_ops-copy_rectangle-given {𝓁, _}
+rdp_ops-copy_rectangle = record {
+  loop-y = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+}
+
+abbrev pub rdp_ops-copy_span {𝓁} : rdp_ops-copy_span-given {𝓁, _}
+rdp_ops-copy_span = record {
+  loop-group = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+  loop-lane = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+}
+
+abbrev pub rdp_ops-copy_triangle {𝓁} : rdp_ops-copy_triangle-given {𝓁, _}
+rdp_ops-copy_triangle = record {
+  loop-sub-measure = λ now. 4 - now.sub;
+  loop-row = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+  loop-sub = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+}
+
+abbrev pub rdp_ops-textured_rectangle {𝓁} : rdp_ops-textured_rectangle-given {𝓁, _}
+rdp_ops-textured_rectangle = record {
+  loop-y = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+  loop-x = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+}
+
+abbrev pub rdp_ops-texture_row {𝓁} : rdp_ops-texture_row-given {𝓁, _}
+rdp_ops-texture_row = record {
+  loop-x = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
+}
+
+abbrev pub rdp_ops-textured_triangle {𝓁} : rdp_ops-textured_triangle-given {𝓁, _}
+rdp_ops-textured_triangle = record {
+  loop-row = λ now.
+      now.n64.old.cpu ≡ now.args.n64.old.cpu
+      × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+      × now.n64.old.rdp ≡ now.args.n64.old.rdp
+      × now.n64.old.power_on ≡ now.args.n64.old.power_on
+      × now.n64.old.tlb ≡ now.args.n64.old.tlb
+      × now.n64.old.cache ≡ now.args.n64.old.cache;
 }
 
 abbrev pub rdp_ops-triangle {𝓁} : rdp_ops-triangle-given {𝓁, _}

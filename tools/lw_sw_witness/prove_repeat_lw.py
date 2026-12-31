@@ -50,7 +50,13 @@ WAVE4_HARDENED_PATCH = 'c2006bbaf6bd44c6e326c2f66da8facea0c18fd6efd2516a0ef418f8
 WAVE5 = 'd36136f8f2fc646ac8d0fde0bf4e99d10efc320cd5014aa1e404ebfad761a9d1'
 WAVE5_PATCH = '8e79bf0d26f1220677d715c28403847c500f925f329f137a760c1e98e020ec23'
 
-VERSIONS = (BASE, PATCHED, EXTENDED, PRESERVED, MASKED, SILICON_FIXES, M1_STRICT_WAVE2, FULL_100PCT_CONTRACTS, WAVE3_SILICON_TIER1_MUT, WAVE4, WAVE4_HARDENED, WAVE5)
+WAVE9 = '8aa70139b0e0f138077eb2c33332ade823623864c50a8d086a19ebc995a69208'
+WAVE9_PATCH = '97f6154234bfa8af60ba588ba85ec75e0d7efd71051208f74f9598e07ac22cdb'
+
+SEEDED_REPLAY = '1c08085853e1add7e1e6c35656b979d41cf30932fa3458acdc1b1c6ea5c6e989'
+SEEDED_REPLAY_PATCH = '63f97fde1b9988700797e8ca3e3a30db7f67731dcb968734b0ca8dda7474ed51'
+
+VERSIONS = (BASE, PATCHED, EXTENDED, PRESERVED, MASKED, SILICON_FIXES, M1_STRICT_WAVE2, FULL_100PCT_CONTRACTS, WAVE3_SILICON_TIER1_MUT, WAVE4, WAVE4_HARDENED, WAVE5, WAVE9, SEEDED_REPLAY)
 DIFFS = (('repeat-step', OVERLAY), ('repeat-paths', PATHS),
          ('repeat-preserve', PRESERVE_PATCH), ('repeat-mask', MASK_PATCH),
          ('silicon-fixes', SILICON_PATCH), ('m1-strict-wave2', M1_STRICT_WAVE2_PATCH),
@@ -58,7 +64,9 @@ DIFFS = (('repeat-step', OVERLAY), ('repeat-paths', PATHS),
          ('wave3-silicon-tier1-mut', WAVE3_SILICON_TIER1_MUT_PATCH),
          ('wave4-cic6105-watchlo-rdpbounds', WAVE4_PATCH),
          ('wave4-functional-contracts', WAVE4_HARDENED_PATCH),
-         ('wave5-functional-contracts', WAVE5_PATCH))
+         ('wave5-functional-contracts', WAVE5_PATCH),
+         ('wave9-core', WAVE9_PATCH),
+         ('seeded-replay', SEEDED_REPLAY_PATCH))
 
 
 def change_version(tree, start, end):
@@ -82,7 +90,7 @@ def apply_paths(tree, reverse=False):
 
 
 def materialize(work, version, root=ROOT):
-    """Produce an isolated recorded source from any of the five verified snapshots."""
+    """Produce an isolated recorded source from any recorded snapshot."""
     tree = work / 'crates'
     shutil.copytree(root / 'crates', tree, ignore=shutil.ignore_patterns('target'))
     i = VERSIONS.index(tree_digest(tree))

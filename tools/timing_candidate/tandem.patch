@@ -285,9 +285,9 @@ index 5966310..88cea68 100644
 +        cycle::before_uncached_store(n64, t.phys);
 +        crate::write_buf::note_uncached_store(n64);
 +    }
-     if ok && n64.power_on.pipeline_timing && !write && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
-         crate::ports::direct_pif(n64, false);
-     }
+     // Short-DMA and idle captures constrain the usual service time for
+     // these word reads. Arbitration can extend it beyond this estimate.
+     if ok && n64.power_on.pipeline_timing && !write && align == 3 {
 @@ -927,6 +944,81 @@ fn exec_ldl_ldr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
      n64.cpu.write_gpr(rt, merged);
  }
@@ -838,13 +838,62 @@ index 74cb3e1..1fff8ad 100644
 -    stall(n64, delay);
  }
 diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
-index c748e91..a580b1e 100644
 --- a/crates/n64/src/rdp_ops.rt
 +++ b/crates/n64/src/rdp_ops.rt
-@@ -427,6 +427,70 @@ pub fn rdp_run_commands(n64: &mut N64)
+@@ -975,6 +975,28 @@
+     if fill && first <= last { fill_triangle_span(n64, fill_row, first, last, color); }
+ }
+
++fn draw_command(n64: &mut N64, cmd_addr: u32, w0: u64, op: u8)
++    ensures {
++        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
++        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
++        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
++    }
++{
++    if (op == 0x24 || op == 0x25) && (n64.rdp.other_modes >> 52) & 3 == 2 {
++        copy_rectangle(n64, cmd_addr, w0);
++    } else if op == 0x24 || op == 0x25 {
++        textured_rectangle(n64, cmd_addr, w0);
++    } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 2 {
++        copy_triangle(n64, cmd_addr, w0);
++    } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 0 {
++        textured_triangle(n64, cmd_addr, w0);
++    } else if op == OP_FILL_RECT {
++        rdp_exec_fill_rect(n64, w0);
++    } else if op >= OP_TRI_UNSHADED && op <= OP_TRI_SHADED_TEXTURE_Z {
++        triangle(n64, cmd_addr, w0, op);
++    }
++}
++
+ /// Drain all complete queued RDP commands from `[rdp.current, rdp.end)` (bounded for totality),
+ /// executing `FillRectangle` pixel fills and raising `MI_INTR_DP` on `SyncFull` (`0x29`).
+ pub fn rdp_run_commands(n64: &mut N64)
+@@ -1014,19 +1036,7 @@
+         if st != STEP_EXECUTED {
+             break;
+         }
+-        if (op == 0x24 || op == 0x25) && (n64.rdp.other_modes >> 52) & 3 == 2 {
+-            copy_rectangle(n64, cmd_addr, w0);
+-        } else if op == 0x24 || op == 0x25 {
+-            textured_rectangle(n64, cmd_addr, w0);
+-        } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 2 {
+-            copy_triangle(n64, cmd_addr, w0);
+-        } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 0 {
+-            textured_triangle(n64, cmd_addr, w0);
+-        } else if op == OP_FILL_RECT {
+-            rdp_exec_fill_rect(n64, w0);
+-        } else if op >= OP_TRI_UNSHADED && op <= OP_TRI_SHADED_TEXTURE_Z {
+-            triangle(n64, cmd_addr, w0, op);
+-        }
++        draw_command(n64, cmd_addr, w0, op);
+         if n64.rdp.take_sync_full_irq() {
+             mi_raise_intr(&mut n64.bus.mi, MI_INTR_DP);
+             n64.dp_sync_count = n64.dp_sync_count.wrapping_add(1);
+@@ -1038,6 +1048,69 @@
      sync_rdp_mirrors(n64);
  }
- 
+
 +/// Advance one streaming RDP command on an RCP clock edge (`pipeline_timing` mode).
 +/// Keeps `DMA_BUSY | CMD_BUSY | PIPE_BUSY` live while RDRAM/XBUS commands drain and
 +/// honors `DPC_SET_FLUSH` as a non-aborting status latch (next_flush / Accu64 docs_rdp.md).
@@ -883,6 +932,9 @@ index c748e91..a580b1e 100644
 +    if (n64.rdp_tick_div & 1) != 0 {
 +        return;
 +    }
++    if n64.rdp.xbus_dmem_dma && !n64.rsp.halted {
++        crate::rsp_ops::sync_rsp_dmem_to_bus(n64);
++    }
 +    let clock = n64.rdp.clock;
 +    let cmd_addr = n64.rdp.current;
 +    let xbus = n64.rdp.xbus_dmem_dma;
@@ -891,11 +943,7 @@ index c748e91..a580b1e 100644
 +    let st = n64.rdp.step_one_cmd(&n64.bus.rdram, &n64.bus.sp_dmem);
 +    n64.rdp.clock = clock;
 +    if st == STEP_EXECUTED {
-+        if op == OP_FILL_RECT {
-+            rdp_exec_fill_rect(n64, w0);
-+        } else if op == OP_TRI_UNSHADED {
-+            unshaded_triangle(n64, cmd_addr, w0);
-+        }
++        draw_command(n64, cmd_addr, w0, op);
 +        if n64.rdp.take_sync_full_irq() {
 +            mi_raise_intr(&mut n64.bus.mi, MI_INTR_DP);
 +            n64.dp_sync_count = n64.dp_sync_count.wrapping_add(1);
@@ -912,7 +960,7 @@ index c748e91..a580b1e 100644
  /// Write a 32-bit DP MMIO register (`0x0410_0000..=0x0410_001C`) and execute commands if armed.
  pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
      ensures {
-@@ -443,7 +507,21 @@ pub fn rdp_write_mmio_n64(n64: &mut N64, offset: u32, val: u32)
+@@ -1054,7 +1127,21 @@
      n64.rdp.write_mmio(offset, val);
      let reg = (offset & 0x1F) >> 2;
      if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !n64.rdp.freeze {

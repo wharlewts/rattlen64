@@ -1,0 +1,70 @@
+{
+  "revision": "1cecd042b2619bc505c12bfdc713808386f2b54d",
+  "angrylion_revision": "31bdb1f0a79dd726017a38432540c6b5db0fa117",
+  "cases": [
+    {
+      "family": "copy",
+      "case": "copy-16bpp-fb16-0",
+      "commands_sha256": "f80594c7440599c4cb959eaac59daaac52e4beada26abe6475bdd28a8f6cab56",
+      "init_rdram_sha256": "bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8",
+      "init_tmem_sha256": "0c6ec6b51e0f82053c1e31d1d6f116b841fbbd33ff8316598a5c1e8b9d9bb74d",
+      "expected_rdram_sha256": "42a14157848f55ce9235708a8f64b2386006c090b8aa010e39ed684086222e9f"
+    },
+    {
+      "family": "copy",
+      "case": "copy-8bpp-fb8-0",
+      "commands_sha256": "65a686f2cb3056be4a1262ef2ce4641a26fad6d202756a89c299c8a70f54f506",
+      "init_rdram_sha256": "bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8",
+      "init_tmem_sha256": "0c6ec6b51e0f82053c1e31d1d6f116b841fbbd33ff8316598a5c1e8b9d9bb74d",
+      "expected_rdram_sha256": "3314398a3e3dd8ebaabeb9dc22303489e673e1afd2e94d1b2c79a37e7a3a16ce"
+    },
+    {
+      "family": "copy",
+      "case": "copy-16bpp-fb4-0",
+      "commands_sha256": "4c52e1b991c346c34b3803d39bf03a47fd1efe1a71d4b16797f84578c42d7001",
+      "init_rdram_sha256": "cb418c06e8a8a856e2484481c63624436945896764bbb3e5a28657665c682ac7",
+      "init_tmem_sha256": "0c6ec6b51e0f82053c1e31d1d6f116b841fbbd33ff8316598a5c1e8b9d9bb74d",
+      "expected_rdram_sha256": "5bb06e7c412db58827d2f2a499555db378527b922b571b579663574b1788d163"
+    },
+    {
+      "family": "copy",
+      "case": "tex-rect-0",
+      "commands_sha256": "6a55c74a3507970a1693812b243187dfdd45126e1629d86f767b225824013b48",
+      "init_rdram_sha256": "bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8",
+      "init_tmem_sha256": "0c6ec6b51e0f82053c1e31d1d6f116b841fbbd33ff8316598a5c1e8b9d9bb74d",
+      "expected_rdram_sha256": "66c1dd8526c536707f7b9d10ee2279840a8a423ce9f0403aeccf30b1c8c5b090"
+    },
+    {
+      "family": "1cycle-textured",
+      "case": "tex-rect-i8-0",
+      "commands_sha256": "b010a78a3e5c8f32716dc8afcb719e8d8f26ef270d0873a8ecf1d598b22c00ca",
+      "init_rdram_sha256": "bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8",
+      "init_tmem_sha256": "0c6ec6b51e0f82053c1e31d1d6f116b841fbbd33ff8316598a5c1e8b9d9bb74d",
+      "expected_rdram_sha256": "a48b73bcc90d8dfb33730ee1575f0c7a182d0f2e98ab00105f0d40285dd02cca"
+    },
+    {
+      "family": "1cycle-textured",
+      "case": "tex-rect-i8-1",
+      "commands_sha256": "100930fdc97e2a8a8e5583a17fba0d10b20dd405f8293d68612fc857a6012b56",
+      "init_rdram_sha256": "bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8",
+      "init_tmem_sha256": "0c6ec6b51e0f82053c1e31d1d6f116b841fbbd33ff8316598a5c1e8b9d9bb74d",
+      "expected_rdram_sha256": "933d6ac094481d2e3a6f7f0bf6d185eb95c2292114a5eb988b274bd335ec65ab"
+    },
+    {
+      "family": "1cycle-textured",
+      "case": "interpolation-color-texture-rgba4-0",
+      "commands_sha256": "7f4ac574f5871af541fa2e9bec6887dde982290c8b2156ff3298c9f37c204427",
+      "init_rdram_sha256": "bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8",
+      "init_tmem_sha256": "0c6ec6b51e0f82053c1e31d1d6f116b841fbbd33ff8316598a5c1e8b9d9bb74d",
+      "expected_rdram_sha256": "98893bd957b51a0046ff908335cb13e0202a22db7fca3992848b62d77cfc8124"
+    },
+    {
+      "family": "1cycle-textured",
+      "case": "texture-convert-1cycle-RGBAplain-0",
+      "commands_sha256": "ac83531d83ad47213040c1a6b8cb9f270a661643fbc45018a5137d47814675b5",
+      "init_rdram_sha256": "bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8",
+      "init_tmem_sha256": "0c6ec6b51e0f82053c1e31d1d6f116b841fbbd33ff8316598a5c1e8b9d9bb74d",
+      "expected_rdram_sha256": "970b188a027b240d75a961471f5462fac6f808af8407d530a4107b6f743147be"
+    }
+  ]
+}

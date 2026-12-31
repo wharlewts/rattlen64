@@ -48,8 +48,8 @@ def checked(plan, rows):
 def verify(crates, out):
     # Replay the historical RDP panels on the exact pre-Repeat sources.
     sys.path.insert(0, str(HERE.parent / "lw_sw_witness"))
-    from prove_repeat_lw import EXTENDED, PRESERVED, MASKED, SILICON_FIXES, M1_STRICT_WAVE2, FULL_100PCT_CONTRACTS, WAVE3_SILICON_TIER1_MUT, WAVE4, WAVE4_HARDENED, WAVE5, sources, tree_digest
-    if tree_digest(crates) in (EXTENDED, PRESERVED, MASKED, SILICON_FIXES, M1_STRICT_WAVE2, FULL_100PCT_CONTRACTS, WAVE3_SILICON_TIER1_MUT, WAVE4, WAVE4_HARDENED, WAVE5):
+    from prove_repeat_lw import EXTENDED, VERSIONS, sources, tree_digest
+    if tree_digest(crates) in VERSIONS[VERSIONS.index(EXTENDED):]:
         require(crates.name == "crates", "unexpected crate root")
         crates, _ = sources(out / "before-repeat", crates.parent)
     candidate = previous(crates, out/"candidate", FOLLOWUP)

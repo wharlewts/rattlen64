@@ -6,21 +6,26 @@
 
 RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prove that it behaves like a physical N64.
 
-**The Wave 5 audit proved 819 of 819 functions across all 12 console crates.** The audited source contains 2,609 postconditions and 49 preconditions. The independent `new` and `proved` kernels each checked 9,211 modules on main, and the prover rejected all 25 standard mutations. Maraca 0.1.17 reported 402/402 strict public dependency functions and 29/29 called dependency functions covered. [Console audit](docs/validation/console-audit.json) · [Maraca coverage](docs/validation/dependency-coverage.json)
+**The [console audit](docs/validation/console-audit.json) proved 848/848 functions (100.0%) across all 12 console crates.** The source contains 2,670 postconditions and 49 preconditions. The independent `new` and `proved` kernels each checked 9,245 modules. The prover rejected 25/25 standard mutations. [Maraca 0.1.12](docs/validation/dependency-coverage.json) reported 100.0% coverage for both public (402/402) and called (29/29) dependency functions.
 
 <p align="center">
   <a href="#console-update">
-    <img src="assets/contract-coverage-wave4.svg" width="800" alt="Workspace postconditions cover 819 of 819 functions. Maraca covers 402 of 402 public dependency functions and 29 of 29 called dependency functions.">
+    <img src="assets/contract-coverage-wave4.svg" width="800" alt="Workspace postconditions cover 848 of 848 functions. Maraca covers 402 of 402 public dependency functions and 29 of 29 called dependency functions.">
   </a>
 </p>
 
 ## Current checkpoint
 
-**Wave 7 hardware-golden PI DMA timing, ParaLLEl-RDP fill/rect conformance, VNULL accumulator verification, and COP1+VI controlled observations:**
+[Seeded renderer replay](_bmad-output/initiative-rattlen64-full-completion/tickets/epic-renderer/tickets/story-reproduce-seeded-replay-on-a-compliant-build-result.md) passed all four software comparisons on one build. The [receipt](docs/validation/seeded-replay.json) records the runner and input hashes. The eight textured draws previously [matched 0/8](docs/validation/wave9-rdp-copy-textured.md) without initial memory. With the original RDRAM and TMEM seeds, they matched **8/8 (100.0%)**. Broader renderer coverage and release certification remain open.
+
+The [Full Completion initiative](_bmad-output/initiative-rattlen64-full-completion/initiative-rattlen64-full-completion.md) has **1/27 stories built (3.7%)**. This measures backlog progress. Each release gate has its own acceptance criteria.
+
+### Earlier hardware results
+
 - **PI DMA pipeline timing:** **`24,512 / 24,512 (100%)`** hardware-golden cases passing ([PI DMA buffer timing](docs/validation/pi-dma-buffer-timing.md)).
 - **ParaLLEl-RDP / Angrylion fill + rect conformance:** **`20 / 20 (100%)`** full 4 MiB RDRAM hash match, confirmed on physical N64 ([ParaLLEl-RDP conformance](docs/validation/parallel-rdp-conformance.md)).
-- **VNULL accumulator verification:** **`96 / 96`** measured words verified in `make regression` (`vnull-regression` across default and `--pipeline` modes, [VNULL silicon replay](docs/validation/vnull-silicon-replay.json)).
-- **COP1 + VI controlled observations:** **`191 / 228`** matched, including **`114 / 114`** no-VI controls ([COP1 + VI console observations](docs/validation/cop1-vi-console.json)).
+- **VNULL accumulator verification:** **`96 / 96 (100.0%)`** measured words verified in `make regression` (`vnull-regression` across default and `--pipeline` modes, [VNULL silicon replay](docs/validation/vnull-silicon-replay.json)).
+- **COP1 + VI controlled observations:** **`191 / 228 (83.8%)`** matched, including **`114 / 114 (100.0%)`** no-VI controls ([COP1 + VI console observations](docs/validation/cop1-vi-console.json)).
 
 ### Adjudicated Release Matrix & Mode Scope
 
@@ -347,9 +352,17 @@ remains unresolved.
 
 | Measure | Recorded result | Rate |
 |---|---:|---:|
-| [Wave 5 workspace function postconditions](docs/validation/console-functions.csv) | 819 / 819 | 100.0% |
-| [Wave 5 strict public dependency coverage](docs/validation/dependency-coverage.json) (`Maraca 0.1.17`) | 402 / 402 | 100.0% |
-| [Wave 5 dual-kernel standard mutations killed](docs/validation/console-audit.json) (`9,211` modules/kernel) | 25 / 25 | 100.0% |
+| [Workspace function postconditions](docs/validation/console-functions.csv) | 848 / 848 | 100.0% |
+| [Strict public dependency coverage](docs/validation/dependency-coverage.json) (`Maraca 0.1.12`) | 402 / 402 | 100.0% |
+| [Dual-kernel standard mutations killed](docs/validation/console-audit.json) (`9,245` modules/kernel) | 25 / 25 | 100.0% |
+| [Experimental timing functions with postconditions](docs/validation/wave4-timing-replay.json) (each of four variants) | 874 / 882 | 99.1% |
+| [Unseeded fill](docs/validation/seeded-replay.json) | 20 / 20 | 100.0% |
+| [Seeded copy](docs/validation/seeded-replay.json) | 4 / 4 | 100.0% |
+| [Seeded one-cycle textured draws](docs/validation/seeded-replay.json) | 4 / 4 | 100.0% |
+| [Texture transfers](docs/validation/seeded-replay.json) | 84 / 84 | 100.0% |
+| [Directed RDP mutations rejected](_bmad-output/initiative-rattlen64-full-completion/tickets/epic-renderer/tickets/story-reproduce-seeded-replay-on-a-compliant-build-result.md) | 21 / 21 | 100.0% |
+| [Experimental VIBUS groups matched](_bmad-output/initiative-rattlen64-full-completion/tickets/epic-renderer/tickets/story-reproduce-seeded-replay-on-a-compliant-build-result.md) (overlap-lane) | 0 / 24 | 0.0% |
+| [Wave 9 unseen mutation panel](docs/validation/wave9-mutation-hardening.md) (valid mutants, seed `20261236`) | 80 / 103 | 77.7% |
 | [Wave 5 frozen 108-mutant panel](docs/validation/wave5-mutation-hardening.md) (`valid mutants`) | 101 / 106 | 95.3% |
 | [Wave 5 fresh 108-mutant panel](docs/validation/wave5-mutation-hardening.md) (`valid mutants`) | 81 / 107 | 75.7% |
 | [Wave 4 targeted RSP/N64/VR4300 mutation panel](docs/validation/wave4-mutation-hardening.md) | 21 / 25 | 84.0% |
@@ -401,37 +414,37 @@ python3 -B -m unittest discover -s tests/hw_probes -p test_campaign.py
 
 ### Contract coverage
 
-| What the audit counts | Earlier | Current (Wave 5) | Still uncovered |
+| What the audit counts | Earlier | Current (seeded replay) | Still uncovered |
 |---|---:|---:|---:|
-| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | **819 / 819 (100.0%)** | **0** |
+| [Functions with explicit postconditions](docs/validation/console-functions.csv) | 312 / 787 (39.6%) | **848 / 848 (100.0%)** | **0** |
 | Public dependency names under `strict` | 241 / 389 (62.0%) | **402 / 402 (100.0%)** | **0** |
 | Called dependency names under `used_functional` | 17 / 28 (60.7%) | **29 / 29 (100.0%)** | **0** |
 
-The first row compares all 12 console crates with Window 63. The other two compare the same model before and after the December 28–30 contract patches, using [Maraca 0.1.17](docs/validation/dependency-coverage.json) with explicit sibling dependency paths (`policies: { strict: true, used_functional: true }`). The 28 called names are a subset of the 389 public names. A contract can cover just one aspect of a function.
+The first row compares all 12 console crates with Window 63. [Maraca 0.1.12](docs/validation/dependency-coverage.json) checked the current tree with both `strict` and `used_functional` enabled. The 29 called names are a subset of the 402 public names. A postcondition can cover just one aspect of a function.
 
 <details>
 <summary>Coverage by crate (all 12 crates at 100.0%)</summary>
 
 | Crate | Functions with postconditions | Missing | Strict dependency names covered | Missing |
 |---|---:|---:|---:|---:|
-| `n64` | 144 / 144 (100.0%) | 0 | — | — |
+| `n64` | 174 / 174 (100.0%) | 0 | — | — |
 | `bits` | 128 / 128 (100.0%) | 0 | 103 / 103 (100.0%) | 0 |
 | `rsp` | 75 / 75 (100.0%) | 0 | 34 / 34 (100.0%) | 0 |
 | `vr4300` | 72 / 72 (100.0%) | 0 | 24 / 24 (100.0%) | 0 |
 | `history` | 64 / 64 (100.0%) | 0 | — | — |
 | `cache` | 59 / 59 (100.0%) | 0 | 54 / 54 (100.0%) | 0 |
-| `bus` | 52 / 52 (100.0%) | 0 | 19 / 19 (100.0%) | 0 |
-| `pif` | 47 / 47 (100.0%) | 0 | 37 / 37 (100.0%) | 0 |
-| `cop0_tlb` | 45 / 45 (100.0%) | 0 | 38 / 38 (100.0%) | 0 |
+| `bus` | 54 / 54 (100.0%) | 0 | 19 / 19 (100.0%) | 0 |
+| `pif` | 52 / 52 (100.0%) | 0 | 41 / 41 (100.0%) | 0 |
+| `cop0_tlb` | 48 / 48 (100.0%) | 0 | 41 / 41 (100.0%) | 0 |
 | `rcp_dma` | 41 / 41 (100.0%) | 0 | 32 / 32 (100.0%) | 0 |
-| `rdp` | 36 / 36 (100.0%) | 0 | 23 / 23 (100.0%) | 0 |
+| `rdp` | 47 / 47 (100.0%) | 0 | 29 / 29 (100.0%) | 0 |
 | `vi_ai` | 34 / 34 (100.0%) | 0 | 25 / 25 (100.0%) | 0 |
 
 A dash means the crate is outside this dependency report. The counts use the [function inventory](docs/validation/console-functions.csv) and [dependency inventory](docs/validation/dependency-coverage.json) for the same console tree.
 
 </details>
 
-The certified Wave 3 audit covers **797 / 797 functions (100.0%)** across all 12 console crates, with **2,535 postconditions** and **46 preconditions**. Each independent AnTT kernel checked **9,125 modules** on main and **9,171 modules** on each of the four live timing candidates. The [audit inventory](docs/validation/console-audit.json) records the source digest and proof assumptions.
+Each kernel checked 9,245 modules for the [console](docs/validation/console-audit.json) and 9,288 for each [experimental timing variant](docs/validation/wave4-timing-replay.json). Eight functions per variant still lack explicit postconditions. The experimental VI bus check failed all 24 groups on both the candidate and the baseline control.
 
 The [64-mask comparison](docs/mask-streams.md) retained all 192 model output streams. The software oracle still disagrees on eight distinct COP1 inputs. [Warm console probes](docs/cop1-boundary.md) matched the model on all eight. The differential gate remains red.
 
@@ -521,7 +534,7 @@ The [model audit](docs/validation/console-audit.json) checks whether the code sa
 
 | Milestone | Status | What remains |
 |---|---|---|
-| M1 · Verify the model against its contracts | **Passed (`strict: true`, 402/402; workspace 819/819 = 100.0%)** | All 12 console crates at `100.0%` function coverage (`2,609` postconditions, `0` unannotated) and all 10 dependency crates at `100.0%` strict public coverage (`0` gaps); deepen blinded mutation-kill strength across newly annotated functions. |
+| M1 · Verify the model against its contracts | **Passed (`strict: true`, 402/402; workspace 848/848 = 100.0%)** | All 12 console crates at `100.0%` function coverage (`2,670` postconditions, `0` unannotated) and all 10 dependency crates at `100.0%` strict public coverage (`0` gaps); deepen blinded mutation-kill strength across newly annotated functions. |
 | M2 · Specify hardware behavior independently | In progress | Specify inputs, reset states, undefined values and timing rules for each subsystem. |
 | M3 · Check the specification on physical consoles | In progress | Resolve timer, COP2 and rendering differences. Check held-out predictions separately on warm resets and cold boots. |
 | M4 · Prove each subsystem matches its specification | Open | Show that each transition preserves the relationship between model and reference states. |

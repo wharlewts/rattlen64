@@ -54,7 +54,9 @@ fn enc_op(op: u8, payload: u64) -> u64 {
 /// Check status clear/set bit pairs and read-only register protection.
 fn test_status_pairs_and_ro(rdp: &mut Rdp) -> bool {
     rdp.clock = 0x1234;
-    rdp.tmem = 0x56;
+    rdp.texture_ram[0] = 0xAB;
+    rdp.texture_ram[4095] = 0xCD;
+    rdp.tmem = 0xFF12_3456;
     rdp.write_mmio(DPC_CURRENT_OFF, 0x0000_9998);
     rdp.write_mmio(DPC_CLOCK_OFF, 0x0000_FFFF);
     rdp.write_mmio(DPC_BUFBUSY_OFF, 0x0000_FFFF);
@@ -62,7 +64,7 @@ fn test_status_pairs_and_ro(rdp: &mut Rdp) -> bool {
     rdp.write_mmio(DPC_TMEM_OFF, 0x0000_FFFF);
     let ro_ok = rdp.read_mmio(DPC_CURRENT_OFF) == 0x0000_1238
         && rdp.read_mmio(DPC_CLOCK_OFF) == 0x1234
-        && rdp.read_mmio(DPC_TMEM_OFF) == 0x56
+        && rdp.read_mmio(DPC_TMEM_OFF) == 0x12_3456
         && (rdp.read_mmio(DPC_STATUS_OFF) & DPC_STATUS_TMEM_BUSY) != 0;
 
     rdp.write_mmio(
@@ -79,7 +81,8 @@ fn test_status_pairs_and_ro(rdp: &mut Rdp) -> bool {
         && rdp.read_mmio(DPC_CLOCK_OFF) == 0
         && rdp.read_mmio(DPC_BUFBUSY_OFF) == 0
         && rdp.read_mmio(DPC_PIPEBUSY_OFF) == 0
-        && rdp.read_mmio(DPC_TMEM_OFF) == 0;
+        && rdp.read_mmio(DPC_TMEM_OFF) == 0
+        && rdp.texture_ram[0] == 0xAB && rdp.texture_ram[4095] == 0xCD;
 
     rdp.write_mmio(DPC_STATUS_OFF, DPC_CLR_XBUS_DMEM_DMA | DPC_CLR_FLUSH);
     let s4 = rdp.read_mmio(DPC_STATUS_OFF);

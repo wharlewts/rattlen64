@@ -100,6 +100,10 @@ pub struct Rdp {
     pub bufbusy: u32,
     pub pipebusy: u32,
     pub tmem: u32,
+    // Texture bytes in logical big-endian order, independent of the DPC counter.
+    pub texture_ram: [u8; 4096],
+    pub tiles: [u64; 8],
+    pub tile_sizes: [u64; 8],
     // DPC_STATUS flags
     pub xbus_dmem_dma: bool,
     pub freeze: bool,
@@ -147,6 +151,7 @@ pub struct Rdp {
     pub prim_depth_z: u16,
     pub prim_depth_dz: u16,
     pub combine_mode: u64,
+    pub convert_coeffs: u64,
 }
 
 impl Rdp {
@@ -166,6 +171,7 @@ impl Rdp {
         Rdp {
             start: 0, end: 0, current: 0,
             clock: 0, bufbusy: 0, pipebusy: 0, tmem: 0,
+            texture_ram: [0u8; 4096], tiles: [0u64; 8], tile_sizes: [0u64; 8],
             xbus_dmem_dma: false, freeze: false, flush: false, start_gclk: false,
             tmem_busy: false, pipe_busy: false, cmd_busy: false, cbuf_ready: true,
             dma_busy: false, end_valid: false, start_valid: false,
@@ -180,7 +186,7 @@ impl Rdp {
             scissor_field: false, scissor_odd: false,
             other_modes: 0, fill_color: 0, fog_color: 0, blend_color: 0,
             prim_color: 0, env_color: 0, prim_depth_z: 0, prim_depth_dz: 0,
-            combine_mode: 0,
+            combine_mode: 0, convert_coeffs: 0,
         }
     }
 

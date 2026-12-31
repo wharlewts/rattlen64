@@ -112,9 +112,30 @@ def capture(exporter, output, iterations):
             Path(str(prefix) + ".rdram.gz").write_bytes(gzip.compress(oracle, mtime=0))
             raw_oracle.unlink()
             cases.append(dict(suite=suite, iteration=index, commands=stream.hex(),
-                              rdram_sha256=sha256(oracle).hexdigest(), nonzero_bytes=sum(b != 0 for b in oracle)))
+                              rdram_sha256=sha256(oracle).hexdigest(), nonzero_bytes=len(oracle) - oracle.count(0)))
     (output / "fixtures.json").write_text(json.dumps(
         dict(revision=REVISION, angrylion_revision=ANGRYLION_REVISION, cases=cases), indent=2) + "\n")
+
+
+def byte_differences(expected, actual):
+    """Count unequal bytes and locate the first one in bounded scratch space."""
+    if len(expected) != len(actual):
+        raise ValueError("RDRAM lengths differ")
+    result = {"different_bytes": 0}
+    block = 65536
+    for start in range(0, len(expected), block):
+        left = expected[start:start + block]
+        right = actual[start:start + block]
+        if left == right:
+            continue
+        # XOR preserves byte boundaries. Each zero byte represents one match.
+        delta = int.from_bytes(left, "little") ^ int.from_bytes(right, "little")
+        mask = delta.to_bytes(len(left), "little")
+        result["different_bytes"] += len(mask) - mask.count(0)
+        if "first_byte" not in result:
+            offset = next(i for i, byte in enumerate(mask) if byte)
+            result.update(first_byte=start + offset, expected=left[offset], actual=right[offset])
+    return result
 
 
 def replay(runner, fixture, exports):
@@ -142,13 +163,7 @@ def replay(runner, fixture, exports):
                 expected = gzip.decompress((exports / f"{name}.rdram.gz").read_bytes())
                 if sha256(expected).hexdigest() != case["rdram_sha256"]:
                     raise ValueError(f"{name}: oracle artifact hash mismatch")
-                differences = 0
-                for address, (e, a) in enumerate(zip(expected, data, strict=True)):
-                    if a != e:
-                        differences += 1
-                        if "first_byte" not in row:
-                            row.update(first_byte=address, expected=e, actual=a)
-                row["different_bytes"] = differences
+                row.update(byte_differences(expected, data))
             results.append(row)
     return dict(runner_sha256=sha256(runner.read_bytes()).hexdigest(),
                 fixtures_sha256=sha256(fixture.read_bytes()).hexdigest(),

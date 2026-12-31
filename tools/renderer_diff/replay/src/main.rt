@@ -8,7 +8,44 @@ use std::env;
 use std::fs;
 
 #[unconfined]
-fn replay(input: &str, output: &str) -> bool {
+fn seed(n64: &mut N64, args: &Vec<String>, first: usize) -> bool {
+    let mut seen_ram = false;
+    let mut seen_tex = false;
+    let mut i = first;
+    while i + 1 < args.len() {
+        let path = args[i + 1].as_str();
+        match args[i].as_str() {
+            "--init-rdram" if !seen_ram => {
+                let data = match fs::read(path) {
+                    Ok(data) => data,
+                    Err(_) => return false,
+                };
+                if data.len() != 4194304 { return false; }
+                n64.bus.rdram = data;
+                seen_ram = true;
+            }
+            "--init-tmem" if !seen_tex => {
+                let data = match fs::read(path) {
+                    Ok(data) => data,
+                    Err(_) => return false,
+                };
+                if data.len() != 4096 { return false; }
+                for j in 0usize..4096 {
+                    n64.rdp.texture_ram[j] = data[j];
+                }
+                seen_tex = true;
+            }
+            _ => return false,
+        }
+        i += 2;
+    }
+    i == args.len()
+}
+
+#[unconfined]
+fn replay(args: &Vec<String>) -> bool {
+    let input = args[1].as_str();
+    let output = args[2].as_str();
     let commands = match fs::read(input) {
         Ok(bytes) => bytes,
         Err(_) => return false,
@@ -20,22 +57,33 @@ fn replay(input: &str, output: &str) -> bool {
     }
     let mut n64 = N64::power_on(vec![0u8; 4], PowerOn::ntsc_4mb(0xA000_1000));
     n64.bus.write_u32(0x318, 0); // upstream fixture starts with zeroed RDRAM
+    let report = args.len() > 3 && args[3].as_str() == "--report";
+    let first = if report { 4usize } else { 3usize };
+    if !seed(&mut n64, args, first) { return false; }
     for i in 0usize..length {
         n64.bus.sp_dmem[i] = commands[i];
     }
     rdp_write_mmio_n64(&mut n64, 12, 2); // XBUS
     rdp_write_mmio_n64(&mut n64, 0, 0);
     rdp_write_mmio_n64(&mut n64, 4, length as u32);
-    if n64.rdp.current != length as u32 || n64.dp_sync_count != 1 {
+    if n64.rdp.end != length as u32 || n64.rdp.current != n64.rdp.end || n64.dp_sync_count != 1 {
         return false;
     }
-    fs::write(output, &n64.bus.rdram).is_ok()
+    if args.len() > first {
+        let texture_path = format!("{}.tmem", output);
+        if fs::write(texture_path, &n64.rdp.texture_ram).is_err() { return false; }
+    }
+    if fs::write(output, &n64.bus.rdram).is_err() { return false; }
+    if report {
+        println!("DP {} {} {}", n64.rdp.current, n64.rdp.end, n64.dp_sync_count);
+    }
+    true
 }
 
 #[unconfined]
 fn main() {
     let args: Vec<String> = env::args().collect();
-    if args.len() == 3 && replay(args[1].as_str(), args[2].as_str()) {
+    if args.len() >= 3 && replay(&args) {
         println!("RDP_REFERENCE_REPLAY_OK");
     } else {
         println!("RDP_REFERENCE_REPLAY_ERROR");

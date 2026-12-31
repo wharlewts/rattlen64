@@ -1,7 +1,7 @@
 {
   "overlap": {
     "replay": {
-      "crates_sha256": "759cd7c3640b62051867964b3fe3b236e4177e6456a7d12183630ad5fda50235",
+      "crates_sha256": "709a7371fa65603429ac3c5d3d9d4e8a9ab2551e7238c4651a977c4a583efbdd",
       "crates": [
         "bits",
         "bus",
@@ -67,7 +67,7 @@
         "rattlen64_cache.theorem.cache": 200,
         "rattlen64_cache.typing.cache": 1,
         "rattlen64_rdp.contracts.cache": 20,
-        "rattlen64_rdp.theorem.cache": 181,
+        "rattlen64_rdp.theorem.cache": 207,
         "rattlen64_rdp.typing.cache": 1,
         "rattlen64_pif.contracts.cache": 25,
         "rattlen64_pif.theorem.cache": 204,
@@ -88,22 +88,22 @@
         "rattlen64_rsp.theorem.cache": 245,
         "rattlen64_rsp.typing.cache": 1,
         "rattlen64_n64.contracts.cache": 81,
-        "rattlen64_n64.theorem.cache": 335,
+        "rattlen64_n64.theorem.cache": 345,
         "rattlen64_n64.typing.cache": 1
       },
-      "checked": 9252,
-      "elapsed_seconds": 890.69
+      "checked": 9288,
+      "elapsed_seconds": 938.59
     },
     "inventory": {
-      "tree": "759cd7c3640b62051867964b3fe3b236e4177e6456a7d12183630ad5fda50235",
-      "functions": 852,
-      "postconditions": 2660,
-      "annotated": 844
+      "tree": "709a7371fa65603429ac3c5d3d9d4e8a9ab2551e7238c4651a977c4a583efbdd",
+      "functions": 882,
+      "postconditions": 2722,
+      "annotated": 874
     }
   },
   "overlap-lane": {
     "replay": {
-      "crates_sha256": "b188cdcd37e40ccd398f3a487bcda040b44e180008a4a96984b64000afed12b0",
+      "crates_sha256": "e2bb166acc94db872ff78cd1f9bce29a03c712af3301a24acaf4942c5d62d218",
       "crates": [
         "bits",
         "bus",
@@ -169,7 +169,7 @@
         "rattlen64_cache.theorem.cache": 200,
         "rattlen64_cache.typing.cache": 1,
         "rattlen64_rdp.contracts.cache": 20,
-        "rattlen64_rdp.theorem.cache": 181,
+        "rattlen64_rdp.theorem.cache": 207,
         "rattlen64_rdp.typing.cache": 1,
         "rattlen64_pif.contracts.cache": 25,
         "rattlen64_pif.theorem.cache": 204,
@@ -190,22 +190,22 @@
         "rattlen64_rsp.theorem.cache": 245,
         "rattlen64_rsp.typing.cache": 1,
         "rattlen64_n64.contracts.cache": 81,
-        "rattlen64_n64.theorem.cache": 335,
+        "rattlen64_n64.theorem.cache": 345,
         "rattlen64_n64.typing.cache": 1
       },
-      "checked": 9252,
-      "elapsed_seconds": 885.28
+      "checked": 9288,
+      "elapsed_seconds": 936.56
     },
     "inventory": {
-      "tree": "b188cdcd37e40ccd398f3a487bcda040b44e180008a4a96984b64000afed12b0",
-      "functions": 852,
-      "postconditions": 2661,
-      "annotated": 844
+      "tree": "e2bb166acc94db872ff78cd1f9bce29a03c712af3301a24acaf4942c5d62d218",
+      "functions": 882,
+      "postconditions": 2723,
+      "annotated": 874
     }
   },
   "wait": {
     "replay": {
-      "crates_sha256": "c828a0f5395abac9be108f1bab7e77b9f0a3b35bbf71a35207b9cabcd54e5a7a",
+      "crates_sha256": "a24a74d45a7086efd1f82a10b3a5e17630b56c9434f93ecbb489b93ff7822caf",
       "crates": [
         "bits",
         "bus",
@@ -271,7 +271,7 @@
         "rattlen64_cache.theorem.cache": 200,
         "rattlen64_cache.typing.cache": 1,
         "rattlen64_rdp.contracts.cache": 20,
-        "rattlen64_rdp.theorem.cache": 181,
+        "rattlen64_rdp.theorem.cache": 207,
         "rattlen64_rdp.typing.cache": 1,
         "rattlen64_pif.contracts.cache": 25,
         "rattlen64_pif.theorem.cache": 204,
@@ -292,22 +292,22 @@
         "rattlen64_rsp.theorem.cache": 245,
         "rattlen64_rsp.typing.cache": 1,
         "rattlen64_n64.contracts.cache": 81,
-        "rattlen64_n64.theorem.cache": 335,
+        "rattlen64_n64.theorem.cache": 345,
         "rattlen64_n64.typing.cache": 1
       },
-      "checked": 9252,
-      "elapsed_seconds": 932.4
+      "checked": 9288,
+      "elapsed_seconds": 951.28
     },
     "inventory": {
-      "tree": "c828a0f5395abac9be108f1bab7e77b9f0a3b35bbf71a35207b9cabcd54e5a7a",
-      "functions": 852,
-      "postconditions": 2660,
-      "annotated": 844
+      "tree": "a24a74d45a7086efd1f82a10b3a5e17630b56c9434f93ecbb489b93ff7822caf",
+      "functions": 882,
+      "postconditions": 2722,
+      "annotated": 874
     }
   },
   "wait-lane": {
     "replay": {
-      "crates_sha256": "c37a225a291e9eafc9827e2ff391a902a0f57d81b0025ede87292d3eaf606685",
+      "crates_sha256": "fd2d257688be634f7ebe50723ac1c0c4a5c6d65e6356a12ce90ede2b2aa9cd23",
       "crates": [
         "bits",
         "bus",
@@ -373,7 +373,7 @@
         "rattlen64_cache.theorem.cache": 200,
         "rattlen64_cache.typing.cache": 1,
         "rattlen64_rdp.contracts.cache": 20,
-        "rattlen64_rdp.theorem.cache": 181,
+        "rattlen64_rdp.theorem.cache": 207,
         "rattlen64_rdp.typing.cache": 1,
         "rattlen64_pif.contracts.cache": 25,
         "rattlen64_pif.theorem.cache": 204,
@@ -394,17 +394,17 @@
         "rattlen64_rsp.theorem.cache": 245,
         "rattlen64_rsp.typing.cache": 1,
         "rattlen64_n64.contracts.cache": 81,
-        "rattlen64_n64.theorem.cache": 335,
+        "rattlen64_n64.theorem.cache": 345,
         "rattlen64_n64.typing.cache": 1
       },
-      "checked": 9252,
-      "elapsed_seconds": 946.82
+      "checked": 9288,
+      "elapsed_seconds": 942.95
     },
     "inventory": {
-      "tree": "c37a225a291e9eafc9827e2ff391a902a0f57d81b0025ede87292d3eaf606685",
-      "functions": 852,
-      "postconditions": 2661,
-      "annotated": 844
+      "tree": "fd2d257688be634f7ebe50723ac1c0c4a5c6d65e6356a12ce90ede2b2aa9cd23",
+      "functions": 882,
+      "postconditions": 2723,
+      "annotated": 874
     }
   }
 }

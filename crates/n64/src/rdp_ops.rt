@@ -349,6 +349,238 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
     }
 }
 
+// Copy mode consumes one 64-bit transfer per interpolator step.
+// Coordinates are signed S10.5 after truncating the interpolator.
+fn copy_coord(raw: i32, mode: u32, low: u32) -> i32
+    ensures { positive_part result < 2048 × negative_part result ≤ 2048 }
+{
+    let shift = mode & 15;
+    let value = if shift <= 10 { (raw as i16 as i32) >> shift }
+        else { (raw << (16u32.wrapping_sub(shift) & 15)) as i16 as i32 };
+    value.wrapping_sub(((low & 4095) << 3) as i32) >> 5
+}
+
+fn copy_mask(coord: u32, mode: u32) -> u32
+    ensures { result ≤ 4095 }
+    ensures { bit_and (mode / 16) 15 ≡ 0 → result ≡ bit_and coord 4095 }
+{
+    let bits = (mode >> 4) & 15;
+    let value = coord;
+    if bits == 0 { return value & 4095; }
+    let period = 1u32 << (if bits > 10 { 10 } else { bits });
+    let flip = mode & 256 != 0 && value & period != 0;
+    (if flip { !value } else { value }) & period.wrapping_sub(1) & 4095
+}
+
+// For an 8-bit tile, the first four lanes select individual bytes.
+// The remaining two pairs use the full halfwords of lanes 2 and 3.
+fn copy_byte(n64: &N64, tile: u64, s: i32, t: u32, lane: u32) -> u8
+    ensures { result < 256 }
+    ensures { n64.now.rdp.color_image_size ≡ 0 → result ≡ 0 }
+{
+    let size = n64.rdp.color_image_size;
+    if size == 0 { return 0; }
+    let index = if size == 1 && lane < 4 { lane } else { lane >> 1 };
+    let x = copy_mask(s.wrapping_add(index as i32) as u32, tile as u32);
+    let base = ((tile >> 32) as u32) & 511;
+    let line = ((tile >> 41) as u32) & 511;
+    let row = base.wrapping_add(t.wrapping_mul(line)) << 3;
+    let off = if size == 2 { (x << 1) | (lane & 1) }
+        else if lane < 4 { x } else { (x & !1) | (lane & 1) };
+    let addr = row.wrapping_add(off) ^ ((t & 1) << 2);
+    n64.rdp.texture_ram[(addr & 4095) as usize]
+}
+
+fn copy_span(n64: &mut N64, y: u32, first: u32, last: u32, tile_id: u32,
+             s: i32, t: i32, ds: i32, dt: i32, forward: bool)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
+    let size = n64.rdp.color_image_size;
+    let tile = n64.rdp.tiles[(tile_id & 7) as usize];
+    let bounds = n64.rdp.tile_sizes[(tile_id & 7) as usize];
+    let tex_size = ((tile >> 51) & 3) as u8;
+    if size > 2 || (size != 0 && tex_size != size) || n64.rdp.other_modes & 1 != 0 { return; }
+    if last < first || last > 1023 { return; }
+    let scale = if size == 2 { 2u32 } else { 1u32 };
+    let count = last.wrapping_sub(first).wrapping_add(1).wrapping_mul(scale);
+    let width = (n64.rdp.color_image_width as u32).wrapping_add(1);
+    let pixel = y.wrapping_mul(width).wrapping_add(first);
+    let base = n64.rdp.color_image_addr.wrapping_add(pixel.wrapping_mul(scale));
+    for group in 0u32..(count.wrapping_add(7) >> 3) {
+        let u = s.wrapping_add(ds.wrapping_mul(group as i32)) >> 16;
+        let v = t.wrapping_add(dt.wrapping_mul(group as i32)) >> 16;
+        let sx = copy_coord(u, tile as u32, (bounds >> 44) as u32);
+        let ty = copy_coord(v, (tile >> 10) as u32, (bounds >> 32) as u32);
+        let row = copy_mask(ty as u32, (tile >> 10) as u32);
+        for lane in 0u32..8 {
+            let index = (group << 3).wrapping_add(lane);
+            if index >= count { break; }
+            let pixel_offset = if forward { index } else { count.wrapping_sub(1).wrapping_sub(index) ^ (scale.wrapping_sub(1)) };
+            let addr = base.wrapping_add(pixel_offset) as usize;
+            if addr < n64.bus.rdram.len() {
+                let value = copy_byte(n64, tile, sx, row, lane);
+                n64.bus.rdram[addr] = value;
+            }
+        }
+    }
+}
+
+fn copy_rectangle(n64: &mut N64, addr: u32, cmd: u64)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
+    let flip = (cmd >> 56) & 63 == 0x25;
+    let params = fetch_cmd_word(n64.rdp.xbus_dmem_dma, addr.wrapping_add(8), &n64.bus.rdram, &n64.bus.sp_dmem);
+    let xh = ((cmd >> 12) & 4095) as u32;
+    let yh = (cmd & 4095) as u32;
+    let xl = ((cmd >> 44) & 4095) as u32;
+    let yl = ((cmd >> 32) & 4095) as u32;
+    let left = n64.rdp.scissor_xh as u32;
+    let right = n64.rdp.scissor_xl as u32;
+    if xh > xl || xh >= right || xl < left { return; }
+    let first = (if xh < left { left } else { xh }) >> 2;
+    let last = (if xl > right { right } else { xl }) >> 2;
+    let s = ((params >> 48) as i32) << 16;
+    let t = ((params >> 32) as i32) << 16;
+    let ds = ((params >> 16) as i16 as i32) << 11;
+    let dt = (params as i16 as i32) << 11;
+    for y in (yh >> 2)..(yl >> 2).wrapping_add(1) {
+        if (y << 2) >= n64.rdp.scissor_yl as u32 { break; }
+        if (y << 2) | 3 < n64.rdp.scissor_yh as u32 { continue; }
+        if n64.rdp.scissor_field && ((y & 1) != 0) != n64.rdp.scissor_odd { continue; }
+        let row = y.wrapping_sub(yh >> 2) as i32;
+        if flip {
+            copy_span(n64, y, first, last, (cmd >> 24) as u32, s.wrapping_add(ds.wrapping_mul(row)), t, 0, dt, true);
+        } else {
+            copy_span(n64, y, first, last, (cmd >> 24) as u32, s, t.wrapping_add(dt.wrapping_mul(row)), ds, 0, true);
+        }
+    }
+}
+
+// One-cycle S/T coordinates retain five fractional bits through the tile shift.
+// Clamp to the tile extent before applying per-neighbor mask and mirror.
+fn texture_coord(raw: i32, mode: u32, low: u32, high: u32) -> i32
+    ensures { positive_part result < 65536 × negative_part result ≤ 65536 }
+    ensures { bit_and mode 512 ≢ 0 → negative_part result ≡ 0 }
+{
+    let shift = mode & 15;
+    let value = if shift <= 10 { (raw as i16 as i32) >> shift }
+        else { (raw << (16u32.wrapping_sub(shift) & 15)) as i16 as i32 };
+    let origin = low & 4095;
+    let relative = value.wrapping_sub((origin << 3) as i32);
+    if mode & 512 != 0 || mode & 240 == 0 {
+        if relative < 0 { return 0; }
+        let limit = ((((high & 4095) >> 2).wrapping_sub(origin >> 2) & 1023) << 5) as i32;
+        if relative > limit { return limit; }
+    }
+    relative
+}
+
+// RGBA5551 replicated to 8-bit channels. The byte framebuffer alternates R/G.
+fn texture_channel(n64: &N64, tile: u64, s: i32, t: i32, channel: u32) -> u32
+    ensures { result < 256 }
+{
+    let u = copy_mask(s as u32, tile as u32);
+    let v = copy_mask(t as u32, (tile >> 10) as u32);
+    let base = ((tile >> 32) as u32) & 511;
+    let line = ((tile >> 41) as u32) & 511;
+    let row = base.wrapping_add(line.wrapping_mul(v)) << 3;
+    if (tile >> 51) & 3 == 0 {
+        let byte = row.wrapping_add(u >> 1) ^ ((v & 1) << 2);
+        let pair = n64.rdp.texture_ram[(byte & 4095) as usize] as u32;
+        let nibble = if u & 1 == 0 { pair >> 4 } else { pair & 15 };
+        return nibble | (nibble << 4);
+    }
+    let byte = row.wrapping_add(u << 1) ^ ((v & 1) << 2);
+    let hi = n64.rdp.texture_ram[(byte & 4095) as usize] as u32;
+    let lo = n64.rdp.texture_ram[((byte | 1) & 4095) as usize] as u32;
+    let word = (hi << 8) | lo;
+    let shift = if channel == 0 { 11 } else if channel == 1 { 6 } else { 1 };
+    let five = (word >> shift) & 31;
+    (five << 3) | (five >> 2)
+}
+
+// RDP three-point filter. The diagonal selects the upper or lower triangle.
+fn filtered_channel(n64: &N64, tile: u64, s: i32, t: i32, channel: u32) -> u8
+    ensures { result < 256 }
+{
+    let x = s >> 5;
+    let y = t >> 5;
+    let fx = (s as u32) & 31;
+    let fy = (t as u32) & 31;
+    let upper = fx.wrapping_add(fy) >= 32;
+    let a = if upper { 32u32.wrapping_sub(fx) } else { fx };
+    let b = if upper { 32u32.wrapping_sub(fy) } else { fy };
+    let x1 = x.wrapping_add(1);
+    let y1 = y.wrapping_add(1);
+    let origin = if upper { texture_channel(n64, tile, x1, y1, channel) }
+        else { texture_channel(n64, tile, x, y, channel) };
+    let right = texture_channel(n64, tile, x1, y, channel);
+    let down = texture_channel(n64, tile, x, y1, channel);
+    let r = if upper { down } else { right };
+    let d = if upper { right } else { down };
+    let weight = 32u32.wrapping_sub(a).wrapping_sub(b);
+    let sum = origin.wrapping_mul(weight).wrapping_add(a.wrapping_mul(r)).wrapping_add(b.wrapping_mul(d));
+    (sum.wrapping_add(16) >> 5) as u8
+}
+
+fn textured_rectangle(n64: &mut N64, addr: u32, cmd: u64)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
+    let modes = n64.rdp.other_modes;
+    let combine = n64.rdp.combine_mode;
+    // Unblended TEXEL0 passthrough with bilerp, no perspective, depth or TLUT.
+    if (modes >> 52) & 3 != 0 || modes & 0x08_9000_0000_4C3B != 0 { return; }
+    if modes & 0x2C00_0000_0000 != 0x2C00_0000_0000 || (modes >> 30) & 3 != 0 { return; }
+    if (combine >> 32) & 31 < 16 || (combine >> 6) & 7 != 1 || n64.rdp.color_image_size != 1 { return; }
+    let tile_id = ((cmd >> 24) & 7) as usize;
+    let tile = n64.rdp.tiles[tile_id];
+    let bounds = n64.rdp.tile_sizes[tile_id];
+    if (tile >> 51) & 31 != 2 { return; }
+    let flip = (cmd >> 56) & 63 == 0x25;
+    let params = fetch_cmd_word(n64.rdp.xbus_dmem_dma, addr.wrapping_add(8), &n64.bus.rdram, &n64.bus.sp_dmem);
+    let xh = ((cmd >> 12) & 4095) as u32;
+    let yh = (cmd & 4095) as u32;
+    let xl = ((cmd >> 44) & 4095) as u32;
+    let yl = ((cmd >> 32) & 4095) as u32;
+    let s = (params >> 48) as i16 as i32;
+    let t = (params >> 32) as i16 as i32;
+    let ds = (params >> 16) as i16 as i32;
+    let dt = params as i16 as i32;
+    let width = (n64.rdp.color_image_width as u32).wrapping_add(1);
+    for y in (yh.wrapping_add(3) >> 2)..(yl.wrapping_add(3) >> 2) {
+        if (y << 2) >= n64.rdp.scissor_yl as u32 { break; }
+        if (y << 2) < n64.rdp.scissor_yh as u32 { continue; }
+        if n64.rdp.scissor_field && ((y & 1) != 0) != n64.rdp.scissor_odd { continue; }
+        let row = (y.wrapping_sub(yh >> 2) as i32) << 2;
+        for x in (xh.wrapping_add(3) >> 2)..(xl.wrapping_add(3) >> 2) {
+            if (x << 2) >= n64.rdp.scissor_xl as u32 { break; }
+            if (x << 2) < n64.rdp.scissor_xh as u32 { continue; }
+            let col = (x << 2).wrapping_sub(xh) as i32;
+            let u = s.wrapping_add(ds.wrapping_mul(if flip { row } else { col }) >> 7);
+            let v = t.wrapping_add(dt.wrapping_mul(if flip { col } else { row }) >> 7);
+            let ty = texture_coord(v, (tile >> 10) as u32, (bounds >> 32) as u32, bounds as u32);
+            let sx = texture_coord(u, tile as u32, (bounds >> 44) as u32, (bounds >> 12) as u32);
+            let dst = n64.rdp.color_image_addr.wrapping_add(y.wrapping_mul(width)).wrapping_add(x);
+            if (dst as usize) < n64.bus.rdram.len() {
+                let value = filtered_channel(n64, tile, sx, ty, dst & 1);
+                n64.bus.rdram[dst as usize] = value;
+            }
+        }
+    }
+}
+
 // Edge coefficients for a four-word, unshaded triangle.
 // https://hcs64.com/files/RDP_COMMANDS.pdf#page=13
 // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_raster.vhd
@@ -425,6 +657,260 @@ fn fill_triangle_span(n64: &mut N64, row: u32, first: u32, last: u32, color: u32
         } else {
             rdp_write_fill_pixel(n64, x, row, color, false);
         }
+    }
+}
+
+// The S and T halves occupy separate high and low words, 16 bytes apart.
+fn copy_st(n64: &N64, addr: u32) -> (i32, i32)
+    ensures { positive_part result.0 < 2147483648 × negative_part result.0 ≤ 2147483648 }
+    ensures { positive_part result.1 < 2147483648 × negative_part result.1 ≤ 2147483648 }
+{
+    let xbus = n64.rdp.xbus_dmem_dma;
+    let hi = fetch_cmd_word(xbus, addr, &n64.bus.rdram, &n64.bus.sp_dmem);
+    let lo = fetch_cmd_word(xbus, addr.wrapping_add(16), &n64.bus.rdram, &n64.bus.sp_dmem);
+    let s = ((hi >> 32) as i32 & !65535) | ((lo >> 48) as i32);
+    let t = ((hi >> 16) as i32 & !65535) | ((lo >> 32) as i32 & 65535);
+    (s, t)
+}
+
+// Offset from the major edge to the final subrow when the left edge
+// slopes backward. Discard low bits at the derivative and span stages.
+fn copy_start(v: i32, de: i32, dy: i32, offset: bool) -> u32
+    ensures { result % 1024 ≡ 0 }
+{
+    let e = de & !511;
+    let y = dy & !511;
+    let adjust = e.wrapping_sub(e >> 2).wrapping_sub(y).wrapping_add(y >> 2);
+    let delta = if offset { adjust } else { 0 };
+    (((v & !511).wrapping_add(delta) as u32) >> 10) << 10
+}
+
+fn copy_triangle(n64: &mut N64, addr: u32, cmd: u64)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
+    let (xl, dl) = edge(n64, addr.wrapping_add(8));
+    let (mut xh, dh) = edge(n64, addr.wrapping_add(16));
+    let (mut xm, mut dm) = edge(n64, addr.wrapping_add(24));
+    let yh = y_coord(cmd);
+    let ym = y_coord(cmd >> 16);
+    let yl = y_coord(cmd >> 32);
+    let left = (cmd >> 55) & 1 != 0;
+    let clip = n64.rdp.scissor_yh as i32;
+    let end = n64.rdp.scissor_yl as i32;
+    let clip_left = (n64.rdp.scissor_xh as i32) << 14;
+    let clip_right = (n64.rdp.scissor_xl as i32) << 14;
+    let tex = addr.wrapping_add(if cmd & (4u64 << 56) != 0 { 96 } else { 32 });
+    let (mut s, mut t) = copy_st(n64, tex);
+    let (ds, dt) = copy_st(n64, tex.wrapping_add(8));
+    let (es, et) = copy_st(n64, tex.wrapping_add(32));
+    let (ys, yt) = copy_st(n64, tex.wrapping_add(40));
+    let offset = (dh < 0) == left;
+    for row in 0u32..4096 {
+        let top = (yh & !3).wrapping_add((row as i32) << 2);
+        if top >= yl || top >= end { break; }
+        let mut first = 1024u32;
+        let mut last = 0u32;
+        for sub in 0u32..4 {
+            let y = top.wrapping_add(sub as i32);
+            if y == ym { xm = xl; dm = dl; }
+            let (a, b) = if left { (xh, xm) } else { (xm, xh) };
+            if y >= yh && y < yl && y >= clip && y < end && a >> 14 <= b >> 14 && b >= clip_left && a < clip_right {
+                let start = (if a < clip_left { clip_left } else { a }) as u32 >> 16;
+                let stop = (if b > clip_right { clip_right } else { b }) as u32 >> 16;
+                if start < first { first = start; }
+                if stop > last { last = stop; }
+            }
+            xh = (xh.wrapping_add(dh) << 4) >> 4;
+            xm = (xm.wrapping_add(dm) << 4) >> 4;
+        }
+        if first <= last && (!n64.rdp.scissor_field || ((top & 4) != 0) == n64.rdp.scissor_odd) {
+            let u = copy_start(s, es, ys, offset);
+            let v = copy_start(t, et, yt, offset);
+            let du = if left { ds & !31 } else { 0i32.wrapping_sub(ds & !31) };
+            let dv = if left { dt & !31 } else { 0i32.wrapping_sub(dt & !31) };
+            copy_span(n64, (top as u32) >> 2, first, last, (cmd >> 48) as u32, u as i32, v as i32, du, dv, left);
+        }
+        s = s.wrapping_add(es);
+        t = t.wrapping_add(et);
+    }
+}
+
+// Signed 9-bit conversion coefficients. Color conversion wraps to nine
+// bits before the combiner clamps its extended [-128, 383] input.
+fn convert_channel(luma: i32, delta: i32) -> u32
+    ensures { result ≤ 255 }
+    ensures { positive_part luma ≡ 0 → negative_part luma ≡ 0 → positive_part delta ≡ 0 → negative_part delta ≡ 0 → result ≡ 0 }
+{
+    let raw = luma.wrapping_add(delta.wrapping_add(128) >> 8) as u32 & 511;
+    if raw >= 384 { 0 } else if raw > 255 { 255 } else { raw }
+}
+
+fn converted_rgb(n64: &N64, tile: u64, s: i32, t: i32) -> u32
+    ensures { result < 16777216 }
+{
+    let u = texture_channel(n64, tile, s, t, 0) as i32;
+    let v = texture_channel(n64, tile, s, t, 1) as i32;
+    let y = texture_channel(n64, tile, s, t, 2) as i32;
+    let k = n64.rdp.convert_coeffs;
+    let k0 = ((((k >> 45) as i32) << 23) >> 22) | 1;
+    let k1 = ((((k >> 36) as i32) << 23) >> 22) | 1;
+    let k2 = ((((k >> 27) as i32) << 23) >> 22) | 1;
+    let k3 = ((((k >> 18) as i32) << 23) >> 22) | 1;
+    let r = convert_channel(y, k0.wrapping_mul(v));
+    let g = convert_channel(y, k1.wrapping_mul(u).wrapping_add(k2.wrapping_mul(v)));
+    let b = convert_channel(y, k3.wrapping_mul(u));
+    ((r << 16) | (g << 8) | b) & 0x00FF_FFFF
+}
+
+// Direct fixed-point division covers positive W. The hardware reciprocal
+// approximation can differ near texel boundaries.
+fn project_coord(value: i32, w: i32) -> i32
+    ensures { positive_part result < 32768 × negative_part result ≤ 32768 }
+    ensures { positive_part w ≡ 0 → positive_part result ≡ 32767 }
+{
+    if w <= 0 { return 32767; }
+    let scaled = (value as i16 as i32) << 15;
+    let q = scaled / w;
+    if q < -32768 { -32768 } else if q > 32767 { 32767 } else { q }
+}
+
+// One cycle with TEXEL0 passed directly through the combiner.
+fn triangle_texel(n64: &N64, tile_id: u32, s: i32, t: i32, w: i32) -> u32
+    ensures { result < 16777216 }
+{
+    let tile = n64.rdp.tiles[(tile_id & 7) as usize];
+    let bounds = n64.rdp.tile_sizes[(tile_id & 7) as usize];
+    let perspective = n64.rdp.other_modes & (1u64 << 51) != 0;
+    let u = if perspective { project_coord(s, w) } else { s };
+    let v = if perspective { project_coord(t, w) } else { t };
+    let sx = texture_coord(u, tile as u32, (bounds >> 44) as u32, (bounds >> 12) as u32);
+    let ty = texture_coord(v, (tile >> 10) as u32, (bounds >> 32) as u32, bounds as u32);
+    if n64.rdp.other_modes & (1u64 << 45) == 0 {
+        return converted_rgb(n64, tile, sx >> 5, ty >> 5);
+    }
+    let r = filtered_channel(n64, tile, sx, ty, 0) as u32;
+    if (tile >> 51) & 3 == 0 { return ((r << 16) | (r << 8) | r) & 0x00FF_FFFF; }
+    let g = filtered_channel(n64, tile, sx, ty, 1) as u32;
+    let b = filtered_channel(n64, tile, sx, ty, 2) as u32;
+    ((r << 16) | (g << 8) | b) & 0x00FF_FFFF
+}
+
+// Coverage counts the eight staggered samples even with antialiasing off.
+// The visible RGBA16 coverage bit is set for at least five samples.
+fn coverage_bit(x: u32, top: i32, ym: i32, yl: i32, xh: i32, dh: i32,
+                xm: i32, dm: i32, xl: i32, dl: i32, left: bool) -> u32
+    ensures { result ≤ 1 }
+{
+    let mut samples = 0u32;
+    for sub in 0u32..4 {
+        let j = top.wrapping_add(sub as i32);
+        if j >= yl { break; }
+        let a = xh.wrapping_add(dh.wrapping_mul(sub as i32));
+        let b = if j >= ym { xl.wrapping_add(dl.wrapping_mul(j.wrapping_sub(ym))) }
+            else { xm.wrapping_add(dm.wrapping_mul(sub as i32)) };
+        let (a, b) = if left { (a, b) } else { (b, a) };
+        let p = ((x << 16) | ((sub & 1) << 14)) as i32;
+        if a <= p && p < b { samples = samples.wrapping_add(1); }
+        let q = p.wrapping_add(32768);
+        if a <= q && q < b { samples = samples.wrapping_add(1); }
+    }
+    if samples >= 5 { 1 } else { 0 }
+}
+
+// The three coefficients S, T and W share a split 16.16 layout.
+fn tex_component(n64: &N64, addr: u32, component: u32) -> i32
+    ensures { positive_part result < 2147483648 × negative_part result ≤ 2147483648 }
+{
+    let xbus = n64.rdp.xbus_dmem_dma;
+    let hi = fetch_cmd_word(xbus, addr, &n64.bus.rdram, &n64.bus.sp_dmem);
+    let lo = fetch_cmd_word(xbus, addr.wrapping_add(16), &n64.bus.rdram, &n64.bus.sp_dmem);
+    let shift = 48u32.wrapping_sub((component & 3) << 4) & 63;
+    (((hi >> shift) as i32) << 16) | (((lo >> shift) as i32) & 65535)
+}
+
+fn span_component(n64: &N64, addr: u32, component: u32, y: i32, major: i32, offset: bool) -> (i32, i32)
+    ensures { positive_part result.0 < 2147483648 × negative_part result.0 ≤ 2147483648 }
+{
+    let v = tex_component(n64, addr, component);
+    let dx = tex_component(n64, addr.wrapping_add(8), component);
+    let de = tex_component(n64, addr.wrapping_add(32), component);
+    let dy = tex_component(n64, addr.wrapping_add(40), component);
+    let step = v.wrapping_add(y.wrapping_mul(de)) & !511;
+    let e = de & !511;
+    let f = dy & !511;
+    let delta = e.wrapping_sub(e >> 2).wrapping_sub(f).wrapping_add(f >> 2);
+    let frac = ((major >> 8) & 255).wrapping_mul((dx >> 8) & !1);
+    let init = step.wrapping_add(if offset { delta } else { 0 }).wrapping_sub(frac);
+    (init & !1023, dx & !31)
+}
+
+fn texture_row(n64: &mut N64, tex: u32, tile: u32, row: i32, top: i32, ym: i32, yl: i32,
+               xh: i32, dh: i32, xm: i32, dm: i32, xl: i32, dl: i32, left: bool)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
+    let minor = if top >= ym { xl.wrapping_add(dl.wrapping_mul(top.wrapping_sub(ym))) } else { xm };
+    let (lo, right) = if left { (xh, minor) } else { (minor, xh) };
+    let clip = (n64.rdp.scissor_xh as i32) << 14;
+    let end = (n64.rdp.scissor_xl as i32) << 14;
+    let first = (if lo < clip { clip } else { lo }).wrapping_add(65535) >> 16;
+    let stop = (if right > end { end } else { right }).wrapping_add(65535) >> 16;
+    if first >= stop || first < 0 { return; }
+    let offset = (dh < 0) == left;
+    let major = if offset { xh.wrapping_add(dh.wrapping_mul(3)) } else { xh };
+    let (s, ds) = span_component(n64, tex, 0, row, major, offset);
+    let (t, dt) = span_component(n64, tex, 1, row, major, offset);
+    let (w, dw) = span_component(n64, tex, 2, row, major, offset);
+    for x in (first as u32)..(stop as u32) {
+        let d = (x as i32).wrapping_sub(major >> 16);
+        let u = s.wrapping_add(d.wrapping_mul(ds)) >> 16;
+        let v = t.wrapping_add(d.wrapping_mul(dt)) >> 16;
+        let q = w.wrapping_add(d.wrapping_mul(dw)) >> 16;
+        let rgb = triangle_texel(n64, tile, u, v, q);
+        let cvg = coverage_bit(x, top, ym, yl, xh, dh, xm, dm, xl, dl, left);
+        let px = ((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07C0) | ((rgb >> 2) & 0x003E) | cvg;
+        rdp_write_fill_pixel(n64, x, (top as u32) >> 2, (px << 16) | px, false);
+    }
+}
+
+fn textured_triangle(n64: &mut N64, addr: u32, cmd: u64)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
+    let modes = n64.rdp.other_modes;
+    let combine = n64.rdp.combine_mode;
+    let forward = (cmd >> 55) & 1 != 0;
+    if n64.rdp.color_image_size != 2 { return; }
+    if (modes >> 52) & 3 != 0 || (modes >> 30) & 3 != 0 || modes & 0x4C3B != 0 { return; }
+    if (combine >> 32) & 31 < 16 || (combine >> 6) & 7 != 1 { return; }
+    let tile = ((cmd >> 48) & 7) as u32;
+    let format = (n64.rdp.tiles[(tile & 7) as usize] >> 51) & 31;
+    if format != 0 && format != 2 { return; }
+    let (xl, dl) = edge(n64, addr.wrapping_add(8));
+    let (xh, dh) = edge(n64, addr.wrapping_add(16));
+    let (xm, dm) = edge(n64, addr.wrapping_add(24));
+    let yh = y_coord(cmd);
+    let ym = y_coord(cmd >> 16);
+    let yl = y_coord(cmd >> 32);
+    let tex = addr.wrapping_add(if cmd & (4u64 << 56) != 0 { 96 } else { 32 });
+    for row in 0u32..4096 {
+        let top = (yh & !3).wrapping_add((row as i32) << 2);
+        if top >= yl || top >= n64.rdp.scissor_yl as i32 { break; }
+        if top < yh || top < n64.rdp.scissor_yh as i32 { continue; }
+        if n64.rdp.scissor_field && ((top & 4) != 0) != n64.rdp.scissor_odd { continue; }
+        let left = xh.wrapping_add(dh.wrapping_mul((row as i32) << 2));
+        let right = xm.wrapping_add(dm.wrapping_mul((row as i32) << 2));
+        texture_row(n64, tex, tile, row as i32, top, ym, yl, left, dh, right, dm, xl, dl, forward);
     }
 }
 
@@ -528,7 +1014,15 @@ pub fn rdp_run_commands(n64: &mut N64)
         if st != STEP_EXECUTED {
             break;
         }
-        if op == OP_FILL_RECT {
+        if (op == 0x24 || op == 0x25) && (n64.rdp.other_modes >> 52) & 3 == 2 {
+            copy_rectangle(n64, cmd_addr, w0);
+        } else if op == 0x24 || op == 0x25 {
+            textured_rectangle(n64, cmd_addr, w0);
+        } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 2 {
+            copy_triangle(n64, cmd_addr, w0);
+        } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 0 {
+            textured_triangle(n64, cmd_addr, w0);
+        } else if op == OP_FILL_RECT {
             rdp_exec_fill_rect(n64, w0);
         } else if op >= OP_TRI_UNSHADED && op <= OP_TRI_SHADED_TEXTURE_Z {
             triangle(n64, cmd_addr, w0, op);

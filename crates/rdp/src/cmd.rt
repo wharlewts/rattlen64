@@ -11,13 +11,13 @@
 //! - `docs/extracted/rdp_command_spec.md` §2–§4
 #![dialect(Rust)]
 ghost { from Prim.Native.Nat use bit_and, bit_or };
-ghost { from native.List use get_or };
+ghost { from native.List use get_or, length };
 
 use crate::opcodes::{
-    cmd_word_len, OP_FILL_RECT, OP_SET_BLEND_COLOR, OP_SET_COLOR_IMAGE, OP_SET_COMBINE,
+    cmd_word_len, OP_LOAD_TILE, OP_LOAD_BLOCK, OP_LOAD_TLUT, OP_FILL_RECT, OP_SET_BLEND_COLOR, OP_SET_COLOR_IMAGE, OP_SET_COMBINE,
     OP_SET_DEPTH_IMAGE, OP_SET_ENV_COLOR, OP_SET_FILL_COLOR, OP_SET_FOG_COLOR,
     OP_SET_OTHER_MODES, OP_SET_PRIM_COLOR, OP_SET_PRIM_DEPTH, OP_SET_SCISSOR,
-    OP_SET_TEXTURE_IMAGE, OP_SYNC_FULL, OP_SYNC_LOAD, OP_SYNC_PIPE, OP_SYNC_TILE, OP_TEX_RECT,
+    OP_SET_CONVERT, OP_SET_TILE, OP_SET_TILE_SIZE, OP_SET_TEXTURE_IMAGE, OP_SYNC_FULL, OP_SYNC_LOAD, OP_SYNC_PIPE, OP_SYNC_TILE, OP_TEX_RECT,
     OP_TEX_RECT_FLIP, OP_TRI_SHADED, OP_TRI_SHADED_TEXTURE, OP_TRI_SHADED_TEXTURE_Z,
     OP_TRI_SHADED_Z, OP_TRI_TEXTURE, OP_TRI_TEXTURE_Z, OP_TRI_UNSHADED, OP_TRI_UNSHADED_Z,
 };
@@ -208,6 +208,96 @@ fn exec_set_scissor(rdp: &mut Rdp, w0: u64)
     rdp.scissor_yl = (w0 & 0x0FFF) as u16;
 }
 
+// TMEM addressing uses byte lanes within 64-bit transfers. For RGBA32,
+// RG and BA occupy separate 2 KiB banks. Odd rows exchange the word lanes.
+fn transfer_index(offset: u32, row: u32, lane: u32, size: u8) -> usize
+    ensures { result < 4096 }
+    ensures { size ≡ 3 → bit_and lane 2 ≢ 0 → 2048 ≤ result }
+{
+    let swap = (row & 1) << 2;
+    if size == 3 {
+        let half = ((lane >> 2) << 1) | (lane & 1);
+        let pos = (offset.wrapping_add(half) ^ swap) & 2047;
+        return if lane & 2 != 0 { pos.wrapping_add(2048) as usize } else { pos as usize };
+    }
+    ((offset.wrapping_add(lane) ^ swap) & 4095) as usize
+}
+
+// Each palette entry is read through a 64-bit bus transfer. For aligned
+// sources all four banks receive the same 16-bit entry.
+fn load_palette(ram: &mut [u8; 4096], rdram: &[u8], src: u32, base: u32, entries: u32)
+    ensures { length ram.new ≡ 4096 }
+    ensures { entries ≡ 0 → ram.new ≡ ram.old }
+{
+    if entries == 0 { return; }
+    for entry in 0u32..entries {
+        let start = src.wrapping_add(entry << 1);
+        let dest = base.wrapping_add(entry << 5);
+        for lane in 0u32..8 {
+            let index = if src & 1 == 0 { lane & 1 } else { lane };
+            let addr = (start.wrapping_add(index) & 0x00FF_FFFF) as usize;
+            let data = if addr < rdram.len() { rdram[addr] } else { 0 };
+            ram[(dest.wrapping_add(lane) & 4095) as usize] = data;
+        }
+    }
+}
+
+fn load_texture_row(ram: &mut [u8; 4096], rdram: &[u8], src: u32, tile: u64,
+                    size: u8, row: u32, words: u32, dxt: u32)
+    ensures { length ram.new ≡ 4096 }
+    ensures { words ≡ 0 → ram.new ≡ ram.old }
+{
+    if words == 0 { return; }
+    let base = (((tile >> 32) as u32) & 511) << 3;
+    let stride = (((tile >> 41) as u32) & 511) << 3;
+    for word in 0u32..words {
+        let line = row.wrapping_add(word.wrapping_mul(dxt) >> 11);
+        let offset = base.wrapping_add(line.wrapping_mul(stride));
+        for lane in 0u32..8 {
+            let index = (word << 3).wrapping_add(lane);
+            let addr = (src.wrapping_add(index) & 0x00FF_FFFF) as usize;
+            let data = if addr < rdram.len() { rdram[addr] } else { 0 };
+            ram[transfer_index(offset, line, index, size)] = data;
+        }
+    }
+}
+
+// LoadBlock uses integer coordinates and an unsigned 1.11 row increment.
+// LoadTile and LoadTLUT use inclusive 10.2 bounds.
+fn load_texture(ram: &mut [u8; 4096], rdram: &[u8], image: u32, width: u16, size: u8,
+                tile: u64, op: u8, cmd: u64)
+    ensures { length ram.new ≡ 4096 }
+    ensures { size ≡ 0 → ram.new ≡ ram.old }
+{
+    if size == 0 || size > 3 || (tile >> 51) & 3 != size as u64 || (tile >> 53) & 7 == 1 { return; }
+    let bits = if op == OP_LOAD_BLOCK { 0 } else { 2 };
+    let u = (((cmd >> 44) as u32) & 4095) >> bits;
+    let v = (((cmd >> 32) as u32) & 4095) >> bits;
+    let end = (((cmd >> 12) as u32) & 4095) >> bits;
+    if end < u { return; }
+    let count = end.wrapping_sub(u).wrapping_add(1);
+    let stride = (width as u32).wrapping_add(1);
+    let scale = 1u32 << (size.wrapping_sub(1) & 3);
+    let pixel = v.wrapping_mul(stride).wrapping_add(u);
+    let src = image.wrapping_add(pixel.wrapping_mul(scale));
+    if op == OP_LOAD_TLUT {
+        let base = (((tile >> 32) as u32) & 511) << 3;
+        if size == 2 { load_palette(ram, rdram, src, base, count); }
+        return;
+    }
+    let words = count.wrapping_mul(scale).wrapping_add(7) >> 3;
+    if op == OP_LOAD_BLOCK {
+        load_texture_row(ram, rdram, src, tile, size, 0, words, (cmd as u32) & 4095);
+        return;
+    }
+    let bottom = ((cmd as u32) & 4095) >> 2;
+    if bottom < v { return; }
+    for row in 0u32..bottom.wrapping_sub(v).wrapping_add(1) {
+        let start = src.wrapping_add(row.wrapping_mul(stride).wrapping_mul(scale));
+        load_texture_row(ram, rdram, start, tile, size, row, words, 0);
+    }
+}
+
 /// Dispatch one decoded RDP command (`op` in `0x00..=0x3F`) to update architectural state.
 pub fn exec_command(rdp: &mut Rdp, op: u8, w0: u64)
     ensures { bit_and op 63 ≡ 0x2E → rdp.new.prim_depth_z ≡ bit_and (w0 / 65536) 65535 }
@@ -247,6 +337,8 @@ pub fn exec_command(rdp: &mut Rdp, op: u8, w0: u64)
         OP_SYNC_PIPE => rdp.sync_pipe_count = rdp.sync_pipe_count.wrapping_add(1),
         OP_SYNC_TILE => rdp.sync_tile_count = rdp.sync_tile_count.wrapping_add(1),
         OP_SYNC_FULL => exec_sync_full(rdp),
+        OP_SET_TILE => rdp.tiles[((w0 >> 24) & 7) as usize] = w0,
+        OP_SET_TILE_SIZE => rdp.tile_sizes[((w0 >> 24) & 7) as usize] = w0,
         OP_SET_SCISSOR => exec_set_scissor(rdp, w0),
         OP_SET_PRIM_DEPTH => {
             rdp.prim_depth_z = ((w0 >> 16) & 0xFFFF) as u16;
@@ -258,6 +350,7 @@ pub fn exec_command(rdp: &mut Rdp, op: u8, w0: u64)
         OP_SET_BLEND_COLOR => rdp.blend_color = (w0 & 0xFFFF_FFFF) as u32,
         OP_SET_PRIM_COLOR => rdp.prim_color = (w0 & 0xFFFF_FFFF) as u32,
         OP_SET_ENV_COLOR => rdp.env_color = (w0 & 0xFFFF_FFFF) as u32,
+        OP_SET_CONVERT => rdp.convert_coeffs = w0 & 0x00FF_FFFF_FFFF_FFFF,
         OP_SET_COMBINE => rdp.combine_mode = w0 & 0x00FF_FFFF_FFFF_FFFF,
         OP_SET_TEXTURE_IMAGE => exec_set_texture_image(rdp, w0),
         OP_SET_DEPTH_IMAGE => rdp.depth_image_addr = (w0 & 0x03FF_FFFF) as u32,
@@ -283,6 +376,28 @@ fn finish_buffer(rdp: &mut Rdp)
     rdp.cbuf_ready = true;
 }
 
+/// Hold a partial command until DPC_END advances, preserving the FIFO position.
+fn hold_partial_command(rdp: &mut Rdp)
+    ensures { rdp.new.cmd_busy ≡ true × rdp.new.pipe_busy ≡ true × rdp.new.start_gclk ≡ true }
+    ensures { rdp.new.cbuf_ready ≡ true × rdp.new.dma_busy ≡ false × rdp.new.end_valid ≡ false }
+    ensures { 0 < rdp.new.bufbusy × 0 < rdp.new.pipebusy }
+    ensures { 0 < rdp.old.bufbusy → rdp.new.bufbusy ≡ rdp.old.bufbusy }
+    ensures { 0 < rdp.old.pipebusy → rdp.new.pipebusy ≡ rdp.old.pipebusy }
+    ensures { rdp.new.start ≡ rdp.old.start × rdp.new.end ≡ rdp.old.end }
+    ensures { rdp.new.current ≡ rdp.old.current × rdp.new.clock ≡ rdp.old.clock }
+    ensures { rdp.new.commands_executed ≡ rdp.old.commands_executed }
+    ensures { rdp.new.sync_full_irq ≡ rdp.old.sync_full_irq }
+{
+    rdp.cmd_busy = true;
+    if rdp.bufbusy == 0 { rdp.bufbusy = 1; }
+    rdp.pipe_busy = true;
+    if rdp.pipebusy == 0 { rdp.pipebusy = 1; }
+    rdp.start_gclk = true;
+    rdp.dma_busy = false;
+    rdp.end_valid = false;
+    rdp.cbuf_ready = true;
+}
+
 /// Execute at most one complete RDP command from the active FIFO (`[current, end)`).
 ///
 /// Returns `STEP_IDLE` (`0`) if frozen or empty, `STEP_EXECUTED` (`1`) if one complete
@@ -290,7 +405,6 @@ fn finish_buffer(rdp: &mut Rdp)
 /// `cmd_word_len(op)` are available before `end` (leaving `current` unadvanced and
 /// `CMD_BUSY` set until `DPC_END` advances).
 pub fn step_one_cmd(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u8
-    ensures { result ≡ 2 → rdp.new.cbuf_ready ≡ true × rdp.new.dma_busy ≡ false × rdp.new.end_valid ≡ false }
     ensures { rdp.old.freeze ≡ true → result ≡ 0 }
     ensures { rdp.new.start ≡ rdp.old.start × rdp.new.end ≡ rdp.old.end }
     ensures { ¬ (result ≡ 1) → rdp.new.current ≡ ((rdp.old.current / 8) % 2097152) * 8 }
@@ -324,20 +438,20 @@ pub fn step_one_cmd(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u8
     let op = ((w0 >> 56) & 0x3F) as u8;
     let need_words = cmd_word_len(op);
     if avail_words < need_words {
-        rdp.cmd_busy = true;
-        if rdp.bufbusy == 0 { rdp.bufbusy = 1; }
-        rdp.pipe_busy = true;
-        if rdp.pipebusy == 0 { rdp.pipebusy = 1; }
-        rdp.start_gclk = true;
-        rdp.dma_busy = false;
-        rdp.end_valid = false;
-        rdp.cbuf_ready = true;
+        hold_partial_command(rdp);
         return STEP_PARTIAL;
     }
     let need_bytes = need_words * 8;
     rdp.current = align_dp_addr(cur.wrapping_add(need_bytes));
     rdp.clock = rdp.clock.wrapping_add(need_words) & DPC_CTR_MASK;
     rdp.commands_executed = rdp.commands_executed.wrapping_add(1);
+    if op == OP_LOAD_TILE || op == OP_LOAD_BLOCK || op == OP_LOAD_TLUT {
+        let index = ((w0 >> 24) & 7) as usize;
+        let tile = rdp.tiles[index];
+        rdp.tile_sizes[index] = w0;
+        load_texture(&mut rdp.texture_ram, rdram, rdp.tex_image_addr, rdp.tex_image_width,
+                     rdp.tex_image_size, tile, op, w0);
+    }
     exec_command(rdp, op, w0);
     if rdp.current >= end {
         finish_buffer(rdp);
