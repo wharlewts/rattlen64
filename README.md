@@ -22,6 +22,18 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 - **VNULL accumulator verification:** **`96 / 96`** measured words verified in `make regression` (`vnull-regression` across default and `--pipeline` modes, [VNULL silicon replay](docs/validation/vnull-silicon-replay.json)).
 - **COP1 + VI controlled observations:** **`191 / 228`** matched, including **`114 / 114`** no-VI controls ([COP1 + VI console observations](docs/validation/cop1-vi-console.json)).
 
+### Adjudicated Release Matrix & Mode Scope
+
+Release scoring separates execution modes and oracle classes explicitly so hardware-verified behavior is never penalized by stale fixtures or unpinnable warm-reset jitter:
+
+- **Execution mode scope:**
+  - `default` mode is the **functional reference** (synchronous PI DMA, single-instruction RSP/CPU step).
+  - `--pipeline` mode owns the **hardware-timing conformance** gate (including **`24,512 / 24,512`** hardware-golden PI DMA timing).
+- **Silicon-verified oracle overrides:**
+  - **`RSPCP2V073` (`VNULL`):** Physical N64 silicon verified **`96 / 96`** words showing `VNULL` **retains** the RSP vector accumulator, contradicting the historical `V073` PNG reference that expects a cleared accumulator ([VNULL silicon replay](docs/validation/vnull-silicon-replay.json)). `rattlen64` follows physical silicon.
+- **Documented non-stationary brackets:**
+  - **`Cause.IP2` warm-reset interior gaps 18–22:** Physical N64 captures exhibit non-stationary `Cause.IP2` visibility within a single warm reset across gaps 18–22 (all 288 reads at gap 17 show the old level; exceptions persist through gap 22). This interior range is tracked as a documented non-stationary visibility bracket rather than a fixed-cycle gate.
+
 Wave 6 proof-only contract hardening in `rsp` and `vr4300` lifted unseen seed `20261234` from **81/107 (75.7%)** to **91/107 (85.0%)** (**RSP 9/9**, **VR4300 9/9**), and killed **78/107 (72.9%)** on fresh unseen seed `20261235` (**VR4300 7/9**). Commercial active SP+VI remains **313/317 (98.7%)**, with root-cause diagnosis of the final four non-booting titles documented in [Wave 6 last-4 diagnosis](docs/validation/wave6-last4-diagnosis.md).
 
 Wave 5 killed **101/106 valid mutants (95.3%)** on the frozen panel and **81/107 (75.7%)** on unseen seed `20261234`. On that seed, RSP killed 3/9 and VR4300 killed 5/9. [Mutation panel](docs/validation/wave5-mutation-hardening.md)
