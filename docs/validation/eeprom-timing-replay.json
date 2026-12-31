@@ -1,0 +1,315 @@
+{
+  "schema": 1,
+  "source": "emulator discovery",
+  "runner_sha256": "de8480999ec21dc20ca3c7a3482933b84840c771d69073d3a0fff7ebe40fde24",
+  "runs": [
+    {
+      "pipeline": false,
+      "capacity_kbit": 4,
+      "steps": 3670878,
+      "transfers": {
+        "initial_info": {
+          "count_ticks": 342,
+          "reply": "008000"
+        },
+        "initial_alias_read": {
+          "count_ticks": 790,
+          "reply": "ffffffffffffffff"
+        },
+        "first_write": {
+          "count_ticks": 1285,
+          "reply": "00"
+        },
+        "immediate_info": {
+          "count_ticks": 343,
+          "reply": "008000"
+        },
+        "immediate_read": {
+          "count_ticks": 780,
+          "reply": "11233547596b7d8f"
+        },
+        "competing_write": {
+          "count_ticks": 1275,
+          "reply": "00"
+        },
+        "info_0ms": {
+          "count_ticks": 1719,
+          "reply": "008000"
+        },
+        "info_1ms": {
+          "count_ticks": 47225,
+          "reply": "008000"
+        },
+        "info_2ms": {
+          "count_ticks": 94099,
+          "reply": "008000"
+        },
+        "info_4ms": {
+          "count_ticks": 187857,
+          "reply": "008000"
+        },
+        "info_6ms": {
+          "count_ticks": 281603,
+          "reply": "008000"
+        },
+        "info_8ms": {
+          "count_ticks": 375349,
+          "reply": "008000"
+        },
+        "info_16ms": {
+          "count_ticks": 750351,
+          "reply": "008000"
+        },
+        "info_32ms": {
+          "count_ticks": 1500353,
+          "reply": "008000"
+        },
+        "info_50ms": {
+          "count_ticks": 2344099,
+          "reply": "008000"
+        },
+        "final_read": {
+          "count_ticks": 2344541,
+          "reply": "bd731942e86d95cf"
+        },
+        "final_alias_read": {
+          "count_ticks": 2344987,
+          "reply": "bd731942e86d95cf"
+        }
+      },
+      "rom_sha256": "53c2400a9b7563cff533754954e6e7cce0d6f99064b7055138ab924eb0721467",
+      "runner_stdout_sha256": "cbd6a548d1a8935cd337f3d07d4bc45b1b8695bbc7c1a29c7c02c99662877990"
+    },
+    {
+      "pipeline": false,
+      "capacity_kbit": 16,
+      "steps": 3670915,
+      "transfers": {
+        "initial_info": {
+          "count_ticks": 342,
+          "reply": "00c000"
+        },
+        "initial_alias_read": {
+          "count_ticks": 790,
+          "reply": "ffffffffffffffff"
+        },
+        "first_write": {
+          "count_ticks": 1285,
+          "reply": "00"
+        },
+        "immediate_info": {
+          "count_ticks": 343,
+          "reply": "00c000"
+        },
+        "immediate_read": {
+          "count_ticks": 780,
+          "reply": "11233547596b7d8f"
+        },
+        "competing_write": {
+          "count_ticks": 1275,
+          "reply": "00"
+        },
+        "info_0ms": {
+          "count_ticks": 1719,
+          "reply": "00c000"
+        },
+        "info_1ms": {
+          "count_ticks": 47225,
+          "reply": "00c000"
+        },
+        "info_2ms": {
+          "count_ticks": 94099,
+          "reply": "00c000"
+        },
+        "info_4ms": {
+          "count_ticks": 187857,
+          "reply": "00c000"
+        },
+        "info_6ms": {
+          "count_ticks": 281603,
+          "reply": "00c000"
+        },
+        "info_8ms": {
+          "count_ticks": 375349,
+          "reply": "00c000"
+        },
+        "info_16ms": {
+          "count_ticks": 750351,
+          "reply": "00c000"
+        },
+        "info_32ms": {
+          "count_ticks": 1500353,
+          "reply": "00c000"
+        },
+        "info_50ms": {
+          "count_ticks": 2344099,
+          "reply": "00c000"
+        },
+        "final_read": {
+          "count_ticks": 2344541,
+          "reply": "bd731942e86d95cf"
+        },
+        "final_alias_read": {
+          "count_ticks": 2344987,
+          "reply": "ffffffffffffffff"
+        }
+      },
+      "rom_sha256": "53c2400a9b7563cff533754954e6e7cce0d6f99064b7055138ab924eb0721467",
+      "runner_stdout_sha256": "78c0b3cd7693e3ce4b854a2e063dd1e1b609a6f3c09aa6717fedbbac143f957c"
+    },
+    {
+      "pipeline": true,
+      "capacity_kbit": 4,
+      "steps": 6310461,
+      "transfers": {
+        "initial_info": {
+          "count_ticks": 34669,
+          "reply": "008000"
+        },
+        "initial_alias_read": {
+          "count_ticks": 78489,
+          "reply": "ffffffffffffffff"
+        },
+        "first_write": {
+          "count_ticks": 123782,
+          "reply": "00"
+        },
+        "immediate_info": {
+          "count_ticks": 34468,
+          "reply": "008000"
+        },
+        "immediate_read": {
+          "count_ticks": 78068,
+          "reply": "11233547596b7d8f"
+        },
+        "competing_write": {
+          "count_ticks": 123305,
+          "reply": "00"
+        },
+        "info_0ms": {
+          "count_ticks": 157943,
+          "reply": "008000"
+        },
+        "info_1ms": {
+          "count_ticks": 192548,
+          "reply": "008000"
+        },
+        "info_2ms": {
+          "count_ticks": 227130,
+          "reply": "008000"
+        },
+        "info_4ms": {
+          "count_ticks": 261712,
+          "reply": "008000"
+        },
+        "info_6ms": {
+          "count_ticks": 315706,
+          "reply": "008000"
+        },
+        "info_8ms": {
+          "count_ticks": 409456,
+          "reply": "008000"
+        },
+        "info_16ms": {
+          "count_ticks": 784454,
+          "reply": "008000"
+        },
+        "info_32ms": {
+          "count_ticks": 1534450,
+          "reply": "008000"
+        },
+        "info_50ms": {
+          "count_ticks": 2378200,
+          "reply": "008000"
+        },
+        "final_read": {
+          "count_ticks": 2421803,
+          "reply": "bd731942e86d95cf"
+        },
+        "final_alias_read": {
+          "count_ticks": 2465488,
+          "reply": "bd731942e86d95cf"
+        }
+      },
+      "rom_sha256": "53c2400a9b7563cff533754954e6e7cce0d6f99064b7055138ab924eb0721467",
+      "runner_stdout_sha256": "9bbef278770f32d7d9df4ccc170b55696cc490a472da2cf8b7c3e8c96435b0c5"
+    },
+    {
+      "pipeline": true,
+      "capacity_kbit": 16,
+      "steps": 6310488,
+      "transfers": {
+        "initial_info": {
+          "count_ticks": 34668,
+          "reply": "00c000"
+        },
+        "initial_alias_read": {
+          "count_ticks": 78488,
+          "reply": "ffffffffffffffff"
+        },
+        "first_write": {
+          "count_ticks": 123782,
+          "reply": "00"
+        },
+        "immediate_info": {
+          "count_ticks": 34468,
+          "reply": "00c000"
+        },
+        "immediate_read": {
+          "count_ticks": 78068,
+          "reply": "11233547596b7d8f"
+        },
+        "competing_write": {
+          "count_ticks": 123306,
+          "reply": "00"
+        },
+        "info_0ms": {
+          "count_ticks": 157944,
+          "reply": "00c000"
+        },
+        "info_1ms": {
+          "count_ticks": 192549,
+          "reply": "00c000"
+        },
+        "info_2ms": {
+          "count_ticks": 227131,
+          "reply": "00c000"
+        },
+        "info_4ms": {
+          "count_ticks": 261713,
+          "reply": "00c000"
+        },
+        "info_6ms": {
+          "count_ticks": 315699,
+          "reply": "00c000"
+        },
+        "info_8ms": {
+          "count_ticks": 409449,
+          "reply": "00c000"
+        },
+        "info_16ms": {
+          "count_ticks": 784455,
+          "reply": "00c000"
+        },
+        "info_32ms": {
+          "count_ticks": 1534451,
+          "reply": "00c000"
+        },
+        "info_50ms": {
+          "count_ticks": 2378201,
+          "reply": "00c000"
+        },
+        "final_read": {
+          "count_ticks": 2421804,
+          "reply": "bd731942e86d95cf"
+        },
+        "final_alias_read": {
+          "count_ticks": 2465489,
+          "reply": "ffffffffffffffff"
+        }
+      },
+      "rom_sha256": "53c2400a9b7563cff533754954e6e7cce0d6f99064b7055138ab924eb0721467",
+      "runner_stdout_sha256": "941ecc3d77f6715cbf155d704bae0d3bf388f5fe0ff4b3e9715965a36839a9cc"
+    }
+  ]
+}

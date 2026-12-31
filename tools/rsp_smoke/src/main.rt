@@ -11,6 +11,7 @@
 //! - T08: Paired SQV/SRV across the DMEM boundary at all byte and element offsets
 //! - T09: LQV spacing, duplicate loads and MTC2 overwrite
 //! - T10: Reserved vector operations after multiply, with and without LQV and register aliasing
+//! - T11: BREAK holds the successor store until explicit resume
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -410,6 +411,36 @@ fn test_lqv_spacing() -> bool {
     true
 }
 
+// CEN64 #155 reported the successor store taking effect during BREAK.
+fn test_break_successor_store(pipeline: bool) -> bool {
+    let mut rsp = Rsp::new();
+    rsp.pipeline_timing = pipeline;
+    rsp.write_gpr(1, 1);
+    rsp.write_dmem_u32(0x100, 0x1122_3344);
+    rsp.write_imem_u32(0x180, enc_i(0x2B, 0, 1, 0x100));
+    rsp.write_imem_u32(0x184, enc_r(0, 0, 0, 0, 0x0D));
+    rsp.write_imem_u32(0x188, enc_i(0x2B, 0, 0, 0x100));
+    rsp.write_imem_u32(0x18C, enc_r(0, 0, 0, 0, 0x0D));
+    rsp.set_pc(0x180);
+    rsp.unhalt();
+
+    let before_break = rsp.step() && rsp.read_dmem_u32(0x100) == 1 && rsp.pc == 0x184;
+    let at_break = rsp.run(8) == 1
+        && rsp.halted
+        && rsp.broke
+        && rsp.pc == 0x188
+        && rsp.read_dmem_u32(0x100) == 1;
+    let while_halted = !rsp.step() && rsp.pc == 0x188 && rsp.read_dmem_u32(0x100) == 1;
+
+    rsp.unhalt();
+    let after_resume = rsp.step()
+        && !rsp.halted
+        && !rsp.broke
+        && rsp.pc == 0x18C
+        && rsp.read_dmem_u32(0x100) == 0;
+    before_break && at_break && while_halted && after_resume
+}
+
 fn main() {
     let t1 = test_scalar_mips();
     let t2 = test_vector_load_store();
@@ -433,8 +464,12 @@ fn main() {
     println!("RSP_SMOKE T09_LQV_SPACING: {}", if t9 { "PASS" } else { "FAIL" });
     let t10 = reserved::check();
     println!("RSP_SMOKE T10_RESERVED_ACC: {}", if t10 { "PASS" } else { "FAIL" });
-    if t10 && t9 && t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 {
-        println!("RSP_SMOKE ALL 10/10 PASSED");
+    let break_default = test_break_successor_store(false);
+    let break_pipeline = test_break_successor_store(true);
+    let t11 = break_default && break_pipeline;
+    println!("RSP_SMOKE T11_BREAK_SUCCESSOR: default={} pipeline={}", if break_default { "PASS" } else { "FAIL" }, if break_pipeline { "PASS" } else { "FAIL" });
+    if t11 && t10 && t9 && t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 {
+        println!("RSP_SMOKE ALL 11/11 PASSED");
     } else {
         println!("RSP_SMOKE FAILED");
     }

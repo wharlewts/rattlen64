@@ -1,0 +1,9 @@
+# Opt-in EEPROM timing probe. This ROM writes its attached save device.
+.PHONY: eeprom-images
+eeprom-images: $(BUILD_DIR)/next_eeprom.z64 $(BUILD_DIR)/next_eeprom-silent.z64
+
+$(BUILD_DIR)/next_eeprom.elf: $(COMMON_ASM_OBJS) $(COMMON_C_OBJS) $(BUILD_DIR)/next_eeprom_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+$(BUILD_DIR)/next_eeprom-silent.elf: $(COMMON_ASM_OBJS) $(SILENT_C_OBJS) $(BUILD_DIR)/next_eeprom_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)

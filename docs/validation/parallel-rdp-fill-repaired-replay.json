@@ -1,0 +1,109 @@
+{
+  "runner_sha256": "bbf25e72b9616fc75c146cf5c341067269f47b360869dcc34bc45f22ed058447",
+  "fixtures_sha256": "e992591ead22c930ca4333f2e4a07f865799a028f5cec6ec616e3077017a7b75",
+  "totals": {
+    "pass": 20
+  },
+  "results": [
+    {
+      "case": "fill-8-0",
+      "status": "pass",
+      "result_sha256": "f909f8e144e69882a12315dd8309f974043456dbef14bb43b880c9ed826a5669"
+    },
+    {
+      "case": "fill-8-1",
+      "status": "pass",
+      "result_sha256": "ea6496b837e780f38744f2fbc198aa92f426ad672ac96ef5bd1a918d5571a80c"
+    },
+    {
+      "case": "fill-8-2",
+      "status": "pass",
+      "result_sha256": "af89dbd308cbaa74f6428a963fed61957d707df9696f0e75191481fa2aebdb43"
+    },
+    {
+      "case": "fill-8-3",
+      "status": "pass",
+      "result_sha256": "e8c3ae1d3b12e324d8557682aaab08ee8e3c7869ee58547475a0d048ac4096ea"
+    },
+    {
+      "case": "fill-16-0",
+      "status": "pass",
+      "result_sha256": "f968078683b07909333c8394bb8dfb64e8dc91eba792239e0e3c2ecff50ee638"
+    },
+    {
+      "case": "fill-16-1",
+      "status": "pass",
+      "result_sha256": "a65ff29f46a087e7d1156e21868f3815f955e6ebd3339ab3a201a730f20043ae"
+    },
+    {
+      "case": "fill-16-2",
+      "status": "pass",
+      "result_sha256": "bf385d42860eb78e9610ac92b163e47574e70748874e23c43889713c92f48ad2"
+    },
+    {
+      "case": "fill-16-3",
+      "status": "pass",
+      "result_sha256": "4118d229eb01c465378290d564f2d220e725c91ead96281d61191d003c65cf8c"
+    },
+    {
+      "case": "fill-16-interlace-0",
+      "status": "pass",
+      "result_sha256": "7f5597a5d31518f4931c8c9b16ea22a320c712e1db5e33d1e4d74b0dc8fe4c24"
+    },
+    {
+      "case": "fill-16-interlace-1",
+      "status": "pass",
+      "result_sha256": "b100edd0ff2373fb0ac9db57f95cf2f56d756a56d2fa8ca1c7cef30b32370766"
+    },
+    {
+      "case": "fill-16-interlace-2",
+      "status": "pass",
+      "result_sha256": "3b45db77fd9a39250654f54e70acac0b12916d61fd770fb823adaf16a6d02b12"
+    },
+    {
+      "case": "fill-16-interlace-3",
+      "status": "pass",
+      "result_sha256": "526a89a2b255aaa7539a28b624c0fa1af01996e3040dd87b80b6d8178378ebcc"
+    },
+    {
+      "case": "fill-32-0",
+      "status": "pass",
+      "result_sha256": "6f537539179d6e2726cdb3bf37772e360441d1fb04cdedd710338d9f54d45c06"
+    },
+    {
+      "case": "fill-32-1",
+      "status": "pass",
+      "result_sha256": "6051d12f462b8607fe61a8dc329871c2d553004fe303f51c157a76c9e762e841"
+    },
+    {
+      "case": "fill-32-2",
+      "status": "pass",
+      "result_sha256": "e582750ce8c73180051770d8668b17fec98808b5246b0c0824cf28e7aecd6663"
+    },
+    {
+      "case": "fill-32-3",
+      "status": "pass",
+      "result_sha256": "e96f066d42a002fdd9e528c22ad408410d21e8709c8d88ff0db85518efc751ec"
+    },
+    {
+      "case": "fill-rect-0",
+      "status": "pass",
+      "result_sha256": "f4e638d27e563478bd2f988f52accc472537b769eafe35e04ea7403fc94de60e"
+    },
+    {
+      "case": "fill-rect-1",
+      "status": "pass",
+      "result_sha256": "b6bdd1a87958d8fc094e43e95ecbd7f64e7aeccfbe9ad93588ae5b93758e7472"
+    },
+    {
+      "case": "fill-rect-2",
+      "status": "pass",
+      "result_sha256": "5e3614024a256f4027249384956a020b2408807ce6ce00e1d2e8b52551d0022a"
+    },
+    {
+      "case": "fill-rect-3",
+      "status": "pass",
+      "result_sha256": "3b1350e3697e28acc0f54ea6d301ea9896efc4c65027595ebcbf16d6904a4f03"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+//! Render deterministic external command streams through the N64 DP write path.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_n64::rdp_ops::rdp_write_mmio_n64;
+use std::env;
+use std::fs;
+
+#[unconfined]
+fn replay(input: &str, output: &str) -> bool {
+    let commands = match fs::read(input) {
+        Ok(bytes) => bytes,
+        Err(_) => return false,
+    };
+    // Use XBUS so the command bytes never occupy the RDRAM under comparison.
+    let length = commands.len();
+    if length == 0 || length % 8 != 0 || length >= 4096 {
+        return false;
+    }
+    let mut n64 = N64::power_on(vec![0u8; 4], PowerOn::ntsc_4mb(0xA000_1000));
+    n64.bus.write_u32(0x318, 0); // upstream fixture starts with zeroed RDRAM
+    for i in 0usize..length {
+        n64.bus.sp_dmem[i] = commands[i];
+    }
+    rdp_write_mmio_n64(&mut n64, 12, 2); // XBUS
+    rdp_write_mmio_n64(&mut n64, 0, 0);
+    rdp_write_mmio_n64(&mut n64, 4, length as u32);
+    if n64.rdp.current != length as u32 || n64.dp_sync_count != 1 {
+        return false;
+    }
+    fs::write(output, &n64.bus.rdram).is_ok()
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.len() == 3 && replay(args[1].as_str(), args[2].as_str()) {
+        println!("RDP_REFERENCE_REPLAY_OK");
+    } else {
+        println!("RDP_REFERENCE_REPLAY_ERROR");
+    }
+}

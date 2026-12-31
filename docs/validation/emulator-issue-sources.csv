@@ -1,0 +1,46 @@
+source,collection,indexed,api_error,url
+64dd/Project64-EM,all_states,0,gh: Not Found (HTTP 404),https://github.com/64dd/Project64-EM/issues
+angrylion/angrylion-rdp-plus,all_states,0,gh: Not Found (HTTP 404),https://github.com/angrylion/angrylion-rdp-plus/issues
+ares-emulator/ares,all_states_n64_filter,265,,https://github.com/ares-emulator/ares/issues
+ata4/angrylion-rdp-plus,all_states,125,,https://github.com/ata4/angrylion-rdp-plus/issues
+cen64/cen64,all_states,0,gh: Not Found (HTTP 404),https://github.com/cen64/cen64/issues
+DaedalusX64/daedalus,all_states,46,,https://github.com/DaedalusX64/daedalus/issues
+Dillonb/n64,all_states,20,,https://github.com/Dillonb/n64/issues
+Dudejoe870/RealityEmu,all_states,3,,https://github.com/Dudejoe870/RealityEmu/issues
+emukidid/Wii64,all_states,172,,https://github.com/emukidid/Wii64/issues
+extremscorner/not64,all_states,0,,https://github.com/extremscorner/not64/issues
+gonetz/GLideN64,all_states,2087,,https://github.com/gonetz/GLideN64/issues
+gopher64/gopher64,all_states,276,,https://github.com/gopher64/gopher64/issues
+Hexagon/hemulator,keyword_search,26,,https://github.com/Hexagon/hemulator/issues
+libretro/mupen64plus-libretro-nx,all_states,452,,https://github.com/libretro/mupen64plus-libretro-nx/issues
+libretro/parallel-n64,all_states,477,,https://github.com/libretro/parallel-n64/issues
+libretro/parallel-rdp,all_states,0,gh: Not Found (HTTP 404),https://github.com/libretro/parallel-rdp/issues
+libretro/parallel-rsp,all_states,3,,https://github.com/libretro/parallel-rsp/issues
+m64p/mupen64plus-core,all_states,0,gh: Not Found (HTTP 404),https://github.com/m64p/mupen64plus-core/issues
+mame/mame,all_states,0,gh: Validation Failed (HTTP 422),https://github.com/mame/mame/issues
+mamedev/mame,keyword_search,11,,https://github.com/mamedev/mame/issues
+masterfeizz/DaedalusX64-3DS,all_states,119,,https://github.com/masterfeizz/DaedalusX64-3DS/issues
+MiSTer-devel/N64_MiSTer,all_states,96,,https://github.com/MiSTer-devel/N64_MiSTer/issues
+mupen64plus-ae/mupen64plus-ae,all_states,873,,https://github.com/mupen64plus-ae/mupen64plus-ae/issues
+mupen64plus/mupen64plus-core,all_states,550,,https://github.com/mupen64plus/mupen64plus-core/issues
+mupen64plus/mupen64plus-rsp-cxd4,all_states,8,,https://github.com/mupen64plus/mupen64plus-rsp-cxd4/issues
+mupen64plus/mupen64plus-rsp-hle,all_states,0,,https://github.com/mupen64plus/mupen64plus-rsp-hle/issues
+mupen64plus/mupen64plus-video-glide64mk2,all_states,50,,https://github.com/mupen64plus/mupen64plus-video-glide64mk2/issues
+n64dev/cen64,all_states,128,,https://github.com/n64dev/cen64/issues
+Nabile-Rahmani/DotN64,all_states,1,,https://github.com/Nabile-Rahmani/DotN64/issues
+noumidev/Satou64,all_states,0,,https://github.com/noumidev/Satou64/issues
+openemu/mupen64plus-core,all_states,31,,https://github.com/openemu/mupen64plus-core/issues
+parallel-launcher/parallel-launcher,all_states,0,gh: Not Found (HTTP 404),https://github.com/parallel-launcher/parallel-launcher/issues
+pbatard/1964,all_states,0,gh: Not Found (HTTP 404),https://github.com/pbatard/1964/issues
+project64/project64,all_states,1077,,https://github.com/project64/project64/issues
+rasky/r64emu,all_states,3,,https://github.com/rasky/r64emu/issues
+Rinnegatamante/DaedalusX64-vitaGL,all_states,128,,https://github.com/Rinnegatamante/DaedalusX64-vitaGL/issues
+Rosalie241/RMG,all_states,417,,https://github.com/Rosalie241/RMG/issues
+Ryu64Emulator/Ryu64,all_states,9,,https://github.com/Ryu64Emulator/Ryu64/issues
+simple64/simple64,all_states,0,gh: Not Found (HTTP 404),https://github.com/simple64/simple64/issues
+TASEmulators/BizHawk,keyword_search,285,,https://github.com/TASEmulators/BizHawk/issues
+Themaister/parallel-rdp,all_states,65,,https://github.com/Themaister/parallel-rdp/issues
+Themaister/parallel-rsp,all_states,3,,https://github.com/Themaister/parallel-rsp/issues
+yupferris/rustendo64,all_states,16,,https://github.com/yupferris/rustendo64/issues
+google-code/glidehqplusglitch64,archive_all_pages,329,,https://code.google.com/archive/p/glidehqplusglitch64/issues
+google-code/mupen64plus,archive_all_pages,655,,https://code.google.com/archive/p/mupen64plus/issues

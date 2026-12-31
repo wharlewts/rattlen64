@@ -13,7 +13,8 @@ ghost { from RattleIntegers.Integer use positive_part, negative_part };
 use crate::N64;
 use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
 use rattlen64_rdp::{
-    align_dp_addr, fetch_cmd_word, RdramBounds, DPC_CLR_FREEZE, OP_FILL_RECT, OP_TRI_UNSHADED,
+    align_dp_addr, fetch_cmd_word, RdramBounds, DPC_CLR_FREEZE, OP_FILL_RECT,
+    OP_TRI_UNSHADED, OP_TRI_SHADED_TEXTURE_Z,
     STEP_EXECUTED,
 };
 
@@ -235,6 +236,65 @@ fn fill_rect_rgb(n64: &N64, cycle_type: u32) -> u32
     }
 }
 
+// The default render mode requests the first coverage sample and stores
+// coverage minus one. The eight sample locations alternate across quarter
+// rows. Rectangles have zero shade inputs, so an RGB combiner with a zero
+// multiplier and an independent add source is constant across the rectangle.
+fn default_rect_rgb(n64: &N64) -> Option<u32>
+{
+    let combine = n64.rdp.combine_mode;
+    if n64.rdp.other_modes != 0 || (combine >> 32) & 31 < 16 || n64.rdp.color_image_format != 0
+        || n64.rdp.color_image_size < 2 {
+        return None;
+    }
+    match (combine >> 6) & 7 {
+        3 => Some(n64.rdp.prim_color),
+        4 | 7 => Some(0),
+        5 => Some(n64.rdp.env_color),
+        6 => Some(0xFFFF_FFFF),
+        _ => None,
+    }
+}
+
+fn default_fill_rect(n64: &mut N64, cmd: u64, rgb: u32)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
+    let mut left = ((cmd >> 12) & 0xFFF) as u32;
+    let mut right = ((cmd >> 44) & 0xFFF) as u32;
+    let mut top = (cmd & 0xFFF) as u32;
+    let mut bottom = ((cmd >> 32) & 0xFFF) as u32;
+    if n64.rdp.scissor_set {
+        if left < n64.rdp.scissor_xh as u32 { left = n64.rdp.scissor_xh as u32; }
+        if right > n64.rdp.scissor_xl as u32 { right = n64.rdp.scissor_xl as u32; }
+        if top < n64.rdp.scissor_yh as u32 { top = n64.rdp.scissor_yh as u32; }
+        if bottom > n64.rdp.scissor_yl as u32 { bottom = n64.rdp.scissor_yl as u32; }
+    }
+    for y in top.wrapping_add(3) >> 2..bottom.wrapping_add(3) >> 2 {
+        if n64.rdp.scissor_field && ((y & 1) != 0) != n64.rdp.scissor_odd { continue; }
+        for x in left.wrapping_add(3) >> 2..right.wrapping_add(3) >> 2 {
+            let mut samples = 0u32;
+            for row in 0u32..4 {
+                if ((y << 2) | row) >= bottom { break; }
+                let sample_x = (x << 2) | (row & 1);
+                if sample_x < right { samples = samples.wrapping_add(1); }
+                if sample_x.wrapping_add(2) < right { samples = samples.wrapping_add(1); }
+            }
+            let coverage = samples.wrapping_sub(1);
+            let size = n64.rdp.color_image_size;
+            let rgb = dither_rgb(rgb, 0, x, y);
+            let packed = rect_color(rgb, size);
+            let coverage_bit = (coverage >> 2) & 1;
+            let color = if size == 2 { (packed & 0xFFFE_FFFE) | (coverage_bit << 16) | coverage_bit }
+                else { (packed & 0xFFFF_FF00) | (coverage << 5) };
+            rdp_write_fill_pixel(n64, x, y, color, false);
+        }
+    }
+}
+
 /// Execute RDP `FillRectangle` (`0x36`) pixel fills into `bus.rdram`.
 fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
     ensures {
@@ -243,6 +303,10 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
         × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
     }
 {
+    if let Some(rgb) = default_rect_rgb(n64) {
+        default_fill_rect(n64, cmd, rgb);
+        return;
+    }
     let cycle_type = ((n64.rdp.other_modes >> 52) & 3) as u32;
     let is_12 = cycle_type < 2;
     let round = if is_12 { 3u32 } else { 0u32 };
@@ -335,8 +399,28 @@ fn zap_span(n64: &mut N64, y: i32, left: i32, right: i32, color: u32)
     }
 }
 
-fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
-    ensures { n64.old.rdp.color_image_format ≢ 0 → n64.new ≡ n64.old }
+fn fill_triangle_span(n64: &mut N64, row: u32, first: u32, last: u32, color: u32)
+    ensures {
+        n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+        × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+    }
+{
+    for x in first..last.wrapping_add(1) {
+        if n64.rdp.color_image_size == 1 {
+            let idx = row.wrapping_mul((n64.rdp.color_image_width as u32).wrapping_add(1)).wrapping_add(x);
+            let dst = n64.rdp.color_image_addr.wrapping_add(idx) as usize;
+            if dst < n64.bus.rdram.len() {
+                let shift = 24u32.wrapping_sub(((dst & 3) as u32) << 3);
+                n64.bus.rdram[dst] = (color >> shift) as u8;
+            }
+        } else {
+            rdp_write_fill_pixel(n64, x, row, color, false);
+        }
+    }
+}
+
+fn triangle(n64: &mut N64, addr: u32, cmd: u64, op: u8)
     ensures {
         n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
         × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
@@ -344,8 +428,13 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
     }
 {
     let m = n64.rdp.other_modes;
-    if !opaque_blend_rect(m & !8) || m & 0x330 != 0x200 || n64.rdp.color_image_format != 0 { return; }
-    let color = rect_color(n64.rdp.blend_color, n64.rdp.color_image_size);
+    let fill = (m >> 52) & 3 == 3;
+    if fill {
+        if m & 0x70 != 0 || n64.rdp.color_image_size == 0 { return; }
+    } else if op != OP_TRI_UNSHADED || !opaque_blend_rect(m & !8) || m & 0x330 != 0x200 || n64.rdp.color_image_format != 0 {
+        return;
+    }
+    let color = if fill { n64.rdp.fill_color } else { rect_color(n64.rdp.blend_color, n64.rdp.color_image_size) };
     let (xl, dl) = edge(n64, addr.wrapping_add(8));
     let (mut xh, dh) = edge(n64, addr.wrapping_add(16));
     let (mut xm, mut dm) = edge(n64, addr.wrapping_add(24));
@@ -354,22 +443,42 @@ fn unshaded_triangle(n64: &mut N64, addr: u32, cmd: u64)
     let yl = y_coord(cmd >> 32);
     let left = (cmd >> 55) & 1 != 0;
     let aa = m & 8 != 0;
-    let clip = if aa { n64.rdp.scissor_yh as i32 } else { (n64.rdp.scissor_yh as i32).wrapping_add(3) & !3 };
+    let clip = if fill || aa { n64.rdp.scissor_yh as i32 } else { (n64.rdp.scissor_yh as i32).wrapping_add(3) & !3 };
     let end = n64.rdp.scissor_yl as i32;
+    let clip_left = (n64.rdp.scissor_xh as i32) << 14;
+    let clip_right = (n64.rdp.scissor_xl as i32) << 14;
+    let mut first = 1024u32;
+    let mut last = 0u32;
+    let mut fill_row = 0u32;
     // Edges start at the integer scanline containing YH. Switching at
     // YM happens even when that subrow lies above the visible scissor.
     for row in 0u32..16384 {
         let y = (yh & !3).wrapping_add(row as i32);
         if y >= yl || y >= end { break; }
         if y == ym { xm = xl; dm = dl; }
+        if fill && y & 3 == 0 && first <= last {
+            fill_triangle_span(n64, fill_row, first, last, color);
+            first = 1024;
+            last = 0;
+        }
         let field = !n64.rdp.scissor_field || ((y & 4) != 0) == n64.rdp.scissor_odd;
         if y >= yh && y >= clip && field {
-            if left { zap_span(n64, y, xh, xm, color); }
-            else { zap_span(n64, y, xm, xh, color); }
+            let (a, b) = if left { (xh, xm) } else { (xm, xh) };
+            if fill {
+                // Fill writes the inclusive span across all subrows, including disjoint spans.
+                if a >> 14 <= b >> 14 && b >= clip_left && a < clip_right {
+                    let start = (if a < clip_left { clip_left } else { a }) as u32 >> 16;
+                    let stop = (if b > clip_right { clip_right } else { b }) as u32 >> 16;
+                    if start < first { first = start; }
+                    if stop > last { last = stop; }
+                    fill_row = (y as u32) >> 2;
+                }
+            } else { zap_span(n64, y, a, b, color); }
         }
         xh = (xh.wrapping_add(dh) << 4) >> 4;
         xm = (xm.wrapping_add(dm) << 4) >> 4;
     }
+    if fill && first <= last { fill_triangle_span(n64, fill_row, first, last, color); }
 }
 
 /// Drain all complete queued RDP commands from `[rdp.current, rdp.end)` (bounded for totality),
@@ -413,8 +522,8 @@ pub fn rdp_run_commands(n64: &mut N64)
         }
         if op == OP_FILL_RECT {
             rdp_exec_fill_rect(n64, w0);
-        } else if op == OP_TRI_UNSHADED {
-            unshaded_triangle(n64, cmd_addr, w0);
+        } else if op >= OP_TRI_UNSHADED && op <= OP_TRI_SHADED_TEXTURE_Z {
+            triangle(n64, cmd_addr, w0, op);
         }
         if n64.rdp.take_sync_full_irq() {
             mi_raise_intr(&mut n64.bus.mi, MI_INTR_DP);

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Parallel external N64 hardware conformance runner for `rattlen64`.
 
-Executes tests cataloged in `suite_manifest.json` across 4 independent N64 test suites:
+Executes tests cataloged in `suite_manifest.json` across independent N64 test suites:
   - `peterlemon`         (125 core PeterLemon-N64 CPUTest/ + CP1/ ROMs)
   - `peterlemon_extra`   (65 additional PeterLemon hardware test ROMs: RSPTest/RDPTest/etc.)
   - `nemu64`             (n64-systemtest v3.0.0 unified ROM via EMUX XLOG / IS-Viewer)
   - `n64-tests`          (26 Dillonb/n64-tests exhaustive CPU instruction ROMs + simpleboot)
   - `n64-systembench`    (rasky/n64-systembench full 35-bench ROM + 5 subsystem slices)
+  - `rasky-pi-dma`      (Rasky's PI DMA test with physical N64 measurements)
 
 Parallelizes ROM execution across CPU cores with `ProcessPoolExecutor`
 and outputs structured JSON reports.
@@ -30,6 +31,8 @@ import zlib
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+
+from generate_manifest import PI_DMA_SHA256
 
 
 # ---------------------------------------------------------------------------
@@ -447,6 +450,65 @@ def systemtest_counts(output: str) -> dict[str, dict[str, int]]:
     return counts
 
 
+def pi_dma_verdict(output: str, cycles: int) -> dict:
+    """Require the pinned fixture's complete sequence and guest verdict."""
+    lines = [line for line in output.splitlines() if line]
+    starts = [i for i, line in enumerate(lines) if line == "PI_DMA_TEST -- Running test"]
+    finishes = [i for i, line in enumerate(lines) if line == "Test finished"]
+    exits = [i for i, line in enumerate(lines) if line.startswith("NEMU64_DONE ")]
+    complete = (len(starts) == len(finishes) == len(exits) == 1
+                and starts[0] < finishes[0] == len(lines) - 3
+                and exits[0] == len(lines) - 1
+                and lines[-1].startswith(f"NEMU64_DONE reason=budget steps={cycles} "))
+    if not complete:
+        return {"status": "ERROR", "detail": "missing or invalid PI DMA guest verdict or runner exit"}
+
+    guest = lines[starts[0] + 1:finishes[0]]
+    offsets = [line for line in guest if line.startswith("Offsets:")]
+    expected = [f"Offsets: RAM=0x{offset:x}, ROM=0x0..." for offset in range(0x780, 0x800, 2)]
+    failures = [line for line in lines if line.startswith("ERROR")]
+    timing = sum(line.startswith("ERROR on timing of DMA") for line in failures)
+    fatal = [line for line in lines if line.startswith("FATAL:")]
+    cutoff = fatal == ["FATAL: Too many timing errors, disabling checks"]
+    summary = lines[-2]
+    if (offsets != expected
+            or timing > 8 or cutoff != (timing == 8) or (fatal and not cutoff)
+            or summary != (f"{len(failures)} failures" if failures else "SUCCESS")):
+        return {"status": "ERROR", "detail": "invalid PI DMA offset sequence or inconsistent guest verdict"}
+
+    measurements = []
+    offset = ""
+    for i, line in enumerate(guest):
+        if line.startswith("Offsets:"):
+            offset = line
+        match = re.fullmatch(r"ERROR on timing of DMA of size (\d+)\.", line)
+        if not match:
+            continue
+        observed = re.fullmatch(r"Found:\s+(\d+)", guest[i + 1]) if i + 1 < len(guest) else None
+        reference = re.fullmatch(r"Expect: \[(\d+) \.\. (\d+)\]", guest[i + 2]) if i + 2 < len(guest) else None
+        if not offset or not observed or not reference:
+            return {"status": "ERROR", "detail": "incomplete PI DMA timing measurement"}
+        measurements.append({
+            "offsets": offset,
+            "size_bytes": int(match[1]),
+            "observed_count_ticks": int(observed[1]),
+            "hardware_min_count_ticks": int(reference[1]),
+            "hardware_max_count_ticks": int(reference[2]),
+        })
+
+    return {
+        "status": "FAIL" if failures else "PASS",
+        "detail": (f"offsets={len(offsets)} timing_failures={timing} "
+                   f"other_failures={len(failures) - timing} timing_cutoff={int(cutoff)}"),
+        "offset_blocks": len(offsets),
+        "timing_failures": timing,
+        "other_failures": len(failures) - timing,
+        "timing_cutoff": cutoff,
+        "timing_measurements": measurements,
+        "fail_lines": failures[:12],
+    }
+
+
 def check_rsp_slice(out: str, benches: list[dict], pipeline: bool) -> str:
     """Verify completion independently of timing accuracy."""
     if "[slice:rsp] v2 is alive" not in out:
@@ -540,6 +602,10 @@ def run_one_test(task: dict) -> dict:
                 "status": "ERROR", "detail": "unreadable ROM or manifest SHA-256 mismatch",
                 "rom_sha256": sha, "elapsed_s": 0.0}
     detection = t["detection"]
+    if detection.get("mechanism") == "isviewer_pi_dma" and sha != PI_DMA_SHA256:
+        return {"id": t["id"], "suite": t["suite"], "category": t["category"],
+                "status": "ERROR", "detail": "ROM does not match pinned PI DMA fixture",
+                "rom_sha256": sha, "elapsed_s": 0.0}
     if detection.get("ref_png_sha256"):
         try:
             ref = sha256_or_none(detection["ref_png"])
@@ -583,6 +649,10 @@ def execute_test(task: dict, digests: dict) -> dict:
     rom_path = t["rom_path"]
     t0 = time.monotonic()
 
+    if mech == "isviewer_pi_dma" and runner_mode != "nemu64_runner":
+        return {"id": t["id"], "suite": t["suite"], "category": t["category"],
+                "status": "ERROR", "detail": "PI DMA fixture requires nemu64_runner", "elapsed_s": 0.0}
+
     if not os.path.exists(rom_path):
         return {
             "id": t["id"],
@@ -622,6 +692,11 @@ def execute_test(task: dict, digests: dict) -> dict:
                 "status": "ERROR", "detail": f"runner error (exit {proc.returncode})",
                 "elapsed_s": elapsed, "tail": (proc.stderr.decode(errors="replace") or out)[-1024:],
             }
+
+        if mech == "isviewer_pi_dma":
+            return {"id": t["id"], "suite": t["suite"], "category": t["category"],
+                    "elapsed_s": elapsed, "tail": "\n".join(out.splitlines()[-8:]),
+                    **pi_dma_verdict(out, cycles)}
 
         if mech == "isviewer_systembench":
             done_seen = det.get("done_marker", "Benchmarks done") in out
@@ -910,7 +985,7 @@ def main() -> None:
     ap.add_argument(
         "--suite",
         default="n64-tests,n64-systembench",
-        help="Comma-separated suites: all, core, peterlemon, peterlemon_extra, nemu64, n64-tests, n64-tests-simpleboot, n64-systembench",
+        help="Comma-separated suites: all, core, peterlemon, peterlemon_extra, nemu64, n64-tests, n64-tests-simpleboot, n64-systembench, rasky-pi-dma",
     )
     ap.add_argument("--filter", default="", help="Substring filter on test id or category")
     ap.add_argument(

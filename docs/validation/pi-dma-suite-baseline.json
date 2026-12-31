@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "test_id": "rasky-pi-dma/pi_dma_test",
+  "fixture_revision": "fea460b063f6f3069c67ff8c6c200455f2224db0",
+  "fixture_sha256": "1d2c999c42baa57b9c16a21c0bd75b984901ee615ab30482fdec6ed7fcf156cb",
+  "base_revision": "36c38063c350242c87bd3610e4e3eafad1c7f204",
+  "runner_sha256": "ed080680e486e2ab56792accecdd14c71d2034c0032d02c37d222148a61b13db",
+  "runner_source": "Normal runner built after the IS-Viewer handshake routing fix, before PI timing changes.",
+  "reproduction": "python3 tools/external_suites/run_external_suites.py --manifest PATH_TO_MANIFEST --suite rasky-pi-dma [--pipeline]",
+  "results": {
+    "default": {
+      "step_budget": 500000000,
+      "stdout_sha256": "0ff7d316c73b2c5ddae2e7c1b2ff030dc19aff96aee50d756c622693bb58865a",
+      "runner_exit": "NEMU64_DONE reason=budget steps=500000000 final_pc=0xFFFFFFFF8000046C status=0x241014E1 cause=0x1000002C epc=0xFFFFFFFF8000046C vi_intr=1599 sp_task=0 cic_seed=0x3F",
+      "status": "FAIL",
+      "detail": "offsets=64 timing_failures=8 other_failures=0 timing_cutoff=1",
+      "offset_blocks": 64,
+      "timing_failures": 8,
+      "other_failures": 0,
+      "timing_cutoff": true,
+      "timing_measurements": [
+        {
+          "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+          "size_bytes": 1,
+          "observed_count_ticks": 11,
+          "hardware_min_count_ticks": 105,
+          "hardware_max_count_ticks": 120
+        },
+        {
+          "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+          "size_bytes": 2,
+          "observed_count_ticks": 11,
+          "hardware_min_count_ticks": 105,
+          "hardware_max_count_ticks": 112
+        },
+        {
+          "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+          "size_bytes": 3,
+          "observed_count_ticks": 11,
+          "hardware_min_count_ticks": 126,
+          "hardware_max_count_ticks": 172
+        },
+        {
+          "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+          "size_bytes": 4,
+          "observed_count_ticks": 11,
+          "hardware_min_count_ticks": 127,
+          "hardware_max_count_ticks": 135
+        },
+        {
+          "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+          "size_bytes": 5,
+          "observed_count_ticks": 11,
+          "hardware_min_count_ticks": 145,
+          "hardware_max_count_ticks": 151
+        },
+        {
+          "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+          "size_bytes": 6,
+          "observed_count_ticks": 11,
+          "hardware_min_count_ticks": 137,
+          "hardware_max_count_ticks": 146
+        },
+        {
+          "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+          "size_bytes": 7,
+          "observed_count_ticks": 11,
+          "hardware_min_count_ticks": 158,
+          "hardware_max_count_ticks": 165
+        },
+        {
+          "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+          "size_bytes": 8,
+          "observed_count_ticks": 11,
+          "hardware_min_count_ticks": 158,
+          "hardware_max_count_ticks": 165
+        }
+      ],
+      "fail_lines": [
+        "ERROR on timing of DMA of size 1.",
+        "ERROR on timing of DMA of size 2.",
+        "ERROR on timing of DMA of size 3.",
+        "ERROR on timing of DMA of size 4.",
+        "ERROR on timing of DMA of size 5.",
+        "ERROR on timing of DMA of size 6.",
+        "ERROR on timing of DMA of size 7.",
+        "ERROR on timing of DMA of size 8."
+      ]
+    },
+    "pipeline": {
+      "step_budget": 1000000000,
+      "stdout_sha256": "1e58ce190347ad30d1122958a4f73af618ce2467b4624187b636bf383f7c7fb8",
+      "runner_exit": "NEMU64_DONE reason=budget steps=1000000000 final_pc=0xFFFFFFFF80000470 status=0x241014E1 cause=0x1000002C epc=0xFFFFFFFF8000046C vi_intr=1518 sp_task=0 cic_seed=0x3F",
+      "status": "FAIL",
+      "detail": "offsets=64 timing_failures=8 other_failures=0 timing_cutoff=1",
+      "offset_blocks": 64,
+      "timing_failures": 8,
+      "other_failures": 0,
+      "timing_cutoff": true,
+      "timing_measurements": [
+        {
+          "offsets": "Offsets: RAM=0x7c2, ROM=0x0...",
+          "size_bytes": 3,
+          "observed_count_ticks": 118,
+          "hardware_min_count_ticks": 133,
+          "hardware_max_count_ticks": 153
+        },
+        {
+          "offsets": "Offsets: RAM=0x7d0, ROM=0x0...",
+          "size_bytes": 3,
+          "observed_count_ticks": 118,
+          "hardware_min_count_ticks": 133,
+          "hardware_max_count_ticks": 138
+        },
+        {
+          "offsets": "Offsets: RAM=0x7d6, ROM=0x0...",
+          "size_bytes": 3,
+          "observed_count_ticks": 118,
+          "hardware_min_count_ticks": 133,
+          "hardware_max_count_ticks": 138
+        },
+        {
+          "offsets": "Offsets: RAM=0x7ee, ROM=0x0...",
+          "size_bytes": 21,
+          "observed_count_ticks": 273,
+          "hardware_min_count_ticks": 305,
+          "hardware_max_count_ticks": 310
+        },
+        {
+          "offsets": "Offsets: RAM=0x7f2, ROM=0x0...",
+          "size_bytes": 15,
+          "observed_count_ticks": 222,
+          "hardware_min_count_ticks": 249,
+          "hardware_max_count_ticks": 256
+        },
+        {
+          "offsets": "Offsets: RAM=0x7f2, ROM=0x0...",
+          "size_bytes": 16,
+          "observed_count_ticks": 221,
+          "hardware_min_count_ticks": 248,
+          "hardware_max_count_ticks": 254
+        },
+        {
+          "offsets": "Offsets: RAM=0x7f4, ROM=0x0...",
+          "size_bytes": 13,
+          "observed_count_ticks": 204,
+          "hardware_min_count_ticks": 229,
+          "hardware_max_count_ticks": 241
+        },
+        {
+          "offsets": "Offsets: RAM=0x7f4, ROM=0x0...",
+          "size_bytes": 15,
+          "observed_count_ticks": 222,
+          "hardware_min_count_ticks": 249,
+          "hardware_max_count_ticks": 256
+        }
+      ],
+      "fail_lines": [
+        "ERROR on timing of DMA of size 3.",
+        "ERROR on timing of DMA of size 3.",
+        "ERROR on timing of DMA of size 3.",
+        "ERROR on timing of DMA of size 21.",
+        "ERROR on timing of DMA of size 15.",
+        "ERROR on timing of DMA of size 16.",
+        "ERROR on timing of DMA of size 13.",
+        "ERROR on timing of DMA of size 15."
+      ]
+    }
+  },
+  "measurement_provenance": "Each normal-suite stdout SHA-256 matches the retained raw diagnostic log, which was then parsed to recover the offset, observed ticks and hardware bounds."
+}

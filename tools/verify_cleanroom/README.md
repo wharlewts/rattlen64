@@ -10,6 +10,15 @@ Independent, zero-cache proof-soundness and mutation-kill verification suite for
 
 ## Usage
 
+`make prove` first runs `make proof-preflight`. Run the preflight by
+itself before sending N64 invariant changes to the proof builder.
+The source check catches stale generated imports and
+omitted invariant fields for simple, uniquely named range loops in
+`crates/n64/proofs/Invariants.antt`. It uses Python without loading the
+proof kit or proving dependencies. Compiler-generated termination
+measures, more complex loops, and proof obligations are checked by
+`cargo-rattle prove`.
+
 ```bash
 python3 tools/verify_cleanroom/audit_proofs.py \
   --crates-root crates \

@@ -1,0 +1,422 @@
+{
+  "schema_version": 1,
+  "rattlen64_revision": "36c38063c350242c87bd3610e4e3eafad1c7f204",
+  "upstream_fixture_repository": "https://github.com/PeterLemon/N64",
+  "upstream_fixture_revision": "7085543e4a19d8c539fc9e0a4d2869e788b4ed4b",
+  "runner": {
+    "build_command": "cd tools/rom_runner && cargo-rattle build --release",
+    "sha256": "2601d5fc0fb59c8c345c1f08a8f2815591f88eb3b297b8fe58b109bf63850a90",
+    "release_build": true
+  },
+  "reproduction": {
+    "manifest": "Generate a standard external suite manifest using the pinned PeterLemon checkout. Keep only the three case IDs below, set their detection.mechanism to framebuffer_pass_fail_vs_png, and retain their reference PNG paths.",
+    "default_command": "python3 tools/external_suites/run_external_suites.py --manifest PATH_TO_MANIFEST --suite peterlemon,peterlemon_extra --workers 3",
+    "pipeline_command": "python3 tools/external_suites/run_external_suites.py --manifest PATH_TO_MANIFEST --suite peterlemon,peterlemon_extra --workers 3 --pipeline",
+    "oracle": "Count PASS and FAIL patterns in the framebuffer. Every run reported an exact positive reference PASS count and zero FAIL patterns.",
+    "checker_sha256": "3f501d8e43293ed9c0fb4d26dfbeeae26c908e00dfd943bf04e58a2389b36431"
+  },
+  "fonts": [
+    {
+      "path": "CPUTest/CP1/ABS/FontBlack8x8.bin",
+      "sha256": "ffe17229abdb8352297c4f8a71a8bc623cb8eef7ab60f5e9fe03f384eb2c7fcf"
+    },
+    {
+      "path": "CPUTest/CP1/ABS/FontGreen8x8.bin",
+      "sha256": "106ae10006eb5f5b63cfd7118731cc826f31c3d452a8cfc958956d1489c7d8ce"
+    },
+    {
+      "path": "CPUTest/CP1/ABS/FontRed8x8.bin",
+      "sha256": "cda26189a6248dfebf263e637c57b7543d5395425f26d6cc8aca5626153ba4c1"
+    }
+  ],
+  "cases": [
+    {
+      "test_id": "peterlemon/CPUSD",
+      "reports": [
+        "https://github.com/project64/project64/issues/2269#issuecomment-1207953196",
+        "https://github.com/project64/project64/issues/2272#issuecomment-1210532815"
+      ],
+      "rom": {
+        "path": "CPUTest/CPU/LOADSTORE/SD/CPUSD.N64",
+        "sha256": "c1402ed41420f263e44d6db3bb7012c4f92191728661ce9c2ad0898cc52d9514"
+      },
+      "reference_png": {
+        "path": "CPUTest/CPU/LOADSTORE/SD/CPUSD.png",
+        "sha256": "61185dab65db96fda123b542b0e12c1e628958839db7e57d2b40b765826f10e0"
+      },
+      "runs": {
+        "default": {
+          "recorded_utc": "2026-12-30T23:32:27.920836+00:00",
+          "status": "PASS",
+          "detail": "PASS=39/39 FAIL=0",
+          "step_budget": 8000000,
+          "frame_sha256": "d8840e4b10afdc43704e69136b915dd954864d18e0d23a420426cff40996b46a",
+          "stdout_sha256": "301ce3e04450814416801f38ece8f741e6a3435e894f9d1f89d0a45441bcc2e4"
+        },
+        "pipeline": {
+          "recorded_utc": "2026-12-30T23:32:28.860774+00:00",
+          "status": "PASS",
+          "detail": "PASS=39/39 FAIL=0",
+          "step_budget": 8000000,
+          "frame_sha256": "d8840e4b10afdc43704e69136b915dd954864d18e0d23a420426cff40996b46a",
+          "stdout_sha256": "f851b2ced8ef3b469ecbe07d68ce185cc598e25171a28eb8f24eb9895bc0671d"
+        }
+      }
+    },
+    {
+      "test_id": "peterlemon/LL_LLD_SC_SCD",
+      "reports": [
+        "https://github.com/project64/project64/issues/2269#issuecomment-1207953196",
+        "https://github.com/project64/project64/issues/2272#issuecomment-1210532815"
+      ],
+      "rom": {
+        "path": "CPUTest/CPU/LOADSTORE/LL_LLD_SC_SCD/LL_LLD_SC_SCD.N64",
+        "sha256": "ffa7b94b006c63d15f63d325bd33cc3d520cc99dab8351707c40bb60a9715316"
+      },
+      "reference_png": {
+        "path": "CPUTest/CPU/LOADSTORE/LL_LLD_SC_SCD/LL_LLD_SC_SCD.png",
+        "sha256": "7ff4359945af7034b694c5e0684696ba162b2505eb6e86b7f1265d6a1e30233f"
+      },
+      "runs": {
+        "default": {
+          "recorded_utc": "2026-12-30T23:32:27.920836+00:00",
+          "status": "PASS",
+          "detail": "PASS=9/9 FAIL=0",
+          "step_budget": 8000000,
+          "frame_sha256": "812704ab44548d7edb4983a02e1c0b719afbf1b78ee033ef15a02e8ea9397da5",
+          "stdout_sha256": "1eb1b4589568b9026c438fd1d687ca3a96c0fb6cd3f6982ef57bd4c32b70fad1"
+        },
+        "pipeline": {
+          "recorded_utc": "2026-12-30T23:32:28.860774+00:00",
+          "status": "PASS",
+          "detail": "PASS=9/9 FAIL=0",
+          "step_budget": 8000000,
+          "frame_sha256": "812704ab44548d7edb4983a02e1c0b719afbf1b78ee033ef15a02e8ea9397da5",
+          "stdout_sha256": "ca20b42e4904847e4f000d56be1339de64a48648d878b647d2d1cfb7113f9998"
+        }
+      }
+    },
+    {
+      "test_id": "peterlemon_extra/RSPCP2VNOP",
+      "reports": [
+        "https://github.com/project64/project64/issues/2276#issuecomment-1214348378"
+      ],
+      "rom": {
+        "path": "RSPTest/CP2/VNOP/RSPCP2VNOP.N64",
+        "sha256": "d1b034b4be1b3f39612cbf50b13a08e00fa5a44ce462bdc3338683214957463a"
+      },
+      "reference_png": {
+        "path": "RSPTest/CP2/VNOP/RSPCP2VNOP.png",
+        "sha256": "a9fb149af83add8982cda3a698fda86b32ecdc124569df8379b5f9b19233324f"
+      },
+      "runs": {
+        "default": {
+          "recorded_utc": "2026-12-30T23:32:27.920836+00:00",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "step_budget": 20000000,
+          "frame_sha256": "ca062dc95b48ebe188fbc1210e46eaa034f37cfbb2e560ef236e13371d52ed26",
+          "stdout_sha256": "96590280eb6b5f696b05667d8a9ab3b755814652ab3bb8d84498a5661910ee3e"
+        },
+        "pipeline": {
+          "recorded_utc": "2026-12-30T23:32:28.860774+00:00",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "step_budget": 20000000,
+          "frame_sha256": "ca062dc95b48ebe188fbc1210e46eaa034f37cfbb2e560ef236e13371d52ed26",
+          "stdout_sha256": "cff64330528ddc50d8063fde149f77b53e9489465447eb87160fa69b72d75775"
+        }
+      }
+    }
+  ],
+  "systemtest_replay": {
+    "report": "https://github.com/ares-emulator/ares/issues/2005",
+    "test": "COP1: CVT.L, ROUND.L, TRUNC.L, FLOOR.L, CEIL.L",
+    "source": "https://github.com/thelemmy/nemu64-test/blob/f53165dafa82e8fccf516527f797e8a7a9e4988d/src/tests/cop1/mod.rs#L10687-L10729",
+    "fixture_revision": "f53165dafa82e8fccf516527f797e8a7a9e4988d",
+    "image": "all-quick",
+    "runner": {
+      "build_command": "cd tools/nemu64_runner && cargo-rattle build --release",
+      "sha256": "70e1cb43925e0f303f2ad5abf9fc9910dcfbaa0e98ca5fbb8b7cd5db758a6503"
+    },
+    "reproduction": "python3 tools/external_suites/systemtest_matrix.py --runner tools/nemu64_runner/target/release/nemu64_runner --roms PATH_TO_PINNED_IMAGES --out NEW_REPORT_DIR --group quick",
+    "checker_sha256": "bb286634cb6ff972a98eb8c12127f174fadebffbabc16d0df1aff7bd2ab2caf2",
+    "pipeline": true,
+    "raw_log_sha256": "605cadfc66ca02672f8be25684bd654eaefcb4e8a9947921cc03526a1541a519",
+    "rom_sha256": "b2e4c04c46bf1ea230e91c17345893a1a588bdf6f0047d76bb8e132f812d8899",
+    "max_steps": 2000000000,
+    "status": "PASS",
+    "counts": {
+      "Base": {
+        "failed": 0,
+        "total": 4746
+      },
+      "Timing": {
+        "failed": 0,
+        "total": 1630
+      },
+      "Cycle": {
+        "failed": 0,
+        "total": 9
+      },
+      "CP0-hazards": {
+        "failed": 0,
+        "total": 5
+      },
+      "Poorly-understood-quirk": {
+        "failed": 0,
+        "total": 5
+      }
+    },
+    "steps": 1188371343,
+    "failed_lines": 0
+  },
+  "pi_dma_replay": {
+    "report": "https://github.com/MiSTer-devel/N64_MiSTer/issues/78",
+    "fixture": "https://raw.githubusercontent.com/rasky/n64_pi_dma_test/fea460b063f6f3069c67ff8c6c200455f2224db0/pi_dma_test.z64",
+    "fixture_sha256": "1d2c999c42baa57b9c16a21c0bd75b984901ee615ab30482fdec6ed7fcf156cb",
+    "max_steps_per_mode": 500000000,
+    "base_runner_sha256": "70e1cb43925e0f303f2ad5abf9fc9910dcfbaa0e98ca5fbb8b7cd5db758a6503",
+    "base_runner_result": "No ISViewer test output in either mode. Runner exit after the step budget does not establish a guest result.",
+    "diagnostic_only": {
+      "runner_sha256": "be3eb72b1b562d0500e3673a3d807455d0ed3c1ee62239efe3456ba2f894dd6c",
+      "source_overlay": "In a disposable checkout at rattlen64_revision, append && phys != 0x13FF_0000 after && phys != ISV_WRITE_LEN inside crates/n64/src/mem.rt:is_cart_rom. This routes the libdragon ISViewer magic write/read to the existing bus buffer. The shipped model is unchanged.",
+      "build_command": "cd tools/nemu64_runner && cargo-rattle build --release",
+      "run_command": "tools/nemu64_runner/target/release/nemu64_runner PATH_TO_ROM 500000000 [--pipeline]",
+      "test_tolerance": "The guest compares against the embedded physical timing range with a 10% tolerance."
+    },
+    "baseline": {
+      "default": {
+        "log_sha256": "8a036b5e37a9637d7089fa80849956c126ea1d2e6a6f3216e4486f500c7b362f",
+        "runner_completion": "NEMU64_DONE reason=budget steps=500000000 final_pc=0xFFFFFFFF8000046C status=0x241014E1 cause=0x1000002C epc=0xFFFFFFFF8000046C vi_intr=1599 sp_task=0 cic_seed=0x3F",
+        "guest_summary": null,
+        "offset_blocks_started": 0,
+        "timing_errors_reported": 0,
+        "other_errors_reported": 0,
+        "timing_suppressed_after_error_limit": false
+      },
+      "pipeline": {
+        "log_sha256": "37e2f9fa7d477b48f86d8c7856e421fd4b68a86fb803a8641506f4d561ca1102",
+        "runner_completion": "NEMU64_DONE reason=budget steps=500000000 final_pc=0xFFFFFFFF800195B4 status=0x241014E0 cause=0x1000002C epc=0xFFFFFFFF80012D74 vi_intr=934 sp_task=0 cic_seed=0x3F",
+        "guest_summary": null,
+        "offset_blocks_started": 0,
+        "timing_errors_reported": 0,
+        "other_errors_reported": 0,
+        "timing_suppressed_after_error_limit": false
+      }
+    },
+    "diagnostic": {
+      "default": {
+        "log_sha256": "0ff7d316c73b2c5ddae2e7c1b2ff030dc19aff96aee50d756c622693bb58865a",
+        "runner_completion": "NEMU64_DONE reason=budget steps=500000000 final_pc=0xFFFFFFFF8000046C status=0x241014E1 cause=0x1000002C epc=0xFFFFFFFF8000046C vi_intr=1599 sp_task=0 cic_seed=0x3F",
+        "guest_summary": "8 failures",
+        "offset_blocks_started": 64,
+        "timing_errors_reported": 8,
+        "other_errors_reported": 0,
+        "timing_suppressed_after_error_limit": true,
+        "first_timing_error": {
+          "ram_offset": "0x780",
+          "rom_offset": "0x0",
+          "size_bytes": 1,
+          "observed_count_ticks": 11,
+          "hardware_min_count_ticks": 105,
+          "hardware_max_count_ticks": 120
+        }
+      },
+      "pipeline": {
+        "log_sha256": "18eda6a1c61ca93dc49fcd25816374a527a98ed2c28c8da5b44e47b28bea7558",
+        "runner_completion": "NEMU64_DONE reason=budget steps=500000000 final_pc=0xFFFFFFFF800195B4 status=0x241014E0 cause=0x1000002C epc=0xFFFFFFFF8001C78C vi_intr=921 sp_task=0 cic_seed=0x3F",
+        "guest_summary": null,
+        "offset_blocks_started": 44,
+        "timing_errors_reported": 3,
+        "other_errors_reported": 0,
+        "timing_suppressed_after_error_limit": false,
+        "first_timing_error": {
+          "ram_offset": "0x7c2",
+          "rom_offset": "0x0",
+          "size_bytes": 3,
+          "observed_count_ticks": 118,
+          "hardware_min_count_ticks": 133,
+          "hardware_max_count_ticks": 153
+        }
+      }
+    },
+    "diagnostic_pipeline_extended": {
+      "max_steps": 1000000000,
+      "run_command": "tools/nemu64_runner/target/release/nemu64_runner PATH_TO_ROM 1000000000 --pipeline",
+      "guest_summary": "8 failures",
+      "offset_blocks_started": 64,
+      "timing_errors_reported": 8,
+      "timing_error_sizes_bytes": [
+        3,
+        3,
+        3,
+        21,
+        15,
+        16,
+        13,
+        15
+      ],
+      "other_errors_reported": 0,
+      "timing_suppressed_after_error_limit": true,
+      "guest_output_sha256": "58557232a7462982530056bfb14c0a79b5185f755295ea615fbc20cd8de321c4"
+    }
+  },
+  "pi_dma_geometry_replay": {
+    "fixture_sha256": "1d2c999c42baa57b9c16a21c0bd75b984901ee615ab30482fdec6ed7fcf156cb",
+    "runner_sha256": "71b68e948ef8be727877c563f94fc5166e7e2795469fea6b9a3439340a2afb10",
+    "working_tree_source_sha256": {
+      "crates/n64/src/mem.rt": "36372418666582e68729ea12fa762c5ceaa5041eeaa823d8006ddb3c3ff134a9",
+      "crates/n64/src/ports.rt": "363869fd8fe29bab55dc012aeb7ad9d83f0270f55f2743e59d389b496fdc3049"
+    },
+    "command": "python3 tools/external_suites/run_external_suites.py --manifest PATH_TO_MANIFEST --suite rasky-pi-dma [--pipeline]",
+    "results": {
+      "default": {
+        "status": "FAIL",
+        "step_budget": 500000000,
+        "offset_blocks": 64,
+        "timing_failures": 8,
+        "other_failures": 0,
+        "timing_cutoff": true,
+        "stdout_sha256": "0ff7d316c73b2c5ddae2e7c1b2ff030dc19aff96aee50d756c622693bb58865a",
+        "timing_measurements": [
+          {
+            "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+            "size_bytes": 1,
+            "observed_count_ticks": 11,
+            "hardware_min_count_ticks": 105,
+            "hardware_max_count_ticks": 120
+          },
+          {
+            "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+            "size_bytes": 2,
+            "observed_count_ticks": 11,
+            "hardware_min_count_ticks": 105,
+            "hardware_max_count_ticks": 112
+          },
+          {
+            "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+            "size_bytes": 3,
+            "observed_count_ticks": 11,
+            "hardware_min_count_ticks": 126,
+            "hardware_max_count_ticks": 172
+          },
+          {
+            "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+            "size_bytes": 4,
+            "observed_count_ticks": 11,
+            "hardware_min_count_ticks": 127,
+            "hardware_max_count_ticks": 135
+          },
+          {
+            "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+            "size_bytes": 5,
+            "observed_count_ticks": 11,
+            "hardware_min_count_ticks": 145,
+            "hardware_max_count_ticks": 151
+          },
+          {
+            "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+            "size_bytes": 6,
+            "observed_count_ticks": 11,
+            "hardware_min_count_ticks": 137,
+            "hardware_max_count_ticks": 146
+          },
+          {
+            "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+            "size_bytes": 7,
+            "observed_count_ticks": 11,
+            "hardware_min_count_ticks": 158,
+            "hardware_max_count_ticks": 165
+          },
+          {
+            "offsets": "Offsets: RAM=0x780, ROM=0x0...",
+            "size_bytes": 8,
+            "observed_count_ticks": 11,
+            "hardware_min_count_ticks": 158,
+            "hardware_max_count_ticks": 165
+          }
+        ]
+      },
+      "pipeline": {
+        "status": "FAIL",
+        "step_budget": 1000000000,
+        "offset_blocks": 64,
+        "timing_failures": 3,
+        "other_failures": 0,
+        "timing_cutoff": false,
+        "stdout_sha256": "f6536dafca8386a0b2cb58bd0e3e20689f42f67e0a841e9a4208ccb10241c224",
+        "timing_measurements": [
+          {
+            "offsets": "Offsets: RAM=0x7c2, ROM=0x0...",
+            "size_bytes": 3,
+            "observed_count_ticks": 118,
+            "hardware_min_count_ticks": 133,
+            "hardware_max_count_ticks": 153
+          },
+          {
+            "offsets": "Offsets: RAM=0x7d0, ROM=0x0...",
+            "size_bytes": 3,
+            "observed_count_ticks": 118,
+            "hardware_min_count_ticks": 133,
+            "hardware_max_count_ticks": 138
+          },
+          {
+            "offsets": "Offsets: RAM=0x7d6, ROM=0x0...",
+            "size_bytes": 3,
+            "observed_count_ticks": 118,
+            "hardware_min_count_ticks": 133,
+            "hardware_max_count_ticks": 138
+          }
+        ]
+      }
+    }
+  },
+  "pi_dma_mmio_service_replay": {
+    "fixture_sha256": "1d2c999c42baa57b9c16a21c0bd75b984901ee615ab30482fdec6ed7fcf156cb",
+    "test_budget": 1000000000,
+    "mode": "pipeline",
+    "mem_source_sha256": "cb6c45f8f9691275208a83c6d5c1c9bb7b40aa3312f42575f238a9f395de0514",
+    "runner_sha256": "d7d2b7a2d8003cfea704cd63da7b48f54fbc0dfb783e9ab3851c07afb7b7b89e",
+    "runner_differences": "Built from source before final explanatory comments; executable source matched.",
+    "stdout_sha256": "6cc734c59e331f8ec8eb6d06e8ecc1caf4ddd6386db07ec8c026f8a88168f22d",
+    "verdict": {
+      "status": "PASS",
+      "detail": "offsets=64 timing_failures=0 other_failures=0 timing_cutoff=0",
+      "offset_blocks": 64,
+      "timing_failures": 0,
+      "other_failures": 0,
+      "timing_cutoff": false,
+      "timing_measurements": [],
+      "fail_lines": []
+    },
+    "platform": {
+      "groups": 55,
+      "matched": 5088
+    },
+    "systembench_pi": {
+      "cycles": [
+        {
+          "bytes": 8,
+          "console": 193,
+          "model": 198
+        },
+        {
+          "bytes": 128,
+          "console": 1591,
+          "model": 1571
+        },
+        {
+          "bytes": 1024,
+          "console": 12168,
+          "model": 12188
+        },
+        {
+          "bytes": 65536,
+          "console": 777807,
+          "model": 778139
+        }
+      ]
+    }
+  }
+}

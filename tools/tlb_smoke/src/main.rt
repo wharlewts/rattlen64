@@ -10,6 +10,7 @@
 //! 7. Wired / Random bounds ([Wired..=31]) & TLBWR protection of wired slots
 //! 8. Count / Compare timer & Cause.IP7 assertion + clearing on MTC0 Compare
 //! 9. EPC at the zero-address wrap boundary with and without a delay slot or nested EXL
+//! 10. TLBP hit on a matching tag with both pages invalid
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -181,6 +182,28 @@ fn test_even_odd_valid_dirty() -> bool {
         && even_write == TranslateResult::Fault(TranslateError::TlbMod)
         && odd_read == TranslateResult::Fault(TranslateError::TlbInvalid)
         && odd_write == TranslateResult::Fault(TranslateError::TlbInvalid)
+}
+
+// Dillonb/n64 #24: TLBP matches the tag even when neither page is valid.
+fn test_probe_invalid_entry() -> bool {
+    let mut cop0 = Cop0::new();
+    let mut tlb = Tlb::new();
+    let vaddr = 0x0060_0000u64;
+    cop0.index = 7;
+    cop0.page_mask = PAGEMASK_4KB;
+    cop0.entry_hi = vaddr | 0x21;
+    cop0.entry_lo0 = make_entry_lo(0x60, 3, false, false, false);
+    cop0.entry_lo1 = make_entry_lo(0x61, 3, false, false, false);
+    tlb_write_index(&cop0, &mut tlb);
+
+    cop0.index = 0x8000_0000;
+    tlb_probe(&mut cop0, &tlb);
+    let probe_hit = cop0.index == 7;
+    let invalid = translate_vaddr(&cop0, &tlb, vaddr, false, false)
+        == TranslateResult::Fault(TranslateError::TlbInvalid);
+    cop0.entry_hi = vaddr | 0x22;
+    tlb_probe(&mut cop0, &tlb);
+    probe_hit && invalid && cop0.index == 0x8000_0000
 }
 
 fn test_segments_kseg_xuseg_and_errors() -> bool {
@@ -445,6 +468,7 @@ fn main() {
     let t7 = test_wired_random_and_tlbwr();
     let t8 = test_count_compare_ip7();
     let t9 = test_epc_wrap();
+    let t10 = test_probe_invalid_entry();
 
     println!("T1_ALL_7_PAGE_SIZES:        {}", t1);
     println!("T2_ASID_VS_GLOBAL:          {}", t2);
@@ -457,7 +481,9 @@ fn main() {
 
     println!("T9_EPC_WRAP:                {}", t9);
 
-    if t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 && t9 {
+    println!("T10_PROBE_INVALID_ENTRY:    {}", t10);
+
+    if t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 && t9 && t10 {
         println!("ALL_TLB_SMOKE_TESTS_PASSED");
     } else {
         println!("TLB_SMOKE_TEST_FAILED");

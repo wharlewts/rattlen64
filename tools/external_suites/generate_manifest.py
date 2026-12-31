@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate `suite_manifest.json` for all 4 external N64 conformance suites.
+"""Generate `suite_manifest.json` for external N64 conformance suites.
 
 Catalogs:
   1. `peterlemon`         (125 core CPUTest/ + CP1/ ROMs from peterlemon_catalog.json)
@@ -8,6 +8,7 @@ Catalogs:
   3. `nemu64`             (1 unified n64-systemtest v3.0.0 ROM with 118+ subtests)
   4. `n64-tests`          (26 standard-boot + 26 simpleboot = 52 ROMs built from source)
   5. `n64-systembench`    (1 full unmodified upstream ROM + 5 subsystem slice ROMs = 6 ROMs)
+  6. `rasky-pi-dma`      (1 hardware-golden Peripheral Interface DMA test)
 
 Also records the full top-level inventory of a local `PeterLemon-N64` checkout.
 """
@@ -25,6 +26,9 @@ import struct
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+
+
+PI_DMA_SHA256 = "1d2c999c42baa57b9c16a21c0bd75b984901ee615ab30482fdec6ed7fcf156cb"
 
 
 def sha256_file(path: Path) -> str:
@@ -424,6 +428,28 @@ def build_manifest(refs_root: Path, rattlen64_root: Path) -> dict:
                 },
             })
 
+    pi_dma_path = roms_root / "rasky-pi-dma" / "pi_dma_test.z64"
+    if pi_dma_path.is_file():
+        if sha256_file(pi_dma_path) != PI_DMA_SHA256:
+            raise ValueError("Rasky PI DMA ROM does not match the pinned SHA-256")
+        tests.append({
+            "id": "rasky-pi-dma/pi_dma_test",
+            "short_id": "pi_dma_test",
+            "suite": "rasky-pi-dma",
+            "category": "pi",
+            "rom_path": str(pi_dma_path),
+            "source_rel": "pi_dma_test.c",
+            "source_revision": "fea460b063f6f3069c67ff8c6c200455f2224db0",
+            "sha256": PI_DMA_SHA256,
+            "size_bytes": pi_dma_path.stat().st_size,
+            "entry_point": read_rom_entry_point(pi_dma_path),
+            "subsystems": ["CPU", "COP0", "PI", "RDRAM"],
+            "recommended_runner": "nemu64_runner",
+            "default_cycles": 500_000_000,
+            "pipeline_cycles": 1_000_000_000,
+            "detection": {"mechanism": "isviewer_pi_dma"},
+        })
+
     finalize_entries(tests)
     suite_counts = Counter(t["suite"] for t in tests)
     return {
@@ -473,7 +499,10 @@ def main() -> None:
                     help="verify all images, references, methods and both step limits against a CSV")
     args = ap.parse_args()
 
-    manifest = build_manifest(args.refs_root, args.rattlen64_root)
+    try:
+        manifest = build_manifest(args.refs_root, args.rattlen64_root)
+    except ValueError as exc:
+        ap.error(str(exc))
     missing = manifest["summary"]["peterlemon_disk_inventory"]["missing_core_roms"]
     if missing:
         print(f"Warning: {len(missing)} PeterLemon core images missing. See missing_core_roms in the manifest.",

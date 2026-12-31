@@ -1,0 +1,10 @@
+# Build an optional capture-only copy of the pinned upstream test program.
+include("${CMAKE_CURRENT_LIST_DIR}/adapter.cmake")
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR AND RN_RDP_CAPTURE_DIR)
+  function(add_rn64_capture)
+    add_granite_offline_tool(n64-rdp-capture "${RN_RDP_CAPTURE_DIR}/capture.cpp")
+    target_include_directories(n64-rdp-capture PRIVATE "${CMAKE_SOURCE_DIR}")
+    target_link_libraries(n64-rdp-capture PRIVATE rdp-utils)
+  endfunction()
+  cmake_language(DEFER CALL add_rn64_capture)
+endif()

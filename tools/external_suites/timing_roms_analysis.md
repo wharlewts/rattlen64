@@ -99,3 +99,24 @@ phases = sorted({2976 * i for i in range(525)}
 The sweep samples each half-line boundary and selected sub-line
 positions. It leaves the read service time and arbitration model
 unchanged. Other starting states and hardware timing remain open.
+
+## COP1 and VI read separation
+
+The [standalone COP1/VI probe](../../tests/hw_probes/cop1-vi.md) pairs
+hot loops with the same COP1 work and includes either a VI_CURRENT read
+or a NOP in the same slot. The extended pair also tests the in-place
+zero-operand MUL, DIV, and SQRT shapes found in CP1TIMINGNTSC. This
+isolates the register-read contribution while keeping scanout off, and
+uses its own capture and replay envelope. Continue using the exact
+40-count fixture as the joint COP1 and VI timing regression.
+
+## Active scanout field window
+
+The [full-field discovery probe](../../tests/hw_probes/vi-field-timing.md)
+measures both elapsed CP0 Count and iteration count on the console and
+in the pipeline. ADDU and ABS.D observations reproduce their guest
+targets. A matched empty vertical active interval brings the isolated
+loop costs together while preserving the measured scan period. The
+H_SYNC/LEAP contrast identifies a separate scan cadence error. These
+capture-backed comparisons leave all 82 original checks open and give
+independent targets for the VI cadence and active-display loop cost.

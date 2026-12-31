@@ -1,0 +1,90 @@
+{
+  "runner_sha256": "0d25c1660e7049dacd6559d9fce533b4c280532b992e3527350ed106b564e716",
+  "scope": "Bounded software diagnostics. Observed frames and menus are not conformance passes.",
+  "results": [
+    {
+      "case": "memtest",
+      "mode": "default",
+      "rom_sha256": "9fcc69d4d0a034ee3c270841fa11da4dcd720b70bf0968178692a05085521bbc",
+      "step_budget": 200000000,
+      "status": "FRAME_OBSERVED",
+      "log": "memtest-default.log",
+      "log_sha256": "cb02e28ca288244f53f8328467ac1bb5db14a53289c090c20938ff731af957f9",
+      "exit_code": 0,
+      "completion": "NEMU64_DONE reason=budget steps=200000000 final_pc=0xFFFFFFFF8000059C status=0x241094E0 cause=0x00000400 epc=0xFFFFFFFF8000FDE8 vi_intr=601 sp_task=0 cic_seed=0x3F",
+      "frame": {
+        "width": 440,
+        "height": 240,
+        "bytes_per_pixel": 2,
+        "native_sha256": "f3b699df595211217ea0cf62ab926d7bd2e6e2c04bbf7972524ba1a2ba525b6d",
+        "image": "memtest-default.ppm"
+      },
+      "visible_observation": {
+        "state": "Running",
+        "test": "Random value, pass 2",
+        "tested_kib": 9728,
+        "slices": 1216,
+        "reported_errors": 0,
+        "reported_restore_errors": 0
+      }
+    },
+    {
+      "case": "memtest",
+      "mode": "pipeline",
+      "rom_sha256": "9fcc69d4d0a034ee3c270841fa11da4dcd720b70bf0968178692a05085521bbc",
+      "step_budget": 200000000,
+      "status": "FRAME_OBSERVED",
+      "log": "memtest-pipeline.log",
+      "log_sha256": "7abfa2d950450c411254085ba135e697d091565998fb41300c21081d38af43ba",
+      "exit_code": 0,
+      "completion": "NEMU64_DONE reason=budget steps=200000000 final_pc=0xFFFFFFFF80000630 status=0x241094E0 cause=0x00000400 epc=0xFFFFFFFF8000FDE8 vi_intr=253 sp_task=0 cic_seed=0x3F",
+      "frame": {
+        "width": 440,
+        "height": 240,
+        "bytes_per_pixel": 2,
+        "native_sha256": "ea2cc4581a2e32647ed9fe935ddcd8ad724595dcc7486a234eca084e05486391",
+        "image": "memtest-pipeline.ppm"
+      },
+      "visible_observation": {
+        "state": "Running",
+        "test": "Random value, pass 2",
+        "tested_kib": 9216,
+        "slices": 1152,
+        "reported_errors": 0,
+        "reported_restore_errors": 0
+      }
+    },
+    {
+      "case": "systemcrash",
+      "mode": "default",
+      "rom_sha256": "3931a00d0512253cc0bf4ec9e2727d3eadebafc775d995cfef1fe0d13b7e67f9",
+      "step_budget": 15000000,
+      "status": "BOOT_OBSERVED",
+      "log": "systemcrash-default.log",
+      "log_sha256": "e18c8d30bb36a7213f31127b4f928c1b91725b8acc6d624b7cf5b3c2deca9917",
+      "exit_code": 0,
+      "completion": "NEMU64_DONE reason=budget steps=15000000 final_pc=0xFFFFFFFF80016374 status=0x241094E1 cause=0x00000000 epc=0xFFFFFFFF800159F8 vi_intr=43 sp_task=0 cic_seed=0x3F",
+      "visible_observation": {
+        "alive_marker": true,
+        "initial_case": 0,
+        "hang_cases_run": 0
+      }
+    },
+    {
+      "case": "systemcrash",
+      "mode": "pipeline",
+      "rom_sha256": "3931a00d0512253cc0bf4ec9e2727d3eadebafc775d995cfef1fe0d13b7e67f9",
+      "step_budget": 15000000,
+      "status": "BOOT_OBSERVED",
+      "log": "systemcrash-pipeline.log",
+      "log_sha256": "09bb3afa53b4abaf0f5d1f4c38599ae5021f933183f0b3fdc0a4fc2a9cb4d596",
+      "exit_code": 0,
+      "completion": "NEMU64_DONE reason=budget steps=15000000 final_pc=0xFFFFFFFF8001222C status=0x241094E1 cause=0x00000000 epc=0xFFFFFFFF80016378 vi_intr=8 sp_task=0 cic_seed=0x3F",
+      "visible_observation": {
+        "alive_marker": true,
+        "initial_case": 0,
+        "hang_cases_run": 0
+      }
+    }
+  ]
+}

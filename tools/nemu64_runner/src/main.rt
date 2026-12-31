@@ -7,6 +7,7 @@
 //!
 //! Usage:
 //!   nemu64_runner [rom_path] [max_steps] [--pipeline [--timer-trace]] [--eeprom-16k] [--pal-handoff]
+//!     [--no-controller] [--framebuffer PATH HEIGHT]
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -88,17 +89,33 @@ fn main() {
     let mut trace = false;
     let mut eeprom_16k = false;
     let mut pal_handoff = false;
-    for i in 3usize..args.len() {
+    let mut no_controller = false;
+    let mut framebuffer_path = "";
+    let mut framebuffer_height = 0usize;
+    let mut i = 3usize;
+    while i < args.len() {
         match args[i].as_str() {
             "--pipeline" if !pipeline => pipeline = true,
             "--timer-trace" if pipeline && !trace => trace = true,
             "--eeprom-16k" if !eeprom_16k => eeprom_16k = true,
             "--pal-handoff" if !pal_handoff => pal_handoff = true,
+            "--no-controller" if !no_controller => no_controller = true,
+            "--framebuffer" if framebuffer_path.is_empty() && i + 2 < args.len()
+                && !args[i + 1].is_empty() => {
+                framebuffer_path = args[i + 1].as_str();
+                framebuffer_height = parse_usize_arg(&args, i + 2, 0);
+                if framebuffer_height == 0 {
+                    println!("NEMU64_ERROR invalid framebuffer height");
+                    return;
+                }
+                i += 2;
+            }
             _ => {
                 println!("NEMU64_ERROR unknown option");
                 return;
             }
         }
+        i += 1;
     }
     if pipeline {
         println!("RATTLEN64_PIPELINE enabled");
@@ -111,6 +128,9 @@ fn main() {
     let mut n64 = N64::power_on(rom, config);
     if eeprom_16k {
         n64.pif.set_eeprom_kind(EepromKind::Eeprom16k);
+    }
+    if no_controller {
+        n64.pif.set_controller_connected(0, false);
     }
     let mut steps: usize = 0;
     let mut reason = "budget";
@@ -133,6 +153,25 @@ fn main() {
             reason = "emux_exit";
             break;
         }
+    }
+
+    if !framebuffer_path.is_empty() {
+        let origin = (n64.vi.origin & 0x00FF_FFFF) as usize;
+        let width = n64.vi.width as usize;
+        let mode = n64.vi.ctrl & 3;
+        let bpp = if mode == 2 { 2usize } else { 4usize };
+        let ram = &n64.bus.rdram;
+        if mode < 2 || width == 0 || origin >= ram.len()
+            || framebuffer_height > (ram.len() - origin) / bpp / width {
+            println!("NEMU64_ERROR unavailable or out-of-range framebuffer mode={} width={} origin=0x{:06X}", mode, width, origin);
+            return;
+        }
+        let end = origin + width * framebuffer_height * bpp;
+        if fs::write(framebuffer_path, &ram[origin..end]).is_err() {
+            println!("NEMU64_ERROR framebuffer write failed");
+            return;
+        }
+        println!("NEMU64_FRAMEBUFFER width={} height={} bpp={} origin=0x{:06X}", width, framebuffer_height, bpp, origin);
     }
 
     println!(

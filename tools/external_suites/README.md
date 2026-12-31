@@ -6,6 +6,14 @@ Unified staging catalog, ROM builders, and parallel `ProcessPoolExecutor` confor
 
 ## Checking coverage
 
+The [cross-emulator issue corpus](../../docs/validation/emulator-issues.md)
+links tracker reports to existing fixtures, new regressions and pending hardware
+or game replays.
+The [diagnostic wave runbook](../../docs/validation/diagnostic-waves.md) adds pinned SDK, memory, recovery, and RDP workloads and a two-mode bulk replay recipe.
+The [finite Memtest matrix](../../docs/validation/troubleshooting-roms.md#finite-memtest-bank-and-pattern-matrix)
+checks all 18 upstream patterns on samples from eight RDRAM banks and
+verifies data restoration in both execution modes.
+
 The generator reads core image metadata from `peterlemon_core.csv` unless
 a local `tests/peterlemon_catalog.json` overrides it. It warns on missing
 core images and lists their paths under
@@ -73,6 +81,40 @@ python3 tools/external_suites/run_external_suites.py \
   --strict-timing
 ```
 
+
+## Run the Rasky PI DMA regression
+
+The opt-in `rasky-pi-dma` suite runs a public homebrew test with timing,
+data, and register observations captured on a physical N64. Stage the [pinned
+upstream fixture](https://github.com/rasky/n64_pi_dma_test/tree/fea460b063f6f3069c67ff8c6c200455f2224db0)
+in a separate staging root so the published 249-image inventory remains reproducible.
+
+```sh
+pi_suite_root=$(mktemp -d)
+pi_fixture_dir="$pi_suite_root/tests/external_suites/roms/rasky-pi-dma"
+mkdir -p "$pi_fixture_dir"
+curl -fL https://raw.githubusercontent.com/rasky/n64_pi_dma_test/fea460b063f6f3069c67ff8c6c200455f2224db0/pi_dma_test.z64 \
+  -o "$pi_fixture_dir/pi_dma_test.z64"
+python3 tools/external_suites/generate_manifest.py \
+  --rattlen64-root "$pi_suite_root" --out "$pi_suite_root/manifest.json"
+(cd tools/nemu64_runner && cargo-rattle build --release)
+python3 tools/external_suites/run_external_suites.py \
+  --manifest "$pi_suite_root/manifest.json" --suite rasky-pi-dma \
+  --json-out "$pi_suite_root/default.json"
+python3 tools/external_suites/run_external_suites.py \
+  --manifest "$pi_suite_root/manifest.json" --suite rasky-pi-dma --pipeline \
+  --json-out "$pi_suite_root/pipeline.json"
+```
+
+The manifest generator and suite runner verify the pinned ROM hash. A pass requires all
+64 offset blocks, an explicit guest success summary and a runner exit at
+the step budget. The guest stops timing checks after eight timing
+failures. That cutoff still fails the suite. Incomplete guest output
+is a runner or fixture error. Increase `--cycles` and, if needed,
+`--timeout` when testing a timing change that runs past the original
+budget. The fixture repeats timing checks four times per vector until
+the cutoff, then uses one run. The normal-runner baseline reached the
+timing cutoff in both modes. [Baseline evidence](../../docs/validation/pi-dma-suite-baseline.json)
 
 ## Reproduce the 249-image inventory
 

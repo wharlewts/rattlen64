@@ -30,10 +30,10 @@ SMOKE_TOOLS := \
 	tools/vi_ai_smoke \
 	tools/history_smoke
 
-.PHONY: help doctor check prove status recheck smoke audit runner-tests pipeline-test
+.PHONY: help doctor check proof-preflight prove status recheck smoke audit runner-tests pipeline-test
 
 help:
-	@echo "Targets: doctor | check | prove | status | recheck | smoke | audit | runner-tests | pipeline-test | regression-images | regression | source-check | evidence-check"
+	@echo "Targets: doctor | check | proof-preflight | prove | status | recheck | smoke | audit | runner-tests | pipeline-test | regression-images | regression | source-check | evidence-check"
 
 doctor:
 	@rattle --version
@@ -44,7 +44,10 @@ doctor:
 check:
 	@for c in $(CRATES); do echo "=== check $$c ==="; (cd $$c && cargo-rattle check) || exit $$?; done
 
-prove:
+proof-preflight:
+	python3 -B tools/verify_cleanroom/invariant_preflight.py
+
+prove: proof-preflight
 	@for c in $(CRATES); do echo "=== prove $$c ==="; (cd $$c && cargo-rattle prove) || exit $$?; done
 
 status:
@@ -110,6 +113,7 @@ regression: regression-images
 	cd tools/nemu64_runner && cargo-rattle build --release
 	python3 -B tests/hw_probes/run.py --platform --runner tools/nemu64_runner/target/release/nemu64_runner
 	python3 -B tests/hw_probes/run.py --platform --runner tools/nemu64_runner/target/release/nemu64_runner --pipeline
+	$(MAKE) -C tests/hw_probes -f Makefile -f Makefile.vnull vnull-regression RUNNER="$(CURDIR)/tools/nemu64_runner/target/release/nemu64_runner"
 
 # Offline consistency only. Independent proof replay is a separate release gate.
 .PHONY: evidence-check

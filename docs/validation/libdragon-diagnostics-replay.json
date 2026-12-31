@@ -1,0 +1,436 @@
+{
+  "schema_version": 1,
+  "runner_sha256": "d7d2b7a2d8003cfea704cd63da7b48f54fbc0dfb783e9ab3851c07afb7b7b89e",
+  "stock": {
+    "rom_sha256": "9ce3f1c8202a43aad31f13563dc6bcd6d1ee300b0a2f354ee813fc25312ba376",
+    "profile": "testrom_emu",
+    "step_budget": 100000000,
+    "modes": {
+      "default": {
+        "started_cases": [
+          "test_exception",
+          "test_exception_syscall",
+          "test_constructors",
+          "test_ticks",
+          "test_timer_ticks",
+          "test_timer_oneshot",
+          "test_timer_slow_callback",
+          "test_timer_continuous",
+          "test_timer_continuous_short",
+          "test_timer_mixed",
+          "test_timer_context",
+          "test_timer_disabled_start",
+          "test_timer_disabled_restart",
+          "test_irq_reentrancy",
+          "test_dfs_read",
+          "test_dfs_rom_addr",
+          "test_eepromfs",
+          "test_cache_invalidate",
+          "test_debug_sdfs",
+          "test_dma_read_misalign",
+          "test_cop1_denormalized_float",
+          "test_backtrace_analyze",
+          "test_backtrace_basic",
+          "test_backtrace_fp",
+          "test_backtrace_exception",
+          "test_backtrace_exception_leaf",
+          "test_backtrace_exception_fp",
+          "test_backtrace_invalidptr",
+          "test_rspq_queue_single",
+          "test_rspq_queue_multiple",
+          "test_rspq_queue_rapid",
+          "test_rspq_wrap",
+          "test_rspq_high_load",
+          "test_rspq_load_overlay"
+        ],
+        "last_started": "test_rspq_load_overlay",
+        "guest_suite_summary_seen": false,
+        "raw_log_sha256": "305ad6548b8ac8deda4b729fdc3b83e6a0ab116774e709800a285a0fb9b58c6e",
+        "runner_completion": "NEMU64_DONE reason=budget steps=100000000 final_pc=0xFFFFFFFF80050F2C status=0x241014E1 cause=0x00000000 epc=0xFFFFFFFF80050F7C vi_intr=312 sp_task=17 cic_seed=0x3F"
+      },
+      "pipeline": {
+        "started_cases": [
+          "test_exception",
+          "test_exception_syscall",
+          "test_constructors",
+          "test_ticks",
+          "test_timer_ticks",
+          "test_timer_oneshot",
+          "test_timer_slow_callback",
+          "test_timer_continuous",
+          "test_timer_continuous_short",
+          "test_timer_mixed",
+          "test_timer_context",
+          "test_timer_disabled_start",
+          "test_timer_disabled_restart",
+          "test_irq_reentrancy",
+          "test_dfs_read",
+          "test_dfs_rom_addr",
+          "test_eepromfs"
+        ],
+        "last_started": "test_eepromfs",
+        "guest_suite_summary_seen": false,
+        "raw_log_sha256": "3e8839f213a29f8031124138295fc1250abdd8d54ec24bc5e1c09350b4ca7940",
+        "runner_completion": "NEMU64_DONE reason=budget steps=100000000 final_pc=0xFFFFFFFF800405F4 status=0x241014E1 cause=0x80000000 epc=0xFFFFFFFF800405E4 vi_intr=79 sp_task=0 cic_seed=0x3F"
+      }
+    }
+  },
+  "isolated_pilot": {
+    "fixture": {
+      "source_revision": "494f1f586d3d6d5fc65b516a8ce29ccf42f85e15",
+      "compiler": "mips64-elf-gcc (GCC) 16.2.0",
+      "library_sha256": "17276406da4547311c86ba3f07f852f0c9229b372a89fa71459863b36f4ba2b7",
+      "rom_sha256": {
+        "test_exception": "31847568256fc267c131d65c4dcbb72adf758a3ab1d5d6cf819dcc4036c2a5b5",
+        "test_exception_syscall": "b6264007766875d0d51bd000c031ca17d5838cbf72fbc34ab2ec0b5a452c55ba",
+        "test_ticks": "de190ffe26ee8ec4c4fda4e0ac3794de40c6c8ca3913b8c3af993047a9b93b96",
+        "test_timer_oneshot": "ceea23c4d565f294dd29b3f36fc123cda2adffe1c0f0731ed5871ae1ddfee975",
+        "test_irq_reentrancy": "362e63d706843e98b27f76732abdf1b2ae378ab17286819f72831bc27cf68fbf",
+        "test_dfs_read": "b7138d7d458e42cdb44bbd50e615a6965950e35709dc8ac5310b6e9bc7c45636",
+        "test_eepromfs": "63f9fcb8734bb87befd750ea93f9be1aef2c0fcd30830c04c5b3a6da0b3d0bcf",
+        "test_cache_invalidate": "aaa6d7493f7ceb9ead47aced113367febd89b058818bd388164b00f829f642e3",
+        "test_dma_read_misalign": "6a1c27e9d64953652a6bc976b8cca21e16ee6cc33c96a6997c21b377db5abebd",
+        "test_cop1_denormalized_float": "9f83323da3f73a30c8e967a37537522927036bde0ac6cdc24cc9ad5c628312b6",
+        "test_rspq_queue_single": "0feafbb69ea3f1ae8c766514b543553119e5e292628e00d7fbdefce59846dc5e",
+        "test_rspq_load_overlay": "1e0eff91888d057145811bcf30b563bc4411b090b13351fba34a77d4272a3910",
+        "test_rspq_wait_sync_in_block": "00222bf858c1ea4219efad15af5d50dc58b71be370af781634c8615120c2f96c",
+        "test_rdpq_clear": "ec74707178cd1f54e5ac5ecb67d258c5feae4891dcf8e613e049b07366818575",
+        "test_rdpq_syncfull_cb": "e5b2cadcbe4f9359a3a61256a079e72b3f61cec0a8426a40d419618b49ec431b",
+        "test_rdpq_triangle": "758894a7e50666754787559694fb8b4961d04757b40e1295d274f8dc4dbb304b"
+      }
+    },
+    "step_budget": 30000000,
+    "host_timeout_seconds": 120,
+    "results": [
+      {
+        "case": "test_exception",
+        "mode": "default",
+        "status": "pass",
+        "steps": 2804688,
+        "log_sha256": "641d760f66782bb70ac1335633dede049021e68be3ff9f641cf64e895da64cef",
+        "diagnostic": []
+      },
+      {
+        "case": "test_exception",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 6835563,
+        "log_sha256": "c53da861cfb44a10de1099171c2bbf61648ed250ba391704d35a3390dfbe23db",
+        "diagnostic": []
+      },
+      {
+        "case": "test_exception_syscall",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4055176,
+        "log_sha256": "c900af3110582375a63e249b57d6c20fec9cfbf14592929cbc34be92b5e1906b",
+        "diagnostic": []
+      },
+      {
+        "case": "test_exception_syscall",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9172019,
+        "log_sha256": "e218b2790e8077a001d63a648700841f417f50cd69af86b9c5bc3d88e6fff88b",
+        "diagnostic": []
+      },
+      {
+        "case": "test_ticks",
+        "mode": "default",
+        "status": "skip",
+        "steps": 4054212,
+        "log_sha256": "dfb814b29abc687366b596e42c2a9309d0be247a3763d45e5f7118887dc5799b",
+        "diagnostic": [
+          ""
+        ]
+      },
+      {
+        "case": "test_ticks",
+        "mode": "pipeline",
+        "status": "skip",
+        "steps": 9184294,
+        "log_sha256": "c05b0416efb9695ce78c2295bfa10ff4d765cf9408e091dfc7d4ec1534301ec3",
+        "diagnostic": [
+          "RATTLEN64_PIPELINE enabled",
+          ""
+        ]
+      },
+      {
+        "case": "test_timer_oneshot",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4658988,
+        "log_sha256": "f4837af5e1147b470287084a6b70c801b6df2a3fd225b869b44e216e6a09f3a5",
+        "diagnostic": []
+      },
+      {
+        "case": "test_timer_oneshot",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9082727,
+        "log_sha256": "427075738d30ada58a2c7bf1f61f5e16471bf2d19051bb417f7fc2d029b3df88",
+        "diagnostic": []
+      },
+      {
+        "case": "test_irq_reentrancy",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4283717,
+        "log_sha256": "b10b93fbad06059f99fafae4d4656dcd6954ad328c19cb8e13704449ad529b40",
+        "diagnostic": []
+      },
+      {
+        "case": "test_irq_reentrancy",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9090835,
+        "log_sha256": "f8afc715413b523afdf96cfa7ab5fab3452a959d8beb5292d43f7d071db57ac5",
+        "diagnostic": []
+      },
+      {
+        "case": "test_dfs_read",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4415221,
+        "log_sha256": "209102629f4b6c7a7219078d8a17cc8ef4704cc63dfd734a3770dc2223d09ae9",
+        "diagnostic": []
+      },
+      {
+        "case": "test_dfs_read",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 8592475,
+        "log_sha256": "b0fb311fcd67b35973efac4c51d40dc2da8894409f8d12827348486c9316ef12",
+        "diagnostic": []
+      },
+      {
+        "case": "test_eepromfs",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4663246,
+        "log_sha256": "fc7c861d247e346d0012312c21b13489c5580d8579669d246f37bef997e59b63",
+        "diagnostic": []
+      },
+      {
+        "case": "test_eepromfs",
+        "mode": "pipeline",
+        "status": "incomplete",
+        "steps": 30000000,
+        "log_sha256": "3329504bc42be97a9f2baa8ccc45bda77d4237ac55978e05d00002e6f3d07e8b",
+        "diagnostic": [
+          "RATTLEN64_PIPELINE enabled",
+          ""
+        ]
+      },
+      {
+        "case": "test_cache_invalidate",
+        "mode": "default",
+        "status": "fail",
+        "steps": 7717310,
+        "log_sha256": "649962b1dcd79a837be44c3adce583a88dfb2a7f8de95a729d1488a51eacd39f",
+        "diagnostic": [
+          "ASSERTION FAILED (test_cache.c:43):",
+          "[----803712] != [----deadbe]",
+          "     ^^              ^^  idx: 0",
+          "unexpected data in invalidated cacheline 0 (0/1)",
+          "",
+          ""
+        ]
+      },
+      {
+        "case": "test_cache_invalidate",
+        "mode": "pipeline",
+        "status": "fail",
+        "steps": 18038301,
+        "log_sha256": "e0bb8df32849762311b0f109ad8c4afbc201447a04b7bc82d40215de56b5940d",
+        "diagnostic": [
+          "RATTLEN64_PIPELINE enabled",
+          "ASSERTION FAILED (test_cache.c:43):",
+          "[----803712] != [----deadbe]",
+          "     ^^              ^^  idx: 0",
+          "unexpected data in invalidated cacheline 0 (0/1)",
+          "",
+          ""
+        ]
+      },
+      {
+        "case": "test_dma_read_misalign",
+        "mode": "default",
+        "status": "pass",
+        "steps": 15243957,
+        "log_sha256": "0d2e06122a8377d3cf0efcc1a768a032dc1991e93f0ab48c490d00841dd0632e",
+        "diagnostic": []
+      },
+      {
+        "case": "test_dma_read_misalign",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 21395047,
+        "log_sha256": "24563d8b43748fafd081d8ee17d335b55785b939aa221e90460f9c2be7a1406d",
+        "diagnostic": []
+      },
+      {
+        "case": "test_cop1_denormalized_float",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4055648,
+        "log_sha256": "2e4dbcfaa53e2a93e52b5344585a3be2d9753ed9faacc0669fe430ad5f18f3db",
+        "diagnostic": []
+      },
+      {
+        "case": "test_cop1_denormalized_float",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9174068,
+        "log_sha256": "2fc4bc20458e3279a727d10ff8d1f972b2f403375d6f26760a72ce8849e5daea",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rspq_queue_single",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4088670,
+        "log_sha256": "5c630c3154b4574fa4cc3c54f4f2bd2d7a12dc72bb2587d9d8eb9cc39a84671b",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rspq_queue_single",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9130699,
+        "log_sha256": "16226c854e5107d52f35d9af3b8365e4f9a2114e15bb4be2f037647b15f03ed2",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rspq_load_overlay",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4105242,
+        "log_sha256": "9a5f8bb4ce69a592b0707a340c8507c06263b6cf631cea368f4d380d735694ee",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rspq_load_overlay",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9112355,
+        "log_sha256": "bd199cdb24c4beaebd4e313782c6debb7308eb17423387bc50600a87ad87ce97",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rspq_wait_sync_in_block",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4230675,
+        "log_sha256": "8e5f784fd9ba0de7c0d36a7f6ff6c6f2a239f904bd4cabbb5ebb6ef5303a9fc2",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rspq_wait_sync_in_block",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9110305,
+        "log_sha256": "242bfbe084ee07f4d57514c9a68fdd4bc91c5d8a9d8b154bd6614191fd8b2a99",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rdpq_clear",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4110272,
+        "log_sha256": "6eeadde4e7d1fb32cda0fd85d5b4f85f6ebd08ec04dc5962b227ff99e6aa4454",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rdpq_clear",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9062720,
+        "log_sha256": "914ecf4523c8cbeb241ef23e325324cb6f20d1b2cb0056f287073fec57711b5d",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rdpq_syncfull_cb",
+        "mode": "default",
+        "status": "pass",
+        "steps": 4106903,
+        "log_sha256": "9098f503f06831042bc1dd3d93884bb5148535b9ddfb9ff8d26ce1e640fc312a",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rdpq_syncfull_cb",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9085027,
+        "log_sha256": "9771cba9cc630ccd29e317fda5bf0264f5aaf2af8b08541cdc27a2a3bc81fb24",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rdpq_triangle",
+        "mode": "default",
+        "status": "pass",
+        "steps": 15000972,
+        "log_sha256": "44397b1f052a2cca1bd9c28f4f837a397437e460772ab8e9a1b082f2c15c4107",
+        "diagnostic": []
+      },
+      {
+        "case": "test_rdpq_triangle",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 19002773,
+        "log_sha256": "59bfb0e8946c46fa2dfef2d0b566702e42d604c4bd84f7f8da5cc1f618225e4b",
+        "diagnostic": []
+      }
+    ]
+  },
+  "updated_cache_oracle": {
+    "fixture": {
+      "source_revision": "494f1f586d3d6d5fc65b516a8ce29ccf42f85e15",
+      "compiler": "mips64-elf-gcc (GCC) 16.2.0",
+      "library_sha256": "17276406da4547311c86ba3f07f852f0c9229b372a89fa71459863b36f4ba2b7",
+      "rom_sha256": {
+        "test_cache_invalidate": "0bf4f53f9f015c7de2642f976a5b99db50e540591b2e679b2b2cb4f40a16cace"
+      },
+      "cache_test_override": {
+        "source_revision": "1b4bb921c852cdcedd947973308b47f1249f4cb7",
+        "source_sha256": "f14a9db2438e1bf506544ad2b9ad7ae8ea8ef759f3706d11c65539673938991c"
+      }
+    },
+    "runner_sha256": "d7d2b7a2d8003cfea704cd63da7b48f54fbc0dfb783e9ab3851c07afb7b7b89e",
+    "step_budget": 60000000,
+    "host_timeout_seconds": 120,
+    "results": [
+      {
+        "case": "test_cache_invalidate",
+        "mode": "default",
+        "status": "pass",
+        "steps": 5444696,
+        "log_sha256": "b76105e282ff0a36f3edf5bbd90e633e728780fe20a4abf48a199a7050303119",
+        "diagnostic": []
+      },
+      {
+        "case": "test_cache_invalidate",
+        "mode": "pipeline",
+        "status": "pass",
+        "steps": 9657954,
+        "log_sha256": "5a91c96bc9d4435853551bc5c532e4e55c16645822e79f8221dc53d128e03810",
+        "diagnostic": []
+      }
+    ]
+  },
+  "long_pipeline_eeprom": {
+    "status": "pass",
+    "steps": 51391964,
+    "mode": "pipeline",
+    "case": "test_eepromfs",
+    "step_budget": 300000000,
+    "rom_sha256": "63f9fcb8734bb87befd750ea93f9be1aef2c0fcd30830c04c5b3a6da0b3d0bcf",
+    "log_sha256": "dec01d7becf870720cbdb89e08a6e809a888cc3b3a3ed497fe3906524ac4d7d6",
+    "short_stop": {
+      "step_budget": 30000000,
+      "pc": "0xffffffff800591cc",
+      "symbol": "joybus_exec",
+      "location": "libdragon/src/joybus/joybus.c:273"
+    }
+  }
+}

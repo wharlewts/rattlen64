@@ -106,6 +106,10 @@ $(BUILD_DIR)/next_markdma_main.o $(BUILD_DIR)/next_markdma_silent_main.o: probes
 
 $(BUILD_DIR)/next_rspvu_asm.o: probes/next_rspvu_ucode.inc
 
+$(BUILD_DIR)/next_vi_field_timing_geometry_asm.o: probes/next_vi_field_timing_asm.S
+$(BUILD_DIR)/next_vi_field_timing_geometry_main.o \
+$(BUILD_DIR)/next_vi_field_timing_geometry_silent_main.o: probes/next_vi_field_timing_main.c
+
 $(BUILD_DIR)/next_%_asm.o: probes/next_%_asm.S | $(BUILD_DIR)
 	$(CC) $(ASFLAGS) -c -o $@ $<
 

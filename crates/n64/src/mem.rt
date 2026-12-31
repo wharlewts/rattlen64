@@ -27,7 +27,7 @@ use crate::rsp_ops::{sync_bus_to_rsp, sync_rsp_to_bus};
 use crate::{raise_n64_exc, sync_mi_irq, N64};
 use rattlen64_bits::{mips_imm16, mips_opcode, mips_rs, mips_rt, sign_ext16, sign_ext32};
 use rattlen64_bus::{
-    CART_ROM_END, CART_ROM_START, ISV_BUF_END, ISV_BUF_START, ISV_WRITE_LEN, PIF_RAM_END,
+    CART_ROM_END, CART_ROM_START, ISV_BUF_END, ISV_BUF_START, ISV_REG_START, ISV_WRITE_LEN, PIF_RAM_END,
     PIF_RAM_START, RDRAM_REGION_END,
 };
 use rattlen64_cache::dcache::dcache_ensure_line_vi_mi;
@@ -349,6 +349,7 @@ fn is_cart_rom(phys: u32) -> bool
 {
     phys >= CART_ROM_START
         && phys <= CART_ROM_END
+        && (phys & !3u32) != ISV_REG_START
         && phys != ISV_WRITE_LEN
         && !(phys >= ISV_BUF_START && phys < ISV_BUF_END)
 }
@@ -836,6 +837,16 @@ fn translate_access(
     }
 {
     let (ok, t) = translate_data(n64, vaddr, align, write, pc, ds);
+    // Short-DMA and idle captures constrain the usual service time for
+    // these word reads. Arbitration can extend it beyond this estimate.
+    if ok && n64.power_on.pipeline_timing && !write && align == 3 {
+        if t.phys == 0x0460_0010 {
+            crate::pipeline::stall(n64, 22); // PI_STATUS
+        } else if t.phys == 0x0430_0008 {
+            crate::pipeline::stall(n64, 10); // MI_INTR
+        }
+    }
+
     if ok && n64.power_on.pipeline_timing && !write && t.phys >= PIF_RAM_START && t.phys <= PIF_RAM_END {
         crate::ports::direct_pif(n64, false);
     }

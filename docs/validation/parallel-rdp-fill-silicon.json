@@ -1,0 +1,64 @@
+{
+  "run_id": "efa00073f5064a559c6016c0f78b03f8",
+  "backend": "hardware",
+  "mode": "console",
+  "profile": "next_rdp_reference-silent",
+  "status": "pass",
+  "reset": "warm",
+  "memory_bytes": 8388608,
+  "rom_sha256": "45b9e264b9c4376e7848d1d6efffa733b11e0058d297bc6271e7698b53d53ce2",
+  "measured_sha256": "1ce387b9332a5ca18b5b0bdf543c6abbe3b65ea3e0d0cafbe23d31988cc58c93",
+  "input_sha256": "0efce57e0c9578ad1a25a330927878f68028b405a59f0c5aa6992f491f37763f",
+  "evidence_sha256": "5a0df27d601d65b6d73ce132950882b43140860939dc705c9a55f093f964dd1e",
+  "records_sha256": "47d035eb6dcddfa705878b8a3a561438acb215109587157ac1090df8dca11708",
+  "records": [
+    {
+      "seq": 1,
+      "id": 5700,
+      "index": 0,
+      "name": "rdp_reference::rect_sync",
+      "aux": 1,
+      "detail": 2128
+    },
+    {
+      "seq": 2,
+      "id": 5700,
+      "index": 1,
+      "name": "rdp_reference::rect_framebuffer",
+      "aux": 3389278277,
+      "detail": 2147507840
+    },
+    {
+      "seq": 3,
+      "id": 5701,
+      "index": 0,
+      "name": "rdp_reference::triangle_sync",
+      "aux": 1,
+      "detail": 2296
+    },
+    {
+      "seq": 4,
+      "id": 5701,
+      "index": 1,
+      "name": "rdp_reference::triangle_framebuffer",
+      "aux": 3324168546,
+      "detail": 2147484985
+    },
+    {
+      "seq": 5,
+      "id": 5702,
+      "index": 0,
+      "name": "rdp_reference::control_sync",
+      "aux": 1,
+      "detail": 2128
+    },
+    {
+      "seq": 6,
+      "id": 5702,
+      "index": 1,
+      "name": "rdp_reference::control_framebuffer",
+      "aux": 3511078597,
+      "detail": 2147507968
+    }
+  ]
+}

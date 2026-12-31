@@ -1,0 +1,1621 @@
+{
+  "schema": 1,
+  "status": "discovery",
+  "fixture_source_revision": "7085543e4a19d8c539fc9e0a4d2869e788b4ed4b",
+  "fixture_exact_comparisons_unresolved": {
+    "cpu": 42,
+    "cop1": 40
+  },
+  "fixture_targets": {
+    "addu": 56091,
+    "abs.d": 56095,
+    "div.s/zero": 55993
+  },
+  "configuration": {
+    "console": "NTSC",
+    "ram_bytes": 8388608,
+    "reset": "warm",
+    "controller_inputs": "none",
+    "capture_frames": "720x480"
+  },
+  "kernel_sha256": "9044061dd1163752c5993008d3d397451b6b7f4c04e3fb082703e9fa82a8f59b",
+  "warm_runner_sha256": "de289e5bec555334f5e3cd624b192105c67ece0814d54f28d4ffff237a59bcaf",
+  "pairs": {
+    "next_vi_field_timing": {
+      "bundle_manifest_sha256": "fb85468044bd0d499ee63ba0d9f222446a480b59e9f46ea6627d3de5c0eb8eb7",
+      "rom_sha256": {
+        "next_vi_field_timing": "6aee644e8df398947da3e3887aadaebeeaa4bb9069d7e875e7aeaa4439f6184a",
+        "next_vi_field_timing-silent": "c3a36668b22f237c07c63e43e3f9d914b2167be4fe1a97e1fa3cb2d77ffc22a5"
+      },
+      "capture_source_commit": "0000000000000000000000000000000000000000",
+      "capture_source_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "console_capture_count": 6,
+      "console_ranges": {
+        "scanout": {
+          "addu": {
+            "iterations": [
+              56091,
+              56094
+            ],
+            "count": [
+              762658,
+              762669
+            ]
+          },
+          "abs.d": {
+            "iterations": [
+              56091,
+              56095
+            ],
+            "count": [
+              762662,
+              762666
+            ]
+          },
+          "div.s/zero": {
+            "iterations": [
+              55947,
+              55954
+            ],
+            "count": [
+              762660,
+              762678
+            ]
+          }
+        }
+      },
+      "console_captures": [
+        {
+          "observer": "normal",
+          "record_sha256": "ecb1b6fd3df67c310886a0c48abcab08bcd6ee093790d61918f09a123cf6a487",
+          "memory_dump_sha256": "9548e5f685b5bde06a0034ad9bbbabe7e44fe46ef1956d02943ce43cd335e723",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762667
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762664
+                },
+                "div.s/zero": {
+                  "iterations": 55949,
+                  "count": 762667
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56095,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 55948,
+                  "count": 762660
+                }
+              }
+            ],
+            "blank": null
+          }
+        },
+        {
+          "observer": "normal",
+          "record_sha256": "aa44444d3d1d974f4111beffd2aaf50d770496640a718e475c6c3715f254691a",
+          "memory_dump_sha256": "dabe73347a26f4ba6f975d1a2d1dbc6a76f95488b8d747dd81ca6a64d441d2ce",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762669
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762666
+                },
+                "div.s/zero": {
+                  "iterations": 55950,
+                  "count": 762667
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56094,
+                  "count": 762662
+                },
+                "div.s/zero": {
+                  "iterations": 55951,
+                  "count": 762660
+                }
+              }
+            ],
+            "blank": null
+          }
+        },
+        {
+          "observer": "normal",
+          "record_sha256": "0fc3229cefc0c3ec57413cf58f1c9990be16cf2ed6d4ab898a9fa83de85d6baa",
+          "memory_dump_sha256": "2f126af2c22b0d5944dadf2dd94c814b80814c7560cbbdbe6ff6023a85301399",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762669
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762666
+                },
+                "div.s/zero": {
+                  "iterations": 55948,
+                  "count": 762668
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762659
+                },
+                "abs.d": {
+                  "iterations": 56094,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 55953,
+                  "count": 762660
+                }
+              }
+            ],
+            "blank": null
+          }
+        },
+        {
+          "observer": "silent",
+          "record_sha256": "f515f5d510ba3f39add738b1acb5deb2eacb75cfa3d8b54ed14783f534252fe0",
+          "memory_dump_sha256": "fa841087e64cfd3fb79b31fb8565ec55b9568aece2feb741fc8cc7b26c4db6e9",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762667
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762664
+                },
+                "div.s/zero": {
+                  "iterations": 55947,
+                  "count": 762678
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56095,
+                  "count": 762665
+                },
+                "div.s/zero": {
+                  "iterations": 55954,
+                  "count": 762666
+                }
+              }
+            ],
+            "blank": null
+          }
+        },
+        {
+          "observer": "silent",
+          "record_sha256": "9e2ef0ec82bd97f1c1cfa1aa00e560a9382a58612cc074a0cb88770da26fd76a",
+          "memory_dump_sha256": "17ef428115233a6d515cc6703e9a08d7a48dbda17818a3b5c24f492253829d35",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56092,
+                  "count": 762668
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 55947,
+                  "count": 762660
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762661
+                },
+                "abs.d": {
+                  "iterations": 56095,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 55952,
+                  "count": 762678
+                }
+              }
+            ],
+            "blank": null
+          }
+        },
+        {
+          "observer": "silent",
+          "record_sha256": "8820551571150badb1d99dda9ee1d9bd1065726590de256fc4f14f87375829b9",
+          "memory_dump_sha256": "7e5f07fa34e501fff9f150b6ebbec90834b2f9bb83ec2639512e496e8f81c413",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762658
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762664
+                },
+                "div.s/zero": {
+                  "iterations": 55947,
+                  "count": 762666
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762661
+                },
+                "abs.d": {
+                  "iterations": 56095,
+                  "count": 762664
+                },
+                "div.s/zero": {
+                  "iterations": 55951,
+                  "count": 762660
+                }
+              }
+            ],
+            "blank": null
+          }
+        }
+      ],
+      "model": {
+        "reset": "warm",
+        "default": {
+          "next_vi_field_timing": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ],
+            "blank": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ]
+          },
+          "next_vi_field_timing-silent": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ],
+            "blank": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ]
+          }
+        },
+        "pipeline": {
+          "next_vi_field_timing": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56432,
+                  "count": 761857
+                },
+                "abs.d": {
+                  "iterations": 56432,
+                  "count": 761857
+                },
+                "div.s/zero": {
+                  "iterations": 56432,
+                  "count": 761858
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56433,
+                  "count": 761847
+                },
+                "div.s/zero": {
+                  "iterations": 56433,
+                  "count": 761848
+                }
+              }
+            ],
+            "blank": [
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761861
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56433,
+                  "count": 761847
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              }
+            ]
+          },
+          "next_vi_field_timing-silent": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56432,
+                  "count": 761856
+                },
+                "abs.d": {
+                  "iterations": 56432,
+                  "count": 761857
+                },
+                "div.s/zero": {
+                  "iterations": 56432,
+                  "count": 761857
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761861
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761862
+                }
+              }
+            ],
+            "blank": [
+              {
+                "addu": {
+                  "iterations": 56433,
+                  "count": 761847
+                },
+                "abs.d": {
+                  "iterations": 56433,
+                  "count": 761847
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "next_vi_field_timing_geometry": {
+      "bundle_manifest_sha256": "067b1951de830994dfa697cb4059f44d5eba6d0a1047e2cbd773526116fb6fb5",
+      "rom_sha256": {
+        "next_vi_field_timing_geometry": "233f713900d1858febd808fadd34a18b3dcc645e9e57d1b8d9070ef0bd768c60",
+        "next_vi_field_timing_geometry-silent": "fa7f7e0bdf355ef4ad024e88ef2905041db77afb0dc43ceb396302d3d940582c"
+      },
+      "capture_source_commit": "0000000000000000000000000000000000000000",
+      "capture_source_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "console_capture_count": 6,
+      "console_ranges": {
+        "scanout": {
+          "addu": {
+            "iterations": [
+              56091,
+              56094
+            ],
+            "count": [
+              762658,
+              762661
+            ]
+          },
+          "abs.d": {
+            "iterations": [
+              56091,
+              56095
+            ],
+            "count": [
+              762658,
+              762671
+            ]
+          },
+          "div.s/zero": {
+            "iterations": [
+              55946,
+              55955
+            ],
+            "count": [
+              762660,
+              762678
+            ]
+          }
+        },
+        "empty_v_video": {
+          "addu": {
+            "iterations": [
+              56486,
+              56487
+            ],
+            "count": [
+              762657,
+              762669
+            ]
+          },
+          "abs.d": {
+            "iterations": [
+              56486,
+              56487
+            ],
+            "count": [
+              762662,
+              762672
+            ]
+          },
+          "div.s/zero": {
+            "iterations": [
+              56484,
+              56485
+            ],
+            "count": [
+              762657,
+              762670
+            ]
+          }
+        },
+        "h_sync_3101": {
+          "addu": {
+            "iterations": [
+              56222,
+              56225
+            ],
+            "count": [
+              764629,
+              764646
+            ]
+          },
+          "abs.d": {
+            "iterations": [
+              56224,
+              56225
+            ],
+            "count": [
+              764635,
+              764643
+            ]
+          },
+          "div.s/zero": {
+            "iterations": [
+              56105,
+              56106
+            ],
+            "count": [
+              764637,
+              764642
+            ]
+          }
+        }
+      },
+      "console_captures": [
+        {
+          "observer": "normal",
+          "record_sha256": "b473e39ba8b38a264c513d686794f4165a2bafec96120a43005083dc55065125",
+          "memory_dump_sha256": "d21db844abd8c2c9c42a9c71e8db43941e5f01d9f4c6257d2fd3f25f22b47c24",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762671
+                },
+                "div.s/zero": {
+                  "iterations": 55948,
+                  "count": 762668
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56095,
+                  "count": 762662
+                },
+                "div.s/zero": {
+                  "iterations": 55949,
+                  "count": 762660
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 56487,
+                  "count": 762669
+                },
+                "abs.d": {
+                  "iterations": 56486,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 56485,
+                  "count": 762669
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56487,
+                  "count": 762665
+                },
+                "abs.d": {
+                  "iterations": 56487,
+                  "count": 762669
+                },
+                "div.s/zero": {
+                  "iterations": 56485,
+                  "count": 762669
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 56224,
+                  "count": 764637
+                },
+                "abs.d": {
+                  "iterations": 56224,
+                  "count": 764640
+                },
+                "div.s/zero": {
+                  "iterations": 56105,
+                  "count": 764640
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56224,
+                  "count": 764634
+                },
+                "abs.d": {
+                  "iterations": 56224,
+                  "count": 764641
+                },
+                "div.s/zero": {
+                  "iterations": 56106,
+                  "count": 764641
+                }
+              }
+            ]
+          }
+        },
+        {
+          "observer": "normal",
+          "record_sha256": "f271f805873520ef136a0dab6633b5fe1b2754a5b7e2f86840cbf98e2ca1427e",
+          "memory_dump_sha256": "e7f130461649a5fbdc4425eecc13f1f3ea51d181b0d6d0f4893562eb7502d265",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762658
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762658
+                },
+                "div.s/zero": {
+                  "iterations": 55946,
+                  "count": 762662
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56094,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 55955,
+                  "count": 762678
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 56487,
+                  "count": 762667
+                },
+                "abs.d": {
+                  "iterations": 56487,
+                  "count": 762667
+                },
+                "div.s/zero": {
+                  "iterations": 56484,
+                  "count": 762657
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56486,
+                  "count": 762657
+                },
+                "abs.d": {
+                  "iterations": 56487,
+                  "count": 762668
+                },
+                "div.s/zero": {
+                  "iterations": 56485,
+                  "count": 762669
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 56224,
+                  "count": 764643
+                },
+                "abs.d": {
+                  "iterations": 56225,
+                  "count": 764643
+                },
+                "div.s/zero": {
+                  "iterations": 56105,
+                  "count": 764639
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56224,
+                  "count": 764641
+                },
+                "abs.d": {
+                  "iterations": 56224,
+                  "count": 764636
+                },
+                "div.s/zero": {
+                  "iterations": 56105,
+                  "count": 764637
+                }
+              }
+            ]
+          }
+        },
+        {
+          "observer": "normal",
+          "record_sha256": "ad33c301cdce454b7750a7206d62fc1d63ef10bbede41f37c40d952ce5555dde",
+          "memory_dump_sha256": "257bd24c6148df398b8b1f18a777c1030660e3f96384fa7bc41fa36313838fcb",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762658
+                },
+                "div.s/zero": {
+                  "iterations": 55948,
+                  "count": 762662
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762659
+                },
+                "abs.d": {
+                  "iterations": 56094,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 55951,
+                  "count": 762666
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 56486,
+                  "count": 762663
+                },
+                "abs.d": {
+                  "iterations": 56487,
+                  "count": 762672
+                },
+                "div.s/zero": {
+                  "iterations": 56484,
+                  "count": 762657
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56486,
+                  "count": 762657
+                },
+                "abs.d": {
+                  "iterations": 56486,
+                  "count": 762662
+                },
+                "div.s/zero": {
+                  "iterations": 56485,
+                  "count": 762670
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 56223,
+                  "count": 764640
+                },
+                "abs.d": {
+                  "iterations": 56224,
+                  "count": 764643
+                },
+                "div.s/zero": {
+                  "iterations": 56105,
+                  "count": 764639
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56223,
+                  "count": 764631
+                },
+                "abs.d": {
+                  "iterations": 56224,
+                  "count": 764637
+                },
+                "div.s/zero": {
+                  "iterations": 56105,
+                  "count": 764637
+                }
+              }
+            ]
+          }
+        },
+        {
+          "observer": "silent",
+          "record_sha256": "04dc762f0ecb03a140b07a96de090bab8c792b8e86001786950314d1cd730ee2",
+          "memory_dump_sha256": "ce298091b5652dcc5004498273f028050d54cd75f5d0bb131864b26e8f384e68",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762658
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762666
+                },
+                "div.s/zero": {
+                  "iterations": 55947,
+                  "count": 762678
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762661
+                },
+                "abs.d": {
+                  "iterations": 56095,
+                  "count": 762661
+                },
+                "div.s/zero": {
+                  "iterations": 55950,
+                  "count": 762666
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 56486,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56486,
+                  "count": 762664
+                },
+                "div.s/zero": {
+                  "iterations": 56485,
+                  "count": 762669
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56486,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56486,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 56485,
+                  "count": 762669
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 56224,
+                  "count": 764640
+                },
+                "abs.d": {
+                  "iterations": 56225,
+                  "count": 764643
+                },
+                "div.s/zero": {
+                  "iterations": 56105,
+                  "count": 764640
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56225,
+                  "count": 764646
+                },
+                "abs.d": {
+                  "iterations": 56224,
+                  "count": 764635
+                },
+                "div.s/zero": {
+                  "iterations": 56105,
+                  "count": 764637
+                }
+              }
+            ]
+          }
+        },
+        {
+          "observer": "silent",
+          "record_sha256": "9e6b8201bcc06b28cbd560533f286ca9f3b8db68efd6c0bf26b9dee3618fcbae",
+          "memory_dump_sha256": "e690dfc80d21d6849359197e72e5229b3ca08b6bd9ec7e26931123f0dff5b482",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56091,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762667
+                },
+                "div.s/zero": {
+                  "iterations": 55949,
+                  "count": 762666
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56095,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 55951,
+                  "count": 762660
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 56487,
+                  "count": 762664
+                },
+                "abs.d": {
+                  "iterations": 56486,
+                  "count": 762668
+                },
+                "div.s/zero": {
+                  "iterations": 56485,
+                  "count": 762669
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56487,
+                  "count": 762664
+                },
+                "abs.d": {
+                  "iterations": 56486,
+                  "count": 762662
+                },
+                "div.s/zero": {
+                  "iterations": 56484,
+                  "count": 762657
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 56224,
+                  "count": 764643
+                },
+                "abs.d": {
+                  "iterations": 56225,
+                  "count": 764642
+                },
+                "div.s/zero": {
+                  "iterations": 56105,
+                  "count": 764639
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56222,
+                  "count": 764629
+                },
+                "abs.d": {
+                  "iterations": 56224,
+                  "count": 764641
+                },
+                "div.s/zero": {
+                  "iterations": 56106,
+                  "count": 764642
+                }
+              }
+            ]
+          }
+        },
+        {
+          "observer": "silent",
+          "record_sha256": "d12573f081dd48625a0feb38646677a932c1dd951ebf98e6a922d92c528144c6",
+          "memory_dump_sha256": "3f8b887c4f89826ef317354ffea6f60fe1210ef9c0f75b755bd2b07878e6a193",
+          "measurements": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56092,
+                  "count": 762661
+                },
+                "abs.d": {
+                  "iterations": 56091,
+                  "count": 762664
+                },
+                "div.s/zero": {
+                  "iterations": 55948,
+                  "count": 762660
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56094,
+                  "count": 762659
+                },
+                "abs.d": {
+                  "iterations": 56095,
+                  "count": 762663
+                },
+                "div.s/zero": {
+                  "iterations": 55954,
+                  "count": 762666
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 56486,
+                  "count": 762660
+                },
+                "abs.d": {
+                  "iterations": 56487,
+                  "count": 762667
+                },
+                "div.s/zero": {
+                  "iterations": 56484,
+                  "count": 762660
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56487,
+                  "count": 762664
+                },
+                "abs.d": {
+                  "iterations": 56486,
+                  "count": 762664
+                },
+                "div.s/zero": {
+                  "iterations": 56485,
+                  "count": 762669
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 56224,
+                  "count": 764637
+                },
+                "abs.d": {
+                  "iterations": 56224,
+                  "count": 764643
+                },
+                "div.s/zero": {
+                  "iterations": 56105,
+                  "count": 764639
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56223,
+                  "count": 764631
+                },
+                "abs.d": {
+                  "iterations": 56224,
+                  "count": 764640
+                },
+                "div.s/zero": {
+                  "iterations": 56106,
+                  "count": 764641
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "model": {
+        "reset": "warm",
+        "default": {
+          "next_vi_field_timing_geometry": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ]
+          },
+          "next_vi_field_timing_geometry-silent": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "abs.d": {
+                  "iterations": 60948,
+                  "count": 304744
+                },
+                "div.s/zero": {
+                  "iterations": 60948,
+                  "count": 304744
+                }
+              }
+            ]
+          }
+        },
+        "pipeline": {
+          "next_vi_field_timing_geometry": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56432,
+                  "count": 761856
+                },
+                "abs.d": {
+                  "iterations": 56432,
+                  "count": 761856
+                },
+                "div.s/zero": {
+                  "iterations": 56432,
+                  "count": 761857
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761861
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761861
+                },
+                "abs.d": {
+                  "iterations": 56433,
+                  "count": 761847
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761862
+                }
+              }
+            ]
+          },
+          "next_vi_field_timing_geometry-silent": {
+            "scanout": [
+              {
+                "addu": {
+                  "iterations": 56432,
+                  "count": 761856
+                },
+                "abs.d": {
+                  "iterations": 56432,
+                  "count": 761856
+                },
+                "div.s/zero": {
+                  "iterations": 56432,
+                  "count": 761858
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761861
+                },
+                "div.s/zero": {
+                  "iterations": 56433,
+                  "count": 761848
+                }
+              }
+            ],
+            "empty_v_video": [
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761862
+                }
+              }
+            ],
+            "h_sync_3101": [
+              {
+                "addu": {
+                  "iterations": 56433,
+                  "count": 761847
+                },
+                "abs.d": {
+                  "iterations": 56433,
+                  "count": 761847
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              },
+              {
+                "addu": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "abs.d": {
+                  "iterations": 56434,
+                  "count": 761860
+                },
+                "div.s/zero": {
+                  "iterations": 56434,
+                  "count": 761861
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "mechanism": "VNULL accumulator across SP launches",
+  "stage1_sha256": "29ffcd7b324acc744137796a26014931d746baac48400e2102bb0a4f95fce429",
+  "stage2_sha256": "b5802637d2b955a634e15ba1eb77a798f74953553032b245f4bb1c5f640a2d7b",
+  "sources": {
+    "tests/hw_probes/probes/next_vnull_main.c": "e9ea38666a8c71528358e1bd38deb71a023d22c99ef86a496b375d6acd68b872",
+    "tests/hw_probes/Makefile.vnull": "e0c0849ed77c5a1a892f15a1ba602518a155a19be9d3931ea6f32d9e6554c9ae",
+    "tests/hw_probes/vnull.py": "c9452125ff69377502a30222d7ff886570530e00ceb3cb60854ef8b697c0cb36"
+  },
+  "model_runner_sha256": "71b68e948ef8be727877c563f94fc5166e7e2795469fea6b9a3439340a2afb10",
+  "reset": "warm",
+  "memory_bytes": 8388608,
+  "controller_inputs": "none",
+  "model_reset": "cold",
+  "measurements": {
+    "fixture_vnull_accumulator": "retained",
+    "fixture_vnull_destination": "zero",
+    "full_vnull_accumulator": "retained",
+    "full_vnull_destination": "retained",
+    "observations": {
+      "fixture_seed": [
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "FFDCBB98",
+        "77543310",
+        "EECCAA88",
+        "66442200"
+      ],
+      "fixture_vnull": [
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "FFDCBB98",
+        "77543310",
+        "EECCAA88",
+        "66442200"
+      ],
+      "full_seed": [
+        "C077C077",
+        "C077C077",
+        "C077C077",
+        "C077C077",
+        "FFFFFFFF",
+        "FFFFFFFF",
+        "FFFFFFFF",
+        "FFFFFFFF",
+        "C077C077",
+        "C077C077",
+        "C077C077",
+        "C077C077",
+        "FF11FF11",
+        "FF11FF11",
+        "FF11FF11",
+        "FF11FF11"
+      ],
+      "vnop": [
+        "FFEEDDCC",
+        "BBAA9988",
+        "77665544",
+        "33221100",
+        "FFFFFFFF",
+        "FFFFFFFF",
+        "FFFFFFFF",
+        "FFFFFFFF",
+        "C077C077",
+        "C077C077",
+        "C077C077",
+        "C077C077",
+        "FF11FF11",
+        "FF11FF11",
+        "FF11FF11",
+        "FF11FF11"
+      ],
+      "full_vnull": [
+        "FFEEDDCC",
+        "BBAA9988",
+        "77665544",
+        "33221100",
+        "FFFFFFFF",
+        "FFFFFFFF",
+        "FFFFFFFF",
+        "FFFFFFFF",
+        "C077C077",
+        "C077C077",
+        "C077C077",
+        "C077C077",
+        "FF11FF11",
+        "FF11FF11",
+        "FF11FF11",
+        "FF11FF11"
+      ],
+      "clear": [
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000",
+        "00000000"
+      ]
+    }
+  },
+  "captures": [
+    {
+      "profile": "next_vnull",
+      "repeat": 1,
+      "nonce": "1b350659a78e49ca",
+      "rom_sha256": "9f8ac18a13163d7ba411b7a69205f510458eae5c5acf13449e1b42c7a8813c08",
+      "artifact_sha256": {
+        "window-a.bin": "79fca3f7a6ac56d201d8a7f785d340f1961785602feba8e28885648167617fee",
+        "window-b.bin": "79fca3f7a6ac56d201d8a7f785d340f1961785602feba8e28885648167617fee",
+        "screen.png": "f6f8a230944586d2b577da7eb762a39b7573317e40d07929320e16663c59972c",
+        "records.jsonl": "bc1f8223d9431bece6dfb8dcecdbaa7a25ea1dd3f5cfb8d77ed66838785e140e",
+        "manifest.json": "1636d64a32cdc928d7da16f8e4cd2e4a14a73c3c73aa34374cd54d74fdabd4ca",
+        "run_report.json": "3d6e6e8ef605fdbf89f49824a16ea8ceab79dd455bbb3e135a08285647cf6114"
+      },
+      "evidence_sha256": "cb328eba51605c1fff6596fea09ab8ee62c66246c028811e8f0e7babedc494bf",
+      "frame_dimensions": "720x480",
+      "offline_replay_rejected": true
+    },
+    {
+      "profile": "next_vnull",
+      "repeat": 2,
+      "nonce": "20a66b47b80bb775",
+      "rom_sha256": "9f8ac18a13163d7ba411b7a69205f510458eae5c5acf13449e1b42c7a8813c08",
+      "artifact_sha256": {
+        "window-a.bin": "a1fc5aa4b507bc9e26d196a36b61ff69dcdd04c22a0911d2571a58ae5ef0af12",
+        "window-b.bin": "a1fc5aa4b507bc9e26d196a36b61ff69dcdd04c22a0911d2571a58ae5ef0af12",
+        "screen.png": "4e613f7965458e1bb8437289d772ad8a354836ce073371b2057cb69e92e4518a",
+        "records.jsonl": "8ae54bdf31109f33b27dca158efff9d8816ef1170d156880e6740b7c5a56f4fd",
+        "manifest.json": "fc40a46345a08166c69cba5c203fa54703c56ebbe2f1ecfe3b59d4960ff3fc7f",
+        "run_report.json": "c876c033e9a9df8a7992da1c8d9244ce22160078ddd066e459eb86d19b4f145a"
+      },
+      "evidence_sha256": "813604b3d9195a3f0e0361ecf83a930964e5fe2ae394ad665ccace49021f5877",
+      "frame_dimensions": "720x480",
+      "offline_replay_rejected": true
+    },
+    {
+      "profile": "next_vnull",
+      "repeat": 3,
+      "nonce": "11c5399760d551d1",
+      "rom_sha256": "9f8ac18a13163d7ba411b7a69205f510458eae5c5acf13449e1b42c7a8813c08",
+      "artifact_sha256": {
+        "window-a.bin": "0d68b8e5aa41026685917997ce445b5bc17f4c87a5d9edeec812c784b0ddae2a",
+        "window-b.bin": "0d68b8e5aa41026685917997ce445b5bc17f4c87a5d9edeec812c784b0ddae2a",
+        "screen.png": "8acf5c5ce9c405fe02120ff8298b95b6b6bb8e2d1b56c363a19ecb47cefe5995",
+        "records.jsonl": "145fa5a55d1796f73856406807678f07785e76c18944eb9e5f58115a14dc8888",
+        "manifest.json": "4589b4b9978a583e7a86eeb46749bd931760803e8660fbfb212160d066f7ba24",
+        "run_report.json": "a0576e79a86e3534ed54468286d6404d26c62422c993a10fea64cdfc56899cb1"
+      },
+      "evidence_sha256": "27566b211919f712feec78ea534995da9c1a555120c8eb20cc3f876edfc0662a",
+      "frame_dimensions": "720x480",
+      "offline_replay_rejected": true
+    },
+    {
+      "profile": "next_vnull-silent",
+      "repeat": 1,
+      "nonce": "24d44f5ad4c2af34",
+      "rom_sha256": "6442ac745464f872af80a731407996d2bd125e18e2322eb3d306080ad7ec0b38",
+      "artifact_sha256": {
+        "window-a.bin": "9d46d809e642dd4c8ce4eab623e8bb40b5d25f3c4e44798b36dfc7381591fad1",
+        "window-b.bin": "9d46d809e642dd4c8ce4eab623e8bb40b5d25f3c4e44798b36dfc7381591fad1",
+        "screen.png": "b433bee85f1cf0eaf343442a9e84082b769ec4f7c63d14927a96f956e68536f6",
+        "records.jsonl": "950a9ed5a9a220cc0f5145a5fd771eef9ae7dc0bc923b34e650f65678e13a843",
+        "manifest.json": "acc80c1a5372d1b9e0b31c5124ed3c88b6baf5ca1737f04e4c69665ebe558879",
+        "run_report.json": "72b10010f4c01a9a07009840467b195219a488d90e3b2035c377b0dd59444c2c"
+      },
+      "evidence_sha256": "7dbda994037563160c0406eb08a7e13f87c0db2bbd628cf8d74ee5f20d1fc2b8",
+      "frame_dimensions": "720x480",
+      "offline_replay_rejected": true
+    },
+    {
+      "profile": "next_vnull-silent",
+      "repeat": 2,
+      "nonce": "4f656b51993c1f0e",
+      "rom_sha256": "6442ac745464f872af80a731407996d2bd125e18e2322eb3d306080ad7ec0b38",
+      "artifact_sha256": {
+        "window-a.bin": "8cf64a12f1a36659fe774438be8b6f214ab51a0521cf3fb3e834e2fffa3e22af",
+        "window-b.bin": "8cf64a12f1a36659fe774438be8b6f214ab51a0521cf3fb3e834e2fffa3e22af",
+        "screen.png": "eae630dca49fb6a81ddffcc26719b3747e1ef64162bcdbfc83c0bd724d05b71e",
+        "records.jsonl": "198f748b663c9813d773f369423d0957d2247bd6d89caf413c778442d002c10f",
+        "manifest.json": "5102c39e464bcac30505e208c38119b1b964de1fa12328f1d45197997c1eedd1",
+        "run_report.json": "0644a129b9ae3f466d507e19faed7691e24e85d594bdbbd689060cb7f31aecd2"
+      },
+      "evidence_sha256": "04afd22f1aa7111a5d021c4050643233a6137bd6d9f9fbc2878fa805c177ae4c",
+      "frame_dimensions": "720x480",
+      "offline_replay_rejected": true
+    },
+    {
+      "profile": "next_vnull-silent",
+      "repeat": 3,
+      "nonce": "a930fa435ac7e69d",
+      "rom_sha256": "6442ac745464f872af80a731407996d2bd125e18e2322eb3d306080ad7ec0b38",
+      "artifact_sha256": {
+        "window-a.bin": "921ba4b11cd99a6832677687f7d770c9711c3b77a9bc8f8788314ef921403b11",
+        "window-b.bin": "921ba4b11cd99a6832677687f7d770c9711c3b77a9bc8f8788314ef921403b11",
+        "screen.png": "8d00cbe691a59e322cfbf68d3027d2c8121bcd27ce3a128b69b5cf0691dde3c2",
+        "records.jsonl": "6ea347d5bcd3d0405527236f2c3b473e32262d53e227fbc83b3e1763e7d4f3e7",
+        "manifest.json": "cdb5ff341d34af394861fab1451b2d8017f6e38f2b20ac977c9637a67efad8d1",
+        "run_report.json": "4e1a94747690a7ef52f8bd5840fd0585bf8830a0eecca7e4769dff82f90e59e3"
+      },
+      "evidence_sha256": "fcb93b4a06b4207f637bf89057fa4ba3364aab8500e051bd365601823a41b1c0",
+      "frame_dimensions": "720x480",
+      "offline_replay_rejected": true
+    }
+  ],
+  "model_replays": [
+    {
+      "profile": "next_vnull",
+      "mode": "default",
+      "records_sha256": "1d0d3b61a58732991a07425f769be63bc357cff2c739782cd9a77aaa37cc47ad",
+      "match_count": 96
+    },
+    {
+      "profile": "next_vnull",
+      "mode": "pipeline",
+      "records_sha256": "b2347c3d9ad5f774591413a0849809db462c0645d69bc828175e5f0dcc09b48a",
+      "match_count": 96
+    },
+    {
+      "profile": "next_vnull-silent",
+      "mode": "default",
+      "records_sha256": "a1c6fe1aa6e82d3bb08bb6f6aa9c7843accb6fabe2becc899bed05360c7bd94c",
+      "match_count": 96
+    },
+    {
+      "profile": "next_vnull-silent",
+      "mode": "pipeline",
+      "records_sha256": "d3c681cd290480648d99b147b74e0ca038599297200557ee83a1d6269b405b1b",
+      "match_count": 96
+    }
+  ]
+}

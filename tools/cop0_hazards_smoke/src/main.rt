@@ -165,6 +165,24 @@ fn software_irq(cancel: bool, timer: bool, pipeline: bool) -> bool {
     }
 }
 
+// Mupen64Plus #857: an ordinary LW from 0x800D_C107 must raise AdEL.
+fn misaligned_word_load(pipeline: bool) -> bool {
+    let mut n64 = machine(pipeline);
+    n64.bus.write_u32(0x000D_C104, 0x1234_5678);
+    issue(&mut n64, 0x3C10_800E); // lui s0, 0x800e
+    issue(&mut n64, 0x2610_C070); // addiu s0, s0, -0x3f90
+    issue(&mut n64, 0x8E04_0094); // lw a0, 0x94(s0), aligned control
+    let aligned_ok = n64.cpu.gpr[4] == 0x1234_5678 && n64.cop0.status & 2 == 0;
+    let fault_pc = n64.cpu.pc;
+    issue(&mut n64, 0x8E04_0097); // lw a0, 0x97(s0), reported fault
+    aligned_ok
+        && n64.cpu.gpr[4] == 0x1234_5678
+        && n64.cop0.cause & 0x8000_007C == 4 << 2
+        && n64.cop0.status & 2 != 0
+        && n64.cop0.epc == fault_pc
+        && n64.cop0.bad_vaddr == 0xFFFF_FFFF_800D_C107
+}
+
 #[unconfined]
 fn main() {
     let bounds = random_bounds();
@@ -180,9 +198,13 @@ fn main() {
     let cancel = software_irq(true, false, true);
     let timer = software_irq(true, true, true);
     let legacy = software_irq(true, false, false);
+    let lw_default = misaligned_word_load(false);
+    let lw_pipeline = misaligned_word_load(true);
     println!("Random bounds={} early={} Count wrap={} Compare ack={}", bounds, visibility, wrap, ack);
     println!("Software delayed={} canceled={} concurrent_timer={} legacy={}", sw, cancel, timer, legacy);
-    if matrix && equality && bounds && visibility && wrap && ack && sw && cancel && timer && legacy {
+    println!("Misaligned LW (Mupen64Plus #857) default={} pipeline={}", lw_default, lw_pipeline);
+    if matrix && equality && bounds && visibility && wrap && ack && sw && cancel && timer && legacy
+        && lw_default && lw_pipeline {
         println!("ALL_COP0_HAZARDS_SMOKE_TESTS_PASSED");
     } else {
         println!("COP0_HAZARDS_SMOKE_TEST_FAILED");

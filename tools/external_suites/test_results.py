@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from generate_manifest import finalize_entries, peterlemon_budgets
-from run_external_suites import require_inventory, n64_test_passed, read_hex_count, run_one_test, step_budget
+from run_external_suites import pi_dma_verdict, require_inventory, n64_test_passed, read_hex_count, run_one_test, step_budget
 
 
 DONE = "NEMU64_DONE reason=emux_exit steps=350776672 epc=0xFFFFFFFFFFFFFFFF\n"
@@ -63,6 +63,59 @@ class Inventory(unittest.TestCase):
             result = run_one_test({"test": test})
             launch.assert_not_called()
         self.assertEqual(result["status"], "ERROR")
+
+
+class PiDmaVerdict(unittest.TestCase):
+    def test_pi_dma_rejects_unpinned_manifest(self):
+        rom = Path(__file__)
+        test = dict(id="fixture", suite="rasky-pi-dma", category="pi",
+                    detection={"mechanism": "isviewer_pi_dma"}, rom_path=str(rom),
+                    sha256=hashlib.sha256(rom.read_bytes()).hexdigest())
+        result = run_one_test({"test": test})
+        self.assertEqual(result["status"], "ERROR")
+        self.assertIn("pinned PI DMA", result["detail"])
+
+    def setUp(self):
+        offsets = "\n".join(f"Offsets: RAM=0x{i:x}, ROM=0x0..." for i in range(0x780, 0x800, 2))
+        self.output = f"PI_DMA_TEST -- Running test\n{offsets}\nTest finished\nSUCCESS\n" \
+                      "NEMU64_DONE reason=budget steps=1000000000 final_pc=0xFFFFFFFF80000470\n"
+
+    def test_complete_success(self):
+        verdict = pi_dma_verdict(self.output, 1_000_000_000)
+        self.assertEqual((verdict["status"], verdict["offset_blocks"]), ("PASS", 64))
+
+    def test_complete_timing_failure_with_cutoff(self):
+        failure = "ERROR on timing of DMA of size 3.\nFound:  118\nExpect: [133 .. 153]\n"
+        cutoff = "FATAL: Too many timing errors, disabling checks\n"
+        output = self.output.replace("Test finished\nSUCCESS", failure * 8 + cutoff + "Test finished\n8 failures")
+        verdict = pi_dma_verdict(output, 1_000_000_000)
+        self.assertEqual((verdict["status"], verdict["timing_failures"], verdict["timing_cutoff"]),
+                         ("FAIL", 8, True))
+        self.assertEqual(verdict["timing_measurements"][0]["observed_count_ticks"], 118)
+        self.assertEqual(verdict["timing_measurements"][0]["hardware_min_count_ticks"], 133)
+
+    def test_complete_register_failure(self):
+        output = self.output.replace("Test finished\nSUCCESS",
+                                     "ERROR on PI_DRAM_ADDR_REG after DMA of size 2.\nTest finished\n1 failures")
+        verdict = pi_dma_verdict(output, 1_000_000_000)
+        self.assertEqual((verdict["status"], verdict["other_failures"]), ("FAIL", 1))
+
+    def test_missing_or_inconsistent_evidence(self):
+        replacements = (
+            ("PI_DMA_TEST -- Running test\n", ""),
+            ("Offsets: RAM=0x7fe, ROM=0x0...\n", ""),
+            ("Offsets: RAM=0x7fe, ROM=0x0...\n", "Offsets: RAM=0x7fc, ROM=0x0...\n"),
+            ("Test finished\nSUCCESS\n", ""),
+            ("Test finished\nSUCCESS", "FATAL: Too many timing errors, disabling checks\nTest finished\nSUCCESS"),
+            ("Test finished\nSUCCESS", "ERROR on timing of DMA of size 3.\nTest finished\nSUCCESS"),
+            ("Test finished\nSUCCESS", "ERROR on timing of DMA of size 3.\nTest finished\n1 failures"),
+            ("SUCCESS\n", "SUCCESS\nSUCCESS\n"),
+            ("reason=budget steps=1000000000", "reason=budget steps=12"),
+        )
+        for before, after in replacements:
+            with self.subTest(before=before, after=after):
+                self.assertEqual(pi_dma_verdict(self.output.replace(before, after), 1_000_000_000)["status"],
+                                 "ERROR")
 
 
 class TimingGlyphs(unittest.TestCase):

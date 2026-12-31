@@ -1,0 +1,13 @@
+# Directed VNULL accumulator observation with a shared guest program.
+.PHONY: vnull-images
+vnull-images: $(BUILD_DIR)/next_vnull.z64 $(BUILD_DIR)/next_vnull-silent.z64
+
+$(BUILD_DIR)/next_vnull.elf: $(COMMON_ASM_OBJS) $(COMMON_C_OBJS) $(BUILD_DIR)/next_vnull_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+$(BUILD_DIR)/next_vnull-silent.elf: $(COMMON_ASM_OBJS) $(SILENT_C_OBJS) $(BUILD_DIR)/next_vnull_silent_main.o linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(filter %.o,$^)
+
+.PHONY: vnull-regression
+vnull-regression: vnull-images
+	$(PYTHON) -B vnull.py --model "$(RUNNER)" "$(BUILD_DIR)"

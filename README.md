@@ -16,6 +16,12 @@ RattleN64 is a headless Nintendo 64 model written in Rattle. The goal is to prov
 
 ## Current checkpoint
 
+**Wave 7 hardware-golden PI DMA timing, ParaLLEl-RDP fill/rect conformance, VNULL accumulator verification, and COP1+VI controlled observations:**
+- **PI DMA pipeline timing:** **`24,512 / 24,512 (100%)`** hardware-golden cases passing ([PI DMA buffer timing](docs/validation/pi-dma-buffer-timing.md)).
+- **ParaLLEl-RDP / Angrylion fill + rect conformance:** **`20 / 20 (100%)`** full 4 MiB RDRAM hash match, confirmed on physical N64 ([ParaLLEl-RDP conformance](docs/validation/parallel-rdp-conformance.md)).
+- **VNULL accumulator verification:** **`96 / 96`** measured words verified in `make regression` (`vnull-regression` across default and `--pipeline` modes, [VNULL silicon replay](docs/validation/vnull-silicon-replay.json)).
+- **COP1 + VI controlled observations:** **`191 / 228`** matched, including **`114 / 114`** no-VI controls ([COP1 + VI console observations](docs/validation/cop1-vi-console.json)).
+
 Wave 6 proof-only contract hardening in `rsp` and `vr4300` lifted unseen seed `20261234` from **81/107 (75.7%)** to **91/107 (85.0%)** (**RSP 9/9**, **VR4300 9/9**), and killed **78/107 (72.9%)** on fresh unseen seed `20261235` (**VR4300 7/9**). Commercial active SP+VI remains **313/317 (98.7%)**, with root-cause diagnosis of the final four non-booting titles documented in [Wave 6 last-4 diagnosis](docs/validation/wave6-last4-diagnosis.md).
 
 Wave 5 killed **101/106 valid mutants (95.3%)** on the frozen panel and **81/107 (75.7%)** on unseen seed `20261234`. On that seed, RSP killed 3/9 and VR4300 killed 5/9. [Mutation panel](docs/validation/wave5-mutation-hardening.md)

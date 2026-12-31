@@ -77,6 +77,52 @@ fn pi_cycles(addr: u32, width: u32) -> u64 {
     n.cycles
 }
 
+fn pi_buffer_cycles(dram: u32, size: u32, to_ram: bool) -> u64 {
+    let mut n = setup(true);
+    n.bus.pi.dram_addr = dram;
+    let command = if to_ram { 12 } else { 8 };
+    store(&mut n, PI, command, size.wrapping_sub(1));
+    for _i in 0u32..3000 {
+        if n.pi_dma_count == 1 { return n.cycles; }
+        n.step();
+    }
+    0
+}
+
+fn pi_buffer_geometry() -> bool {
+    let in_row = pi_buffer_cycles(RAM.wrapping_add(0x7F6), 3, true);
+    let row_split = pi_buffer_cycles(RAM.wrapping_add(0x7FE), 3, true);
+    let row_end = pi_buffer_cycles(RAM.wrapping_add(0x7FE), 2, true);
+    let same_alignment = pi_buffer_cycles(RAM.wrapping_add(0x7F6), 2, true);
+    let full = pi_buffer_cycles(RAM, 127, true);
+    let first_buffer_split = pi_buffer_cycles(RAM.wrapping_add(2), 127, true);
+    let to_cart = pi_buffer_cycles(RAM, 127, false);
+    let to_cart_offset = pi_buffer_cycles(RAM.wrapping_add(2), 127, false);
+    in_row != 0 && row_split > in_row && row_end != 0 && row_end == same_alignment
+        && full != 0 && first_buffer_split > full && to_cart != 0 && to_cart == to_cart_offset
+}
+
+fn idle_word_read_cycles(address: u64, pipeline: bool) -> u64 {
+    let mut n = setup(pipeline);
+    n.cpu.gpr[1] = address;
+    n.bus.write_u32(n.cpu.pc as u32 & 0x1FFF_FFFF, 0x8C22_0000); // lw $2, 0($1)
+    n.step();
+    n.cycles
+}
+
+fn pi_mmio_service() -> bool {
+    let pi_status = PI.wrapping_add(16);
+    let mi_intr = 0xFFFF_FFFF_A430_0008u64;
+    let pi_domain_latency = PI.wrapping_add(20);
+    let mi_mask = mi_intr.wrapping_add(4);
+    let pi_wait = idle_word_read_cycles(pi_status, true);
+    let mi_wait = idle_word_read_cycles(mi_intr, true);
+    pi_wait == idle_word_read_cycles(pi_domain_latency, true).wrapping_add(22)
+        && mi_wait == idle_word_read_cycles(mi_mask, true).wrapping_add(10)
+        && idle_word_read_cycles(pi_status, false) == idle_word_read_cycles(pi_domain_latency, false)
+        && idle_word_read_cycles(mi_intr, false) == idle_word_read_cycles(mi_mask, false)
+}
+
 fn si_transfer() -> bool {
     let mut n = setup(true);
     n.bus.write_u32(RAM, 0x1234_ABCD);
@@ -135,6 +181,22 @@ fn legacy() -> bool {
         && n.bus.pif_ram[0] == 0x80
 }
 
+fn isviewer_handshake(pipeline: bool) -> bool {
+    let mut n = setup(pipeline);
+    let isviewer = 0xFFFF_FFFF_B3FF_0000u64;
+    store(&mut n, isviewer, 0, 0x4953_3634);
+    n.bus.write_u32(n.cpu.pc as u32 & 0x1FFF_FFFF, 0x8C23_0000); // lw $3, 0($1)
+    n.step();
+    // A cart write latch can supply the first read without storing the magic.
+    n.bus.write_u32(n.cpu.pc as u32 & 0x1FFF_FFFF, 0x8C24_0000); // lw $4, 0($1)
+    n.step();
+    let detected = n.cpu.gpr[3] == 0x4953_3634 && n.cpu.gpr[4] == 0x4953_3634;
+    store(&mut n, isviewer, 0x20, 0x4F4B_0A00);
+    store(&mut n, isviewer, 0x14, 3);
+    detected && n.bus.isv_log.len() == 3
+        && n.bus.isv_log[0] == 0x4F && n.bus.isv_log[1] == 0x4B && n.bus.isv_log[2] == 0x0A
+}
+
 fn main() {
     let dma = pi_completion();
     let reset = pi_reset();
@@ -143,9 +205,12 @@ fn main() {
     let si = si_transfer();
     let poll = joybus() && poll_list(false) && poll_list(true) && channel_checks::all_masks();
     let control = legacy();
-    println!("PORTS_SMOKE dma={} reset={} domain={} si={} joybus={} control={}",
-        dma, reset, domain, si, poll, control);
-    if dma && reset && domain && si && poll && control {
-        println!("PORTS_SMOKE ALL 6/6 PASSED");
+    let isviewer = isviewer_handshake(false) && isviewer_handshake(true);
+    let pi_geometry = pi_buffer_geometry();
+    let pi_mmio = pi_mmio_service();
+    println!("PORTS_SMOKE dma={} reset={} domain={} si={} joybus={} control={} isviewer={} pi_geometry={} pi_mmio={}",
+        dma, reset, domain, si, poll, control, isviewer, pi_geometry, pi_mmio);
+    if dma && reset && domain && si && poll && control && isviewer && pi_geometry && pi_mmio {
+        println!("PORTS_SMOKE ALL 9/9 PASSED");
     } else { println!("PORTS_SMOKE FAILED"); }
 }

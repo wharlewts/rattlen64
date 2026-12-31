@@ -1,0 +1,3071 @@
+{
+  "source_revision": "7085543e4a19d8c539fc9e0a4d2869e788b4ed4b",
+  "manifest_sha256": "fcb105ce4271ccf853dea428ea58f2d42da44edba5ac92115695077f5958dc4b",
+  "inventory_sha256": "7ad412f479c370afcbfea8fff2e1bd2ff3a1ba6ddb5eb490efaf40f785cd3155",
+  "modes": {
+    "default": {
+      "fixture_count": 190,
+      "status_counts": {
+        "PASS": 181,
+        "FAIL": 9
+      },
+      "changes_from_archive": [],
+      "rom_runner_sha256": "8e9be46c60cd09661e5a8af704f89d8b071ab872653e8f4f9bc59a9344a21aff",
+      "report_sha256": "0d68a924fb86d381cc472526f0852e06c1ff7b53e0b4cac12df58a9e5e991e81",
+      "cases": [
+        {
+          "id": "peterlemon/COP0Cause",
+          "rom_sha256": "b4c1dca0e1c5ed248c816e934aba142e3fbe0deffd6e2709df43d6d92566c348",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "9b1bad7c5b49c568b94a76b55f8692ea72478e36572fa9081ef35ad3a21c440e",
+          "step_budget": 90000000
+        },
+        {
+          "id": "peterlemon/COP0Register",
+          "rom_sha256": "49b54ea468ca8fab05f6da83c22eb73e9df2ee8fcfc9bae6490afbdfb7982a81",
+          "status": "PASS",
+          "detail": "rendered 16 rows",
+          "frame_sha256": "5d6d9ecece39ca71ec8dfd7c8d2d877217af3d8ac0618be0eaaf0950e92bb835",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1ABS",
+          "rom_sha256": "46ab9ad0d605fabd8f9cde57559615f7afae9eaba86a5266bc3a8b6976ea2c60",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "3ef2d68fd331c24906a7815419f4c67c413035c77a560358d9df584822a91894",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1ADD",
+          "rom_sha256": "18ed186e7e2f11117e1d45c36294836b93e1e488fb02974e67879860a2e05d3c",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "5b6dabbfdfea9e46e5f21594d4ec0c47ca6cd4d075109a717b9e3b4377a370a5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CEQ",
+          "rom_sha256": "607baca5f4d5d21074c11f958bac8ce108cab1506afa73c0825ab8eddefd200f",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "30e612eed03fba683b4b8d673841be50972f3b8289769cbb3048743de85ceab8",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CF",
+          "rom_sha256": "ab3b6b68602a877d8b933bfd37ef06192aa00552ec382c9ea28831f1ea9b9b78",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "a767bfe2ed0485ca516b12e41e2ff02b6756eb0fb3555d577cda84b99bf104cd",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.eq.s",
+          "rom_sha256": "b85cd66b50a17a75b7116752312b043fbda3442c6405ededaf397488d2cb447f",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "ae8e098138ca46d69886fe76dcf34777dd3dea104b4166fcda73f3a9f8277b64",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.f.s",
+          "rom_sha256": "9f99acbe2e29ce05ebddd41faa947757903e9172c0b1e9a51cf5deda3a8450ab",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "36e43e91ccc6c8b473b5cf32220ee92293bdec34f67d9af18783a69c6415969b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.le.s",
+          "rom_sha256": "b6f21f9bf671ac1e356672199018e3f1c29f6e6471164b87c266759c0ca5704c",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "b535e960e6d01607af0ee26ca4c3938528246fe6a0cdd1c679b2f0e2a01606f6",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.lt.s",
+          "rom_sha256": "7cccbd808c6498bef252a3df6c09f5631f3dae39fae61bd91a3ea0039b8162cd",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "380d627516cae182cbc6f4e88cb51776b3a47a5e37f23235b086897398916138",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.nge.s",
+          "rom_sha256": "787309bee4bc5e5e5db823af79db98189120b5ae708e40500123a7ea155b24ee",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "40bb9542cabfb65f34bc87dc681adb5fdb3d4524223691da7eaf0213050e1a3f",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ngl.s",
+          "rom_sha256": "f5e5d6cd9840b0b0f57ae7777bc3a9ea6fe330d4617b21cc942b2c0be8109343",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "9f29c22a7e4ef993922293853e9ad112fc5a86f7eb91a056388a25a14c21926e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ngle.s",
+          "rom_sha256": "81c2d35267b88779e2e6dc94a974af86106cec73ccecddb99ae1795354d38e05",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "90fcc04e8c8f8828a5d6d15a62f0b90f109dacea083d176e0e00de1718b124dd",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ngt.s",
+          "rom_sha256": "4beb11d1f9deaa883778ba127282853c8c8398cbf1c082f9d19e68bc5f332b2d",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "d12046d369bd07d63e10f6313b820c5a2f39a54a086ac4d95cdfbb7fc09f47e5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ole.s",
+          "rom_sha256": "363afd16634d7f5dace44e7ae40f29d08da7e46a91b47802cfe792c089853e34",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "6b2a91711c2ea88e22861fa6408525205ab140422be59fa57a880f2386b775c0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.olt.s",
+          "rom_sha256": "7626ef09bce634fbea37ad08f80ac9df6b1f5c4193375540af835a711c905688",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "68009460106c4e3b1b360920e25bcac7b7572dfa3f3567935e578d1838858ea1",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.seq.s",
+          "rom_sha256": "09c62612161e37d911f8336601372ca556e4592dc55599e66c3215ceb2efd2d1",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "afb8960400d626f2d579226c88af4547f3017317899df636498a26dfdd8a6548",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.sf.s",
+          "rom_sha256": "cdc590d1c17301d07aadfbd26091edc0f11275dda1fe48fde511f4b99fadf0ab",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "9825b8856ae227d9e691a844f7134cbd36d3f03333b5ff7724ba508aba1ac38e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ueq.s",
+          "rom_sha256": "f21489c76069b1f367e2a4c937773fe83292e851928b35be82abc88968c6f5dd",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "62f092fba10e3857dad98009527cdc7246bf0f9aa1f583dc12eb1ea36b6c2074",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ule.s",
+          "rom_sha256": "fb2ad0ebd8567e7b148d01364f5cc53aa8bb9ee3b173a2eb4fdfb71789ac829c",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "f00e7537265ad90e6757911f152e959571690972bd69a3a42360850fbd12b0bf",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ult.s",
+          "rom_sha256": "f04e162a80fbc931a23769db89d69bfc787f2d5e58171cb538a809cac1457728",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "58f9d1803385424d4148bdf2c9c1e50c98dc15a8f5937ae368c442bd599c1b50",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.un.s",
+          "rom_sha256": "edf89616d136d428d7ec36c29e91f8702284afe12e4d53a5c3c31146523bf2d7",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "47b0d6214226d89b4e19fc0fa6630c07307c153a8393e1505d6c03941221423b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CLE",
+          "rom_sha256": "f2949a89eb90bfbcd7acdc2b914cf555585a219fbaa73cdfb91f9866f738c578",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "572c551f99e86f18c7e5b0d17043ff6790f82e20b1a1ee583035c879d1a11450",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CLT",
+          "rom_sha256": "3aa640342d0a01352984bcf801ae6b74d123f4eba138d071d9696ec698d83a25",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "be338e5ec4fae9d66e126f8644ec58699ab196479c8c77916dde57f17427e74c",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CNGE",
+          "rom_sha256": "08f19046bd2bebc8d07c2cbc58a2164d423ae264a7d77a58264582caa9834f46",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "65fe239c309f2a247e3ee85ce8e048b6976c787e531640714d9f9b958861e1ef",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CNGL",
+          "rom_sha256": "db88b3fab6ee88d9d9ea1d8fffccfa606657a528fdafde612154fda02749cd7e",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "20126548d70ea78fa10f04a80b0331494c21bddf4adc31f17a747f24d7d14064",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CNGLE",
+          "rom_sha256": "ca05e28da6c101979009cf215e9de749233dcf5137a4c79f91c39f6db1119779",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "643af4eb1b3cbf56dbc9ae352d4b8af82fae3acd35741be278146125a366ecfb",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CNGT",
+          "rom_sha256": "bfeb33c6ba32050b8617ada69d6840aa6cdffc1b88b5cfeb1a802e02e5beb4cf",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "9dea5a1dc5f39b481b098ab9d60cdefed21fa0c92ac60293ad6989b77602b184",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1COLE",
+          "rom_sha256": "46dcc825fbafd06f0111ec623fa706c64f44ac709492f075254b5a8b91cc8f42",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "534f3c057931c77ebc7bfc6887ace1381399963dbe5047f2139e14c6f3265c4e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1COLT",
+          "rom_sha256": "d4e8c47508dfdf6fd656bb2985baf3b89ac21b6bbe2f921ca5931a53e3d54076",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "a36c058a868f818c99f0e2c6bbd214f162352bd06d3acc385e5e9473327d237b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CSEQ",
+          "rom_sha256": "b66248a5b8fbf06c23a334e35e54c290ef4f616a9c4209c81ef5178bd8d71428",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "9e745eb3d2069e0422f3ec41c62fc57caaa867d25ab0b4ab30e665187e4cb0c2",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CSF",
+          "rom_sha256": "702f3234ecff3a835d7ee4978cff378f1c8fe88b750ad165f98d5bfaa0166277",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "0eebc986686efd9c230e7dac5c5eb0ecca1ea3095fcbfc48d357a624c13874ba",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CUEQ",
+          "rom_sha256": "80e2383e6dc18a5e1b64b2b6e18fbddc3f78e6a640c0d72999cfd1e68e9e11b3",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "68a3d6750203a2cf6820b4bbd3619fcb4138fb24052244aa5923a504e99cd448",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CULE",
+          "rom_sha256": "54a13c9f581c1effee98151a3e96c651535c0c83f9415e535711951115c489c1",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "1e043f85f62e6de8c9f2830cb7e749b4bfe3c41bdeb92e5b2594b4488b9cf161",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CULT",
+          "rom_sha256": "2eb0b33755f5b1496cf764bbe319b3bbe83237f06c3329da1bd3d550b73cd9b8",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "3d34c6aca22e0bb81d9c4de2cea0bb3eaf3dbccbc5c46dd58c43cdcf209e0a8a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CUN",
+          "rom_sha256": "41592ce8710e8a0f0731f3ceb8756a094f2e666deb0310c73270f9f30014e1ff",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "3dd1e8d8219f8fffde4de3106de037c4f0ee887c34375419b8ce8f08bf41351e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CEIL",
+          "rom_sha256": "836330afc009dc51cb184fa788fe2e5563d14a08bae7d38e676dc81eebc22f73",
+          "status": "PASS",
+          "detail": "PASS=28 FAIL=0",
+          "frame_sha256": "8b548a5d58518e4f2235ac436b2201b168c7e6ad75c4e78d6c16f68c5f552729",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CVT",
+          "rom_sha256": "0a554be283a392eacd0305952c76547263be03b900cb300a7b330daadb3dd645",
+          "status": "PASS",
+          "detail": "PASS=30 FAIL=0",
+          "frame_sha256": "ca36f68a8c811e4fa056ec8c5e4fa0145dee595d50207de056017233f0443ce0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1DIV",
+          "rom_sha256": "5ed5b077dd9c8927c1369aa6712c6e44aef388903acd6cd4d622a3cd0c5cbe33",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "cca7258a8829e5254ea35cb95aee76576e74a1ebd4f248ef4332bd740330607d",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1FLOOR",
+          "rom_sha256": "fc56e2aaa37c7fcc7afffa068bc4ba9f2ec863df0f1ae01c2f209e7ef7a87c23",
+          "status": "PASS",
+          "detail": "PASS=28 FAIL=0",
+          "frame_sha256": "b270f88fa441032de5bd7d41c1c93906b471b5779e8a830e98639422bdcbb080",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1MUL",
+          "rom_sha256": "66d0bfa3c8e29a1c5d57f2a909fb39b9a291a65ff578956677753b83b38a52e7",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "1e97bcf0b3f6c95cf259dbb30ec1ea32b8a90bd44cea7e4ac371a7a119fb6105",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1NEG",
+          "rom_sha256": "bf132e90ebd5f3345b944d1bd74e5c29bf836ce8118707342bbbb38108a0ee42",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "6511f572da0155ec0249133e87bf4e85b3664da0e921b94a73f9a87434e2a4a0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1ROUND",
+          "rom_sha256": "add3814bf2f2c29632c9e7437d708eef05bde010a400a666be462cc253084a28",
+          "status": "PASS",
+          "detail": "PASS=28 FAIL=0",
+          "frame_sha256": "8255c5e760c5a3e4c9f8297a8358ff4c79e20e08dbe71abe7bb6b23f43db3947",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1SQRT",
+          "rom_sha256": "13c2bc247be548db11ea4d9bfc01036de0bc6faee003fa7da243a84d338ccc5b",
+          "status": "PASS",
+          "detail": "PASS=8 FAIL=0",
+          "frame_sha256": "de5e9b7d36a37a91400edd2fc646eff3b26ab65b7e1cdb135ac7b9e9804ce5d7",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1SUB",
+          "rom_sha256": "eb5ffc6dd751ee527201e795960eeee0849962db868e52fe2e06c86f77bd6b84",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "11059a6df3fae95e29783357c35917ff6261dc4480d855903278cd63379e9c6e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1TIMINGNTSC",
+          "rom_sha256": "c558d6f0a1684681a6e3494441d31c3b1215ace23ec46e6c1d9e88d04b1dc354",
+          "status": "FAIL",
+          "detail": "PASS=0 FAIL=40 exact_counts=0/40",
+          "frame_sha256": "adc070d9c375033df47a2420ca2ee19fe56ab43e19d2cd41e55fd84ad67d2762",
+          "step_budget": 90000000
+        },
+        {
+          "id": "peterlemon/CP1TRUNC",
+          "rom_sha256": "e5e91af809cae48881dbf58a37ac6ab8872956b82b7160f4944ca74c07d180c3",
+          "status": "PASS",
+          "detail": "PASS=28 FAIL=0",
+          "frame_sha256": "4938bb138dc1bbfc38e22dab27c3569f0f7bd6ab34498aaa392eae1fadcf71d9",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUADD",
+          "rom_sha256": "eeae7f56e932386659bdebdfd33d5e4221832d1807523218a6cd6db0b9fb0526",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "ca8f97b08ca398a6884c4d458ca09fbcf41853bc2a9d3200c54ff4bd41ffc6b6",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUADDU",
+          "rom_sha256": "7f69886ee1786f9e9438f9b35a77229d43dd13f0a876268bd1682ea9d764f451",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "a998f15147d677a5f74153dc9479aff475a210f303af9fcc6a02ce9202d3b7bd",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUAND",
+          "rom_sha256": "558e09a737380aa9e87221188deffaa154e2e25e5f2df01afc61d92e76d18699",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "8d2bd7f3b2999a6b276fcb6a02fc7aaa56234bb64c9842bc1752492810c9cba3",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDADD",
+          "rom_sha256": "bc3146866a06d25c63db430f38d2cdcc2119903014bbda7f83eaa8d8f8b43095",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "eca39e2913b5055ffae28d09abb2c2f5761be7cc2e542e90ad219cf7d43de278",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDADDU",
+          "rom_sha256": "232d3e08ac07299c7799ee585c19a98e75fbb98c7550c1bfc44af2ce7580f386",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "b22eafdd8b13c25a7f76fa944c2eb254578d648ef724fb343b7442b1e461e343",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDDIV",
+          "rom_sha256": "170c043ee70f5ac5d8367100cc0224e674b3a0cfe30a6d867c56abdd8729fd01",
+          "status": "PASS",
+          "detail": "PASS=20 FAIL=0",
+          "frame_sha256": "885eaaef772447f4d14817ca7a3be346d04f784d81da54ec76fa0ce61c290c9b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDDIVU",
+          "rom_sha256": "39d971fb0d8b19f2bd17387b30578d2ea32730784bbf4186cb52c273db2125e3",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "078871f71677b83819b3a7ea58967b35e58dc06652946deaaa7d6ab753b9684b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDIV",
+          "rom_sha256": "b21e00c2cbe6fed42b4d3724a0614d8261f58487146206392f786dffa0d02c93",
+          "status": "PASS",
+          "detail": "PASS=20 FAIL=0",
+          "frame_sha256": "2955342f11a0d14c16c061dda44e815ed0c14fb7b01146136bae57510e888350",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDIVU",
+          "rom_sha256": "5d384292f94bcfa8db20151393e0c8038780bbc1aa3fe262690773aa44a1569a",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "b4302df8be38145c78e8ebae1ac380a18c2cbe235618d36f51d6016ad333a091",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDMULT",
+          "rom_sha256": "4fba2af8803b8098c2d07367e50f1de27161cb4e1898f2ee7d3d41a751b47d52",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "a47327135a96b919a13e56ae2f214169e48e9fe7087e455d2506bc543866e464",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDMULTU",
+          "rom_sha256": "b83fa809d18a585d02752033ae035459af732e304be023eee0d6370f468436e5",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "5da86706ff030c5b1ac2a516552b06c574bd0aac28e37de2c74bbfb94b8addfe",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSUB",
+          "rom_sha256": "2ae465aaa4a075006877b56473791b49b1e6e85b5880597000572d60b8fb3806",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "77aa70ed0065d45801fa298455e14da21de282a411a82544a52f053e75fb2bed",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSUBU",
+          "rom_sha256": "cf1898d69231744272c61da66e6d0422b4ca8f475c6fda15f8b594f28767f52d",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "c7acf19e8badbdfceeb4f99aa3ad2eb99ee3a4e7aab9e3fefac7583f595b696a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPULB",
+          "rom_sha256": "0534d77a242f038397683d2912bd8a3df8baab9f2db0aabfdb1c8b8f97e62dd4",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "bce9fa7142af920a7664169f1b0f880c73388df8640f1bc77de3cc2bf318709a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPULD",
+          "rom_sha256": "77ffc2d498713498d3773979f66314b3c0df38f71c551b40d78bf04ff477b47b",
+          "status": "PASS",
+          "detail": "PASS=39 FAIL=0",
+          "frame_sha256": "e352e826cc965ce91603c37c222a646683de0533934f10968a35fc2fe28f84f8",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPULH",
+          "rom_sha256": "29f80cf7d55d423a13a315d654c796fde9693165d2fd74027f2a49fd84a7a7c7",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "beb67d84ca6aed7636491d9b585c4d5dd46d77a134adf64d050f3588c46c7625",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/LL_LLD_SC_SCD",
+          "rom_sha256": "ffa7b94b006c63d15f63d325bd33cc3d520cc99dab8351707c40bb60a9715316",
+          "status": "PASS",
+          "detail": "PASS=9 FAIL=0",
+          "frame_sha256": "812704ab44548d7edb4983a02e1c0b719afbf1b78ee033ef15a02e8ea9397da5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPULW",
+          "rom_sha256": "210a0f4602c842d5211d30d6525f59a4048e4aa3dd07febbe2d7c8b7e7d90f9d",
+          "status": "PASS",
+          "detail": "PASS=30 FAIL=0",
+          "frame_sha256": "1d2f8d4352cbf9069b4b9164e13c0587da9e1df45f7169ce8fd4a2d3cd38131e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSB",
+          "rom_sha256": "3b2e94890ebd22672c0ed52a5a153dffddcfa031ce1bfce08f689d8c0d467b85",
+          "status": "PASS",
+          "detail": "PASS=11 FAIL=0",
+          "frame_sha256": "60efb618a7ba545490427991a5d28a487d7a9b741a2754d7e669c55954bef1d6",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSD",
+          "rom_sha256": "c1402ed41420f263e44d6db3bb7012c4f92191728661ce9c2ad0898cc52d9514",
+          "status": "PASS",
+          "detail": "PASS=39 FAIL=0",
+          "frame_sha256": "d8840e4b10afdc43704e69136b915dd954864d18e0d23a420426cff40996b46a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSH",
+          "rom_sha256": "b94503c7bd6574f38ae8ab0783595ffac40da0ba21c5a4ec96746dad8622d990",
+          "status": "PASS",
+          "detail": "PASS=9 FAIL=0",
+          "frame_sha256": "557452c93c6ca504cc6a1ee334629522a3b3f8dff7f0acb5e0f2d305e9a0f08b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSW",
+          "rom_sha256": "710b3003daf372c85319ed88bf3431ed64fe908b34952b589839ade33aae285d",
+          "status": "PASS",
+          "detail": "PASS=23 FAIL=0",
+          "frame_sha256": "5d99fcd189f3642081e9dbb0e90782508bd1b0e0159f82401b5ca104caa18ab8",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUMULT",
+          "rom_sha256": "3ddde487199a2548e54d7cd551d2f2ef95717e09aa498195e8487a8b66779c98",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "9e2ce1900fab838ec3fc1fc0181c6d03848370a948dfe5606c73051a7d1a19cc",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUMULTU",
+          "rom_sha256": "359370f2c39965b5308be8a91067dc96bd342d3c2bfe95c54345736939746850",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "9bd576ddf417ac99a5c242b0f7412605457087a767ba843cbcb47b5ed780d60f",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUNOR",
+          "rom_sha256": "f9108060e8eb5c52359447ff38a49e197d3a334766c0bb706ae2868b42d13e90",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "feb6170ffefdebeb0363c80f067a82851687bd277c9a26095761b70100f5adc9",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUOR",
+          "rom_sha256": "c6d4ef113c9d79133ec1a87f1d61f099fe6c89a8ec658654f3ff00c77099801f",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "55cfe25b3833a1470c2dd750ca615eb3198962f2dad5bace3fb335c77f11dbbe",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSLL",
+          "rom_sha256": "6eac6d97ec09d716104e9bf885764a1389db317562c686606946730c6cbf348a",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "b2bb911492e5d1df30254d0d5fc443d5b4ab06ddba68f04d84f1c15f3af81982",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSLL32",
+          "rom_sha256": "f6be2f1aaf7c1191f4eccf2d948e03a464a1e52ccd22c36544daa3912cb28c0b",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "5de3f9360fbf1719b23f2735c5549ddde104c8716ebe1b85c2c51c67769fb067",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSLLV",
+          "rom_sha256": "68453140e667980de9851eae9e8608089e839e8e67b898d70c8c1d6b30ff5e51",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "ee3a1de603ec6e77ebfc60869340280bc4bc80aace0438cf1c5531b71dd56a54",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRA",
+          "rom_sha256": "7b879e5794818c81cfae8debb7ef8b4316b6fdecf865ad693cfc207d1cfeaa99",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "274358dd8f5665b8f14ebdec40c15e80b2861dcf35dcc7928a18e62a197be2b2",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRA32",
+          "rom_sha256": "e0a24257728c8500a8baf68ea9f68d42d6e92a471650276d28dab92b4e525feb",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "e4b53bbb41b907e3c98739742e4d4a899b4cc9c9c807eaaef32678e72896f167",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRAV",
+          "rom_sha256": "afff08727460f9c84d2a312e01cd8c518bada838d985f0dfd5ed8fec6273447c",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "7d123effdaf9343dd2d089484e0a586730889d301efccd30e5b271864c63e18d",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRL",
+          "rom_sha256": "62f8ca628171aa767ba137473917b873f56e097701f04f30e399f1c2fe66f7fb",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "87705be253c466823957643a4f817840f51ff4b368dc2ae949d33585330c65be",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRL32",
+          "rom_sha256": "0240516718445a3bf0014a11ac84f14658e40c04f1e2c2a35bceb9d18fe9f915",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "95d036d95930c9f5cd81c35b75e295bf863b2640c652ae0c1fee4c2857c64d09",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRLV",
+          "rom_sha256": "db74b9bfc77d221d65a63bab6f71e3967488b4d10804ab205a7f50ef873f3baf",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "63e52732c33ef1dac85607121138c63f4a3eb2227d076080780037da831705e8",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSLL",
+          "rom_sha256": "75953c166c10de3a45a5e17d94f898ea7e5b1c0c4909a68f8cd8944647b49f7b",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "56d01be1c38589936b1b287be3324576e51e40647f6fefb5dc242afc6930a5b5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSLLV",
+          "rom_sha256": "e27f1d59f328d1b68ef186c3681a9aad0612b817f035e2f9d2254afee7b7fc88",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "871d796310b6d28d254e8099230acbd10a38f50130efbbcc41ae15eeb950a268",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSRA",
+          "rom_sha256": "66f4368b02c035659d0b0947d959325f95457167cb56fd48e703b6b2393e1019",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "d26d9515dfd89daed12445d3911d90cd27b25ca4125d166cae02a8366ab191ff",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSRAV",
+          "rom_sha256": "8cd9aec207b0cf15c0f6e58405135f6372270b2f22ed750d0d2b7c091964fce0",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "b5405e27a339c4f634968a4655dfc0fbed0a91733ae49cd2df62e0426cece883",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSRL",
+          "rom_sha256": "224a33df017793b15aef11b3d95e30b9e360ced9995b5017d88c041b7561c19a",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "f80843c868e0ce0e877ac25bdc65a1efbfae7ca1daef9b69d0a779b3df2fee88",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSRLV",
+          "rom_sha256": "71815158ed0632f6192bcc6c1cd250582172fc7f77889a55b5f497a5d4b8af43",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "b10fcf885a72ab725d55a8328bdb6607a3d75b6cd14fc58b650535644a63dbc5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSUB",
+          "rom_sha256": "1bc880247a2b9b95937c2cd6467dd6ad77b961d91dc4c7dfd9f23839c03e710e",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "be018dddf7c9ad1947f5d63df8848e302477b0043e7c1cd0461d278b49b1dc89",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSUBU",
+          "rom_sha256": "28a999bdfd6821f8a7300ab77a21c5283427658793fa3e744321b8bb036c9454",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "ed86bc4feb4110a3d4d128a215b0f9a7842824e35aaeefe27d49cdc3cfde36fb",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUTIMINGNTSC",
+          "rom_sha256": "3ca89bda16376f8796825b4f29d8f91b35bc4cff0cc10519dc7d040596269e35",
+          "status": "FAIL",
+          "detail": "PASS=0 FAIL=42 exact_counts=0/42",
+          "frame_sha256": "51b8d84dd45e53cdbc563147d36ff33ddf961538eb6834afe00ef98f40b68612",
+          "step_budget": 90000000
+        },
+        {
+          "id": "peterlemon/CPUXOR",
+          "rom_sha256": "8c15ca8b783066088e94ab2d46cf35ee295c87377ecfdec40be7fc31788724bb",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "32e4873ba059a4ac88d40e49cd4ff3945eea11fbe713e86cf668952e7e102ec0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/DMAAlignment-PI-ROM-FROM",
+          "rom_sha256": "47ea801762869a194dadb5002f51cb4a603ad13a6fc1bb212c94d1743aa212df",
+          "status": "PASS",
+          "detail": "PASS=28/28 FAIL=0",
+          "frame_sha256": "cb8cc637f3e7aa8bae5668f1cdd354ff6ab2bc25f552317ff1fa4375a3d74bcb",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/DMAAlignment-PI-ROM-FROM_large_2",
+          "rom_sha256": "b6cf6ad56f62606f97874d0dae98e5ad6fb25ecaaab0504488a203d2cc4e2da3",
+          "status": "PASS",
+          "detail": "PASS=17/17 FAIL=0",
+          "frame_sha256": "b74ed81bf5fd36370c0a8a2073128d35947a30c4bfcafa1de9283676124ec4ae",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/DMAAlignment-PI-ROM-FROM_large_4",
+          "rom_sha256": "7bedd753dd1162dcbde903cda3dc9b5ff13d2847f593f03b733b88a59b76b018",
+          "status": "PASS",
+          "detail": "PASS=17/17 FAIL=0",
+          "frame_sha256": "d71857558d4bf13c1edc9f3b5982ab18ccb49b46ed1b9072d13ba5b9f09af2dd",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/DMAAlignment-PI-ROM-FROM_large_6",
+          "rom_sha256": "7a4711f5f41a7a3da823f47ab3e79cf1de931af16f65c73246556b95cffd927f",
+          "status": "PASS",
+          "detail": "PASS=17/17 FAIL=0",
+          "frame_sha256": "afc918d91bd3965c3950a534622368ab2c61f18f0abac708e8ed4510d86bfe8f",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionCompareDisabled",
+          "rom_sha256": "1b902bfa55b8df917153490ab26ab25c83dc16c49443ef53a692226ef1ddbdcd",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "b857a466e7817d4811c972ff67e2b2bf1e1227003ecc4d3fb67ee0b64aebc3c6",
+          "step_budget": 90000000
+        },
+        {
+          "id": "peterlemon/ExceptionCompareRegisters",
+          "rom_sha256": "b951f9acc0013cbd1106813e9f2ca966eb73a8733078c644cd96b04e570dc15e",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "6707b549ebf3afaac4323568a77b787c269e51975dfe4476a9db0cf358f9a695",
+          "step_budget": 90000000
+        },
+        {
+          "id": "peterlemon/ExceptionSyscall",
+          "rom_sha256": "45e09dfdccce51191d057227847af50f422142d5f340fd6c7d9db4a8e670b16e",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "04fc176621dcbe1b37e76671d311a83dd3fc79267a4723d87817666bc34c0b25",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionSyscallDelay",
+          "rom_sha256": "10c0068951a632d8315a1a55921076f239fba7a2517193f89c99d6a6242d936a",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "f42f32ced56403eda4b893aa877754ad0a45d81ae7d77661461c57f8b16eff77",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionSyscallDelay2",
+          "rom_sha256": "c8f59e0e6b96c626562a26f1962ba01f511b3ad0b95a3c071169ef82bf6e5110",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "f42f32ced56403eda4b893aa877754ad0a45d81ae7d77661461c57f8b16eff77",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionSyscallWhileInException",
+          "rom_sha256": "b2f0723397730d6ecfb66a84147564405efc654659847f8ba42f4187930be27f",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "04fc176621dcbe1b37e76671d311a83dd3fc79267a4723d87817666bc34c0b25",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBReadMiss",
+          "rom_sha256": "664d8e89d55cecbb5466ba794b0b54c13512a7eca765c7cee1b74001d6a0872a",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "bc401365aa9fce0022119801eb1339d0d547d1246f543bda4da765201fbe73e5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBReadMissDelay",
+          "rom_sha256": "9a8b6e8a939de61e125d919f79387ca6657c50bcb3d27acb2062b189b705030a",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "1acfc6be83bd8ff89e41d6b10cbddd48beffc680d1d1cdcf920c55538420865b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBReadMissNested",
+          "rom_sha256": "257f5aae396d5ea162a6216f2a4fe6eee4bc0a3da08afef1daad26d394e21fa5",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "33a57496a42cf164155d3e9b2b32a70f4dcef183fdd9844fd461dc7a23a008d1",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBReadMissNestedDelay",
+          "rom_sha256": "64d1f7d7808c3a5a2c70a514c1e51b6d9926af790c1cafa6d5f1b741826e9d3b",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "57e54221bbebcac948f16112326dde55aa09878bd2a9c68b9ac58812d404c075",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBWriteMiss",
+          "rom_sha256": "ad027a5d35840df592c07c93d4c0d38c6cd321cb4f88bac19b012ab40a033f02",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "a177301d5e41c8c41c2f59d954e52eea7104b8d96392dfc2732fd365ed3e4a23",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBWriteMissDelay",
+          "rom_sha256": "ba817f1ab06cc1715d7d5b761427000d4984d1e1a4cfb6da1332ecc856972855",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "e8fefe37673e5a9e5b60540dfd3ede13c223d4ae7b287b8d97fdc6abf38c7f96",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTEQ",
+          "rom_sha256": "6868ceb2471bd4edbd17e9bb66c4582e7ba63937dc051d3f96c03ad444d4f0de",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "d566a09d24d575d7a4301fa2708e15dce25d5a09d7db58d1b9bbb9e89d065c6a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTEQDelay",
+          "rom_sha256": "c3f8516db403a32162700ae8f30fd23044de3b28f76abeac78a9f4571f5c30a8",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "c57c9f0d2df977835f52f7074a2a7c47d61c87ac1b8dbbf39d41daa6f4991389",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionUnaligned",
+          "rom_sha256": "208c4b37afb2b51ab29706dc052ef148a2d691c1bac30492667d229132c75ba5",
+          "status": "PASS",
+          "detail": "PASS=6/6 FAIL=0",
+          "frame_sha256": "2bf67f4ad40e4fd456d6630d73280553b15469e076cdc833c40d75aaabdc89a6",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionUnalignedDelay",
+          "rom_sha256": "87a729a5454e8885b4ea65dfcf6f9051b14fb81ecdb999656be819691b16e7f8",
+          "status": "PASS",
+          "detail": "PASS=6/6 FAIL=0",
+          "frame_sha256": "e5c693becb3dfac9a1c70672fd52a626842eafa02f9fa8ee4179335d3f9cc1a0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionVIIntrDisabled",
+          "rom_sha256": "ad06c4d7ac0fe56419e3db7013f4453513f37ce0b322f1c5319c4c0c3ab98ecb",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "1d42d12997da3124d72ceacaa97db3c23f5cc8901321b1912fda25ea719fab8b",
+          "step_budget": 90000000
+        },
+        {
+          "id": "peterlemon/Julia32BPP320X240/Double",
+          "rom_sha256": "da863ac2937eed2f3360bc47b369753804530f65c4a58dbd384fbbcee4418e4e",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "b33e5c314198138b6b28977d0bbbb2409c5918e21de51120dd4f52f876867301",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Julia32BPP320X240/Single",
+          "rom_sha256": "3fe15ed9db3673c0ee665e50b9d9aa6211d99463c72d3e53ace801909a1cadb7",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "b33e5c314198138b6b28977d0bbbb2409c5918e21de51120dd4f52f876867301",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/JuliaInput32BPP320X240/Double",
+          "rom_sha256": "758823834f919ea7ff6799e13927f7e6757d4257e611e9184cc86df270a4fbeb",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "8f488e9bdd6de076db0ef52988318f8f9c1038543cf95f3afc27901bc7b6a811",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/JuliaInput32BPP320X240/Single",
+          "rom_sha256": "4e538a6c99ef01f2fb5a2398a45a6b2fdb91c1ba560faf470ac129bdfa9594ee",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "933f86c86a5813e0e3ee2dc86241011616ec2c77264fba033c272f835942110a",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Mandelbrot32BPP320X240/Double",
+          "rom_sha256": "16c38e8cae38f3dc831d10ff7592742d74256465a6f250aae9a78ccb20c00f6f",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "78cccbe7812614fa901e1ec094cd02294cd0bd7e39613cc3c1b9d453acc9ec6e",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Mandelbrot32BPP320X240/Single",
+          "rom_sha256": "f15ff93f1467abf8b2dcdb69adbdeff23ee58e067ddf4c6ab0b6b0f8d97239db",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76798/76800)",
+          "frame_sha256": "1aecc6e5a6af523992d5639a476cd448849fcfcbbb44e2d1a8643590acd3d719",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/MandelbrotInput32BPP320X240/Double",
+          "rom_sha256": "a9ed3942b22b40952d2d63a4e0c555f6d3ca529b1d0fab7d80a6eddc3e609cac",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76769/76800)",
+          "frame_sha256": "84ab630b9b04691455a324bd766e248cdcb884cb33d0c4fcad46344379b1475b",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/MandelbrotInput32BPP320X240/Single",
+          "rom_sha256": "17696f5458a7f5a546518084a40ae374ed781606d619191b1ecad1b9dfc4c8fc",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76769/76800)",
+          "frame_sha256": "88c2f574db92e39eae3721bbcbafd1792776a2dcaf4085e732a160d0c0a4896d",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Julia32BPP640X480/Double",
+          "rom_sha256": "59d0ed391c5110cdf4678bd90dfd5e87b0141255ca5b0be4ed9b74a2b74f247a",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=307200/307200)",
+          "frame_sha256": "a388b4941a1b2df18f42be4fe266631efef1de4788a076f17263f471e1411f46",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Julia32BPP640X480/Single",
+          "rom_sha256": "5ac1f6640ea8b46d292cb8a8e9f49821023324627a1e563b86ff42a204ac5b4d",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=307200/307200)",
+          "frame_sha256": "a388b4941a1b2df18f42be4fe266631efef1de4788a076f17263f471e1411f46",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Mandelbrot32BPP640X480/Double",
+          "rom_sha256": "07715b6795972121299c24b26b62deab2c4d700dffb4eaba734ed43be9c203e2",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=307200/307200)",
+          "frame_sha256": "ff20203a455fb48425c396314852a8b6fa404598296e160d34bf7ddc4877b31a",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Mandelbrot32BPP640X480/Single",
+          "rom_sha256": "c486ff7811d2e6c9bd4a267016766719c7246c20230a079ebbaf1b3e4b0ab742",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=307196/307200)",
+          "frame_sha256": "b2b36d39da783d68cddf6359ef21f8c5a5c79e974e458117061570a72dc4af49",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon_extra/COP1FullMode",
+          "rom_sha256": "253c5ad52658c0c034089e438f6c3be113926ceea39341bdaf61fc2fd31c57c2",
+          "status": "PASS",
+          "detail": "mismatched_pixels=0/307200 source=640x240 ref=640x480",
+          "frame_sha256": "89ccf271c2e8528232d8712c39e84bc4de21f356021c0121e7a880d6ab3740b1",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/InterruptVI",
+          "rom_sha256": "e03a2c0a2fe60eec8fb4604eebb48f5844f4dfde44d9da065738022e8b000807",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=21/76800 source=320x240 ref=320x240",
+          "frame_sha256": "b7abfbb16cfbf0fa48b960ff3bc24ebaf3f9f15813add1c9bbe3496e768c3b97",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/VIScrollingBGDMA16BPP320X240",
+          "rom_sha256": "20e93f34823173c85c794f2331a0c4d3c0f6d22d03d12d2bab36e12ddadde2a1",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=76800/76800 source=320x240 ref=320x240",
+          "frame_sha256": "0a1a79bf26e41844d2d17db09ba193d1c4675372288d40d2c98132526a781b7f",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/VIScrollingBGDMA32BPP320X240",
+          "rom_sha256": "f047c6ab8575930c3321840eb016f171567936eceb27322a651ec57712d6e494",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=76772/76800 source=320x240 ref=320x240",
+          "frame_sha256": "a2bd3a276c7339ccb2291eb26df9eb0cefc0d1d455fd6b09e4662a94d5951161",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/CoverageTest",
+          "rom_sha256": "1b60cbc74306218312b198c1902069be789ce9f01c2f744e646f1b50ee0207a3",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=469/75840 source=320x237 ref=320x237",
+          "frame_sha256": "6e2fd4f02ab181852ec92cf5971f8acdb3ecd926bb068b38035bc6a1a2e1ffe4",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RCPVersion",
+          "rom_sha256": "1c459bc34527a214e5d0490976da29cada829ceb7e08b4ace2db99dd519df7d9",
+          "status": "PASS",
+          "detail": "mismatched_pixels=0/307200 source=320x237 ref=640x480",
+          "frame_sha256": "23badcc4eb7acd2cceefbe628d6542c81f45d406089b5f37356effa5119a9061",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RDPTestCPU",
+          "rom_sha256": "dd3e2b2d073cbc5c9a0569acd34d79d66761fbb9cc2d18736b8099082b2ca2ea",
+          "status": "PASS",
+          "detail": "PASS=4/4 FAIL=0",
+          "frame_sha256": "3d3e0d8d74d6f639a83d0051bf2cb952ed8e2f7d17a0209e196878ebd042b815",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RDPTestRSP",
+          "rom_sha256": "640c8b0caf899c2ff3ce65c837e5d9403379445ce869dd37caf48af2d8471f3e",
+          "status": "PASS",
+          "detail": "PASS=4/4 FAIL=0",
+          "frame_sha256": "cb76b47655c5c7d8c7c9ddb88d800a6a2e49fbda44204a2dd5c9a803c630869f",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RDRAMTest",
+          "rom_sha256": "c64e1b484bd53e924c2f4cd08b4c701e82dcdcb50668b9346baa6df1c843e1cb",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=138/76800 source=320x240 ref=320x240",
+          "frame_sha256": "bde3ccfdcfa2136b1da21053e152951a3ca7f317185dce0461009e88c3a387c7",
+          "step_budget": 900000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2LTV",
+          "rom_sha256": "c02726da8a4306a80386c04e51684dc7ab9a5fdca8638bc1e7e0b3a0817c5872",
+          "status": "PASS",
+          "detail": "PASS=16/16 FAIL=0",
+          "frame_sha256": "18944dd1062a1044cf47436995ebb68bc43854a29da86e78650a6ef961029574",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2LWV",
+          "rom_sha256": "6684110394d77cb458aee1576255c44ccc785814e89ef922cc8f4010a3c28787",
+          "status": "PASS",
+          "detail": "PASS=16/16 FAIL=0",
+          "frame_sha256": "ae2a628b5dcd81c9bd317fb234bf5d29ce2cd78bdac1e1248986bd1576815dea",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPTransposeMatrix",
+          "rom_sha256": "780d4b83273f9d85b0ca5969d98904ae934438fc9c89c21edb206ceef28dcb7d",
+          "status": "PASS",
+          "detail": "PASS=16/16 FAIL=0",
+          "frame_sha256": "6529a60ebecf372bc939b184ff20373a1404ec2bcd85d8e52a2300c1d25ec40e",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPTransposeMatrixVMOV",
+          "rom_sha256": "2648e4b784af4fa790d4f025f32242bca29f412c55f8ac634518d6df9247e87d",
+          "status": "PASS",
+          "detail": "PASS=16/16 FAIL=0",
+          "frame_sha256": "402d4d1bb7a93bd3513090ea646b8a453302983c54a561f7ff360047c80f16dc",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2V056",
+          "rom_sha256": "e4c75efc72d8ceae5990a97383adde82985f349b6cd4089bc7023685db5c29ab",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "ecfef17c60250091066aea27ca0b442b2ffe83db5836301eca22869bc32d5404",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2V073",
+          "rom_sha256": "228a3323a0b9d9ca5c97a3e57ecbe56753c73f3c25e461afd17eae704ecc273c",
+          "status": "FAIL",
+          "detail": "PASS=4/8 FAIL=4",
+          "frame_sha256": "7f939ec674752239a7d74e2f8587d3f41293827e4dcde21991e708c88e1f9b58",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VACC",
+          "rom_sha256": "67eebd8f353b454c191031cb14531bd55995d458cdb20a98db178d057e0f51bc",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "2b36447660468c657c3028f1a52ad89b204c26187b8618ddcfad60318e2edc52",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VADDB",
+          "rom_sha256": "5dcd23ff624a93df127ba428b2c9400279529ef5ace07b520c66f5af4dfbd028",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "0b4dcc30da9c394b141a84a8b2e394c45683cf5ec043210e5b6355a2acd62c50",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VEXTN",
+          "rom_sha256": "e6f063fb980aed273dd71cc63dcfa01573e98313b92a040a385d05f602c03940",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "167cca62a7ccdfb8a71b082789b8d34af5a4763b90886610ac5b1940b16300b6",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VEXTQ",
+          "rom_sha256": "16fafc6927d1ce9a71a2ab6d5536ec7d43fd2f878ce0860647f63d1855f6b924",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "3d5c862df746266471f48c80f550e487bb18b5814537044524c86ec45e65b976",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VEXTT",
+          "rom_sha256": "d1dd6494102c433e07536a574921de13717dd38d78756544ab42b0e66886730c",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "1670d4a1847687cdf8cb5db0d7409a35d0d157e003bd4f0133746250ee4d5a6f",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMULQ",
+          "rom_sha256": "c01b3b146293859f2b8074d35856f877decb3a98b17fdd1eb976dd7d3b670256",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "32b3625992a077b4d4afe86b2aba03635e1e5c0e93692ff593d6c8221698480b",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VRNDP",
+          "rom_sha256": "086d0db259a352d7ec3fcb40e4cb25c1d95b869eda4921280acf3c3d46c6b7d6",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "f00814d0d8fd76f29a5ba3ac943b1463be1d9d0cde3727e0d322263034d555b6",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSAC",
+          "rom_sha256": "5b265ef51e77259c51b81189ef8f51789c5992a739b7e30d4988ed57b68ed457",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "f70ebad4c96fcab707f2df5f8361f31558690e7969fd6f7b9b716cce5b96252e",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSUBB",
+          "rom_sha256": "fc378a9e6006243f762cb86af532b966996f4a32e89feaada26e9c1ba96a495b",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "6fffbd3794e6541317c40285ef2b478c8da5ef1b742f64f85dca8b5d976b4850",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSUT",
+          "rom_sha256": "a4c12703c3702bd6e87f37a1b6f25b8149bfd62a0500ddf00bc1dbb8b2269606",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "94390f921d22d15afc1e7b370d4881c08966342c8d681ce3572a065368b19269",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPSORT",
+          "rom_sha256": "2e9eaf96cfee5e4725e06e0f19e0547614d04f6373d4c40bb7132cee5ebf6f6a",
+          "status": "PASS",
+          "detail": "PASS=3/3 FAIL=0",
+          "frame_sha256": "bd4310e4a4fc9f27b85b11120e7636ed9339e06d0877e5c166eb41c7a00b7220",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VABS",
+          "rom_sha256": "a37e23259b3c9b76621a6c555d90c5afa85cf2f9293f5a34dc68356dbfd94a84",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "968642cb3f7c38b11672213e635983d3a5131c09170ccb74514ed79566051a89",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VADD",
+          "rom_sha256": "cd5abc4b860fd86246e1231f0d75857e42247aeb2491125e27a7eaeebc9e0e5f",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "32ff51ac0dc0488194af20b5876435c0b7da9f11f82d25fc0c33360517f1a742",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VAND",
+          "rom_sha256": "b5a4858650dcfc14ca453bf5a6031a9c5c541ba0a7e90d285fa52a8f020dbfda",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "04188934818ffb171626463aa9a45895eaef278271ce90232f7444955be800a7",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VCL",
+          "rom_sha256": "198648b97aeafb6ab2e0c0f5ab77823ca966620660f7c6f9f1dd977c2408d0a1",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "5b161bad888375678c0642e63f548dd3c7edb5a7f46417fa6063fabc455658c5",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VCR",
+          "rom_sha256": "17b29a902970946da1c74f2b088acbac607ffcff7865d8e379a2023608cef4f4",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "af7ab219eed0fde10c11c7d6ecb1d9e7bd97b5d84c87393db1c4cc21f1d946e8",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VEQ",
+          "rom_sha256": "57dddd151ca557c51e5230040693441eb56624025c5f0d1a9afdb4836e583d0c",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "24eba0233b9fd2abce3f0f652ce0f4dfcb0e8349ac1dab961b011602a5a20a22",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VLT",
+          "rom_sha256": "e9b9fe165c7589d1097bb73004a231fd967c3626362a46e7c60537585db88af6",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "ae506445fa24f6947a7d97ff9f846c55295a7437bac6cb0be31c6e4f1da102b7",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMACF",
+          "rom_sha256": "8e92694167c00ac0c87d3d2082d34778c3a95ed08899d727cfbeab6495cd09b6",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "7c2e6a32ba84cb01cbcade478e6913d33a16689852d8eefbcb09fbb25322eda2",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMADL",
+          "rom_sha256": "b2de4688c0282076e2e9e8c6a4ba7638621e21087867d5284b9acb2554442d4c",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "46f78645c12bb28988638e4cd975c1b3c903dd91569ba36730fe5afbf4bf3ac8",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMADN",
+          "rom_sha256": "0aa1830db2a0a116ca39ad9a3025415b181f6a8315a4a3ebccb247b9e224a965",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "047b340c9a022918d6238cc90e6da53a9dbdec162cf8ad4c14b487d75912a662",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMUDL",
+          "rom_sha256": "9c9d6ec0ff1c4859552da69009ed6be3b54b761aea7a0a1e1124139a6a5969c0",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "29f226041a138fdc5502bee2cae5b265c5a05090a3000ee218a244805c5c182b",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMUDN",
+          "rom_sha256": "0bd34489e4108156e83ce9f729cfe0179a4c4af2e3bdec86e8d17796448ab6ca",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "07401c908a6c5d03307abb57efb18d236bb976f8633069ff6759fe87fee921a4",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMULF",
+          "rom_sha256": "503a732fa6a0148d38a0a4ea9ec91c4607ca916cecad9ca2e9bec3860333ba35",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "c464506a0f0131c0af83c83e7167b4921877f15868c5f56b4e913128b569834b",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VNOP",
+          "rom_sha256": "d1b034b4be1b3f39612cbf50b13a08e00fa5a44ce462bdc3338683214957463a",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "ca062dc95b48ebe188fbc1210e46eaa034f37cfbb2e560ef236e13371d52ed26",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VOR",
+          "rom_sha256": "8dad715b451017e433dcaf121b27ee4169a773379aa19b661cb08f43c3c643b2",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "7b4ba42f06095a087f27b0468921f6f0000044ff310bc85807b562c68afb6a53",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VRCP",
+          "rom_sha256": "ebec88e4d6f2b424bdaffca8bcb6eb5f9a166256a3f9076ea646b8efe6943ddb",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "5067796ac7e005ee02d0003796656ce44c31be19afd91f3393e7534f2420af8c",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VRCPH",
+          "rom_sha256": "fc6e1470ef41973697973c7734fc2344038e84aeab7d5cafe53787d32196a0a5",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "12142643c5e5f937cb0c11287008b93cc90a892f3d44f4d56bb8095c1152668a",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VRCPL",
+          "rom_sha256": "4bc5ffc697830d9b824e18dd9c2c0acf6ed6eff34157e79fda0e945b9cf3cd48",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "ccf4afdfbf5a131f7b56063640492d0112298d37c603ef328df01934e93b8519",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSAR",
+          "rom_sha256": "829c3e94564b105f922f883ba0e983ea4d9bd45b1ee19798abd8224f5ad211ef",
+          "status": "PASS",
+          "detail": "PASS=6/6 FAIL=0",
+          "frame_sha256": "74632bea46796cb0f86cc80095f6bf9d033aa6bbf51cc4994c8297bcf51c4cd6",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSUB",
+          "rom_sha256": "6ee229b4751ee49982677c869666d6f5352f3057bebb0983d0fc08a99aff94e6",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "677e66007e980a61082d8b375968306cdcbe2e0e9360baf6d3e00a1cb5cb371d",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VXOR",
+          "rom_sha256": "35b50299eecbf74829cda371426229af8f88d0ba6fcf82c36365ac72329e4c5e",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "592bce0390bb349997f3601990fadfec97859c0cef3abcd8fdf42dfce2143b6f",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUADD",
+          "rom_sha256": "bf59bde37eb24654273cec3db78848255705728769a731e240773bb7df2ab2d0",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "ca8f97b08ca398a6884c4d458ca09fbcf41853bc2a9d3200c54ff4bd41ffc6b6",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUADDU",
+          "rom_sha256": "a7cb9771cd8495a1863c1026120ce98d6ec6bddf8f411204ffd92a591b118a1c",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "a998f15147d677a5f74153dc9479aff475a210f303af9fcc6a02ce9202d3b7bd",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUAND",
+          "rom_sha256": "13646a83d1db9b5b28b56d93b32134a403678da18388a2e6e3df8b2794d545a1",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "5453409d92cd1ec37c3a78fbbf35f70ad9b026d93fb7669d42687d38a19170e1",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUNOR",
+          "rom_sha256": "912b09e65fbb85db3384d907a2a4374efa7d880ef437501c19a8ed11241b5832",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "370a3d67f865778c6fa54117259c632846d4fae15c47a69d43b88424d0a6d855",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUOR",
+          "rom_sha256": "e3aa8d6fc7df8a63e82f4c97f424575f6e7c5f455926130494eb8cc798894443",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "a1a781f347aa2dae088a793193fac9471e8c6505801aaf4d5c77e91683cffc14",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSLL",
+          "rom_sha256": "56547eee3f965b47549a65ac006d476e09023cffe5e45def60f622b4facba731",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "56d01be1c38589936b1b287be3324576e51e40647f6fefb5dc242afc6930a5b5",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSLLV",
+          "rom_sha256": "aa53d1a7c0b721a9006f8a54cca9742463b77327659227a84e845c5a0eade4a5",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "871d796310b6d28d254e8099230acbd10a38f50130efbbcc41ae15eeb950a268",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSRA",
+          "rom_sha256": "6154b075374c43583892fd0e3d6c3248ba8b446d149b425af66d5e0ee971eed0",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "d26d9515dfd89daed12445d3911d90cd27b25ca4125d166cae02a8366ab191ff",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSRAV",
+          "rom_sha256": "ba67c2af9445cf618278fc14d52a9918c95ed337f1ae68b0e77f7c374e34c6fc",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "b5405e27a339c4f634968a4655dfc0fbed0a91733ae49cd2df62e0426cece883",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSRL",
+          "rom_sha256": "27951668d2d0a51074d04d56da7f9cbd5da820f1daf71e82993e3b6fb28ca79d",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "f80843c868e0ce0e877ac25bdc65a1efbfae7ca1daef9b69d0a779b3df2fee88",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSRLV",
+          "rom_sha256": "fb3df97bcc68da4f4eaa81c7a96cb8791bf61c7513ace155db997a761e21352a",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "b10fcf885a72ab725d55a8328bdb6607a3d75b6cd14fc58b650535644a63dbc5",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSUB",
+          "rom_sha256": "645c73695158e556494ecb9dc09529b3ecf873f95007f1d7828a75900c23c3dc",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "be018dddf7c9ad1947f5d63df8848e302477b0043e7c1cd0461d278b49b1dc89",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSUBU",
+          "rom_sha256": "5d89d8d5326e7c0f81196dbda3bc4b1e2ac2a5748f76f1fa63ab2cbc3f6c7eba",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "ed86bc4feb4110a3d4d128a215b0f9a7842824e35aaeefe27d49cdc3cfde36fb",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUXOR",
+          "rom_sha256": "718a499b6ab2fc1b802f37d8c2a499dd155d043b0380e8f7d398ae6f72637925",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "cb36dad49f29916f5302e83fcaf0fbdba7d9d7606c6e1f64e15b47e173e06b4d",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/DMAAlignment-SP-FROM",
+          "rom_sha256": "bbc7a5f1cb6a5c8e9cbfb0423800cb6f5b25e19f0c714d797460869e1cb63f26",
+          "status": "PASS",
+          "detail": "PASS=24/24 FAIL=0",
+          "frame_sha256": "ce7bb1f523f4ddabb03704f4b8f65ff3d649046ccdc1f585e2d24b6559a3c2c1",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/DMAAlignment-SP-TO",
+          "rom_sha256": "d92643b0ffc2762f56c2c14b9f5915ffce060ba684463e99f889b09d461d5484",
+          "status": "PASS",
+          "detail": "PASS=24/24 FAIL=0",
+          "frame_sha256": "5db6ebf74a8793412d7bece7aeeefbe202e0598f01c64455022059bd65f59781",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPIMEM",
+          "rom_sha256": "a302bb4c677407e7dc456ed180d0b144e0a3df70f9956677acdaf18450b517f7",
+          "status": "PASS",
+          "detail": "PASS=2/2 FAIL=0",
+          "frame_sha256": "9f2042e81b9678b3baac8683d8901f801475ad78f7e07baf3ce6532874f4fe85",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPXBUSRDP",
+          "rom_sha256": "0fcb2369d0a66610ca258ba51cbcc060f24b92f80c9cddf4581a317a82e24869",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=816/76800 source=320x240 ref=320x240",
+          "frame_sha256": "baae732dd6c4c73f3c2afdb01080db775d6c2ea40247b26ae5031b0eec10adb7",
+          "step_budget": 20000000
+        }
+      ]
+    },
+    "pipeline": {
+      "fixture_count": 190,
+      "status_counts": {
+        "PASS": 181,
+        "FAIL": 9
+      },
+      "changes_from_archive": [],
+      "rom_runner_sha256": "8e9be46c60cd09661e5a8af704f89d8b071ab872653e8f4f9bc59a9344a21aff",
+      "report_sha256": "6e0d0ae227aa0a3a4456a16c1b14d1c07f75526fa1c04f9e73b71bf68a6b0363",
+      "cases": [
+        {
+          "id": "peterlemon/COP0Cause",
+          "rom_sha256": "b4c1dca0e1c5ed248c816e934aba142e3fbe0deffd6e2709df43d6d92566c348",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "9b1bad7c5b49c568b94a76b55f8692ea72478e36572fa9081ef35ad3a21c440e",
+          "step_budget": 180000000
+        },
+        {
+          "id": "peterlemon/COP0Register",
+          "rom_sha256": "49b54ea468ca8fab05f6da83c22eb73e9df2ee8fcfc9bae6490afbdfb7982a81",
+          "status": "PASS",
+          "detail": "rendered 16 rows",
+          "frame_sha256": "f0b06a406fcb1c30376a068f817a105893518da9d5d883a0307bfa842703d4a6",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1ABS",
+          "rom_sha256": "46ab9ad0d605fabd8f9cde57559615f7afae9eaba86a5266bc3a8b6976ea2c60",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "3ef2d68fd331c24906a7815419f4c67c413035c77a560358d9df584822a91894",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1ADD",
+          "rom_sha256": "18ed186e7e2f11117e1d45c36294836b93e1e488fb02974e67879860a2e05d3c",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "5b6dabbfdfea9e46e5f21594d4ec0c47ca6cd4d075109a717b9e3b4377a370a5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CEQ",
+          "rom_sha256": "607baca5f4d5d21074c11f958bac8ce108cab1506afa73c0825ab8eddefd200f",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "30e612eed03fba683b4b8d673841be50972f3b8289769cbb3048743de85ceab8",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CF",
+          "rom_sha256": "ab3b6b68602a877d8b933bfd37ef06192aa00552ec382c9ea28831f1ea9b9b78",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "a767bfe2ed0485ca516b12e41e2ff02b6756eb0fb3555d577cda84b99bf104cd",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.eq.s",
+          "rom_sha256": "b85cd66b50a17a75b7116752312b043fbda3442c6405ededaf397488d2cb447f",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "ae8e098138ca46d69886fe76dcf34777dd3dea104b4166fcda73f3a9f8277b64",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.f.s",
+          "rom_sha256": "9f99acbe2e29ce05ebddd41faa947757903e9172c0b1e9a51cf5deda3a8450ab",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "36e43e91ccc6c8b473b5cf32220ee92293bdec34f67d9af18783a69c6415969b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.le.s",
+          "rom_sha256": "b6f21f9bf671ac1e356672199018e3f1c29f6e6471164b87c266759c0ca5704c",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "b535e960e6d01607af0ee26ca4c3938528246fe6a0cdd1c679b2f0e2a01606f6",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.lt.s",
+          "rom_sha256": "7cccbd808c6498bef252a3df6c09f5631f3dae39fae61bd91a3ea0039b8162cd",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "380d627516cae182cbc6f4e88cb51776b3a47a5e37f23235b086897398916138",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.nge.s",
+          "rom_sha256": "787309bee4bc5e5e5db823af79db98189120b5ae708e40500123a7ea155b24ee",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "40bb9542cabfb65f34bc87dc681adb5fdb3d4524223691da7eaf0213050e1a3f",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ngl.s",
+          "rom_sha256": "f5e5d6cd9840b0b0f57ae7777bc3a9ea6fe330d4617b21cc942b2c0be8109343",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "9f29c22a7e4ef993922293853e9ad112fc5a86f7eb91a056388a25a14c21926e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ngle.s",
+          "rom_sha256": "81c2d35267b88779e2e6dc94a974af86106cec73ccecddb99ae1795354d38e05",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "90fcc04e8c8f8828a5d6d15a62f0b90f109dacea083d176e0e00de1718b124dd",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ngt.s",
+          "rom_sha256": "4beb11d1f9deaa883778ba127282853c8c8398cbf1c082f9d19e68bc5f332b2d",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "d12046d369bd07d63e10f6313b820c5a2f39a54a086ac4d95cdfbb7fc09f47e5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ole.s",
+          "rom_sha256": "363afd16634d7f5dace44e7ae40f29d08da7e46a91b47802cfe792c089853e34",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "6b2a91711c2ea88e22861fa6408525205ab140422be59fa57a880f2386b775c0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.olt.s",
+          "rom_sha256": "7626ef09bce634fbea37ad08f80ac9df6b1f5c4193375540af835a711c905688",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "68009460106c4e3b1b360920e25bcac7b7572dfa3f3567935e578d1838858ea1",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.seq.s",
+          "rom_sha256": "09c62612161e37d911f8336601372ca556e4592dc55599e66c3215ceb2efd2d1",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "afb8960400d626f2d579226c88af4547f3017317899df636498a26dfdd8a6548",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.sf.s",
+          "rom_sha256": "cdc590d1c17301d07aadfbd26091edc0f11275dda1fe48fde511f4b99fadf0ab",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "9825b8856ae227d9e691a844f7134cbd36d3f03333b5ff7724ba508aba1ac38e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ueq.s",
+          "rom_sha256": "f21489c76069b1f367e2a4c937773fe83292e851928b35be82abc88968c6f5dd",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "62f092fba10e3857dad98009527cdc7246bf0f9aa1f583dc12eb1ea36b6c2074",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ule.s",
+          "rom_sha256": "fb2ad0ebd8567e7b148d01364f5cc53aa8bb9ee3b173a2eb4fdfb71789ac829c",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "f00e7537265ad90e6757911f152e959571690972bd69a3a42360850fbd12b0bf",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.ult.s",
+          "rom_sha256": "f04e162a80fbc931a23769db89d69bfc787f2d5e58171cb538a809cac1457728",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "58f9d1803385424d4148bdf2c9c1e50c98dc15a8f5937ae368c442bd599c1b50",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/FPUCompare-c.un.s",
+          "rom_sha256": "edf89616d136d428d7ec36c29e91f8702284afe12e4d53a5c3c31146523bf2d7",
+          "status": "PASS",
+          "detail": "49/49 cells exact match",
+          "frame_sha256": "47b0d6214226d89b4e19fc0fa6630c07307c153a8393e1505d6c03941221423b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CLE",
+          "rom_sha256": "f2949a89eb90bfbcd7acdc2b914cf555585a219fbaa73cdfb91f9866f738c578",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "572c551f99e86f18c7e5b0d17043ff6790f82e20b1a1ee583035c879d1a11450",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CLT",
+          "rom_sha256": "3aa640342d0a01352984bcf801ae6b74d123f4eba138d071d9696ec698d83a25",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "be338e5ec4fae9d66e126f8644ec58699ab196479c8c77916dde57f17427e74c",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CNGE",
+          "rom_sha256": "08f19046bd2bebc8d07c2cbc58a2164d423ae264a7d77a58264582caa9834f46",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "65fe239c309f2a247e3ee85ce8e048b6976c787e531640714d9f9b958861e1ef",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CNGL",
+          "rom_sha256": "db88b3fab6ee88d9d9ea1d8fffccfa606657a528fdafde612154fda02749cd7e",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "20126548d70ea78fa10f04a80b0331494c21bddf4adc31f17a747f24d7d14064",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CNGLE",
+          "rom_sha256": "ca05e28da6c101979009cf215e9de749233dcf5137a4c79f91c39f6db1119779",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "643af4eb1b3cbf56dbc9ae352d4b8af82fae3acd35741be278146125a366ecfb",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CNGT",
+          "rom_sha256": "bfeb33c6ba32050b8617ada69d6840aa6cdffc1b88b5cfeb1a802e02e5beb4cf",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "9dea5a1dc5f39b481b098ab9d60cdefed21fa0c92ac60293ad6989b77602b184",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1COLE",
+          "rom_sha256": "46dcc825fbafd06f0111ec623fa706c64f44ac709492f075254b5a8b91cc8f42",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "534f3c057931c77ebc7bfc6887ace1381399963dbe5047f2139e14c6f3265c4e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1COLT",
+          "rom_sha256": "d4e8c47508dfdf6fd656bb2985baf3b89ac21b6bbe2f921ca5931a53e3d54076",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "a36c058a868f818c99f0e2c6bbd214f162352bd06d3acc385e5e9473327d237b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CSEQ",
+          "rom_sha256": "b66248a5b8fbf06c23a334e35e54c290ef4f616a9c4209c81ef5178bd8d71428",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "9e745eb3d2069e0422f3ec41c62fc57caaa867d25ab0b4ab30e665187e4cb0c2",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CSF",
+          "rom_sha256": "702f3234ecff3a835d7ee4978cff378f1c8fe88b750ad165f98d5bfaa0166277",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "0eebc986686efd9c230e7dac5c5eb0ecca1ea3095fcbfc48d357a624c13874ba",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CUEQ",
+          "rom_sha256": "80e2383e6dc18a5e1b64b2b6e18fbddc3f78e6a640c0d72999cfd1e68e9e11b3",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "68a3d6750203a2cf6820b4bbd3619fcb4138fb24052244aa5923a504e99cd448",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CULE",
+          "rom_sha256": "54a13c9f581c1effee98151a3e96c651535c0c83f9415e535711951115c489c1",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "1e043f85f62e6de8c9f2830cb7e749b4bfe3c41bdeb92e5b2594b4488b9cf161",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CULT",
+          "rom_sha256": "2eb0b33755f5b1496cf764bbe319b3bbe83237f06c3329da1bd3d550b73cd9b8",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "3d34c6aca22e0bb81d9c4de2cea0bb3eaf3dbccbc5c46dd58c43cdcf209e0a8a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CUN",
+          "rom_sha256": "41592ce8710e8a0f0731f3ceb8756a094f2e666deb0310c73270f9f30014e1ff",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "3dd1e8d8219f8fffde4de3106de037c4f0ee887c34375419b8ce8f08bf41351e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CEIL",
+          "rom_sha256": "836330afc009dc51cb184fa788fe2e5563d14a08bae7d38e676dc81eebc22f73",
+          "status": "PASS",
+          "detail": "PASS=28 FAIL=0",
+          "frame_sha256": "8b548a5d58518e4f2235ac436b2201b168c7e6ad75c4e78d6c16f68c5f552729",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1CVT",
+          "rom_sha256": "0a554be283a392eacd0305952c76547263be03b900cb300a7b330daadb3dd645",
+          "status": "PASS",
+          "detail": "PASS=30 FAIL=0",
+          "frame_sha256": "ca36f68a8c811e4fa056ec8c5e4fa0145dee595d50207de056017233f0443ce0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1DIV",
+          "rom_sha256": "5ed5b077dd9c8927c1369aa6712c6e44aef388903acd6cd4d622a3cd0c5cbe33",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "cca7258a8829e5254ea35cb95aee76576e74a1ebd4f248ef4332bd740330607d",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1FLOOR",
+          "rom_sha256": "fc56e2aaa37c7fcc7afffa068bc4ba9f2ec863df0f1ae01c2f209e7ef7a87c23",
+          "status": "PASS",
+          "detail": "PASS=28 FAIL=0",
+          "frame_sha256": "b270f88fa441032de5bd7d41c1c93906b471b5779e8a830e98639422bdcbb080",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1MUL",
+          "rom_sha256": "66d0bfa3c8e29a1c5d57f2a909fb39b9a291a65ff578956677753b83b38a52e7",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "1e97bcf0b3f6c95cf259dbb30ec1ea32b8a90bd44cea7e4ac371a7a119fb6105",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1NEG",
+          "rom_sha256": "bf132e90ebd5f3345b944d1bd74e5c29bf836ce8118707342bbbb38108a0ee42",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "6511f572da0155ec0249133e87bf4e85b3664da0e921b94a73f9a87434e2a4a0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1ROUND",
+          "rom_sha256": "add3814bf2f2c29632c9e7437d708eef05bde010a400a666be462cc253084a28",
+          "status": "PASS",
+          "detail": "PASS=28 FAIL=0",
+          "frame_sha256": "8255c5e760c5a3e4c9f8297a8358ff4c79e20e08dbe71abe7bb6b23f43db3947",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1SQRT",
+          "rom_sha256": "13c2bc247be548db11ea4d9bfc01036de0bc6faee003fa7da243a84d338ccc5b",
+          "status": "PASS",
+          "detail": "PASS=8 FAIL=0",
+          "frame_sha256": "de5e9b7d36a37a91400edd2fc646eff3b26ab65b7e1cdb135ac7b9e9804ce5d7",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1SUB",
+          "rom_sha256": "eb5ffc6dd751ee527201e795960eeee0849962db868e52fe2e06c86f77bd6b84",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "11059a6df3fae95e29783357c35917ff6261dc4480d855903278cd63379e9c6e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CP1TIMINGNTSC",
+          "rom_sha256": "c558d6f0a1684681a6e3494441d31c3b1215ace23ec46e6c1d9e88d04b1dc354",
+          "status": "FAIL",
+          "detail": "PASS=0 FAIL=40 exact_counts=0/40",
+          "frame_sha256": "714429b4c321466be18e4d3d993750ef47637fe9fc140eb3d8e8b7a32491a0e5",
+          "step_budget": 180000000
+        },
+        {
+          "id": "peterlemon/CP1TRUNC",
+          "rom_sha256": "e5e91af809cae48881dbf58a37ac6ab8872956b82b7160f4944ca74c07d180c3",
+          "status": "PASS",
+          "detail": "PASS=28 FAIL=0",
+          "frame_sha256": "4938bb138dc1bbfc38e22dab27c3569f0f7bd6ab34498aaa392eae1fadcf71d9",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUADD",
+          "rom_sha256": "eeae7f56e932386659bdebdfd33d5e4221832d1807523218a6cd6db0b9fb0526",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "ca8f97b08ca398a6884c4d458ca09fbcf41853bc2a9d3200c54ff4bd41ffc6b6",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUADDU",
+          "rom_sha256": "7f69886ee1786f9e9438f9b35a77229d43dd13f0a876268bd1682ea9d764f451",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "a998f15147d677a5f74153dc9479aff475a210f303af9fcc6a02ce9202d3b7bd",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUAND",
+          "rom_sha256": "558e09a737380aa9e87221188deffaa154e2e25e5f2df01afc61d92e76d18699",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "8d2bd7f3b2999a6b276fcb6a02fc7aaa56234bb64c9842bc1752492810c9cba3",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDADD",
+          "rom_sha256": "bc3146866a06d25c63db430f38d2cdcc2119903014bbda7f83eaa8d8f8b43095",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "eca39e2913b5055ffae28d09abb2c2f5761be7cc2e542e90ad219cf7d43de278",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDADDU",
+          "rom_sha256": "232d3e08ac07299c7799ee585c19a98e75fbb98c7550c1bfc44af2ce7580f386",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "b22eafdd8b13c25a7f76fa944c2eb254578d648ef724fb343b7442b1e461e343",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDDIV",
+          "rom_sha256": "170c043ee70f5ac5d8367100cc0224e674b3a0cfe30a6d867c56abdd8729fd01",
+          "status": "PASS",
+          "detail": "PASS=20 FAIL=0",
+          "frame_sha256": "885eaaef772447f4d14817ca7a3be346d04f784d81da54ec76fa0ce61c290c9b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDDIVU",
+          "rom_sha256": "39d971fb0d8b19f2bd17387b30578d2ea32730784bbf4186cb52c273db2125e3",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "078871f71677b83819b3a7ea58967b35e58dc06652946deaaa7d6ab753b9684b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDIV",
+          "rom_sha256": "b21e00c2cbe6fed42b4d3724a0614d8261f58487146206392f786dffa0d02c93",
+          "status": "PASS",
+          "detail": "PASS=20 FAIL=0",
+          "frame_sha256": "2955342f11a0d14c16c061dda44e815ed0c14fb7b01146136bae57510e888350",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDIVU",
+          "rom_sha256": "5d384292f94bcfa8db20151393e0c8038780bbc1aa3fe262690773aa44a1569a",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "b4302df8be38145c78e8ebae1ac380a18c2cbe235618d36f51d6016ad333a091",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDMULT",
+          "rom_sha256": "4fba2af8803b8098c2d07367e50f1de27161cb4e1898f2ee7d3d41a751b47d52",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "a47327135a96b919a13e56ae2f214169e48e9fe7087e455d2506bc543866e464",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDMULTU",
+          "rom_sha256": "b83fa809d18a585d02752033ae035459af732e304be023eee0d6370f468436e5",
+          "status": "PASS",
+          "detail": "PASS=18 FAIL=0",
+          "frame_sha256": "5da86706ff030c5b1ac2a516552b06c574bd0aac28e37de2c74bbfb94b8addfe",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSUB",
+          "rom_sha256": "2ae465aaa4a075006877b56473791b49b1e6e85b5880597000572d60b8fb3806",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "77aa70ed0065d45801fa298455e14da21de282a411a82544a52f053e75fb2bed",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSUBU",
+          "rom_sha256": "cf1898d69231744272c61da66e6d0422b4ca8f475c6fda15f8b594f28767f52d",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "c7acf19e8badbdfceeb4f99aa3ad2eb99ee3a4e7aab9e3fefac7583f595b696a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPULB",
+          "rom_sha256": "0534d77a242f038397683d2912bd8a3df8baab9f2db0aabfdb1c8b8f97e62dd4",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "bce9fa7142af920a7664169f1b0f880c73388df8640f1bc77de3cc2bf318709a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPULD",
+          "rom_sha256": "77ffc2d498713498d3773979f66314b3c0df38f71c551b40d78bf04ff477b47b",
+          "status": "PASS",
+          "detail": "PASS=39 FAIL=0",
+          "frame_sha256": "e352e826cc965ce91603c37c222a646683de0533934f10968a35fc2fe28f84f8",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPULH",
+          "rom_sha256": "29f80cf7d55d423a13a315d654c796fde9693165d2fd74027f2a49fd84a7a7c7",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "beb67d84ca6aed7636491d9b585c4d5dd46d77a134adf64d050f3588c46c7625",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/LL_LLD_SC_SCD",
+          "rom_sha256": "ffa7b94b006c63d15f63d325bd33cc3d520cc99dab8351707c40bb60a9715316",
+          "status": "PASS",
+          "detail": "PASS=9 FAIL=0",
+          "frame_sha256": "812704ab44548d7edb4983a02e1c0b719afbf1b78ee033ef15a02e8ea9397da5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPULW",
+          "rom_sha256": "210a0f4602c842d5211d30d6525f59a4048e4aa3dd07febbe2d7c8b7e7d90f9d",
+          "status": "PASS",
+          "detail": "PASS=30 FAIL=0",
+          "frame_sha256": "1d2f8d4352cbf9069b4b9164e13c0587da9e1df45f7169ce8fd4a2d3cd38131e",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSB",
+          "rom_sha256": "3b2e94890ebd22672c0ed52a5a153dffddcfa031ce1bfce08f689d8c0d467b85",
+          "status": "PASS",
+          "detail": "PASS=11 FAIL=0",
+          "frame_sha256": "60efb618a7ba545490427991a5d28a487d7a9b741a2754d7e669c55954bef1d6",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSD",
+          "rom_sha256": "c1402ed41420f263e44d6db3bb7012c4f92191728661ce9c2ad0898cc52d9514",
+          "status": "PASS",
+          "detail": "PASS=39 FAIL=0",
+          "frame_sha256": "d8840e4b10afdc43704e69136b915dd954864d18e0d23a420426cff40996b46a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSH",
+          "rom_sha256": "b94503c7bd6574f38ae8ab0783595ffac40da0ba21c5a4ec96746dad8622d990",
+          "status": "PASS",
+          "detail": "PASS=9 FAIL=0",
+          "frame_sha256": "557452c93c6ca504cc6a1ee334629522a3b3f8dff7f0acb5e0f2d305e9a0f08b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSW",
+          "rom_sha256": "710b3003daf372c85319ed88bf3431ed64fe908b34952b589839ade33aae285d",
+          "status": "PASS",
+          "detail": "PASS=23 FAIL=0",
+          "frame_sha256": "5d99fcd189f3642081e9dbb0e90782508bd1b0e0159f82401b5ca104caa18ab8",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUMULT",
+          "rom_sha256": "3ddde487199a2548e54d7cd551d2f2ef95717e09aa498195e8487a8b66779c98",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "9e2ce1900fab838ec3fc1fc0181c6d03848370a948dfe5606c73051a7d1a19cc",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUMULTU",
+          "rom_sha256": "359370f2c39965b5308be8a91067dc96bd342d3c2bfe95c54345736939746850",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "9bd576ddf417ac99a5c242b0f7412605457087a767ba843cbcb47b5ed780d60f",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUNOR",
+          "rom_sha256": "f9108060e8eb5c52359447ff38a49e197d3a334766c0bb706ae2868b42d13e90",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "feb6170ffefdebeb0363c80f067a82851687bd277c9a26095761b70100f5adc9",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUOR",
+          "rom_sha256": "c6d4ef113c9d79133ec1a87f1d61f099fe6c89a8ec658654f3ff00c77099801f",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "55cfe25b3833a1470c2dd750ca615eb3198962f2dad5bace3fb335c77f11dbbe",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSLL",
+          "rom_sha256": "6eac6d97ec09d716104e9bf885764a1389db317562c686606946730c6cbf348a",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "b2bb911492e5d1df30254d0d5fc443d5b4ab06ddba68f04d84f1c15f3af81982",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSLL32",
+          "rom_sha256": "f6be2f1aaf7c1191f4eccf2d948e03a464a1e52ccd22c36544daa3912cb28c0b",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "5de3f9360fbf1719b23f2735c5549ddde104c8716ebe1b85c2c51c67769fb067",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSLLV",
+          "rom_sha256": "68453140e667980de9851eae9e8608089e839e8e67b898d70c8c1d6b30ff5e51",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "ee3a1de603ec6e77ebfc60869340280bc4bc80aace0438cf1c5531b71dd56a54",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRA",
+          "rom_sha256": "7b879e5794818c81cfae8debb7ef8b4316b6fdecf865ad693cfc207d1cfeaa99",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "274358dd8f5665b8f14ebdec40c15e80b2861dcf35dcc7928a18e62a197be2b2",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRA32",
+          "rom_sha256": "e0a24257728c8500a8baf68ea9f68d42d6e92a471650276d28dab92b4e525feb",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "e4b53bbb41b907e3c98739742e4d4a899b4cc9c9c807eaaef32678e72896f167",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRAV",
+          "rom_sha256": "afff08727460f9c84d2a312e01cd8c518bada838d985f0dfd5ed8fec6273447c",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "7d123effdaf9343dd2d089484e0a586730889d301efccd30e5b271864c63e18d",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRL",
+          "rom_sha256": "62f8ca628171aa767ba137473917b873f56e097701f04f30e399f1c2fe66f7fb",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "87705be253c466823957643a4f817840f51ff4b368dc2ae949d33585330c65be",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRL32",
+          "rom_sha256": "0240516718445a3bf0014a11ac84f14658e40c04f1e2c2a35bceb9d18fe9f915",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "95d036d95930c9f5cd81c35b75e295bf863b2640c652ae0c1fee4c2857c64d09",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUDSRLV",
+          "rom_sha256": "db74b9bfc77d221d65a63bab6f71e3967488b4d10804ab205a7f50ef873f3baf",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "63e52732c33ef1dac85607121138c63f4a3eb2227d076080780037da831705e8",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSLL",
+          "rom_sha256": "75953c166c10de3a45a5e17d94f898ea7e5b1c0c4909a68f8cd8944647b49f7b",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "56d01be1c38589936b1b287be3324576e51e40647f6fefb5dc242afc6930a5b5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSLLV",
+          "rom_sha256": "e27f1d59f328d1b68ef186c3681a9aad0612b817f035e2f9d2254afee7b7fc88",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "871d796310b6d28d254e8099230acbd10a38f50130efbbcc41ae15eeb950a268",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSRA",
+          "rom_sha256": "66f4368b02c035659d0b0947d959325f95457167cb56fd48e703b6b2393e1019",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "d26d9515dfd89daed12445d3911d90cd27b25ca4125d166cae02a8366ab191ff",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSRAV",
+          "rom_sha256": "8cd9aec207b0cf15c0f6e58405135f6372270b2f22ed750d0d2b7c091964fce0",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "b5405e27a339c4f634968a4655dfc0fbed0a91733ae49cd2df62e0426cece883",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSRL",
+          "rom_sha256": "224a33df017793b15aef11b3d95e30b9e360ced9995b5017d88c041b7561c19a",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "f80843c868e0ce0e877ac25bdc65a1efbfae7ca1daef9b69d0a779b3df2fee88",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSRLV",
+          "rom_sha256": "71815158ed0632f6192bcc6c1cd250582172fc7f77889a55b5f497a5d4b8af43",
+          "status": "PASS",
+          "detail": "PASS=32 FAIL=0",
+          "frame_sha256": "b10fcf885a72ab725d55a8328bdb6607a3d75b6cd14fc58b650535644a63dbc5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSUB",
+          "rom_sha256": "1bc880247a2b9b95937c2cd6467dd6ad77b961d91dc4c7dfd9f23839c03e710e",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "be018dddf7c9ad1947f5d63df8848e302477b0043e7c1cd0461d278b49b1dc89",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUSUBU",
+          "rom_sha256": "28a999bdfd6821f8a7300ab77a21c5283427658793fa3e744321b8bb036c9454",
+          "status": "PASS",
+          "detail": "PASS=7 FAIL=0",
+          "frame_sha256": "ed86bc4feb4110a3d4d128a215b0f9a7842824e35aaeefe27d49cdc3cfde36fb",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/CPUTIMINGNTSC",
+          "rom_sha256": "3ca89bda16376f8796825b4f29d8f91b35bc4cff0cc10519dc7d040596269e35",
+          "status": "FAIL",
+          "detail": "PASS=0 FAIL=42 exact_counts=0/42",
+          "frame_sha256": "b79ea6a452a7dd37365a4ebbc5492349734a41792d61abe6c0ccbdb3f95cd0bc",
+          "step_budget": 180000000
+        },
+        {
+          "id": "peterlemon/CPUXOR",
+          "rom_sha256": "8c15ca8b783066088e94ab2d46cf35ee295c87377ecfdec40be7fc31788724bb",
+          "status": "PASS",
+          "detail": "PASS=14 FAIL=0",
+          "frame_sha256": "32e4873ba059a4ac88d40e49cd4ff3945eea11fbe713e86cf668952e7e102ec0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/DMAAlignment-PI-ROM-FROM",
+          "rom_sha256": "47ea801762869a194dadb5002f51cb4a603ad13a6fc1bb212c94d1743aa212df",
+          "status": "PASS",
+          "detail": "PASS=28/28 FAIL=0",
+          "frame_sha256": "cb8cc637f3e7aa8bae5668f1cdd354ff6ab2bc25f552317ff1fa4375a3d74bcb",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/DMAAlignment-PI-ROM-FROM_large_2",
+          "rom_sha256": "b6cf6ad56f62606f97874d0dae98e5ad6fb25ecaaab0504488a203d2cc4e2da3",
+          "status": "PASS",
+          "detail": "PASS=17/17 FAIL=0",
+          "frame_sha256": "b74ed81bf5fd36370c0a8a2073128d35947a30c4bfcafa1de9283676124ec4ae",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/DMAAlignment-PI-ROM-FROM_large_4",
+          "rom_sha256": "7bedd753dd1162dcbde903cda3dc9b5ff13d2847f593f03b733b88a59b76b018",
+          "status": "PASS",
+          "detail": "PASS=17/17 FAIL=0",
+          "frame_sha256": "d71857558d4bf13c1edc9f3b5982ab18ccb49b46ed1b9072d13ba5b9f09af2dd",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/DMAAlignment-PI-ROM-FROM_large_6",
+          "rom_sha256": "7a4711f5f41a7a3da823f47ab3e79cf1de931af16f65c73246556b95cffd927f",
+          "status": "PASS",
+          "detail": "PASS=17/17 FAIL=0",
+          "frame_sha256": "afc918d91bd3965c3950a534622368ab2c61f18f0abac708e8ed4510d86bfe8f",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionCompareDisabled",
+          "rom_sha256": "1b902bfa55b8df917153490ab26ab25c83dc16c49443ef53a692226ef1ddbdcd",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "b64368f43a71346a3766ce3727f1c54a07f74a137788f92fc61cf270df871fa6",
+          "step_budget": 180000000
+        },
+        {
+          "id": "peterlemon/ExceptionCompareRegisters",
+          "rom_sha256": "b951f9acc0013cbd1106813e9f2ca966eb73a8733078c644cd96b04e570dc15e",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "5ec0ff4b99178eaf0e65c7af721d6efbefbed6867fd6da09e3d0233791dc9d6f",
+          "step_budget": 180000000
+        },
+        {
+          "id": "peterlemon/ExceptionSyscall",
+          "rom_sha256": "45e09dfdccce51191d057227847af50f422142d5f340fd6c7d9db4a8e670b16e",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "04fc176621dcbe1b37e76671d311a83dd3fc79267a4723d87817666bc34c0b25",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionSyscallDelay",
+          "rom_sha256": "10c0068951a632d8315a1a55921076f239fba7a2517193f89c99d6a6242d936a",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "f42f32ced56403eda4b893aa877754ad0a45d81ae7d77661461c57f8b16eff77",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionSyscallDelay2",
+          "rom_sha256": "c8f59e0e6b96c626562a26f1962ba01f511b3ad0b95a3c071169ef82bf6e5110",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "f42f32ced56403eda4b893aa877754ad0a45d81ae7d77661461c57f8b16eff77",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionSyscallWhileInException",
+          "rom_sha256": "b2f0723397730d6ecfb66a84147564405efc654659847f8ba42f4187930be27f",
+          "status": "PASS",
+          "detail": "PASS=5/5 FAIL=0",
+          "frame_sha256": "04fc176621dcbe1b37e76671d311a83dd3fc79267a4723d87817666bc34c0b25",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBReadMiss",
+          "rom_sha256": "664d8e89d55cecbb5466ba794b0b54c13512a7eca765c7cee1b74001d6a0872a",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "bc401365aa9fce0022119801eb1339d0d547d1246f543bda4da765201fbe73e5",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBReadMissDelay",
+          "rom_sha256": "9a8b6e8a939de61e125d919f79387ca6657c50bcb3d27acb2062b189b705030a",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "1acfc6be83bd8ff89e41d6b10cbddd48beffc680d1d1cdcf920c55538420865b",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBReadMissNested",
+          "rom_sha256": "257f5aae396d5ea162a6216f2a4fe6eee4bc0a3da08afef1daad26d394e21fa5",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "33a57496a42cf164155d3e9b2b32a70f4dcef183fdd9844fd461dc7a23a008d1",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBReadMissNestedDelay",
+          "rom_sha256": "64d1f7d7808c3a5a2c70a514c1e51b6d9926af790c1cafa6d5f1b741826e9d3b",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "57e54221bbebcac948f16112326dde55aa09878bd2a9c68b9ac58812d404c075",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBWriteMiss",
+          "rom_sha256": "ad027a5d35840df592c07c93d4c0d38c6cd321cb4f88bac19b012ab40a033f02",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "a177301d5e41c8c41c2f59d954e52eea7104b8d96392dfc2732fd365ed3e4a23",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTLBWriteMissDelay",
+          "rom_sha256": "ba817f1ab06cc1715d7d5b761427000d4984d1e1a4cfb6da1332ecc856972855",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "e8fefe37673e5a9e5b60540dfd3ede13c223d4ae7b287b8d97fdc6abf38c7f96",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTEQ",
+          "rom_sha256": "6868ceb2471bd4edbd17e9bb66c4582e7ba63937dc051d3f96c03ad444d4f0de",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "d566a09d24d575d7a4301fa2708e15dce25d5a09d7db58d1b9bbb9e89d065c6a",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionTEQDelay",
+          "rom_sha256": "c3f8516db403a32162700ae8f30fd23044de3b28f76abeac78a9f4571f5c30a8",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "c57c9f0d2df977835f52f7074a2a7c47d61c87ac1b8dbbf39d41daa6f4991389",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionUnaligned",
+          "rom_sha256": "208c4b37afb2b51ab29706dc052ef148a2d691c1bac30492667d229132c75ba5",
+          "status": "PASS",
+          "detail": "PASS=6/6 FAIL=0",
+          "frame_sha256": "2bf67f4ad40e4fd456d6630d73280553b15469e076cdc833c40d75aaabdc89a6",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionUnalignedDelay",
+          "rom_sha256": "87a729a5454e8885b4ea65dfcf6f9051b14fb81ecdb999656be819691b16e7f8",
+          "status": "PASS",
+          "detail": "PASS=6/6 FAIL=0",
+          "frame_sha256": "e5c693becb3dfac9a1c70672fd52a626842eafa02f9fa8ee4179335d3f9cc1a0",
+          "step_budget": 8000000
+        },
+        {
+          "id": "peterlemon/ExceptionVIIntrDisabled",
+          "rom_sha256": "ad06c4d7ac0fe56419e3db7013f4453513f37ce0b322f1c5319c4c0c3ab98ecb",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "1d42d12997da3124d72ceacaa97db3c23f5cc8901321b1912fda25ea719fab8b",
+          "step_budget": 180000000
+        },
+        {
+          "id": "peterlemon/Julia32BPP320X240/Double",
+          "rom_sha256": "da863ac2937eed2f3360bc47b369753804530f65c4a58dbd384fbbcee4418e4e",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "b33e5c314198138b6b28977d0bbbb2409c5918e21de51120dd4f52f876867301",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Julia32BPP320X240/Single",
+          "rom_sha256": "3fe15ed9db3673c0ee665e50b9d9aa6211d99463c72d3e53ace801909a1cadb7",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "b33e5c314198138b6b28977d0bbbb2409c5918e21de51120dd4f52f876867301",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/JuliaInput32BPP320X240/Double",
+          "rom_sha256": "758823834f919ea7ff6799e13927f7e6757d4257e611e9184cc86df270a4fbeb",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "8f488e9bdd6de076db0ef52988318f8f9c1038543cf95f3afc27901bc7b6a811",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/JuliaInput32BPP320X240/Single",
+          "rom_sha256": "4e538a6c99ef01f2fb5a2398a45a6b2fdb91c1ba560faf470ac129bdfa9594ee",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "933f86c86a5813e0e3ee2dc86241011616ec2c77264fba033c272f835942110a",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Mandelbrot32BPP320X240/Double",
+          "rom_sha256": "16c38e8cae38f3dc831d10ff7592742d74256465a6f250aae9a78ccb20c00f6f",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76800/76800)",
+          "frame_sha256": "78cccbe7812614fa901e1ec094cd02294cd0bd7e39613cc3c1b9d453acc9ec6e",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Mandelbrot32BPP320X240/Single",
+          "rom_sha256": "f15ff93f1467abf8b2dcdb69adbdeff23ee58e067ddf4c6ab0b6b0f8d97239db",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76798/76800)",
+          "frame_sha256": "1aecc6e5a6af523992d5639a476cd448849fcfcbbb44e2d1a8643590acd3d719",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/MandelbrotInput32BPP320X240/Double",
+          "rom_sha256": "a9ed3942b22b40952d2d63a4e0c555f6d3ca529b1d0fab7d80a6eddc3e609cac",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76769/76800)",
+          "frame_sha256": "84ab630b9b04691455a324bd766e248cdcb884cb33d0c4fcad46344379b1475b",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/MandelbrotInput32BPP320X240/Single",
+          "rom_sha256": "17696f5458a7f5a546518084a40ae374ed781606d619191b1ecad1b9dfc4c8fc",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=76769/76800)",
+          "frame_sha256": "88c2f574db92e39eae3721bbcbafd1792776a2dcaf4085e732a160d0c0a4896d",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Julia32BPP640X480/Double",
+          "rom_sha256": "59d0ed391c5110cdf4678bd90dfd5e87b0141255ca5b0be4ed9b74a2b74f247a",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=307200/307200)",
+          "frame_sha256": "a388b4941a1b2df18f42be4fe266631efef1de4788a076f17263f471e1411f46",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Julia32BPP640X480/Single",
+          "rom_sha256": "5ac1f6640ea8b46d292cb8a8e9f49821023324627a1e563b86ff42a204ac5b4d",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=307200/307200)",
+          "frame_sha256": "a388b4941a1b2df18f42be4fe266631efef1de4788a076f17263f471e1411f46",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Mandelbrot32BPP640X480/Double",
+          "rom_sha256": "07715b6795972121299c24b26b62deab2c4d700dffb4eaba734ed43be9c203e2",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=307200/307200)",
+          "frame_sha256": "ff20203a455fb48425c396314852a8b6fa404598296e160d34bf7ddc4877b31a",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon/Mandelbrot32BPP640X480/Single",
+          "rom_sha256": "c486ff7811d2e6c9bd4a267016766719c7246c20230a079ebbaf1b3e4b0ab742",
+          "status": "PASS",
+          "detail": "visual rendered (nonbg=307196/307200)",
+          "frame_sha256": "b2b36d39da783d68cddf6359ef21f8c5a5c79e974e458117061570a72dc4af49",
+          "step_budget": 400000000
+        },
+        {
+          "id": "peterlemon_extra/COP1FullMode",
+          "rom_sha256": "253c5ad52658c0c034089e438f6c3be113926ceea39341bdaf61fc2fd31c57c2",
+          "status": "PASS",
+          "detail": "mismatched_pixels=0/307200 source=640x240 ref=640x480",
+          "frame_sha256": "89ccf271c2e8528232d8712c39e84bc4de21f356021c0121e7a880d6ab3740b1",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/InterruptVI",
+          "rom_sha256": "e03a2c0a2fe60eec8fb4604eebb48f5844f4dfde44d9da065738022e8b000807",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=14/76800 source=320x240 ref=320x240",
+          "frame_sha256": "b735029057db030efb740972247b41dd2e11bc2d8b8f371d9acbcec31f135779",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/VIScrollingBGDMA16BPP320X240",
+          "rom_sha256": "20e93f34823173c85c794f2331a0c4d3c0f6d22d03d12d2bab36e12ddadde2a1",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=76800/76800 source=320x240 ref=320x240",
+          "frame_sha256": "82c621c0098d7272ed8b7f1841d40d02783044841acd37e893bb6890d31ecf9f",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/VIScrollingBGDMA32BPP320X240",
+          "rom_sha256": "f047c6ab8575930c3321840eb016f171567936eceb27322a651ec57712d6e494",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=76780/76800 source=320x240 ref=320x240",
+          "frame_sha256": "23df9e0928e718efe054b4c46107c1bbf90e6969fee324bdbf0a03323fc49d0b",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/CoverageTest",
+          "rom_sha256": "1b60cbc74306218312b198c1902069be789ce9f01c2f744e646f1b50ee0207a3",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=469/75840 source=320x237 ref=320x237",
+          "frame_sha256": "6e2fd4f02ab181852ec92cf5971f8acdb3ecd926bb068b38035bc6a1a2e1ffe4",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RCPVersion",
+          "rom_sha256": "1c459bc34527a214e5d0490976da29cada829ceb7e08b4ace2db99dd519df7d9",
+          "status": "PASS",
+          "detail": "mismatched_pixels=0/307200 source=320x237 ref=640x480",
+          "frame_sha256": "23badcc4eb7acd2cceefbe628d6542c81f45d406089b5f37356effa5119a9061",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RDPTestCPU",
+          "rom_sha256": "dd3e2b2d073cbc5c9a0569acd34d79d66761fbb9cc2d18736b8099082b2ca2ea",
+          "status": "PASS",
+          "detail": "PASS=4/4 FAIL=0",
+          "frame_sha256": "3027116c25e83ccbb0138b1fefbbe3a794c6ade6f26baa425ab751518f625e01",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RDPTestRSP",
+          "rom_sha256": "640c8b0caf899c2ff3ce65c837e5d9403379445ce869dd37caf48af2d8471f3e",
+          "status": "PASS",
+          "detail": "PASS=4/4 FAIL=0",
+          "frame_sha256": "a2347c923abedd05cc3e47af69cb858e4e30de8828aa3b0bff6a637c7f2c986d",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RDRAMTest",
+          "rom_sha256": "c64e1b484bd53e924c2f4cd08b4c701e82dcdcb50668b9346baa6df1c843e1cb",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=138/76800 source=320x240 ref=320x240",
+          "frame_sha256": "bde3ccfdcfa2136b1da21053e152951a3ca7f317185dce0461009e88c3a387c7",
+          "step_budget": 900000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2LTV",
+          "rom_sha256": "c02726da8a4306a80386c04e51684dc7ab9a5fdca8638bc1e7e0b3a0817c5872",
+          "status": "PASS",
+          "detail": "PASS=16/16 FAIL=0",
+          "frame_sha256": "18944dd1062a1044cf47436995ebb68bc43854a29da86e78650a6ef961029574",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2LWV",
+          "rom_sha256": "6684110394d77cb458aee1576255c44ccc785814e89ef922cc8f4010a3c28787",
+          "status": "PASS",
+          "detail": "PASS=16/16 FAIL=0",
+          "frame_sha256": "ae2a628b5dcd81c9bd317fb234bf5d29ce2cd78bdac1e1248986bd1576815dea",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPTransposeMatrix",
+          "rom_sha256": "780d4b83273f9d85b0ca5969d98904ae934438fc9c89c21edb206ceef28dcb7d",
+          "status": "PASS",
+          "detail": "PASS=16/16 FAIL=0",
+          "frame_sha256": "6529a60ebecf372bc939b184ff20373a1404ec2bcd85d8e52a2300c1d25ec40e",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPTransposeMatrixVMOV",
+          "rom_sha256": "2648e4b784af4fa790d4f025f32242bca29f412c55f8ac634518d6df9247e87d",
+          "status": "PASS",
+          "detail": "PASS=16/16 FAIL=0",
+          "frame_sha256": "402d4d1bb7a93bd3513090ea646b8a453302983c54a561f7ff360047c80f16dc",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2V056",
+          "rom_sha256": "e4c75efc72d8ceae5990a97383adde82985f349b6cd4089bc7023685db5c29ab",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "ecfef17c60250091066aea27ca0b442b2ffe83db5836301eca22869bc32d5404",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2V073",
+          "rom_sha256": "228a3323a0b9d9ca5c97a3e57ecbe56753c73f3c25e461afd17eae704ecc273c",
+          "status": "FAIL",
+          "detail": "PASS=4/8 FAIL=4",
+          "frame_sha256": "7f939ec674752239a7d74e2f8587d3f41293827e4dcde21991e708c88e1f9b58",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VACC",
+          "rom_sha256": "67eebd8f353b454c191031cb14531bd55995d458cdb20a98db178d057e0f51bc",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "2b36447660468c657c3028f1a52ad89b204c26187b8618ddcfad60318e2edc52",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VADDB",
+          "rom_sha256": "5dcd23ff624a93df127ba428b2c9400279529ef5ace07b520c66f5af4dfbd028",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "0b4dcc30da9c394b141a84a8b2e394c45683cf5ec043210e5b6355a2acd62c50",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VEXTN",
+          "rom_sha256": "e6f063fb980aed273dd71cc63dcfa01573e98313b92a040a385d05f602c03940",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "167cca62a7ccdfb8a71b082789b8d34af5a4763b90886610ac5b1940b16300b6",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VEXTQ",
+          "rom_sha256": "16fafc6927d1ce9a71a2ab6d5536ec7d43fd2f878ce0860647f63d1855f6b924",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "3d5c862df746266471f48c80f550e487bb18b5814537044524c86ec45e65b976",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VEXTT",
+          "rom_sha256": "d1dd6494102c433e07536a574921de13717dd38d78756544ab42b0e66886730c",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "1670d4a1847687cdf8cb5db0d7409a35d0d157e003bd4f0133746250ee4d5a6f",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMULQ",
+          "rom_sha256": "c01b3b146293859f2b8074d35856f877decb3a98b17fdd1eb976dd7d3b670256",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "32b3625992a077b4d4afe86b2aba03635e1e5c0e93692ff593d6c8221698480b",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VRNDP",
+          "rom_sha256": "086d0db259a352d7ec3fcb40e4cb25c1d95b869eda4921280acf3c3d46c6b7d6",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "f00814d0d8fd76f29a5ba3ac943b1463be1d9d0cde3727e0d322263034d555b6",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSAC",
+          "rom_sha256": "5b265ef51e77259c51b81189ef8f51789c5992a739b7e30d4988ed57b68ed457",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "f70ebad4c96fcab707f2df5f8361f31558690e7969fd6f7b9b716cce5b96252e",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSUBB",
+          "rom_sha256": "fc378a9e6006243f762cb86af532b966996f4a32e89feaada26e9c1ba96a495b",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "6fffbd3794e6541317c40285ef2b478c8da5ef1b742f64f85dca8b5d976b4850",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSUT",
+          "rom_sha256": "a4c12703c3702bd6e87f37a1b6f25b8149bfd62a0500ddf00bc1dbb8b2269606",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "94390f921d22d15afc1e7b370d4881c08966342c8d681ce3572a065368b19269",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPSORT",
+          "rom_sha256": "2e9eaf96cfee5e4725e06e0f19e0547614d04f6373d4c40bb7132cee5ebf6f6a",
+          "status": "PASS",
+          "detail": "PASS=3/3 FAIL=0",
+          "frame_sha256": "bd4310e4a4fc9f27b85b11120e7636ed9339e06d0877e5c166eb41c7a00b7220",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VABS",
+          "rom_sha256": "a37e23259b3c9b76621a6c555d90c5afa85cf2f9293f5a34dc68356dbfd94a84",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "968642cb3f7c38b11672213e635983d3a5131c09170ccb74514ed79566051a89",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VADD",
+          "rom_sha256": "cd5abc4b860fd86246e1231f0d75857e42247aeb2491125e27a7eaeebc9e0e5f",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "32ff51ac0dc0488194af20b5876435c0b7da9f11f82d25fc0c33360517f1a742",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VAND",
+          "rom_sha256": "b5a4858650dcfc14ca453bf5a6031a9c5c541ba0a7e90d285fa52a8f020dbfda",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "04188934818ffb171626463aa9a45895eaef278271ce90232f7444955be800a7",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VCL",
+          "rom_sha256": "198648b97aeafb6ab2e0c0f5ab77823ca966620660f7c6f9f1dd977c2408d0a1",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "5b161bad888375678c0642e63f548dd3c7edb5a7f46417fa6063fabc455658c5",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VCR",
+          "rom_sha256": "17b29a902970946da1c74f2b088acbac607ffcff7865d8e379a2023608cef4f4",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "af7ab219eed0fde10c11c7d6ecb1d9e7bd97b5d84c87393db1c4cc21f1d946e8",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VEQ",
+          "rom_sha256": "57dddd151ca557c51e5230040693441eb56624025c5f0d1a9afdb4836e583d0c",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "24eba0233b9fd2abce3f0f652ce0f4dfcb0e8349ac1dab961b011602a5a20a22",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VLT",
+          "rom_sha256": "e9b9fe165c7589d1097bb73004a231fd967c3626362a46e7c60537585db88af6",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "ae506445fa24f6947a7d97ff9f846c55295a7437bac6cb0be31c6e4f1da102b7",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMACF",
+          "rom_sha256": "8e92694167c00ac0c87d3d2082d34778c3a95ed08899d727cfbeab6495cd09b6",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "7c2e6a32ba84cb01cbcade478e6913d33a16689852d8eefbcb09fbb25322eda2",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMADL",
+          "rom_sha256": "b2de4688c0282076e2e9e8c6a4ba7638621e21087867d5284b9acb2554442d4c",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "46f78645c12bb28988638e4cd975c1b3c903dd91569ba36730fe5afbf4bf3ac8",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMADN",
+          "rom_sha256": "0aa1830db2a0a116ca39ad9a3025415b181f6a8315a4a3ebccb247b9e224a965",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "047b340c9a022918d6238cc90e6da53a9dbdec162cf8ad4c14b487d75912a662",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMUDL",
+          "rom_sha256": "9c9d6ec0ff1c4859552da69009ed6be3b54b761aea7a0a1e1124139a6a5969c0",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "29f226041a138fdc5502bee2cae5b265c5a05090a3000ee218a244805c5c182b",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMUDN",
+          "rom_sha256": "0bd34489e4108156e83ce9f729cfe0179a4c4af2e3bdec86e8d17796448ab6ca",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "07401c908a6c5d03307abb57efb18d236bb976f8633069ff6759fe87fee921a4",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VMULF",
+          "rom_sha256": "503a732fa6a0148d38a0a4ea9ec91c4607ca916cecad9ca2e9bec3860333ba35",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "c464506a0f0131c0af83c83e7167b4921877f15868c5f56b4e913128b569834b",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VNOP",
+          "rom_sha256": "d1b034b4be1b3f39612cbf50b13a08e00fa5a44ce462bdc3338683214957463a",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "ca062dc95b48ebe188fbc1210e46eaa034f37cfbb2e560ef236e13371d52ed26",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VOR",
+          "rom_sha256": "8dad715b451017e433dcaf121b27ee4169a773379aa19b661cb08f43c3c643b2",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "7b4ba42f06095a087f27b0468921f6f0000044ff310bc85807b562c68afb6a53",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VRCP",
+          "rom_sha256": "ebec88e4d6f2b424bdaffca8bcb6eb5f9a166256a3f9076ea646b8efe6943ddb",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "5067796ac7e005ee02d0003796656ce44c31be19afd91f3393e7534f2420af8c",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VRCPH",
+          "rom_sha256": "fc6e1470ef41973697973c7734fc2344038e84aeab7d5cafe53787d32196a0a5",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "12142643c5e5f937cb0c11287008b93cc90a892f3d44f4d56bb8095c1152668a",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VRCPL",
+          "rom_sha256": "4bc5ffc697830d9b824e18dd9c2c0acf6ed6eff34157e79fda0e945b9cf3cd48",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "ccf4afdfbf5a131f7b56063640492d0112298d37c603ef328df01934e93b8519",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSAR",
+          "rom_sha256": "829c3e94564b105f922f883ba0e983ea4d9bd45b1ee19798abd8224f5ad211ef",
+          "status": "PASS",
+          "detail": "PASS=6/6 FAIL=0",
+          "frame_sha256": "74632bea46796cb0f86cc80095f6bf9d033aa6bbf51cc4994c8297bcf51c4cd6",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VSUB",
+          "rom_sha256": "6ee229b4751ee49982677c869666d6f5352f3057bebb0983d0fc08a99aff94e6",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "677e66007e980a61082d8b375968306cdcbe2e0e9360baf6d3e00a1cb5cb371d",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCP2VXOR",
+          "rom_sha256": "35b50299eecbf74829cda371426229af8f88d0ba6fcf82c36365ac72329e4c5e",
+          "status": "PASS",
+          "detail": "PASS=8/8 FAIL=0",
+          "frame_sha256": "592bce0390bb349997f3601990fadfec97859c0cef3abcd8fdf42dfce2143b6f",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUADD",
+          "rom_sha256": "bf59bde37eb24654273cec3db78848255705728769a731e240773bb7df2ab2d0",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "ca8f97b08ca398a6884c4d458ca09fbcf41853bc2a9d3200c54ff4bd41ffc6b6",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUADDU",
+          "rom_sha256": "a7cb9771cd8495a1863c1026120ce98d6ec6bddf8f411204ffd92a591b118a1c",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "a998f15147d677a5f74153dc9479aff475a210f303af9fcc6a02ce9202d3b7bd",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUAND",
+          "rom_sha256": "13646a83d1db9b5b28b56d93b32134a403678da18388a2e6e3df8b2794d545a1",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "5453409d92cd1ec37c3a78fbbf35f70ad9b026d93fb7669d42687d38a19170e1",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUNOR",
+          "rom_sha256": "912b09e65fbb85db3384d907a2a4374efa7d880ef437501c19a8ed11241b5832",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "370a3d67f865778c6fa54117259c632846d4fae15c47a69d43b88424d0a6d855",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUOR",
+          "rom_sha256": "e3aa8d6fc7df8a63e82f4c97f424575f6e7c5f455926130494eb8cc798894443",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "a1a781f347aa2dae088a793193fac9471e8c6505801aaf4d5c77e91683cffc14",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSLL",
+          "rom_sha256": "56547eee3f965b47549a65ac006d476e09023cffe5e45def60f622b4facba731",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "56d01be1c38589936b1b287be3324576e51e40647f6fefb5dc242afc6930a5b5",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSLLV",
+          "rom_sha256": "aa53d1a7c0b721a9006f8a54cca9742463b77327659227a84e845c5a0eade4a5",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "871d796310b6d28d254e8099230acbd10a38f50130efbbcc41ae15eeb950a268",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSRA",
+          "rom_sha256": "6154b075374c43583892fd0e3d6c3248ba8b446d149b425af66d5e0ee971eed0",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "d26d9515dfd89daed12445d3911d90cd27b25ca4125d166cae02a8366ab191ff",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSRAV",
+          "rom_sha256": "ba67c2af9445cf618278fc14d52a9918c95ed337f1ae68b0e77f7c374e34c6fc",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "b5405e27a339c4f634968a4655dfc0fbed0a91733ae49cd2df62e0426cece883",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSRL",
+          "rom_sha256": "27951668d2d0a51074d04d56da7f9cbd5da820f1daf71e82993e3b6fb28ca79d",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "f80843c868e0ce0e877ac25bdc65a1efbfae7ca1daef9b69d0a779b3df2fee88",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSRLV",
+          "rom_sha256": "fb3df97bcc68da4f4eaa81c7a96cb8791bf61c7513ace155db997a761e21352a",
+          "status": "PASS",
+          "detail": "PASS=32/32 FAIL=0",
+          "frame_sha256": "b10fcf885a72ab725d55a8328bdb6607a3d75b6cd14fc58b650535644a63dbc5",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSUB",
+          "rom_sha256": "645c73695158e556494ecb9dc09529b3ecf873f95007f1d7828a75900c23c3dc",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "be018dddf7c9ad1947f5d63df8848e302477b0043e7c1cd0461d278b49b1dc89",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUSUBU",
+          "rom_sha256": "5d89d8d5326e7c0f81196dbda3bc4b1e2ac2a5748f76f1fa63ab2cbc3f6c7eba",
+          "status": "PASS",
+          "detail": "PASS=7/7 FAIL=0",
+          "frame_sha256": "ed86bc4feb4110a3d4d128a215b0f9a7842824e35aaeefe27d49cdc3cfde36fb",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPCPUXOR",
+          "rom_sha256": "718a499b6ab2fc1b802f37d8c2a499dd155d043b0380e8f7d398ae6f72637925",
+          "status": "PASS",
+          "detail": "PASS=14/14 FAIL=0",
+          "frame_sha256": "cb36dad49f29916f5302e83fcaf0fbdba7d9d7606c6e1f64e15b47e173e06b4d",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/DMAAlignment-SP-FROM",
+          "rom_sha256": "bbc7a5f1cb6a5c8e9cbfb0423800cb6f5b25e19f0c714d797460869e1cb63f26",
+          "status": "PASS",
+          "detail": "PASS=24/24 FAIL=0",
+          "frame_sha256": "ce7bb1f523f4ddabb03704f4b8f65ff3d649046ccdc1f585e2d24b6559a3c2c1",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/DMAAlignment-SP-TO",
+          "rom_sha256": "d92643b0ffc2762f56c2c14b9f5915ffce060ba684463e99f889b09d461d5484",
+          "status": "PASS",
+          "detail": "PASS=24/24 FAIL=0",
+          "frame_sha256": "5db6ebf74a8793412d7bece7aeeefbe202e0598f01c64455022059bd65f59781",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPIMEM",
+          "rom_sha256": "a302bb4c677407e7dc456ed180d0b144e0a3df70f9956677acdaf18450b517f7",
+          "status": "PASS",
+          "detail": "PASS=2/2 FAIL=0",
+          "frame_sha256": "9f2042e81b9678b3baac8683d8901f801475ad78f7e07baf3ce6532874f4fe85",
+          "step_budget": 20000000
+        },
+        {
+          "id": "peterlemon_extra/RSPXBUSRDP",
+          "rom_sha256": "0fcb2369d0a66610ca258ba51cbcc060f24b92f80c9cddf4581a317a82e24869",
+          "status": "FAIL",
+          "detail": "mismatched_pixels=816/76800 source=320x240 ref=320x240",
+          "frame_sha256": "baae732dd6c4c73f3c2afdb01080db775d6c2ea40247b26ae5031b0eec10adb7",
+          "step_budget": 20000000
+        }
+      ]
+    }
+  }
+}
