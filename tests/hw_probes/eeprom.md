@@ -7,7 +7,7 @@ RattleN64 currently reports an EEPROM as ready immediately after a write. The ha
 ## Reproduce
 
 ```sh
-make -C tests/hw_probes -f Makefile -f Makefile.eeprom eeprom-images
+make -C tests/hw_probes -f Makefile -f Makefile.eeprom-probe eeprom-images
 python3 -B tests/hw_probes/eeprom.py \
   tools/nemu64_runner/target/release/nemu64_runner \
   tests/hw_probes/build/next_eeprom.z64
