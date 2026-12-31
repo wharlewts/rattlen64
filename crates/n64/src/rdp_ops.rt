@@ -241,6 +241,13 @@ fn fill_rect_rgb(n64: &N64, cycle_type: u32) -> u32
 // rows. Rectangles have zero shade inputs, so an RGB combiner with a zero
 // multiplier and an independent add source is constant across the rectangle.
 fn default_rect_rgb(n64: &N64) -> Option<u32>
+    ensures {
+        (n64.now.rdp.other_modes ≢ 0 → result ≡ None)
+        × (n64.now.rdp.color_image_format ≢ 0 → result ≡ None)
+        × (n64.now.rdp.color_image_size < 2 → result ≡ None)
+        × (bit_and (n64.now.rdp.combine_mode / 4294967296) 31 < 16 → result ≡ None)
+        × (n64.now.rdp.other_modes ≡ 0 → n64.now.rdp.color_image_format ≡ 0 → n64.now.rdp.color_image_size ≥ 2 → bit_and (n64.now.rdp.combine_mode / 4294967296) 31 ≥ 16 → (bit_and (n64.now.rdp.combine_mode / 64) 7 ≡ 3 → result ≡ Some n64.now.rdp.prim_color) × (bit_and (n64.now.rdp.combine_mode / 64) 7 ≡ 5 → result ≡ Some n64.now.rdp.env_color))
+    }
 {
     let combine = n64.rdp.combine_mode;
     if n64.rdp.other_modes != 0 || (combine >> 32) & 31 < 16 || n64.rdp.color_image_format != 0
@@ -404,6 +411,7 @@ fn fill_triangle_span(n64: &mut N64, row: u32, first: u32, last: u32, color: u32
         n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
         × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
         × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+        × (first ≡ last → row < 1024 → first < 1024 → n64.old.rdp.color_image_size ≡ 1 → let idx = row * (n64.old.rdp.color_image_width + 1) + first in let dst = n64.old.rdp.color_image_addr + idx in dst < length n64.old.bus.rdram → dst < 4294967296 → bit_and dst 3 ≡ 0 → get_elem? n64.new.bus.rdram dst ≡ Some ((color / 16777216) % 256))
     }
 {
     for x in first..last.wrapping_add(1) {
@@ -424,7 +432,7 @@ fn triangle(n64: &mut N64, addr: u32, cmd: u64, op: u8)
     ensures {
         n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
         × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
-        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+        × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache × (bit_and (n64.old.rdp.other_modes / 4503599627370496) 3 ≡ 3 → (bit_and n64.old.rdp.other_modes 112 ≢ 0 → n64.new ≡ n64.old) × (n64.old.rdp.color_image_size ≡ 0 → n64.new ≡ n64.old))
     }
 {
     let m = n64.rdp.other_modes;

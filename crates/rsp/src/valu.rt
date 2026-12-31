@@ -304,6 +304,8 @@ fn exec_vcmp_vmrg(rsp: &mut Rsp, funct: u32, vd: usize, vs_v: [u16; 8], vt_v: [u
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
             × rsp.new.vco ≡ 0 × (funct ≡ 39 → rsp.new.vcc ≡ rsp.old.vcc)
             × (funct ≡ 33 → rsp.old.vco ≡ 0 → vs_v ≡ vt_v → (j : ℕ) → j < 8 → test_bit rsp.new.vcc j ≡ true)
+            × (funct ≡ 32 → rsp.old.vco ≡ 0 → (j : ℕ) → j < 8 → get_elem? vs_v j ≡ Some 0 → get_elem? vt_v j ≡ Some 1 → test_bit rsp.new.vcc j ≡ true)
+            × (funct ≡ 32 → rsp.old.vco ≡ 0 → (j : ℕ) → j < 8 → get_elem? vs_v j ≡ Some 1 → get_elem? vt_v j ≡ Some 0 → test_bit rsp.new.vcc j ≡ false)
     }
 {
     let mut out = [0u16; 8];

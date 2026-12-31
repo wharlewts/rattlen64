@@ -17,7 +17,8 @@ from Rattle.rattlen64_n64.crate.given use
     ports-joybus_clocks-given,
     mem-repeat_partial_double-given,
     mem-exec_mi_repeat-given
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌, ◌<◌, bit_and
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌%◌, ◌≤◌, ◌<◌, bit_and
+from RattleGenerated.Prelude use Some
 from native.List use get_elem?, get_or, length
 from std.Path use ◌≡◌
 
@@ -111,7 +112,10 @@ rdp_ops-fill_triangle_span = record {
       × now.n64.old.rdp ≡ now.args.n64.old.rdp
       × now.n64.old.power_on ≡ now.args.n64.old.power_on
       × now.n64.old.tlb ≡ now.args.n64.old.tlb
-      × now.n64.old.cache ≡ now.args.n64.old.cache;
+      × now.n64.old.cache ≡ now.args.n64.old.cache
+      × now.args.first ≤ now.x
+      × (now.args.n64.old.rdp.color_image_size ≡ 1 → length now.n64.old.bus.rdram ≡ length now.args.n64.old.bus.rdram)
+      × (now.args.first ≡ now.args.last → now.args.row < 1024 → now.args.first < 1024 → now.args.first < now.x → now.args.n64.old.rdp.color_image_size ≡ 1 → let idx = now.args.row * (now.args.n64.old.rdp.color_image_width + 1) + now.args.first in let dst = now.args.n64.old.rdp.color_image_addr + idx in dst < length now.args.n64.old.bus.rdram → dst < 4294967296 → bit_and dst 3 ≡ 0 → get_elem? now.n64.old.bus.rdram dst ≡ Some ((now.args.color / 16777216) % 256));
 }
 
 abbrev pub rdp_ops-triangle {𝓁} : rdp_ops-triangle-given {𝓁, _}

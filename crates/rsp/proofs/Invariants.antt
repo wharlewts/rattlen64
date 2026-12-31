@@ -2,7 +2,7 @@
 -- broadcast lane mapping, `run` step counter/halt/frame preservation,
 -- and VU/VLS loop frame preservation.
 from RattleGenerated.Prelude use ThisTarget, Some, ◌≡◌, ◌≢◌
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and, bit_xor
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌, bit_and, bit_or, bit_xor
 from native.Bits use test_bit
 from native.List use get_elem?, length, replicate
 from std.Bool use true, false
@@ -74,7 +74,9 @@ valu-exec_vcmp_vmrg = record {
       × now.rsp.old.cop0 ≡ now.args.rsp.old.cop0
       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
       × (now.args.funct ≡ 33 → now.args.rsp.old.vco ≡ 0 → now.args.vs_v ≡ now.args.vt_v →
-          (j : ℕ) → j < now.i → test_bit now.new_vcc j ≡ true);
+          (j : ℕ) → j < now.i → test_bit now.new_vcc j ≡ true)
+      × (now.args.funct ≡ 32 → now.args.rsp.old.vco ≡ 0 → (j : ℕ) → j < now.i → get_elem? now.args.vs_v j ≡ Some 0 → get_elem? now.args.vt_v j ≡ Some 1 → test_bit now.new_vcc j ≡ true)
+      × (now.args.funct ≡ 32 → now.args.rsp.old.vco ≡ 0 → (j : ℕ) → j < now.i → get_elem? now.args.vs_v j ≡ Some 1 → get_elem? now.args.vt_v j ≡ Some 0 → test_bit now.new_vcc j ≡ false);
 }
 
 abbrev pub valu-exec_vmul {𝓁} : valu-exec_vmul-given {𝓁, _}
@@ -251,7 +253,9 @@ vls-load_ltv = record {
       × now.rsp.old.acc_hi ≡ now.args.rsp.old.acc_hi
       × now.rsp.old.acc_mid ≡ now.args.rsp.old.acc_mid
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
-      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing;
+      × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
+      × (now.args.vt ≡ 0 → now.args.elem ≡ 0 → now.args.addr ≡ 0 → now.voff ≡ now.i % 8 × now.cur ≡ (now.i * 2) % 16)
+      × (now.args.vt ≡ 0 → now.args.elem ≡ 0 → now.args.addr ≡ 0 → 2 ≤ now.i → (b0 : ℕ) → (b1 : ℕ) → get_elem? now.args.rsp.old.dmem 2 ≡ Some b0 → get_elem? now.args.rsp.old.dmem 3 ≡ Some b1 → (v : _) → get_elem? now.rsp.old.vpr 1 ≡ Some v → get_elem? v 1 ≡ Some (b0 * 256 + b1));
 }
 
 abbrev pub vls-store_stv {𝓁} : vls-store_stv-given {𝓁, _}
@@ -274,7 +278,8 @@ vls-store_stv = record {
 abbrev pub vls-load_lfv {𝓁} : vls-load_lfv-given {𝓁, _}
 vls-load_lfv = record {
   loop-i = λ now. now.rsp.old ≡ now.args.rsp.old
-      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.i → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → get_elem? now.tmp 0 ≡ Some ((b * 128) % 65536));
+      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.i → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → get_elem? now.tmp 0 ≡ Some ((b * 128) % 65536))
+      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.i → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 7) % 4096) ≡ Some b → get_elem? now.tmp 4 ≡ Some ((b * 128) % 65536));
   loop-k = λ now.
       now.rsp.old.gpr ≡ now.args.rsp.old.gpr
       × now.rsp.old.imem ≡ now.args.rsp.old.imem
@@ -289,7 +294,8 @@ vls-load_lfv = record {
       × now.rsp.old.acc_lo ≡ now.args.rsp.old.acc_lo
       × now.rsp.old.pipeline_timing ≡ now.args.rsp.old.pipeline_timing
       × ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
-      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.k → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256);
+      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 1 ≤ now.k → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256)
+      × (now.args.addr % 16 ≡ 0 → now.args.elem ≡ 1 → 8 ≤ now.k → (b : ℕ) → get_elem? now.args.rsp.old.dmem ((now.args.addr + 7) % 4096) ≡ Some b → (v : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 4 ≡ Some hw → hw / 256 ≡ b / 2);
 }
 
 abbrev pub vls-store_shv {𝓁} : vls-store_shv-given {𝓁, _}

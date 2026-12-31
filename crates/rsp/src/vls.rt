@@ -299,6 +299,7 @@ fn load_ltv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
             × rsp.new.acc_mid ≡ rsp.old.acc_mid
             × rsp.new.acc_lo ≡ rsp.old.acc_lo
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+            × (vt ≡ 0 → elem ≡ 0 → addr ≡ 0 → (b0 : ℕ) → (b1 : ℕ) → get_elem? rsp.old.dmem 2 ≡ Some b0 → get_elem? rsp.old.dmem 3 ≡ Some b1 → (v : _) → get_elem? rsp.new.vpr 1 ≡ Some v → get_elem? v 1 ≡ Some (b0 * 256 + b1))
     }
 {
     let begin = addr & 0x0FF8;
@@ -366,6 +367,7 @@ fn load_lfv(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32)
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
             × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
             × (addr % 16 ≡ 0 → elem ≡ 1 → (b : ℕ) → get_elem? rsp.old.dmem ((addr + 15) % 4096) ≡ Some b → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 0 ≡ Some hw → hw % 256 ≡ (b * 128) % 256)
+            × (addr % 16 ≡ 0 → elem ≡ 1 → (b : ℕ) → get_elem? rsp.old.dmem ((addr + 7) % 4096) ≡ Some b → (v : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some v → (hw : ℕ) → get_elem? v 4 ≡ Some hw → hw / 256 ≡ b / 2)
     }
 {
     let idx = (addr & 7).wrapping_sub(elem);

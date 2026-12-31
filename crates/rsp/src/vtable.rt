@@ -150,6 +150,7 @@ fn div_calc(input: i32, is_rsq: bool) -> i32
     ensures { positive_part input ≡ 0 → negative_part input ≡ 0 → positive_part result ≡ 0x7FFF_FFFF × negative_part result ≡ 0 }
     ensures { positive_part input ≡ 0 → negative_part input ≡ 32768 → positive_part result ≡ 0 × negative_part result ≡ 65536 }
     ensures { positive_part input ≡ 0 → negative_part input ≡ 1 → is_rsq ≡ false → positive_part result ≡ 0 × negative_part result ≡ 2147467265 }
+    ensures { positive_part input ≡ 32768 → negative_part input ≡ 0 → is_rsq ≡ false → positive_part result ≡ 65535 × negative_part result ≡ 0 }
 {
     let mask = input >> 31;
     let mut data = input ^ mask;
@@ -202,6 +203,7 @@ pub fn exec_vdiv(rsp: &mut Rsp, funct: u32, vd: usize, de: usize, vt: u32, e: u3
         × (funct ≡ 52 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
         × (funct ≡ 53 → rsp.new.div_out ≡ 32767 × ((vd < 32 × de < 8) → (drow : List ℕ) → get_elem? rsp.new.vpr vd ≡ Some drow → get_elem? drow de ≡ Some 65535))
     }
+    ensures { (row : List ℕ) → rsp.old.div_dp ≡ true → rsp.old.div_in ≡ 0 → get_elem? rsp.old.vpr (vt % 32) ≡ Some row → get_elem? row (e % 8) ≡ Some 32768 → funct ≡ 49 → rsp.new.div_out ≡ 0 }
 {
     rsp.acc_lo = vt_v;
     let vt_idx = (vt & 0x1F) as usize;

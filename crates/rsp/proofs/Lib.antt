@@ -316,6 +316,19 @@ vls-load_lfv-loop-i-preserved known =
            bit_and-zero (known.args.addr % 8),
            bit_and-two-pow-sub-one 9 (known.args.addr / 8))
 
+pub vls-load_ltv-loop-i-preserved {𝓁} : needs.vls-load_ltv-loop-i-preserved-goal {𝓁}
+vls-load_ltv-loop-i-preserved known =
+    let drow = replicate 8 0 in
+    let row0_eq = get_elem?-eq-get_or known.loop-i.rsp.vpr drow {n = 1} (omega) in
+    let row1_eq = get_elem?-eq-get_or known.borrow-vpr_write_byte.new.vpr drow {n = 1} (omega) in
+    let hw0_eq = get_elem?-eq-get_or (get_or known.loop-i.rsp.vpr 1 drow) 0 {n = 1} (grind (default_tactic, row0_eq)) in
+    let hw1_eq = get_elem?-eq-get_or (get_or known.borrow-vpr_write_byte.new.vpr 1 drow) 0 {n = 1} (grind (default_tactic, row1_eq)) in
+    grind (default_tactic, elements, lengths,
+           bit_and-two-pow-sub-one 3 known.wrapping_add-6.result,
+           bit_or_comm 0 known.loop-i.voff,
+           bit_or-eq-add known.loop-i.voff 0 (bit_and-zero known.loop-i.voff),
+           row0_eq, row1_eq, hw0_eq, hw1_eq)
+
 pub vls-load_lfv-loop-k-preserved {𝓁} : needs.vls-load_lfv-loop-k-preserved-goal {𝓁}
 vls-load_lfv-loop-k-preserved known =
     let r = known.args.vt % 32 in
@@ -324,11 +337,14 @@ vls-load_lfv-loop-k-preserved known =
     let row = get_or known.loop-k.rsp.vpr r drow in
     let hw_eq = get_elem?-eq-get_or row 0 {n = (known.wrapping_add-b.result / 2) % 8} (grind (default_tactic, row_eq)) in
     let hw0_eq = get_elem?-eq-get_or row 0 {n = 0} (grind (default_tactic, row_eq)) in
+    let hw4_eq = get_elem?-eq-get_or row 0 {n = 4} (grind (default_tactic, row_eq)) in
     let tmp0_eq = get_elem?-eq-get_or known.loop-i.tmp 0 {n = 0} (omega) in
+    let tmp4_eq = get_elem?-eq-get_or known.loop-i.tmp 0 {n = 4} (omega) in
     grind (default_tactic, elements, lengths,
            bit_and-two-pow-sub-one 1 known.wrapping_add-b.result,
            bit_and-two-pow-sub-one 8 (get_or known.loop-i.tmp 0 0),
-           row_eq, hw_eq, hw0_eq, tmp0_eq)
+           bit_and-two-pow-sub-one 8 (get_or known.loop-i.tmp 4 0 / 256),
+           row_eq, hw_eq, hw0_eq, hw4_eq, tmp0_eq, tmp4_eq)
 
 pub scalar-exec_cop0-returns-clause-unnamed-2 {𝓁} : needs.scalar-exec_cop0-returns-clause-unnamed-2-goal {𝓁}
 scalar-exec_cop0-returns-clause-unnamed-2 known =
@@ -336,6 +352,12 @@ scalar-exec_cop0-returns-clause-unnamed-2 known =
 
 pub vtable-exec_vdiv-returns-clause-unnamed-2 {𝓁} : needs.vtable-exec_vdiv-returns-clause-unnamed-2-goal {𝓁}
 vtable-exec_vdiv-returns-clause-unnamed-2 known =
+    grind (default_tactic, at_set_same, at_set_other, elements, lengths,
+           bit_and-two-pow-sub-one 5 known.args.vt,
+           bit_and-two-pow-sub-one 3 known.args.e)
+
+pub vtable-exec_vdiv-returns-clause-unnamed-3 {𝓁} : needs.vtable-exec_vdiv-returns-clause-unnamed-3-goal {𝓁}
+vtable-exec_vdiv-returns-clause-unnamed-3 known =
     grind (default_tactic, at_set_same, at_set_other, elements, lengths,
            bit_and-two-pow-sub-one 5 known.args.vt,
            bit_and-two-pow-sub-one 3 known.args.e)

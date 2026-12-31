@@ -74,6 +74,7 @@ pub fn translate_err_to_exc(err: TranslateError, is_write: bool) -> ExcCode
 fn pif_process_ram_n64(n64: &mut N64)
     ensures { n64.new.bus.pif_ram ≡ n64.new.pif.ram }
     ensures { (b : ℕ) → get_elem? n64.new.pif.ram 63 ≡ Some b → b % 2 ≡ 0 }
+    ensures { (b : ℕ) → get_elem? n64.old.bus.pif_ram 63 ≡ Some b → (bit_and b 1 ≢ 0 → n64.new.pif_joybus_armed ≡ true) × (bit_and b 1 ≡ 0 → bit_and b 2 ≢ 0 → n64.new.pif_joybus_armed ≡ false) }
     ensures {
         n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
         × n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.si ≡ n64.old.bus.si
@@ -214,6 +215,7 @@ fn sp_dma_cpu_rd(n64: &mut N64, val: u32)
     ensures { n64.new.rsp.pc ≡ n64.old.rsp.pc × n64.new.rsp.next_pc ≡ n64.old.rsp.next_pc }
     ensures { n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi.mask ≡ n64.old.bus.mi.mask }
     ensures { n64.new.bus.sp.dma_busy ≡ 0 × n64.new.bus.sp.dma_full ≡ 0 }
+    ensures { n64.old.bus.mi.intr ≡ 1 → n64.new.bus.mi.intr ≢ 0 }
 {
     if !n64.rsp.halted { sync_rsp_to_bus(n64); }
     let sp_irq_was = n64.bus.mi.intr & MI_INTR_SP;
@@ -227,6 +229,7 @@ fn sp_dma_cpu_wr(n64: &mut N64, val: u32)
     ensures { n64.new.rsp.pc ≡ n64.old.rsp.pc × n64.new.rsp.next_pc ≡ n64.old.rsp.next_pc }
     ensures { n64.new.bus.mi.mask ≡ n64.old.bus.mi.mask }
     ensures { n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 }
+    ensures { n64.old.bus.mi.intr ≡ 1 → n64.new.bus.mi.intr ≢ 0 }
 {
     if !n64.rsp.halted { sync_rsp_to_bus(n64); }
     let sp_irq_was = n64.bus.mi.intr & MI_INTR_SP;
@@ -241,6 +244,7 @@ fn write_sp_status_mmio(n64: &mut N64, val: u32)
     ensures { bit_and val 0x08 ≢ 0 → bit_and val 0x10 ≡ 0 → n64.new.bus.mi.intr < 64 }
     ensures { bit_and val 0x10 ≢ 0 → bit_and val 0x08 ≡ 0 → n64.new.bus.mi.intr < 64 }
     ensures { bit_and val 0x08 ≡ 0 → bit_and val 0x10 ≡ 0 → n64.new.bus.mi.intr ≡ n64.old.bus.mi.intr }
+    ensures { bit_and n64.old.bus.sp.status 1 ≢ 0 → bit_and n64.new.bus.sp.status 1 ≢ 0 → (bit_and n64.new.bus.sp.status 2 ≢ 0 → n64.new.rsp.broke ≡ true) × (bit_and n64.new.bus.sp.status 2 ≡ 0 → n64.new.rsp.broke ≡ false) }
 {
     let was_halted = (n64.bus.sp.status & 0x0001) != 0;
     n64.bus.write_u32(0x0404_0010, val);
@@ -878,6 +882,14 @@ fn exec_lwl_lwr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
         let pa = bit_and (vaddr - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFFC in pa + 4 ≤ 0x03F0_0000 →
         (old_v : ℕ) → 0 < rt → rt < 32 → get_elem? n64.old.cpu.gpr rt ≡ Some old_v →
         get_elem? n64.new.cpu.gpr rt ≡ Some (bit_or (bit_and old_v 0xFFFF_FFFF_FFFF_0000) (word_at n64.old.bus.rdram pa / 65536))
+    }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
+        is_right ≡ false → bit_and vaddr 3 ≡ 1 →
+        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
+        let pa = bit_and (vaddr - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFFC in pa + 4 ≤ 0x03F0_0000 →
+        (old_v : ℕ) → 0 < rt → rt < 32 → get_elem? n64.old.cpu.gpr rt ≡ Some old_v →
+        get_elem? n64.new.cpu.gpr rt ≡ Some (sign_word (bit_or ((word_at n64.old.bus.rdram pa * 256) % 4294967296) (bit_and (old_v % 4294967296) 255)))
     }
 {
     let (ok, t) = translate_access(n64, vaddr, 0, false, cur_pc, was_ds);

@@ -57,6 +57,7 @@ pub fn cart_clocks(pi: &PiRegs) -> u32
 /// bits determine whether even a short transfer crosses a page boundary.
 fn dma_clocks(pi: &PiRegs, length: u32, to_ram: bool) -> u64
     ensures { 45 ≤ result }
+    ensures { to_ram ≡ true → pi.now.cart_addr ≡ 0 → pi.now.dram_addr ≡ 2044 → pi.now.bsd_dom1_lat ≡ 0 → pi.now.bsd_dom1_pwd ≡ 0 → pi.now.bsd_dom1_rls ≡ 0 → pi.now.bsd_dom1_pgs ≡ 15 → length ≡ 15 → result ≡ 87 }
 {
     let addr = pi.cart_addr & 0xFFFF_FFFE;
     let dom2 = (addr >= 0x0500_0000 && addr < 0x0600_0000)

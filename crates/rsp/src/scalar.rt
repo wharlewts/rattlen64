@@ -118,6 +118,9 @@ pub fn exec_regimm(rsp: &mut Rsp, word: u32, seq_next: u16, link_addr: u16, in_d
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
             × ((rsp.old.pc < 4096 × rsp.old.pc % 4 ≡ 0) → rsp.new.pc < 4096 × rsp.new.pc % 4 ≡ 0)
             × ((rsp.old.next_pc < 4096 × rsp.old.next_pc % 4 ≡ 0) → rsp.new.next_pc < 4096 × rsp.new.next_pc % 4 ≡ 0)
+            × ((word / 65536) % 32 ≡ 0 → (rs : ℕ) → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some rs → rs < 2147483648 → rsp.new.pc ≡ rsp.old.pc × rsp.new.next_pc ≡ rsp.old.next_pc × rsp.new.in_delay_slot ≡ rsp.old.in_delay_slot)
+            × ((word / 65536) % 32 ≡ 0 → 0 < (word / 2097152) % 32 → in_ds ≡ false → (rs : ℕ) → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some rs → rs ≥ 2147483648 → rsp.new.in_delay_slot ≡ true × rsp.new.pc ≡ rsp.old.pc)
+            × ((word / 65536) % 32 ≡ 1 → in_ds ≡ false → (rs : ℕ) → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some rs → rs < 2147483648 → rsp.new.in_delay_slot ≡ true × rsp.new.pc ≡ rsp.old.pc)
     }
 {
     let rs = rsp.read_gpr(mips_rs(word)) as i32;
