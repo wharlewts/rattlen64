@@ -64,7 +64,7 @@ def retired_proof(name, base):
             print('retirement', name + suffix, total, 'modules, source and directed verdicts consistent')
 
 
-def check_wave4_replays():
+def check_wave4_replays(inspect_tree=None):
     data = ROOT / "docs/validation"
     baseline = json.loads((data / "console-audit.json").read_bytes())["replay"]
     reports = json.loads((data / "wave4-timing-replay.json").read_bytes())
@@ -83,6 +83,8 @@ def check_wave4_replays():
                 subprocess.run(["git", "apply", "--no-index", "--include=crates/*", HERE / name],
                                cwd=root, check=True)
             inventory = write_inventory(root / "crates", root)
+            if inspect_tree is not None:
+                inspect_tree(variant, root / "crates")
         require(inventory == report["inventory"], f"{variant} source inventory differs")
         replay = report["replay"]
         require(replay["crates_sha256"] == inventory["tree"], f"{variant} replay source differs")

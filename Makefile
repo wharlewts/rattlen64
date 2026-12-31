@@ -117,7 +117,7 @@ regression: regression-images
 
 # Offline consistency only. Independent proof replay is a separate release gate.
 .PHONY: evidence-check
-evidence-check:
+evidence-check: completion-tests
 	cd tools/verify_cleanroom && python3 -B -m unittest test_dashboard
 	python3 -B tools/verify_cleanroom/check_recorded.py
 	python3 -B tools/timing_candidate/check_evidence.py
@@ -125,3 +125,11 @@ evidence-check:
 	python3 -B -m unittest discover -s tools/lw_sw_witness
 	python3 -B -m unittest discover -s tools/timing_candidate
 	cd tools/timing_candidate/slot_trace && python3 -B -m unittest test_slot_trace
+
+# Validate the checker in CI. Only a frozen release run needs the private bundle.
+.PHONY: completion-tests completion-check
+completion-tests:
+	python3 -B -m unittest discover -s tools/completion
+
+completion-check: source-check evidence-check
+	python3 -B tools/completion/check.py

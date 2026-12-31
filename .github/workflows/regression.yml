@@ -13,6 +13,8 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates git make python3 gcc-mips-linux-gnu binutils-mips-linux-gnu libc6-dev-mips-cross
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          # The offline timing replay reads archived patches from b4d6bb1.
+          fetch-depth: 0
           persist-credentials: false
       - name: Check tracked source
         run: |
