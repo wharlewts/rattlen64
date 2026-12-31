@@ -37,6 +37,11 @@ fn cache_op_icache(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, padd
     ensures { op ≡ 4 → ((vaddr % 4294967296) / 32) % 512 ≥ length cache.old.icache → result ≡ tag_lo × cache.new ≡ cache.old × rdram.new ≡ rdram.old }
     ensures { op ≡ 4 → let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache → (line : _) → get_elem? cache.old.icache idx ≡ Some line → cache.new ≡ cache.old × rdram.new ≡ rdram.old × (result / 256 ≡ line.tag % 1048576) × (result % 128 ≡ 0) × (line.valid ≡ false → (result / 128) % 2 ≡ 0) × (line.valid ≡ true → (result / 128) % 2 ≡ 1) }
     ensures { op ≡ 16 → let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache → (line : _) → get_elem? cache.old.icache idx ≡ Some line → line.valid ≡ true → line.tag ≡ paddr / 4096 → cache.new.inval_count ≡ (cache.old.inval_count + 1) % 0x1_0000_0000_0000_0000 }
+    ensures {
+        op ≡ 16 → let idx = ((vaddr % 4294967296) / 32) % 512 in
+        (line : _) → get_elem? cache.old.icache idx ≡ Some line →
+        line.tag ≢ paddr / 4096 → cache.new ≡ cache.old
+    }
 {
     let idx = icache_index(vaddr as u32);
     if idx >= cache.icache.len() {
@@ -149,6 +154,12 @@ fn cache_op_dcache_hit(
     ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
     ensures { cache.new.icache ≡ cache.old.icache }
     ensures { op ≡ 25 → let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache → (cur : _) → get_elem? cache.old.dcache idx ≡ Some cur → cur.dirty ≡ false → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+    ensures {
+        op ≡ 21 → let idx = ((vaddr % 4294967296) / 16) % 512 in
+        idx < length cache.old.dcache → (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
+        line.valid ≡ true → line.tag ≡ paddr / 4096 →
+        (after : _) → get_elem? cache.new.dcache idx ≡ Some after → after.valid ≡ false
+    }
 {
     let idx = dcache_index(vaddr as u32);
     if idx >= cache.dcache.len() {

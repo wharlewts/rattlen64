@@ -1,0 +1,199 @@
+// Default-mode observations only. Keep the historical EXL count independent.
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_pif::EepromKind;
+use std::fs;
+
+struct Monitor {
+    repeat: u64,
+    pc: u64,
+    origin: u32,
+    stall: u64,
+    exc0: u64,
+    exc10: u64,
+    tlb: u64,
+    confirmed: u64,
+    last_sample: u64,
+    samples: u64,
+    with_pad: u64,
+    p1_reads: u64,
+    first_dp: u64,
+    first_sync: u64,
+    rises: [u64; 6],
+    falls: [u64; 6],
+    sources: [u64; 6],
+    pending: [u64; 8],
+}
+
+fn count_bits(mask: u32, counts: &mut [u64]) {
+    for i in 0usize..counts.len() {
+        if mask & (1u32 << i) != 0 {
+            counts[i] = counts[i].wrapping_add(1);
+        }
+    }
+}
+
+// sample_interrupt refreshes IP2 from MI immediately before deciding.
+fn exception(n: &N64, m: &mut Monitor, status: u32, cause: u32, mi: u32, pc: u64) {
+    let code = (n.cop0.cause >> 2) & 31;
+    if code == 2 || code == 3 { m.tlb = m.tlb.wrapping_add(1); }
+    if code == 10 { m.exc10 = m.exc10.wrapping_add(1); }
+    if code != 0 { return; }
+    m.exc0 = m.exc0.wrapping_add(1);
+    let ip2 = if mi != 0 { 1024u32 } else { 0u32 };
+    let ip = ((cause & 0xFB00) | ip2) & status;
+    let vector = if status & 0x400000 == 0 { 0xFFFF_FFFF_8000_0180u64 }
+                 else { 0xFFFF_FFFF_BFC0_0380u64 };
+    let accepted = status & 7 == 1 && ip != 0 && n.cpu.pc == vector;
+    if accepted {
+        m.confirmed = m.confirmed.wrapping_add(1);
+        count_bits(ip >> 8, &mut m.pending);
+        if ip & 1024 != 0 { count_bits(mi, &mut m.sources); }
+    }
+    if (accepted && m.confirmed == 1) || (!accepted && m.exc0 == m.confirmed.wrapping_add(1)) {
+        println!("EDGE {} {} {} {} {} {} {} {}", n.cycles, pc, status, cause, mi,
+                 n.cpu.pc, ip, accepted as u32);
+    }
+}
+
+// A Joybus pass can be identification, EEPROM or an empty list. The channel
+// parser preserves padding and TX. Its post-step RX length includes error bits.
+fn p1_reply(n: &N64) -> bool {
+    if n.pif.controller_mask & 1 == 0 { return false; }
+    let ram = &n.pif.ram;
+    for i in 0usize..57 {
+        if ram[i] == 0xFF { continue; }
+        return ram[i] == 1 && ram[i+1] == 4 && ram[i+2] == 1
+            && rattlen64_bits::be_u32(ram[i+3], ram[i+4], ram[i+5], ram[i+6]) == n.pif.pads[0];
+    }
+    false
+}
+
+fn step(n: &mut N64, m: &mut Monitor, size: usize) {
+    let vi = n.vi_intr_count;
+    let polls = n.controller_poll_count;
+    let status = n.cop0.status;
+    let cause = n.cop0.cause;
+    let intr = n.bus.mi.intr & 63;
+    let enabled = intr & n.bus.mi.mask;
+    let pc = n.cpu.pc;
+    n.step();
+    let after = n.bus.mi.intr & 63;
+    if intr != after {
+        count_bits(after & !intr, &mut m.rises);
+        count_bits(intr & !after, &mut m.falls);
+    }
+    if status & 2 == 0 && n.cop0.status & 2 != 0 {
+        exception(n, m, status, cause, enabled, pc);
+    }
+    if polls != n.controller_poll_count && p1_reply(n) {
+        m.p1_reads = m.p1_reads.wrapping_add(1);
+        if (vi as usize) < size { m.with_pad = m.with_pad.wrapping_add(1); }
+        if (vi as usize) < size && m.last_sample != vi {
+            m.samples = m.samples.wrapping_add(1);
+            m.last_sample = vi;
+        }
+    }
+    if m.first_dp == 0 && n.rdp.commands_executed > 0 { m.first_dp = n.cycles; }
+    if m.first_sync == 0 && n.dp_sync_count > 0 { m.first_sync = n.cycles; }
+    if n.vi_intr_count > vi {
+        if n.cpu.pc == m.pc && n.vi.origin == m.origin {
+            m.repeat = m.repeat.wrapping_add(n.vi_intr_count.wrapping_sub(vi));
+            if m.repeat >= 300 && m.stall == 0 { m.stall = n.cycles; }
+        } else {
+            m.repeat = 0;
+            m.pc = n.cpu.pc;
+            m.origin = n.vi.origin;
+        }
+    }
+}
+
+fn crc(n: &N64) -> u32 {
+    let base = (n.vi.origin & 0x00FF_FFFF) as usize;
+    let width = (n.vi.width & 4095) as usize;
+    let mode = n.vi.ctrl & 3;
+    if base == 0 || width == 0 || mode < 2 || base >= n.bus.rdram.len() {
+        return 0;
+    }
+    let stride = if mode == 3 { 4usize } else { 2usize };
+    let len = width.wrapping_mul(240).wrapping_mul(stride);
+    let mut crc = 0xFFFF_FFFFu32;
+    for i in 0usize..65536 {
+        let p = base.wrapping_add(i);
+        if i >= len || p >= n.bus.rdram.len() { break; }
+        crc ^= n.bus.rdram[p] as u32;
+        for _k in 0u32..8 {
+            let poly = if crc & 1 != 0 { 0xEDB8_8320u32 } else { 0u32 };
+            crc = (crc >> 1) ^ poly;
+        }
+    }
+    !crc
+}
+
+fn window(n: &N64, m: &Monitor, tag: &str) {
+    println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+             tag, n.cycles, n.vi_intr_count, n.cpu.pc, n.vi.origin, n.sp_task_count,
+             n.dp_sync_count, n.rdp.commands_executed, n.pi_dma_count, n.si_dma_count,
+             n.controller_poll_count, m.with_pad, m.samples, m.exc0, m.confirmed,
+             m.exc10, m.tlb, m.stall, m.first_dp, m.first_sync, crc(n), n.bus.mi.intr & 63, m.p1_reads);
+}
+
+fn execute(n: &mut N64, pads: &[u8], limit: u64) {
+    let mut m = Monitor {
+        repeat: 0, pc: 0, origin: 0, stall: 0, exc0: 0, exc10: 0, tlb: 0, confirmed: 0,
+        last_sample: 10000, samples: 0, with_pad: 0, p1_reads: 0, first_dp: 0, first_sync: 0,
+        rises: [0u64; 6], falls: [0u64; 6], sources: [0u64; 6], pending: [0u64; 8],
+    };
+    while n.cycles < limit && n.vi_intr_count < 10000 {
+        let vi = n.vi_intr_count;
+        let i = (vi as usize).wrapping_mul(4);
+        let pad = if i.wrapping_add(3) < pads.len() {
+            rattlen64_bits::be_u32(pads[i], pads[i+1], pads[i+2], pads[i+3])
+        } else { 0u32 };
+        n.set_controller_pad(0, pad);
+        while n.cycles < limit && n.vi_intr_count == vi {
+            step(n, &mut m, pads.len() / 4);
+        }
+        if n.vi_intr_count != vi && n.vi_intr_count % 60 == 0 { window(n, &m, "TICK"); }
+    }
+    for i in 0usize..6 {
+        println!("MI {} {} {} {}", i, m.rises[i], m.falls[i], m.sources[i]);
+    }
+    for i in 0usize..8 { println!("IP {} {}", i, m.pending[i]); }
+    window(n, &m, "END");
+}
+
+#[unconfined]
+pub fn run(args: &[String]) {
+    if args.len() != 7 || (args[5] != "0" && args[5] != "1")
+        || (args[6] != "4" && args[6] != "16") {
+        println!("ROM_ERROR usage --c1 ROM PAD CYCLES TV EEPROM");
+        return;
+    }
+    let limit = match args[4].parse::<u64>() {
+        Ok(v) => v,
+        Err(_) => 0,
+    };
+    if limit == 0 || limit > 1_000_000_000 || limit.to_string() != args[4] {
+        println!("ROM_ERROR invalid cycles");
+        return;
+    }
+    let rom = match fs::read(&args[2]) {
+        Ok(v) => v,
+        Err(_) => { println!("ROM_ERROR read ROM"); return; }
+    };
+    let pads = match fs::read(&args[3]) {
+        Ok(v) => v,
+        Err(_) => { println!("ROM_ERROR read PAD"); return; }
+    };
+    if rom.len() < 4096 || rattlen64_bits::be_u32(rom[0], rom[1], rom[2], rom[3]) != 0x80371240
+        || pads.len() % 4 != 0 {
+        println!("ROM_ERROR invalid ROM or PAD");
+        return;
+    }
+    let mut cfg = PowerOn::ipl3_8mb_for_rom(&rom);
+    if args[5] == "0" { cfg.tv_type = 0; }
+    println!("C1 {} {} {} {} {}", limit, cfg.tv_type, args[6], pads.len(), cfg.cic_seed);
+    let mut n = N64::power_on(rom, cfg);
+    if args[6] == "16" { n.pif.set_eeprom_kind(EepromKind::Eeprom16k); }
+    execute(&mut n, &pads, limit);
+}

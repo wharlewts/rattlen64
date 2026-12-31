@@ -1,0 +1,147 @@
+diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
+index f0c6d19..05e11fd 100644
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -478,5 +478,8 @@ fn texture_coord(raw: i32, mode: u32, low: u32, high: u32) -> i32
+     if mode & 512 != 0 || mode & 240 == 0 {
++        // Compare in absolute 10.2 coordinates. Only the clamped result
++        // discards the fractional endpoints of the tile.
++        if (value >> 3) >= (high & 4095) as i32 {
++            return ((((high & 4095) >> 2).wrapping_sub(origin >> 2) & 1023) << 5) as i32;
++        }
+         if relative < 0 { return 0; }
+-        let limit = ((((high & 4095) >> 2).wrapping_sub(origin >> 2) & 1023) << 5) as i32;
+-        if relative > limit { return limit; }
+     }
+@@ -486,3 +489,3 @@ fn texture_coord(raw: i32, mode: u32, low: u32, high: u32) -> i32
+ // RGBA5551 replicated to 8-bit channels. The byte framebuffer alternates R/G.
+-fn texture_channel(n64: &N64, tile: u64, s: i32, t: i32, channel: u32) -> u32
++fn texture_channel(n64: &N64, tile: u64, s: i32, v: u32, channel: u32) -> u32
+     ensures { result < 256 }
+@@ -490,3 +493,2 @@ fn texture_channel(n64: &N64, tile: u64, s: i32, t: i32, channel: u32) -> u32
+     let u = copy_mask(s as u32, tile as u32);
+-    let v = copy_mask(t as u32, (tile >> 10) as u32);
+     let base = ((tile >> 32) as u32) & 511;
+@@ -514,3 +516,11 @@ fn filtered_channel(n64: &N64, tile: u64, s: i32, t: i32, channel: u32) -> u8
+     let x = s >> 5;
+-    let y = t >> 5;
++    // The first row address is eight bits. Apply the signed neighbor
++    // step afterwards so crossing a 256-row boundary retains the carry.
++    let mode = (tile >> 10) as u32;
++    let row = (t >> 5) as u32;
++    let start = copy_mask(row, mode);
++    let next = copy_mask(row.wrapping_add(1), mode);
++    let diff = (next as i32).wrapping_sub(start as i32);
++    let y = start & 255;
++    let y1 = if diff < -255 { 0 } else { y.wrapping_add(diff as u32) };
+     let fx = (s as u32) & 31;
+@@ -521,3 +531,2 @@ fn filtered_channel(n64: &N64, tile: u64, s: i32, t: i32, channel: u32) -> u8
+     let x1 = x.wrapping_add(1);
+-    let y1 = y.wrapping_add(1);
+     let origin = if upper { texture_channel(n64, tile, x1, y1, channel) }
+@@ -754,5 +763,6 @@ fn converted_rgb(n64: &N64, tile: u64, s: i32, t: i32) -> u32
+ {
+-    let u = texture_channel(n64, tile, s, t, 0) as i32;
+-    let v = texture_channel(n64, tile, s, t, 1) as i32;
+-    let y = texture_channel(n64, tile, s, t, 2) as i32;
++    let row = copy_mask(t as u32, (tile >> 10) as u32) & 255;
++    let u = texture_channel(n64, tile, s, row, 0) as i32;
++    let v = texture_channel(n64, tile, s, row, 1) as i32;
++    let y = texture_channel(n64, tile, s, row, 2) as i32;
+     let k = n64.rdp.convert_coeffs;
+@@ -768,4 +778,52 @@ fn converted_rgb(n64: &N64, tile: u64, s: i32, t: i32) -> u32
+
+-// Direct fixed-point division covers positive W. The hardware reciprocal
+-// approximation can differ near texel boundaries.
++// Normalized positive W has bit 14 set. The reciprocal ROM contains
++// round(2^20 / d) for d = 64..128, except d = 70 rounds down (0x3a83).
++// Both pinned RDP references agree on these endpoints and their differences.
++fn reciprocal_point(index: u32) -> u32
++    ensures { index ≡ 6 → result ≡ 14979 }
++    ensures { index ≢ 6 → let d = (64 + bit_and index 127) % 4294967296 in result ≡ ((1048576 + d / 2) % 4294967296) / d }
++{
++    if index == 6 { return 14979; }
++    let d = 64u32.wrapping_add(index & 127);
++    1048576u32.wrapping_add(d >> 1) / d
++}
++
++// Shift a positive 15-bit denominator to [0x4000, 0x7fff].
++fn reciprocal_shift(w: u32) -> u32
++    ensures { result ≤ 14 }
++    ensures { 16384 ≤ w → result ≡ 0 }
++    ensures { w ≡ 1 → result ≡ 14 }
++    ensures { 2 ≤ w → w < 4 → result ≡ 13 }
++    ensures { 4 ≤ w → w < 8 → result ≡ 12 }
++    ensures { 8 ≤ w → w < 16 → result ≡ 11 }
++    ensures { 16 ≤ w → w < 32 → result ≡ 10 }
++    ensures { 32 ≤ w → w < 64 → result ≡ 9 }
++    ensures { 64 ≤ w → w < 128 → result ≡ 8 }
++    ensures { 128 ≤ w → w < 256 → result ≡ 7 }
++    ensures { 256 ≤ w → w < 512 → result ≡ 6 }
++    ensures { 512 ≤ w → w < 1024 → result ≡ 5 }
++    ensures { 1024 ≤ w → w < 2048 → result ≡ 4 }
++    ensures { 2048 ≤ w → w < 4096 → result ≡ 3 }
++    ensures { 4096 ≤ w → w < 8192 → result ≡ 2 }
++    ensures { 8192 ≤ w → w < 16384 → result ≡ 1 }
++{
++    if w >= 16384 { return 0; }
++    if w >= 8192 { return 1; }
++    if w >= 4096 { return 2; }
++    if w >= 2048 { return 3; }
++    if w >= 1024 { return 4; }
++    if w >= 512 { return 5; }
++    if w >= 256 { return 6; }
++    if w >= 128 { return 7; }
++    if w >= 64 { return 8; }
++    if w >= 32 { return 9; }
++    if w >= 16 { return 10; }
++    if w >= 8 { return 11; }
++    if w >= 4 { return 12; }
++    if w >= 2 { return 13; }
++    14
++}
++
++// Interpolate between adjacent ROM points with eight fractional bits.
++// The arithmetic right shift of the signed product rounds toward -infinity.
+ fn project_coord(value: i32, w: i32) -> i32
+@@ -773,6 +831,17 @@ fn project_coord(value: i32, w: i32) -> i32
+     ensures { positive_part w ≡ 0 → positive_part result ≡ 32767 }
++    ensures { positive_part w > 0 → positive_part value ≡ 0 → negative_part value ≡ 0 → positive_part result ≡ 0 × negative_part result ≡ 0 }
++    // At W = 1/2 every in-range signed coordinate doubles exactly.
++    ensures { positive_part w ≡ 16384 → 0 < positive_part value → positive_part value < 16384 → positive_part result ≡ 2 * positive_part value }
++    ensures { positive_part w ≡ 16384 → 0 < negative_part value → negative_part value ≤ 16384 → negative_part result ≡ 2 * negative_part value }
+ {
+     if w <= 0 { return 32767; }
+-    let scaled = (value as i16 as i32) << 15;
+-    let q = scaled / w;
++    let shift = reciprocal_shift(w as u32) & 15;
++    let norm = (w as u32) << shift;
++    let index = (norm >> 8) & 63;
++    let frac = norm & 255;
++    let a = reciprocal_point(index);
++    let b = reciprocal_point(index.wrapping_add(1));
++    let inv = a.wrapping_mul(256u32.wrapping_sub(frac)).wrapping_add(b.wrapping_mul(frac)) >> 8;
++    let product = (value as i16 as i32).wrapping_mul(inv as i32);
++    let q = (product << 1) >> (14u32.wrapping_sub(shift) & 15);
+     if q < -32768 { -32768 } else if q > 32767 { 32767 } else { q }
+@@ -803,3 +872,3 @@ fn triangle_texel(n64: &N64, tile_id: u32, s: i32, t: i32, w: i32) -> u32
+ // The visible RGBA16 coverage bit is set for at least five samples.
+-fn coverage_bit(x: u32, top: i32, ym: i32, yl: i32, xh: i32, dh: i32,
++fn coverage_bit(n64: &N64, x: u32, top: i32, ym: i32, yl: i32, xh: i32, dh: i32,
+                 xm: i32, dm: i32, xl: i32, dl: i32, left: bool) -> u32
+@@ -810,3 +879,3 @@ fn coverage_bit(x: u32, top: i32, ym: i32, yl: i32, xh: i32, dh: i32,
+         let j = top.wrapping_add(sub as i32);
+-        if j >= yl { break; }
++        if j >= yl || j >= n64.rdp.scissor_yl as i32 { break; }
+         let a = xh.wrapping_add(dh.wrapping_mul(sub as i32));
+@@ -815,2 +884,5 @@ fn coverage_bit(x: u32, top: i32, ym: i32, yl: i32, xh: i32, dh: i32,
+         let (a, b) = if left { (a, b) } else { (b, a) };
++        // The first sample already passed the left and top scissor tests.
++        let end = (n64.rdp.scissor_xl as i32) << 14;
++        let b = if b > end { end } else { b };
+         let p = ((x << 16) | ((sub & 1) << 14)) as i32;
+@@ -876,3 +948,3 @@ fn texture_row(n64: &mut N64, tex: u32, tile: u32, row: i32, top: i32, ym: i32,
+         let rgb = triangle_texel(n64, tile, u, v, q);
+-        let cvg = coverage_bit(x, top, ym, yl, xh, dh, xm, dm, xl, dl, left);
++        let cvg = coverage_bit(n64, x, top, ym, yl, xh, dh, xm, dm, xl, dl, left);
+         let px = ((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07C0) | ((rgb >> 2) & 0x003E) | cvg;

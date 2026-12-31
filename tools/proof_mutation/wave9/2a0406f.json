@@ -1,0 +1,1097 @@
+{
+ "seed": 20261235,
+ "count": 9,
+ "crates_sha256": "e523c7d299ad96344bebe20d169d3e03d190cbf611325b50f1c4ced8abc9814f",
+ "mutants": [
+  {
+   "id": "bits-E1",
+   "crate": "bits",
+   "file": "bits/src/lib.rt",
+   "line": 776,
+   "function": "f32_mul_ex",
+   "annotated": true,
+   "before": "    if (f32_is_inf(a) && f32_is_zero(b)) || (f32_is_zero(a) && f32_is_inf(b)) {\n",
+   "after": "    if (f32_is_inf(a) || f32_is_zero(b)) || (f32_is_zero(a) && f32_is_inf(b)) {\n"
+  },
+  {
+   "id": "bits-E2",
+   "crate": "bits",
+   "file": "bits/src/f64.rt",
+   "line": 242,
+   "function": "f64_flush_tiny",
+   "annotated": true,
+   "before": "    } else if mode == 3 && sign != 0 {\n",
+   "after": "    } else if mode == 3 && sign == 0 {\n"
+  },
+  {
+   "id": "bits-E3",
+   "crate": "bits",
+   "file": "bits/src/lib.rt",
+   "line": 307,
+   "function": "f32_overflow",
+   "annotated": true,
+   "before": "    if mode == 0 {\n",
+   "after": "    if mode != 0 {\n"
+  },
+  {
+   "id": "bits-E4",
+   "crate": "bits",
+   "file": "bits/src/lib.rt",
+   "line": 400,
+   "function": "f32_pack_round_ex",
+   "annotated": true,
+   "before": "        let sticky = if (shifted & 3) != 0 { 1u32 } else { 0u32 };\n",
+   "after": "        let sticky = if (shifted & 3) == 0 { 1u32 } else { 0u32 };\n"
+  },
+  {
+   "id": "bits-E5",
+   "crate": "bits",
+   "file": "bits/src/f64.rt",
+   "line": 1252,
+   "function": "f64_cvt_l_d_ex",
+   "annotated": true,
+   "before": "    let sig = 0x0010_0000_0000_0000 | frac;\n",
+   "after": "    let sig = 0x0010_0000_0000_0000 & frac;\n"
+  },
+  {
+   "id": "bits-E6",
+   "crate": "bits",
+   "file": "bits/src/f64.rt",
+   "line": 783,
+   "function": "f64_div_ex",
+   "annotated": true,
+   "before": "    if (f64_is_inf(a) && f64_is_inf(b)) || (f64_is_zero(a) && f64_is_zero(b)) {\n",
+   "after": "    if (f64_is_inf(a) || f64_is_inf(b)) || (f64_is_zero(a) && f64_is_zero(b)) {\n"
+  },
+  {
+   "id": "bits-E7",
+   "crate": "bits",
+   "file": "bits/src/f64.rt",
+   "line": 297,
+   "function": "f64_pack_round_ex",
+   "annotated": true,
+   "before": "    if (rounded >> 53) != 0 {\n",
+   "after": "    if (rounded >> 53) == 0 {\n"
+  },
+  {
+   "id": "bits-E8",
+   "crate": "bits",
+   "file": "bits/src/lib.rt",
+   "line": 281,
+   "function": "round_inc",
+   "annotated": true,
+   "before": "    } else if mode == 1 {\n",
+   "after": "    } else if mode != 1 {\n"
+  },
+  {
+   "id": "bits-E9",
+   "crate": "bits",
+   "file": "bits/src/lib.rt",
+   "line": 945,
+   "function": "f32_div_ex",
+   "annotated": true,
+   "before": "        return ((sign << 31) | 0x7F80_0000, 0);\n",
+   "after": "        return ((sign << 31) & 0x7F80_0000, 0);\n"
+  },
+  {
+   "id": "bus-E1",
+   "crate": "bus",
+   "file": "bus/src/lib.rt",
+   "line": 463,
+   "function": "write_u64",
+   "annotated": true,
+   "before": "        self.write_u32(phys.wrapping_add(4), (val & 0xFFFF_FFFF) as u32);\n",
+   "after": "        self.write_u32(phys.wrapping_sub(4), (val & 0xFFFF_FFFF) as u32);\n"
+  },
+  {
+   "id": "bus-E2",
+   "crate": "bus",
+   "file": "bus/src/lib.rt",
+   "line": 369,
+   "function": "read_u32",
+   "annotated": true,
+   "before": "        let b3 = self.read_u8(phys.wrapping_add(3)) as u32;\n",
+   "after": "        let b3 = self.read_u8(phys.wrapping_sub(3)) as u32;\n"
+  },
+  {
+   "id": "bus-E3",
+   "crate": "bus",
+   "file": "bus/src/lib.rt",
+   "line": 407,
+   "function": "write_u8",
+   "annotated": true,
+   "before": "        } else if phys >= PIF_RAM_START && phys <= PIF_RAM_END {\n",
+   "after": "        } else if phys >= PIF_RAM_START || phys <= PIF_RAM_END {\n"
+  },
+  {
+   "id": "bus-E4",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 846,
+   "function": "write_status",
+   "annotated": true,
+   "before": "        if (val & (1 << 1)) != 0 && (val & (1 << 0)) == 0 { self.status |= 1 << 0; }\n",
+   "after": "        if (val & (1 << 1)) == 0 && (val & (1 << 0)) == 0 { self.status |= 1 << 0; }\n"
+  },
+  {
+   "id": "bus-E5",
+   "crate": "bus",
+   "file": "bus/src/lib.rt",
+   "line": 186,
+   "function": "read_sram_u8",
+   "annotated": true,
+   "before": "        if off < self.sram.len() { self.sram[off] } else { 0 }\n",
+   "after": "        if off >= self.sram.len() { self.sram[off] } else { 0 }\n"
+  },
+  {
+   "id": "bus-E6",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 961,
+   "function": "write",
+   "annotated": true,
+   "before": "                if (val & (1 << 0)) != 0 && (val & (1 << 1)) == 0 { self.status &= !(1 << 0); }\n",
+   "after": "                if (val & (1 << 0)) != 0 || (val & (1 << 1)) == 0 { self.status &= !(1 << 0); }\n"
+  },
+  {
+   "id": "bus-E7",
+   "crate": "bus",
+   "file": "bus/src/lib.rt",
+   "line": 239,
+   "function": "write_sp_mem_u8",
+   "annotated": true,
+   "before": "        if (phys & 0x1000) == 0 {\n",
+   "after": "        if (phys & 0x1000) != 0 {\n"
+  },
+  {
+   "id": "bus-E8",
+   "crate": "bus",
+   "file": "bus/src/regs.rt",
+   "line": 151,
+   "function": "write_mode",
+   "annotated": true,
+   "before": "        if clr_ebus && !set_ebus { self.mode &= !(1 << 8); }\n",
+   "after": "        if clr_ebus || !set_ebus { self.mode &= !(1 << 8); }\n"
+  },
+  {
+   "id": "bus-E9",
+   "crate": "bus",
+   "file": "bus/src/lib.rt",
+   "line": 195,
+   "function": "write_sram_u8",
+   "annotated": true,
+   "before": "        if off < self.sram.len() {\n",
+   "after": "        if off >= self.sram.len() {\n"
+  },
+  {
+   "id": "cop0_tlb-E1",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/cop0.rt",
+   "line": 450,
+   "function": "read_reg",
+   "annotated": true,
+   "before": "            6 => ((self.wired & 0x1F) | (if self.wired_hi { 0x20 } else { 0 })) as u64,\n",
+   "after": "            6 => ((self.wired & 0x1F) & (if self.wired_hi { 0x20 } else { 0 })) as u64,\n"
+  },
+  {
+   "id": "cop0_tlb-E2",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/tlb.rt",
+   "line": 115,
+   "function": "entry_from_cop0",
+   "annotated": true,
+   "before": "    let lo1 = (cop0.entry_lo1 & 0x03FF_FFFE) | g_bit;\n",
+   "after": "    let lo1 = (cop0.entry_lo1 & 0x03FF_FFFE) & g_bit;\n"
+  },
+  {
+   "id": "cop0_tlb-E3",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/tlb.rt",
+   "line": 146,
+   "function": "entry_matches",
+   "annotated": true,
+   "before": "        ((entry.entry_hi & 0xFF) as u8) == asid\n",
+   "after": "        ((entry.entry_hi & 0xFF) as u8) != asid\n"
+  },
+  {
+   "id": "cop0_tlb-E4",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/exception.rt",
+   "line": 76,
+   "function": "hw_code",
+   "annotated": true,
+   "before": "            ExcCode::TlbRefillStore | ExcCode::TlbInvalidStore => 3,\n",
+   "after": "            ExcCode::TlbRefillStore & ExcCode::TlbInvalidStore => 3,\n"
+  },
+  {
+   "id": "cop0_tlb-E5",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/exception.rt",
+   "line": 281,
+   "function": "raise_exception",
+   "annotated": true,
+   "before": "            cop0.cause |= CAUSE_BD;\n",
+   "after": "            cop0.cause &= CAUSE_BD;\n"
+  },
+  {
+   "id": "cop0_tlb-E6",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/translate.rt",
+   "line": 249,
+   "function": "translate_64bit",
+   "annotated": true,
+   "before": "        if mode != MODE_KERNEL {\n",
+   "after": "        if mode == MODE_KERNEL {\n"
+  },
+  {
+   "id": "cop0_tlb-E7",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/cop0.rt",
+   "line": 512,
+   "function": "write_reg",
+   "annotated": true,
+   "before": "            16 => self.config = (self.config & !0x0F00_800F) | ((val as u32) & 0x0F00_800F),\n",
+   "after": "            16 => self.config = (self.config & !0x0F00_800F) & ((val as u32) & 0x0F00_800F),\n"
+  },
+  {
+   "id": "cop0_tlb-E8",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/tlb.rt",
+   "line": 342,
+   "function": "tlb_lookup",
+   "annotated": true,
+   "before": "    let is_odd = (vaddr & half_page_bit) != 0;\n",
+   "after": "    let is_odd = (vaddr & half_page_bit) == 0;\n"
+  },
+  {
+   "id": "cop0_tlb-E9",
+   "crate": "cop0_tlb",
+   "file": "cop0_tlb/src/exception.rt",
+   "line": 318,
+   "function": "eret",
+   "annotated": true,
+   "before": "    if (cop0.status & STATUS_ERL) != 0 {\n",
+   "after": "    if (cop0.status & STATUS_ERL) == 0 {\n"
+  },
+  {
+   "id": "cache-E1",
+   "crate": "cache",
+   "file": "cache/src/ops.rt",
+   "line": 75,
+   "function": "cache_op_icache",
+   "annotated": true,
+   "before": "        if line.valid && line.tag == req_tag {\n",
+   "after": "        if line.valid || line.tag == req_tag {\n"
+  },
+  {
+   "id": "cache-E2",
+   "crate": "cache",
+   "file": "cache/src/dcache.rt",
+   "line": 77,
+   "function": "dcache_writeback_keep_dirty_mi",
+   "annotated": true,
+   "before": "        let len = (*mode & 0x7F).wrapping_add(1);\n",
+   "after": "        let len = (*mode & 0x7F).wrapping_sub(1);\n"
+  },
+  {
+   "id": "cache-E3",
+   "crate": "cache",
+   "file": "cache/src/dcache.rt",
+   "line": 230,
+   "function": "dcache_ensure_line_vi_mi",
+   "annotated": true,
+   "before": "    if existing.valid && existing.tag == tag {\n",
+   "after": "    if existing.valid || existing.tag == tag {\n"
+  },
+  {
+   "id": "cache-E4",
+   "crate": "cache",
+   "file": "cache/src/dcache.rt",
+   "line": 390,
+   "function": "dcache_read_u32_vi",
+   "annotated": true,
+   "before": "    let b1 = dcache_read_u8_vi(cache, rdram, vaddr.wrapping_add(1), paddr.wrapping_add(1)) as u32;\n",
+   "after": "    let b1 = dcache_read_u8_vi(cache, rdram, vaddr.wrapping_sub(1), paddr.wrapping_add(1)) as u32;\n"
+  },
+  {
+   "id": "cache-E5",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 288,
+   "function": "peek_icache_u32_vi",
+   "annotated": true,
+   "before": "    if idx < cache.icache.len() {\n",
+   "after": "    if idx >= cache.icache.len() {\n"
+  },
+  {
+   "id": "cache-E6",
+   "crate": "cache",
+   "file": "cache/src/dcache.rt",
+   "line": 340,
+   "function": "dcache_read_u16_vi",
+   "annotated": true,
+   "before": "    (b0 << 8) | b1\n",
+   "after": "    (b0 << 8) & b1\n"
+  },
+  {
+   "id": "cache-E7",
+   "crate": "cache",
+   "file": "cache/src/dcache.rt",
+   "line": 602,
+   "function": "dcache_write_u32_vi",
+   "annotated": true,
+   "before": "    dcache_write_u8_vi(cache, rdram, vaddr.wrapping_add(1), paddr.wrapping_add(1), ((val >> 16) & 0xFF) as u8);\n",
+   "after": "    dcache_write_u8_vi(cache, rdram, vaddr.wrapping_sub(1), paddr.wrapping_add(1), ((val >> 16) & 0xFF) as u8);\n"
+  },
+  {
+   "id": "cache-E8",
+   "crate": "cache",
+   "file": "cache/src/icache.rt",
+   "line": 46,
+   "function": "icache_fill_line_vi",
+   "annotated": true,
+   "before": "    cache.fill_count = cache.fill_count.wrapping_add(1);\n",
+   "after": "    cache.fill_count = cache.fill_count.wrapping_sub(1);\n"
+  },
+  {
+   "id": "cache-E9",
+   "crate": "cache",
+   "file": "cache/src/ops.rt",
+   "line": 100,
+   "function": "cache_op_dcache_index",
+   "annotated": true,
+   "before": "        if cur.valid && cur.dirty {\n",
+   "after": "        if cur.valid || cur.dirty {\n"
+  },
+  {
+   "id": "rdp-E1",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 384,
+   "function": "step_dp",
+   "annotated": true,
+   "before": "    let max_cmds = end.wrapping_sub(cur) >> 3;\n",
+   "after": "    let max_cmds = end.wrapping_add(cur) >> 3;\n"
+  },
+  {
+   "id": "rdp-E2",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 334,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "        rdp.cbuf_ready = true;\n",
+   "after": "        rdp.cbuf_ready = false;\n"
+  },
+  {
+   "id": "rdp-E3",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 221,
+   "function": "write_dpc_status",
+   "annotated": true,
+   "before": "        rdp.xbus_dmem_dma = false;\n",
+   "after": "        rdp.xbus_dmem_dma = true;\n"
+  },
+  {
+   "id": "rdp-E4",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 246,
+   "function": "exec_command",
+   "annotated": true,
+   "before": "        OP_SYNC_LOAD => rdp.sync_load_count = rdp.sync_load_count.wrapping_add(1),\n",
+   "after": "        OP_SYNC_LOAD => rdp.sync_load_count = rdp.sync_load_count.wrapping_sub(1),\n"
+  },
+  {
+   "id": "rdp-E5",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 85,
+   "function": "fetch_be_u32",
+   "annotated": true,
+   "before": "        (b0 << 24) | (b1 << 16) | (b2 << 8) | b3\n",
+   "after": "        (b0 << 24) | (b1 << 16) | (b2 << 4) | b3\n"
+  },
+  {
+   "id": "rdp-E6",
+   "crate": "rdp",
+   "file": "rdp/src/lib.rt",
+   "line": 309,
+   "function": "write_mmio_and_step",
+   "annotated": true,
+   "before": "        if (reg == 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !self.freeze {\n",
+   "after": "        if (reg != 1 || (reg == 3 && (val & DPC_CLR_FREEZE) != 0)) && !self.freeze {\n"
+  },
+  {
+   "id": "rdp-E7",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 283,
+   "function": "finish_buffer",
+   "annotated": true,
+   "before": "    rdp.cbuf_ready = true;\n",
+   "after": "    rdp.cbuf_ready = false;\n"
+  },
+  {
+   "id": "rdp-E8",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 56,
+   "function": "read_status_word",
+   "annotated": true,
+   "before": "    if rdp.cmd_busy || rdp.bufbusy != 0 { s |= DPC_STATUS_CMD_BUSY; }\n",
+   "after": "    if rdp.cmd_busy || rdp.bufbusy == 0 { s |= DPC_STATUS_CMD_BUSY; }\n"
+  },
+  {
+   "id": "rdp-E9",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 146,
+   "function": "exec_sync_full",
+   "annotated": true,
+   "before": "    rdp.start_gclk = false;\n",
+   "after": "    rdp.start_gclk = true;\n"
+  },
+  {
+   "id": "pif-E1",
+   "crate": "pif",
+   "file": "pif/src/controller.rt",
+   "line": 63,
+   "function": "pak_transfer",
+   "annotated": true,
+   "before": "    let addr = ((ram[tx + 1] as usize) << 8) | ((ram[tx + 2] & 0xE0) as usize);\n",
+   "after": "    let addr = ((ram[tx + 1] as usize) << 4) | ((ram[tx + 2] & 0xE0) as usize);\n"
+  },
+  {
+   "id": "pif-E2",
+   "crate": "pif",
+   "file": "pif/src/cic.rt",
+   "line": 89,
+   "function": "cic6105_lut",
+   "annotated": true,
+   "before": "    if lut_sel == 0 { lut0[i] } else { lut1[i] }\n",
+   "after": "    if lut_sel != 0 { lut0[i] } else { lut1[i] }\n"
+  },
+  {
+   "id": "pif-E3",
+   "crate": "pif",
+   "file": "pif/src/eeprom.rt",
+   "line": 136,
+   "function": "dispatch_eeprom",
+   "annotated": true,
+   "before": "    if kind == EepromKind::None {\n",
+   "after": "    if kind != EepromKind::None {\n"
+  },
+  {
+   "id": "pif-E4",
+   "crate": "pif",
+   "file": "pif/src/lib.rt",
+   "line": 314,
+   "function": "set_controller_pad",
+   "annotated": true,
+   "before": "        if ch < 4 {\n",
+   "after": "        if ch >= 4 {\n"
+  },
+  {
+   "id": "pif-E5",
+   "crate": "pif",
+   "file": "pif/src/cic.rt",
+   "line": 135,
+   "function": "cic_nus_6105_challenge",
+   "annotated": true,
+   "before": "        ram[0x30usize.wrapping_add(i)] = (rsp[i * 2] << 4) | (rsp[i * 2 + 1] & 0x0F);\n",
+   "after": "        ram[0x30usize.wrapping_sub(i)] = (rsp[i * 2] << 4) | (rsp[i * 2 + 1] & 0x0F);\n"
+  },
+  {
+   "id": "pif-E6",
+   "crate": "pif",
+   "file": "pif/src/controller.rt",
+   "line": 235,
+   "function": "dispatch_with_paks",
+   "annotated": true,
+   "before": "    let has_rumble = (rumble_mask & ch_bit) != 0;\n",
+   "after": "    let has_rumble = (rumble_mask & ch_bit) == 0;\n"
+  },
+  {
+   "id": "pif-E7",
+   "crate": "pif",
+   "file": "pif/src/joybus.rt",
+   "line": 94,
+   "function": "exec_packet",
+   "annotated": true,
+   "before": "    if (tx_raw & 0xC0) != 0 || tx_len == 0 {\n",
+   "after": "    if (tx_raw & 0xC0) != 0 && tx_len == 0 {\n"
+  },
+  {
+   "id": "pif-E8",
+   "crate": "pif",
+   "file": "pif/src/joybus.rt",
+   "line": 133,
+   "function": "process_joybus",
+   "annotated": true,
+   "before": "        } else if b == JOYBUS_SKIP_CH || b == JOYBUS_RESET_CH {\n",
+   "after": "        } else if b == JOYBUS_SKIP_CH && b == JOYBUS_RESET_CH {\n"
+  },
+  {
+   "id": "pif-E9",
+   "crate": "pif",
+   "file": "pif/src/crc.rt",
+   "line": 48,
+   "function": "joybus_crc8_slice",
+   "annotated": true,
+   "before": "        let b = if i < len && idx < buf.len() { buf[idx] } else { 0u8 };\n",
+   "after": "        let b = if i < len || idx < buf.len() { buf[idx] } else { 0u8 };\n"
+  },
+  {
+   "id": "vi_ai-E1",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/coverage.rt",
+   "line": 35,
+   "function": "filtered_channel",
+   "annotated": true,
+   "before": "        if (left && x < dx) || (!left && x.wrapping_add(dx) >= stride) { continue; }\n",
+   "after": "        if (left || x < dx) || (!left && x.wrapping_add(dx) >= stride) { continue; }\n"
+  },
+  {
+   "id": "vi_ai-E2",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 149,
+   "function": "ai_drain_active_slot",
+   "annotated": true,
+   "before": "        let left = bytes_avail.wrapping_sub(rem);\n",
+   "after": "        let left = bytes_avail.wrapping_add(rem);\n"
+  },
+  {
+   "id": "vi_ai-E3",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 349,
+   "function": "enqueue",
+   "annotated": true,
+   "before": "            self.ai_irq = true;\n",
+   "after": "            self.ai_irq = false;\n"
+  },
+  {
+   "id": "vi_ai-E4",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 466,
+   "function": "step_ai",
+   "annotated": true,
+   "before": "        raised1 || raised2\n",
+   "after": "        raised1 && raised2\n"
+  },
+  {
+   "id": "vi_ai-E5",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 264,
+   "function": "take_irq",
+   "annotated": true,
+   "before": "        self.ai_irq = false;\n",
+   "after": "        self.ai_irq = true;\n"
+  },
+  {
+   "id": "vi_ai-E6",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 153,
+   "function": "vi_crossed_vintr",
+   "annotated": true,
+   "before": "        true\n",
+   "after": "        false\n"
+  },
+  {
+   "id": "vi_ai-E7",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/ai.rt",
+   "line": 254,
+   "function": "clear_irq",
+   "annotated": true,
+   "before": "        self.ai_irq = false;\n",
+   "after": "        self.ai_irq = true;\n"
+  },
+  {
+   "id": "vi_ai-E8",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 176,
+   "function": "vi_next_field",
+   "annotated": true,
+   "before": "    let even_vsync = (v_sync % 2) == 0;\n",
+   "after": "    let even_vsync = (v_sync % 2) != 0;\n"
+  },
+  {
+   "id": "vi_ai-E9",
+   "crate": "vi_ai",
+   "file": "vi_ai/src/vi.rt",
+   "line": 319,
+   "function": "write_mmio",
+   "annotated": true,
+   "before": "            4 => self.vi_irq = false,\n",
+   "after": "            4 => self.vi_irq = true,\n"
+  },
+  {
+   "id": "history-E1",
+   "crate": "history",
+   "file": "history/src/hash.rt",
+   "line": 28,
+   "function": "read_be_u32",
+   "annotated": true,
+   "before": "        | ((buf[off + 1] as u32) << 16)\n",
+   "after": "        & ((buf[off + 1] as u32) << 16)\n"
+  },
+  {
+   "id": "history-E2",
+   "crate": "history",
+   "file": "history/src/snapshot.rt",
+   "line": 350,
+   "function": "decode_header",
+   "annotated": true,
+   "before": "        || bytes[1] != SNAPSHOT_MAGIC[1]\n",
+   "after": "        && bytes[1] != SNAPSHOT_MAGIC[1]\n"
+  },
+  {
+   "id": "history-E3",
+   "crate": "history",
+   "file": "history/src/snapshot.rt",
+   "line": 426,
+   "function": "decode_snapshot",
+   "annotated": true,
+   "before": "    if expected_crc != header.crc32 {\n",
+   "after": "    if expected_crc == header.crc32 {\n"
+  },
+  {
+   "id": "history-E4",
+   "crate": "history",
+   "file": "history/src/hash.rt",
+   "line": 112,
+   "function": "fnv1a_64_step",
+   "annotated": true,
+   "before": "    (hash ^ (byte as u64)).wrapping_mul(FNV1A64_PRIME)\n",
+   "after": "    (hash | (byte as u64)).wrapping_mul(FNV1A64_PRIME)\n"
+  },
+  {
+   "id": "history-E5",
+   "crate": "history",
+   "file": "history/src/snapshot.rt",
+   "line": 272,
+   "function": "take_diff",
+   "annotated": true,
+   "before": "        FLAG_PAGE_DIFF | FLAG_EXPANSION_PAK\n",
+   "after": "        FLAG_PAGE_DIFF & FLAG_EXPANSION_PAK\n"
+  },
+  {
+   "id": "history-E6",
+   "crate": "history",
+   "file": "history/src/m64.rt",
+   "line": 114,
+   "function": "to_u32",
+   "annotated": true,
+   "before": "            | ((self.stick_y as u8) as u32)\n",
+   "after": "            & ((self.stick_y as u8) as u32)\n"
+  },
+  {
+   "id": "history-E7",
+   "crate": "history",
+   "file": "history/src/m64.rt",
+   "line": 83,
+   "function": "from_bytes",
+   "annotated": true,
+   "before": "        let buttons = ((b0 as u16) << 8) | (b1 as u16);\n",
+   "after": "        let buttons = ((b0 as u16) << 4) | (b1 as u16);\n"
+  },
+  {
+   "id": "history-E8",
+   "crate": "history",
+   "file": "history/src/tape.rt",
+   "line": 476,
+   "function": "decode_tape",
+   "annotated": true,
+   "before": "    if bytes.len() - pos < hdr.base_aux_len {\n",
+   "after": "    if bytes.len() - pos >= hdr.base_aux_len {\n"
+  },
+  {
+   "id": "history-E9",
+   "crate": "history",
+   "file": "history/src/hash.rt",
+   "line": 19,
+   "function": "read_be_u16",
+   "annotated": true,
+   "before": "    ((buf[off] as u16) << 8) | (buf[off + 1] as u16)\n",
+   "after": "    ((buf[off] as u16) << 8) & (buf[off + 1] as u16)\n"
+  },
+  {
+   "id": "vr4300-E1",
+   "crate": "vr4300",
+   "file": "vr4300/src/mem.rt",
+   "line": 73,
+   "function": "exec_lwr",
+   "annotated": true,
+   "before": "        0 => (old & 0xFFFF_FFFF_FFFF_FF00) | ((word >> 24) as u64),\n",
+   "after": "        0 => (old & 0xFFFF_FFFF_FFFF_FF00) & ((word >> 24) as u64),\n"
+  },
+  {
+   "id": "vr4300-E2",
+   "crate": "vr4300",
+   "file": "vr4300/src/alu.rt",
+   "line": 144,
+   "function": "exec_special_trap",
+   "annotated": true,
+   "before": "        0x33 => rs < rt,\n",
+   "after": "        0x33 => rs >= rt,\n"
+  },
+  {
+   "id": "vr4300-E3",
+   "crate": "vr4300",
+   "file": "vr4300/src/mem.rt",
+   "line": 252,
+   "function": "exec_swr",
+   "annotated": true,
+   "before": "    let b1 = ((val >> 16) & 0xFF) as u8;\n",
+   "after": "    let b1 = ((val >> 8) & 0xFF) as u8;\n"
+  },
+  {
+   "id": "vr4300-E4",
+   "crate": "vr4300",
+   "file": "vr4300/src/alu.rt",
+   "line": 226,
+   "function": "exec_special_alu",
+   "annotated": true,
+   "before": "        0x23 => cpu.write_gpr(rd, sign_ext32((rs as u32).wrapping_sub(rt as u32))),\n",
+   "after": "        0x23 => cpu.write_gpr(rd, sign_ext32((rs as u32).wrapping_add(rt as u32))),\n"
+  },
+  {
+   "id": "vr4300-E5",
+   "crate": "vr4300",
+   "file": "vr4300/src/cop1.rt",
+   "line": 307,
+   "function": "check_inputs_d",
+   "annotated": true,
+   "before": "    let b_snan = is_bin && f64_is_snan(b);\n",
+   "after": "    let b_snan = is_bin || f64_is_snan(b);\n"
+  },
+  {
+   "id": "vr4300-E6",
+   "crate": "vr4300",
+   "file": "vr4300/src/cop1.rt",
+   "line": 114,
+   "function": "write_fpr_u32",
+   "annotated": true,
+   "before": "        if idx < 32 {\n",
+   "after": "        if idx >= 32 {\n"
+  },
+  {
+   "id": "vr4300-E7",
+   "crate": "vr4300",
+   "file": "vr4300/src/muldiv.rt",
+   "line": 182,
+   "function": "exec_special_hilo",
+   "annotated": true,
+   "before": "            if (rt as i64) < 0 { hi = hi.wrapping_sub(rs); }\n",
+   "after": "            if (rt as i64) >= 0 { hi = hi.wrapping_sub(rs); }\n"
+  },
+  {
+   "id": "vr4300-E8",
+   "crate": "vr4300",
+   "file": "vr4300/src/branch.rt",
+   "line": 152,
+   "function": "exec_regimm",
+   "annotated": true,
+   "before": "        0x02 => apply_branch(cpu, cur_pc, imm, (rs as i64) < 0, true),\n",
+   "after": "        0x02 => apply_branch(cpu, cur_pc, imm, (rs as i64) >= 0, true),\n"
+  },
+  {
+   "id": "vr4300-E9",
+   "crate": "vr4300",
+   "file": "vr4300/src/cop1.rt",
+   "line": 400,
+   "function": "exec_cop1_move",
+   "annotated": true,
+   "before": "            } else if fs == 31 {\n",
+   "after": "            } else if fs != 31 {\n"
+  },
+  {
+   "id": "rcp_dma-E1",
+   "crate": "rcp_dma",
+   "file": "rcp_dma/src/vi.rt",
+   "line": 74,
+   "function": "vi_read_rdram_u32",
+   "annotated": true,
+   "before": "    (b0 << 24) | (b1 << 16) | (b2 << 8) | b3\n",
+   "after": "    (b0 << 24) & (b1 << 16) | (b2 << 8) | b3\n"
+  },
+  {
+   "id": "rcp_dma-E2",
+   "crate": "rcp_dma",
+   "file": "rcp_dma/src/pi.rt",
+   "line": 52,
+   "function": "write_rdram_direct",
+   "annotated": true,
+   "before": "    if idx < bus.rdram.len() {\n",
+   "after": "    if idx >= bus.rdram.len() {\n"
+  },
+  {
+   "id": "rcp_dma-E3",
+   "crate": "rcp_dma",
+   "file": "rcp_dma/src/lib.rt",
+   "line": 202,
+   "function": "any_overlaps",
+   "annotated": true,
+   "before": "        false\n",
+   "after": "        true\n"
+  },
+  {
+   "id": "rcp_dma-E4",
+   "crate": "rcp_dma",
+   "file": "rcp_dma/src/pi.rt",
+   "line": 189,
+   "function": "pi_dma_cart_to_rdram",
+   "annotated": true,
+   "before": "    bus.pi.status = (bus.pi.status & !PI_STATUS_DMA_BUSY) | PI_STATUS_IRQ;\n",
+   "after": "    bus.pi.status = (bus.pi.status & !PI_STATUS_DMA_BUSY) & PI_STATUS_IRQ;\n"
+  },
+  {
+   "id": "rcp_dma-E5",
+   "crate": "rcp_dma",
+   "file": "rcp_dma/src/sp.rt",
+   "line": 105,
+   "function": "sp_dma_rdram_to_sp",
+   "annotated": true,
+   "before": "            let b = if src < bus.rdram.len() { bus.rdram[src] } else { 0u8 };\n",
+   "after": "            let b = if src >= bus.rdram.len() { bus.rdram[src] } else { 0u8 };\n"
+  },
+  {
+   "id": "rcp_dma-E6",
+   "crate": "rcp_dma",
+   "file": "rcp_dma/src/sp.rt",
+   "line": 183,
+   "function": "sp_dma_sp_to_rdram",
+   "annotated": true,
+   "before": "    bus.sp.finish_dma(bank_bit | sp_off, dram, wr_len_val);\n",
+   "after": "    bus.sp.finish_dma(bank_bit & sp_off, dram, wr_len_val);\n"
+  },
+  {
+   "id": "rcp_dma-E7",
+   "crate": "rcp_dma",
+   "file": "rcp_dma/src/vi.rt",
+   "line": 83,
+   "function": "read_rdram_ro",
+   "annotated": true,
+   "before": "    if idx < bus.rdram.len() {\n",
+   "after": "    if idx >= bus.rdram.len() {\n"
+  },
+  {
+   "id": "rcp_dma-E8",
+   "crate": "rcp_dma",
+   "file": "rcp_dma/src/pi.rt",
+   "line": 69,
+   "function": "pi_write_status",
+   "annotated": true,
+   "before": "    if (val & 0x01) != 0 {\n",
+   "after": "    if (val & 0x01) == 0 {\n"
+  },
+  {
+   "id": "rcp_dma-E9",
+   "crate": "rcp_dma",
+   "file": "rcp_dma/src/pi.rt",
+   "line": 94,
+   "function": "pi_next_block_len",
+   "annotated": true,
+   "before": "    if dist_row < blen {\n",
+   "after": "    if dist_row >= blen {\n"
+  },
+  {
+   "id": "rsp-E1",
+   "crate": "rsp",
+   "file": "rsp/src/scalar.rt",
+   "line": 331,
+   "function": "write_sp_status",
+   "annotated": true,
+   "before": "        if (val & set_bit) != 0 && (val & clr_bit) == 0 { st |= flag_bit; }\n",
+   "after": "        if (val & set_bit) == 0 && (val & clr_bit) == 0 { st |= flag_bit; }\n"
+  },
+  {
+   "id": "rsp-E2",
+   "crate": "rsp",
+   "file": "rsp/src/valu.rt",
+   "line": 431,
+   "function": "exec_vch",
+   "annotated": true,
+   "before": "            let sel = if ((a ^ b) & 0x8000) != 0 {\n",
+   "after": "            let sel = if ((a | b) & 0x8000) != 0 {\n"
+  },
+  {
+   "id": "rsp-E3",
+   "crate": "rsp",
+   "file": "rsp/src/valu.rt",
+   "line": 323,
+   "function": "exec_vcmp_vmrg",
+   "annotated": true,
+   "before": "                0x20 => sa < sb || (sa == sb && lo && hi),\n",
+   "after": "                0x20 => sa >= sb || (sa == sb && lo && hi),\n"
+  },
+  {
+   "id": "rsp-E4",
+   "crate": "rsp",
+   "file": "rsp/src/vls.rt",
+   "line": 376,
+   "function": "load_lfv",
+   "annotated": true,
+   "before": "        let b1 = rsp.read_dmem_u8(aligned.wrapping_add(idx.wrapping_add((i << 2).wrapping_add(8)) & 0x0F)) as u16;\n",
+   "after": "        let b1 = rsp.read_dmem_u8(aligned.wrapping_sub(idx.wrapping_add((i << 2).wrapping_add(8)) & 0x0F)) as u16;\n"
+  },
+  {
+   "id": "rsp-E5",
+   "crate": "rsp",
+   "file": "rsp/src/scalar.rt",
+   "line": 140,
+   "function": "exec_regimm",
+   "annotated": true,
+   "before": "            if rs < 0 {\n",
+   "after": "            if rs >= 0 {\n"
+  },
+  {
+   "id": "rsp-E6",
+   "crate": "rsp",
+   "file": "rsp/src/vtable.rt",
+   "line": 226,
+   "function": "exec_vdiv",
+   "annotated": true,
+   "before": "            let is_low = funct == 0x31 || funct == 0x35;\n",
+   "after": "            let is_low = funct == 0x31 && funct == 0x35;\n"
+  },
+  {
+   "id": "rsp-E7",
+   "crate": "rsp",
+   "file": "rsp/src/vls.rt",
+   "line": 275,
+   "function": "store_packed",
+   "annotated": true,
+   "before": "        let hw = if r < 32 && lane < 8 { rsp.vpr[r][lane] } else { 0 };\n",
+   "after": "        let hw = if r < 32 || lane < 8 { rsp.vpr[r][lane] } else { 0 };\n"
+  },
+  {
+   "id": "rsp-E8",
+   "crate": "rsp",
+   "file": "rsp/src/vls.rt",
+   "line": 313,
+   "function": "load_ltv",
+   "annotated": true,
+   "before": "        rsp.vpr_write_byte(vt_base | voff, i << 1, b0);\n",
+   "after": "        rsp.vpr_write_byte(vt_base & voff, i << 1, b0);\n"
+  },
+  {
+   "id": "rsp-E9",
+   "crate": "rsp",
+   "file": "rsp/src/valu.rt",
+   "line": 658,
+   "function": "exec_vzero",
+   "annotated": true,
+   "before": "    if vd < 32 {\n",
+   "after": "    if vd >= 32 {\n"
+  },
+  {
+   "id": "n64-E1",
+   "crate": "n64",
+   "file": "n64/src/rdp_ops.rt",
+   "line": 433,
+   "function": "triangle",
+   "annotated": true,
+   "before": "        if m & 0x70 != 0 || n64.rdp.color_image_size == 0 { return; }\n",
+   "after": "        if m & 0x70 == 0 || n64.rdp.color_image_size == 0 { return; }\n"
+  },
+  {
+   "id": "n64-E2",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 87,
+   "function": "pif_process_ram_n64",
+   "annotated": true,
+   "before": "        n64.pif_joybus_armed = true;\n",
+   "after": "        n64.pif_joybus_armed = false;\n"
+  },
+  {
+   "id": "n64-E3",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 256,
+   "function": "write_sp_status_mmio",
+   "annotated": true,
+   "before": "        n64.rsp.broke = (n64.bus.sp.status & 0x0002) != 0;\n",
+   "after": "        n64.rsp.broke = (n64.bus.sp.status & 0x0002) == 0;\n"
+  },
+  {
+   "id": "n64-E4",
+   "crate": "n64",
+   "file": "n64/src/ports.rt",
+   "line": 79,
+   "function": "dma_clocks",
+   "annotated": true,
+   "before": "        let row_bytes = 2048u32.wrapping_sub(dram & 0x7FF);\n",
+   "after": "        let row_bytes = 2048u32.wrapping_add(dram & 0x7FF);\n"
+  },
+  {
+   "id": "n64-E5",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 895,
+   "function": "exec_lwl_lwr",
+   "annotated": true,
+   "before": "            1 => (word << 8) | (old32 & 0x0000_00FF),\n",
+   "after": "            1 => (word << 4) | (old32 & 0x0000_00FF),\n"
+  },
+  {
+   "id": "n64-E6",
+   "crate": "n64",
+   "file": "n64/src/rdp_ops.rt",
+   "line": 411,
+   "function": "fill_triangle_span",
+   "annotated": true,
+   "before": "            let idx = row.wrapping_mul((n64.rdp.color_image_width as u32).wrapping_add(1)).wrapping_add(x);\n",
+   "after": "            let idx = row.wrapping_mul((n64.rdp.color_image_width as u32).wrapping_sub(1)).wrapping_add(x);\n"
+  },
+  {
+   "id": "n64-E7",
+   "crate": "n64",
+   "file": "n64/src/rsp_ops.rt",
+   "line": 350,
+   "function": "step_rsp_n64",
+   "annotated": true,
+   "before": "    if (is_break || single_step) && (n64.bus.sp.status & 0x0040) != 0 {\n",
+   "after": "    if (is_break || single_step) || (n64.bus.sp.status & 0x0040) != 0 {\n"
+  },
+  {
+   "id": "n64-E8",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 494,
+   "function": "phys_read_u8",
+   "annotated": true,
+   "before": "    } else if phys >= 0x0404_0000 && phys < 0x0490_0000 {\n",
+   "after": "    } else if phys >= 0x0404_0000 || phys < 0x0490_0000 {\n"
+  },
+  {
+   "id": "n64-E9",
+   "crate": "n64",
+   "file": "n64/src/mem.rt",
+   "line": 221,
+   "function": "sp_dma_cpu_rd",
+   "annotated": true,
+   "before": "    n64.bus.mi.intr = (n64.bus.mi.intr & !MI_INTR_SP) | sp_irq_was;\n",
+   "after": "    n64.bus.mi.intr = (n64.bus.mi.intr & !MI_INTR_SP) & sp_irq_was;\n"
+  },
+  {
+   "id": "n64-N1",
+   "crate": "n64",
+   "file": "n64/src/rdp_ops.rt",
+   "line": 247,
+   "function": "default_rect_rgb",
+   "annotated": false,
+   "before": "        || n64.rdp.color_image_size < 2 {\n",
+   "after": "        && n64.rdp.color_image_size < 2 {\n"
+  }
+ ]
+}

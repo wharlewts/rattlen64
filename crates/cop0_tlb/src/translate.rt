@@ -215,6 +215,13 @@ fn translate_64bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
     }
     ensures { bit_and cop0.now.status 4 ≡ 0 → vaddr ≤ 0x7FFF_FFFF → ((j : ℕ) → j < 32 → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e 0 (vaddr / 8192) (bit_and cop0.now.entry_hi 255))) → result ≡ Fault TlbRefill }
+    ensures {
+        mode ≡ 0 → 0x8000_0000_0000_0000 ≤ vaddr → vaddr ≤ 0xBFFF_FFFF_FFFF_FFFF →
+        bit_and (vaddr / 4294967296) 0x07FF_FFFF ≡ 0 →
+        let cca = bit_and (vaddr / 576460752303423488) 7 in
+        (cca ≡ 2 → result ≡ Mapped (record { phys = bit_and vaddr 0xFFFF_FFFF; cached = false }))
+        × (cca ≢ 2 → result ≡ Mapped (record { phys = bit_and vaddr 0xFFFF_FFFF; cached = true }))
+    }
 {
     if vaddr <= 0x0000_00FF_FFFF_FFFF {
         // XUSEG (40-bit user virtual address space).

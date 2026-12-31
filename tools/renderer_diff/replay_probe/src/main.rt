@@ -1,0 +1,57 @@
+//! Differential probe for overlapping command DMA and physical RDP reads.
+//! Both transports start with the same RDRAM, TMEM and DMEM.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_n64::rdp_ops::rdp_write_mmio_n64;
+use std::env;
+use std::fs;
+
+#[unconfined]
+fn probe(args: &Vec<String>) -> bool {
+    let command = match fs::read(args[1].as_str()) {
+        Ok(bytes) => bytes,
+        Err(_) => return false,
+    };
+    let texture = match fs::read(args[2].as_str()) {
+        Ok(bytes) => bytes,
+        Err(_) => return false,
+    };
+    let xbus = match args[3].as_str() {
+        "xbus" => true,
+        "rdram" => false,
+        _ => return false,
+    };
+    let marker = match args[4].as_str() {
+        "low" => 0u8,
+        "high" => 255u8,
+        _ => return false,
+    };
+    if command.len() == 0 || command.len() > 2048 || command.len() % 8 != 0 || texture.len() != 4096 {
+        return false;
+    }
+    let mut n64 = N64::power_on(vec![0u8; 4], PowerOn::ntsc_4mb(0xA000_1000));
+    for i in 0usize..4096 {
+        n64.rdp.texture_ram[i] = texture[i];
+        n64.bus.sp_dmem[i] = marker;
+    }
+    for i in 0usize..command.len() {
+        n64.bus.sp_dmem[2048 + i] = command[i];
+        n64.bus.rdram[6144 + i] = command[i];
+    }
+    rdp_write_mmio_n64(&mut n64, 12, if xbus { 2 } else { 1 });
+    rdp_write_mmio_n64(&mut n64, 0, 6144);
+    let end = 6144 + command.len() as u32;
+    rdp_write_mmio_n64(&mut n64, 4, end);
+    if n64.rdp.current != end || n64.rdp.end != end || n64.dp_sync_count != 1 { return false; }
+    let out = args[5].as_str();
+    fs::write(out, &n64.bus.rdram).is_ok()
+        && fs::write(format!("{}.hidden", out), &n64.bus.rdram_hidden).is_ok()
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.len() == 6 && probe(&args) { println!("PROBE_OK"); }
+}

@@ -5,12 +5,12 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
 from Rattle.rattlen64_pif.specs use
-    cic6105_lut_spec, cic6105_next_lut_spec, cic6105_state, cic6105_step_r,
+    reflected_bits, ipl3_prefix, cic6105_lut_spec, cic6105_next_lut_spec, cic6105_state, cic6105_step_r,
     crc8_array_n, crc8_byte, crc8_slice_elem, crc8_slice_n, crc5_address_n, crc5_shifted, crc5_step
 from RattleLanguage.Target use address_space
 from native.List use elements, get_elem?, get_or, lengths, get_elem?-eq-get_or
 from native.Bits use bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add
-from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌*◌, ◌%◌, ◌/◌, ◌<◌, bit_or, bit_and, bit_xor
+from Prim.Native.Nat use ℕ, suc, ◌-◌, ◌+◌, ◌*◌, ◌%◌, ◌/◌, ◌<◌, bit_or, bit_and, bit_xor
 from std.Path use refl
 use Rattle.rattlen64_pif.crate.needs as needs
 
@@ -126,3 +126,31 @@ crc-joybus_addr_crc5-loop-_i-preserved known =
     let crc : crc5_address_n (suc n) addr ≡ crc5_step (crc5_address_n n addr) (crc5_shifted n addr) = refl in
     let clipped = bit_xor known.if-a-ne0.crc known.if-crc-ne0.xor_tap in
     grind (default_tactic, a, crc, bit_and-two-pow-sub-one 5 clipped, bit_and-two-pow-sub-one 5 (clipped % 32))
+
+pub cic-crc32_ipl3-loop-i-init {𝓁} : needs.cic-crc32_ipl3-loop-i-init-goal {𝓁}
+unfolding ipl3_prefix
+cic-crc32_ipl3-loop-i-init known = grind default_tactic
+
+pub cic-crc32_ipl3-loop-i-preserved {𝓁} : needs.cic-crc32_ipl3-loop-i-preserved-goal {𝓁}
+unfolding ipl3_prefix
+cic-crc32_ipl3-loop-i-preserved known =
+    let i = known.loop-i.i in
+    let n = i - 64 in
+    let rom = known.args.rom.now in
+    let step : (i + 1) % address_space known.target - 64 ≡ suc n = grind default_tactic in
+    let next : ipl3_prefix (suc n) rom ≡ reflected_bits 8 (bit_xor (ipl3_prefix n rom) (get_or rom (n + 64) 0)) = refl in
+    grind (default_tactic, step, next)
+
+pub cic-crc32_ipl3-loop-_bit-init {𝓁} : needs.cic-crc32_ipl3-loop-_bit-init-goal {𝓁}
+cic-crc32_ipl3-loop-_bit-init known = grind (default_tactic, get_elem?-eq-get_or)
+
+pub controller-pak_transfer-returns-clause-unnamed-7 {𝓁} : needs.controller-pak_transfer-returns-clause-unnamed-7-goal {𝓁}
+controller-pak_transfer-returns-clause-unnamed-7 known =
+    λ read tx_size rx_size tx_ok rx_ok channel hi lo upper lower mapped j bound present.
+    let addr : known.addr.result ≡ bit_or (hi * 256) (bit_and lo 224) =
+        grind only (default_tactic, known.addr.is, known.element-ram.is, known.ranges-ram.value,
+            known.element-ram-2.is, known.wide_words.address_space, upper, lower) in
+    let start : known.wrapping_add-start.result ≡ known.args.ch * 32768 + bit_or (hi * 256) (bit_and lo 224) =
+        grind (default_tactic, addr, channel, mapped) in
+    let item = known.loop-i.invariant.2 read channel (omega) j (omega) (omega) in
+    grind only (at_set_other, item, known.end-ram, known.if-rx_len-reply.is, rx_size, bound, start)

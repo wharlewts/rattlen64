@@ -7,6 +7,8 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
+mod c1;
+
 use rattlen64_bits::be_u32;
 use rattlen64_bus::kseg_to_phys;
 use rattlen64_n64::{PowerOn, N64};
@@ -201,6 +203,7 @@ fn main() {
         println!("USAGE: rom_runner <rom_path> [max_cycles] [dump_fb_path] [fb_width] [fb_height] [--pipeline] [--vi-field N] [--vi-rgba|--vi-filter]");
         return;
     }
+    if args[1] == "--c1" { c1::run(&args); return; }
     let rom_path = &args[1];
     let max_cycles = parse_usize_arg(&args, 2, 8_000_000);
     let dump_path = if args.len() > 3 { args[3].as_str() } else { "" };

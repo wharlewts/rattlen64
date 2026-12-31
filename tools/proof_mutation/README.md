@@ -32,6 +32,13 @@ identify source content.
 Score is killed / (killed + survived). A failed proof can also mean that the solver gave up on a correct program,
 so a kill shows that the proof does not accept the bug. It does not show that the prover found the bug.
 
+## Wave 9 reconstruction
+
+The [survivor inventory](wave9.md) separates the two historical 20261235 plans
+and records the spent 20261236 panel and synthetic comparisons. The original
+manifests remain unverified. Run `python3 -B tools/proof_mutation/wave9_inventory.py`
+from the repository root to check the retained reconstruction.
+
 ## Baseline
 
 Source: commit `eddb5f6`, seed 20261228, 110 mutants. The two unmodified control runs prove.

@@ -1,0 +1,256 @@
+--- a/crates/n64/proofs/Invariants.antt
++++ b/crates/n64/proofs/Invariants.antt
+@@ -4,6 +4,8 @@
+ from Rattle.rattlen64_n64.crate.given use
+     load_ipl3_image-given,
+     cop0_ops-exec_emux_xlog-given,
++    pipeline-fire_bg_event-given,
++    pipeline-advance_rdram_bg-given,
+     pipeline-stall-given,
+     rdp_ops-packed_depth-given,
+     rdp_ops-samples_at-given,
+@@ -29,7 +31,7 @@
+ from RattleGenerated.Prelude use Some
+ from native.List use get_elem?, get_or, length
+ from std.Path use ◌≡◌
+-from Rattle.rattlen64_n64.specs use store_word
++from Rattle.rattlen64_n64.specs use store_word, quiet_rows
+
+ abbrev pub load_ipl3_image {𝓁} : load_ipl3_image-given {𝓁, _}
+ load_ipl3_image = record {
+@@ -47,12 +49,38 @@
+   loop-i = λ now. now.i-end ≡ 0 → now.n64.old ≡ now.args.n64.old;
+ }
+
++abbrev pub pipeline-fire_bg_event {𝓁} : pipeline-fire_bg_event-given {𝓁, _}
++pipeline-fire_bg_event = record {
++  loop-b = λ now.
++      now.n64.old.ports ≡ now.args.n64.old.ports
++      × now.n64.old.rdp.freeze ≡ now.args.n64.old.rdp.freeze
++      × now.n64.old.rsp.halted ≡ now.args.n64.old.rsp.halted ×
++      now.n64.old.rdram_timing.tick_562 ≡ now.args.n64.old.rdram_timing.tick_562
++      × now.n64.old.rdram_timing.inited ≡ now.args.n64.old.rdram_timing.inited
++      × now.n64.old.write_buf ≡ now.args.n64.old.write_buf
++      × now.n64.old.power_on ≡ now.args.n64.old.power_on;
++}
++
++abbrev pub pipeline-advance_rdram_bg {𝓁} : pipeline-advance_rdram_bg-given {𝓁, _}
++pipeline-advance_rdram_bg = record {
++  loop-_step = λ now.
++      now.n64.old.ports ≡ now.args.n64.old.ports
++      × now.n64.old.rdp.freeze ≡ now.args.n64.old.rdp.freeze
++      × now.n64.old.rsp.halted ≡ now.args.n64.old.rsp.halted ×
++      now.n64.old.rdram_timing.tick_562 ≡ now.args.n64.old.rdram_timing.tick_562
++      × now.n64.old.rdram_timing.inited ≡ true
++      × now.n64.old.write_buf ≡ now.args.n64.old.write_buf
++      × now.n64.old.power_on ≡ now.args.n64.old.power_on;
++}
++
+ abbrev pub pipeline-stall {𝓁} : pipeline-stall-given {𝓁, _}
+ pipeline-stall = record {
+   loop-_i = λ now.
+-      (now.args.delay ≡ 0 → now.n64.old ≡ now.args.n64.old)
++      quiet_rows now.args.n64.old now.n64.old × (now.args.delay ≡ 0 → now.n64.old ≡ now.args.n64.old)
+       × (now.args.n64.old.power_on.pipeline_timing ≡ false →
+-          now.n64.old.rdram_service ≡ now.args.n64.old.rdram_service)
++          now.n64.old.rdram_service ≡ now.args.n64.old.rdram_service
++          × now.n64.old.rdram_timing ≡ now.args.n64.old.rdram_timing
++          × now.n64.old.write_buf ≡ now.args.n64.old.write_buf)
+       × (now.args.n64.old.power_on.pipeline_timing ≡ false →
+           now.n64.old.power_on ≡ now.args.n64.old.power_on
+           × now.n64.old.pending_load ≡ now.args.n64.old.pending_load
+--- a/crates/n64/specs/Lib.antt
++++ b/crates/n64/specs/Lib.antt
+@@ -669,6 +669,14 @@
+ count_fixed_step pre post =
+     pre.power_on.pipeline_timing ≡ false →
+     0 < pre.power_on.count_step → post.cop0.count ≡ (pre.cop0.count + pre.power_on.count_step) % 4294967296
++
++-- With an empty FIFO, frozen DP, halted SP and idle ports, clocks cannot evict a CPU row.
++abbrev pub quiet_rows : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
++quiet_rows pre post =
++    pre.write_buf.len ≡ 0 → pre.rdp.freeze ≡ true → pre.rsp.halted ≡ true →
++    pre.ports.pi_remaining ≡ 0 → pre.ports.si_remaining ≡ 0 → pre.ports.si_io ≡ 0 →
++    post.write_buf.len ≡ 0 × post.rdp.freeze ≡ true × post.rsp.halted ≡ true ×
++    post.ports ≡ pre.ports × post.rdram_timing.open_row ≡ pre.rdram_timing.open_row
+
+ abbrev pub untimed_device_frame : ⦃this_target : ThisTarget⦄ → (pre post : N64) → Type 0
+ untimed_device_frame pre post =
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -66,7 +66,7 @@
+ ghost { from Rattle.rattlen64_n64.specs use step_lw_fetch_miss_data_hit, step_sw_fetch_miss_data_hit };
+ ghost { from Rattle.rattlen64_n64.specs use count_first_half, count_second_half, count_fixed_step };
+ ghost { from Rattle.rattlen64_cop0_tlb.types use Syscall, Breakpoint, CoprocessorUnusable, ArithmeticOverflow, Trap, FloatingPoint, ReservedInstruction };
+-ghost { from Rattle.rattlen64_n64.specs use untimed_device_frame, random_wrap, random_decrement };
++ghost { from Rattle.rattlen64_n64.specs use quiet_rows, untimed_device_frame, random_wrap, random_decrement };
+ ghost { from native.List use get_elem?, get_or, length, set };
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
+ ghost { from Rattle.rattlen64_n64.specs use base_field, rt_field, gpr_is, effective, word_at, store_word, sign_word, line_index, fetch_index };
+@@ -291,6 +291,8 @@
+     ensures {
+         n64.old.power_on.pipeline_timing ≡ false → n64.new.rdram_service ≡ n64.old.rdram_service
+     }
++    ensures { quiet_rows n64.old n64.new }
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.rdram_timing ≡ n64.old.rdram_timing × n64.new.write_buf ≡ n64.old.write_buf }
+ {
+     n64.cycles = n64.cycles.wrapping_add(1);
+     if n64.power_on.pipeline_timing {
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -326,7 +326,9 @@
+ }
+
+ /// Immediately commit a decoded 32-bit RCP MMIO write and synchronize `Cause.IP2`.
+-pub(crate) fn commit_mmio_word(n64: &mut N64, aligned: u32, val: u32) {
++pub(crate) fn commit_mmio_word(n64: &mut N64, aligned: u32, val: u32)
++    ensures { aligned ≡ 0x0404_001C → n64.new.bus.sp.semaphore ≡ 0 × get_elem? n64.new.rsp.cop0 7 ≡ Some 0 }
++{
+     let region = (aligned >> 20) & 0x0F;
+     if region == 0x1 {
+         rdp_write_mmio_n64(n64, aligned & 0x1F, val);
+@@ -983,6 +985,11 @@
+ /// Update VR4300i internal read-path 32-bit lanes and shared 64-bit bus on CPU loads
+ /// (`pipeline_timing` only; Accu64 ID 2242 & next_cop2_rcp silicon captures).
+ fn record_cop2_load32(n64: &mut N64, vaddr: u64, phys: u32, val: u32, cached: bool)
++    ensures {
++        n64.old.power_on.pipeline_timing ≡ true → cached ≡ false →
++        get_or n64.new.read_lane (bit_and (phys / 4) 1) 0 ≡ val ×
++        get_or n64.new.read_lane (1 - bit_and (phys / 4) 1) 0 ≡ get_or n64.old.read_lane (1 - bit_and (phys / 4) 1) 0
++    }
+     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new ≡ n64.old }
+     ensures {
+         cached ≡ false →
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -1,7 +1,8 @@
+ //! Experimental VR4300 pipeline timing. All latencies are UNPINNED.
+ //! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+ #![dialect(Rust)]
+-ghost { from native.List use get_elem?, length };
++ghost { from Rattle.rattlen64_n64.specs use quiet_rows };
++ghost { from native.List use get_elem?, get_or, length };
+ ghost { from Rattle.rattlen64_n64.specs use line_index, fetch_index };
+ use rattlen64_vr4300::cop0::COP0_STATUS;
+ use rattlen64_cache::{dcache_index, dcache_tag, icache_index, icache_tag};
+@@ -95,6 +96,8 @@
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+         × n64.new.cache ≡ n64.old.cache
+     }
++    ensures { quiet_rows n64.old n64.new }
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.rdram_timing ≡ n64.old.rdram_timing × n64.new.write_buf ≡ n64.old.write_buf }
+ {
+     for _i in 0..delay {
+         tick_timers(n64);
+@@ -201,11 +204,15 @@
+     }
+ }
+
+-fn ceil_mclk(t: u64) -> u64 {
++fn ceil_mclk(t: u64) -> u64
++    ensures { result ≡ ((((t + 8) % 18446744073709551616) / 9) * 9) % 18446744073709551616 }
++{
+     (t.wrapping_add(8) / MCLK_562).wrapping_mul(MCLK_562)
+ }
+
+-fn ceil_pclk(t: u64) -> u64 {
++fn ceil_pclk(t: u64) -> u64
++    ensures { result ≡ ((((t + 5) % 18446744073709551616) / 6) * 6) % 18446744073709551616 }
++{
+     (t.wrapping_add(5) / PCLK_562).wrapping_mul(PCLK_562)
+ }
+
+@@ -267,7 +274,12 @@
+     (true, bank, row)
+ }
+
+-fn fire_bg_event(n64: &mut N64, ev_tick: u64, ev_idx: u8) {
++fn fire_bg_event(n64: &mut N64, ev_tick: u64, ev_idx: u8)
++    ensures { n64.new.ports ≡ n64.old.ports × n64.new.rdp.freeze ≡ n64.old.rdp.freeze × n64.new.rsp.halted ≡ n64.old.rsp.halted }
++    ensures { n64.new.rdram_timing.tick_562 ≡ n64.old.rdram_timing.tick_562 × n64.new.write_buf ≡ n64.old.write_buf × n64.new.power_on ≡ n64.old.power_on }
++    ensures { n64.new.rdram_timing.inited ≡ n64.old.rdram_timing.inited }
++    ensures { ev_idx > 0 → bit_and n64.old.vi.ctrl 3 < 2 → n64.new ≡ n64.old }
++{
+     if ev_idx == 0 && (n64.bus.ri.refresh & 0x0002_0000) != 0 {
+         // UNPINNED: RI_REFRESH clean refresh holds RDRAM bus 54 MClocks (81 PClocks).
+         let start = max_u64(n64.rdram_timing.bus_free, ceil_mclk(ev_tick));
+@@ -295,7 +307,11 @@
+     }
+ }
+
+-fn advance_rdram_bg(n64: &mut N64, target: u64) {
++fn advance_rdram_bg(n64: &mut N64, target: u64)
++    ensures { n64.new.ports ≡ n64.old.ports × n64.new.rdp.freeze ≡ n64.old.rdp.freeze × n64.new.rsp.halted ≡ n64.old.rsp.halted }
++    ensures { n64.new.rdram_timing.tick_562 ≡ n64.old.rdram_timing.tick_562 × n64.new.write_buf ≡ n64.old.write_buf × n64.new.power_on ≡ n64.old.power_on }
++    ensures { n64.new.rdram_timing.inited ≡ true }
++{
+     let period = line_period_562(n64.vi.h_sync);
+     if !n64.rdram_timing.inited {
+         n64.rdram_timing.line_tick = n64.rdram_timing.tick_562;
+@@ -327,7 +343,17 @@
+
+ /// UNPINNED Base RDRAM 8-bank x 2 KiB open-row + HSYNC refresh + discrete active-VI model.
+ /// https://n64brew.dev/wiki/RDRAM_Interface
+-pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
++pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
++    ensures {
++        n64.old.write_buf.len ≡ 0 → n64.old.rdp.freeze ≡ true → n64.old.rsp.halted ≡ true →
++        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 → n64.old.ports.si_io ≡ 0 →
++        get_or n64.new.rdram_timing.open_row (bit_and (phys / 1048576) 7) 0 ≡ bit_and (phys / 2048) 511
++    }
++    ensures {
++        n64.old.power_on.pipeline_timing ≡ false → n64.old.write_buf.len ≡ 0 →
++        get_or n64.new.rdram_timing.open_row (bit_and (phys / 1048576) 7) 0 ≡ bit_and (phys / 2048) 511
++    }
++{
+     let bank = ((phys >> 20) & 7) as usize;
+     let row = ((phys >> 11) & 0x01FF) as u16;
+     let t_arb = ceil_mclk(n64.rdram_timing.tick_562).wrapping_add(6u64.wrapping_mul(MCLK_562));
+--- a/crates/n64/src/rsp_ops.rt
++++ b/crates/n64/src/rsp_ops.rt
+@@ -8,6 +8,7 @@
+ //! - https://n64brew.dev/wiki/Reality_Signal_Processor
+ //! - `N64_MiSTer/rtl/RSP.vhd`
+ #![dialect(Rust)]
++ghost { from Rattle.rattlen64_n64.specs use quiet_rows };
+
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
+ ghost { from native.List use get_elem?, get_or, length };
+@@ -314,6 +315,7 @@
+         n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+         n64.new.rdram_service ≡ n64.old.rdram_service × n64.new.ports ≡ n64.old.ports × n64.new.rsp.halted ≡ true
+     }
++    ensures { quiet_rows n64.old n64.new }
+ {
+     if !rcp_edge(n64.cycles) { return; }
+     crate::ports::tick(n64);
+--- a/crates/n64/src/write_buf.rt
++++ b/crates/n64/src/write_buf.rt
+@@ -55,7 +55,9 @@
+     }
+ }
+
+-fn ceil_mclk(t: u64) -> u64 {
++fn ceil_mclk(t: u64) -> u64
++    ensures { result ≡ ((((t + 8) % 18446744073709551616) / 9) * 9) % 18446744073709551616 }
++{
+     (t.wrapping_add(8) / MCLK_562).wrapping_mul(MCLK_562)
+ }
+
+@@ -165,7 +167,15 @@
+ /// Account for an uncached RDRAM store occupying a SysAD write-buffer beat (`pipeline_timing`).
+ /// 1..4 consecutive uncached stores enter the 4-entry FIFO with 0 stall; 5+ stores pace at
+ /// `RDRAM_STORE_STEP_562` (UNPINNED) while preserving `last_accept_562` for RCP MMIO ordering.
+-pub fn note_uncached_store(n64: &mut N64) {
++pub fn note_uncached_store(n64: &mut N64)
++    ensures {
++        let base = (((((n64.old.rdram_timing.tick_562 + 6) % 18446744073709551616 + 8) % 18446744073709551616) / 9) * 9) % 18446744073709551616 in
++        let slot = (n64.old.write_buf.last_accept_562 + 18) % 18446744073709551616 in
++        let wr = (n64.old.write_buf.last_rdram_wr_562 + 54) % 18446744073709551616 in
++        (slot > base → n64.new.write_buf.last_accept_562 ≡ slot) × (slot ≤ base → n64.new.write_buf.last_accept_562 ≡ base) ×
++        (wr > base → n64.new.write_buf.last_rdram_wr_562 ≡ wr) × (wr ≤ base → n64.new.write_buf.last_rdram_wr_562 ≡ base)
++    }
++{
+     let now = n64.rdram_timing.tick_562;
+     let base = ceil_mclk(now.wrapping_add(6));
+     let next_slot = n64.write_buf.last_accept_562.wrapping_add(FIFO_STEP_562);

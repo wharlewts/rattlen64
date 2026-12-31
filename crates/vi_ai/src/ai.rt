@@ -375,6 +375,11 @@ impl Ai {
         ensures { offset ≡ 0x0C → self.new.ai_irq ≡ false }
         ensures { offset ≡ 0 → self.old.fifo_count ≡ 2 → get_or self.new.fifo_addr 1 0 ≡ ((val / 8) % 0x0020_0000) * 8 }
         ensures { self.new.fifo_count ≤ 2 }
+        ensures {
+            (offset % 32) / 4 ≡ 2 →
+            (bit_and val 1 ≡ 0 → self.new.dma_enabled ≡ false)
+            × (bit_and val 1 ≢ 0 → self.new.dma_enabled ≡ true)
+        }
     {
         if self.fifo_count > 2 {
             self.fifo_count = 2;

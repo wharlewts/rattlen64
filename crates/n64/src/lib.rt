@@ -22,6 +22,7 @@ pub mod power_on;
 mod pipeline;
 mod ports;
 pub mod interlocks;
+mod rdp_color;
 pub mod rdp_ops;
 pub mod rsp_ops;
 
@@ -281,6 +282,11 @@ fn tick_timers(n64: &mut N64)
     ensures { random_wrap n64.old n64.new }
     ensures { random_decrement n64.old n64.new }
     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.bus.mi.mode ≡ n64.old.bus.mi.mode }
+    ensures {
+        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+        n64.new.rdram_service ≡ n64.old.rdram_service × n64.new.ports ≡ n64.old.ports × n64.new.rsp.halted ≡ true
+    }
 {
     n64.cycles = n64.cycles.wrapping_add(1);
     if n64.power_on.pipeline_timing {

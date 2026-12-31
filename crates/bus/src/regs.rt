@@ -841,6 +841,7 @@ impl SpRegs {
         ensures { val ≡ 1 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFE }
         ensures { val ≡ 2 → self.new.status ≡ bit_or self.old.status 1 }
         ensures { val ≡ 4 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFD }
+        ensures { val ≡ 256 → self.new.status ≡ bit_or self.old.status 64 }
     {
         if (val & (1 << 0)) != 0 && (val & (1 << 1)) == 0 { self.status &= !(1 << 0); }
         if (val & (1 << 1)) != 0 && (val & (1 << 0)) == 0 { self.status |= 1 << 0; }
@@ -941,6 +942,7 @@ impl DpRegs {
         ensures { bit_and offset 31 ≡ 4 → self.new.end ≡ bit_and val 0x00FF_FFF8 }
         ensures { bit_and offset 31 ≡ 4 → ¬(bit_and self.old.status 1024 ≡ 0) → self.new.current ≡ self.old.start }
         ensures { bit_and offset 31 ≡ 12 → (bit_and val 512 ≢ 0 → self.new.clock ≡ 0) × (bit_and val 512 ≡ 0 → self.new.clock ≡ self.old.clock) }
+        ensures { bit_and offset 31 ≡ 12 → val ≡ 4 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFD }
         ensures { bit_and offset 31 ≡ 12 → (bit_and val 64 ≢ 0 → self.new.tmem ≡ 0) × (bit_and val 128 ≢ 0 → self.new.pipebusy ≡ 0) × (bit_and val 256 ≢ 0 → self.new.bufbusy ≡ 0) }
     {
         match offset & 0x1F {

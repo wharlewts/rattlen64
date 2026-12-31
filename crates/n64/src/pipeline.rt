@@ -2,6 +2,7 @@
 //! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
 #![dialect(Rust)]
 ghost { from native.List use get_elem?, length };
+ghost { from Prim.Native.Nat use bit_and, bit_xor };
 ghost { from Rattle.rattlen64_n64.specs use line_index, fetch_index };
 use rattlen64_vr4300::cop0::COP0_STATUS;
 use rattlen64_cache::{dcache_index, dcache_tag, icache_index, icache_tag};
@@ -94,6 +95,11 @@ pub fn stall(n64: &mut N64, delay: u32)
         × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
         × n64.new.cache ≡ n64.old.cache
     }
+    ensures {
+        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+        n64.new.rdram_service ≡ n64.old.rdram_service
+    }
 {
     for _i in 0..delay {
         tick_timers(n64);
@@ -165,6 +171,13 @@ pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
         × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
         × n64.new.cache ≡ n64.old.cache
     }
+    ensures {
+        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+        fill ≡ false → 2 ≤ bit_and n64.old.bus.vi.ctrl 3 →
+        bit_and (bit_xor n64.old.bus.vi.origin phys) 0x0070_0000 ≡ 0 →
+        n64.new.rdram_service ≡ ((n64.old.rdram_service + 35) % 4294967296) % 1500
+    }
 {
     let video = n64.bus.vi.ctrl & 3 >= 2;
     let same_bank = (n64.bus.vi.origin ^ phys) & 0x0070_0000 == 0;
@@ -182,6 +195,11 @@ fn service(n64: &mut N64, base: u32)
         n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
         × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
         × n64.new.cache ≡ n64.old.cache
+    }
+    ensures {
+        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+        n64.new.rdram_service ≡ ((n64.old.rdram_service + base) % 4294967296) % 1500
     }
 {
     let mut delay = base;

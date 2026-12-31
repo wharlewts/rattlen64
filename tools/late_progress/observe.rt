@@ -1,0 +1,87 @@
+// Additional read-only host observations. Cycles label the completed step.
+struct Late {
+    sp: u64, dp: u64, sync: u64, pi: u64, si: u64, p1: u64, start: u64,
+    loops: u64, target: u64, same: u64, longest: u64, site: u64,
+}
+
+fn late_step(n: &mut N64, m: &mut Monitor, l: &mut Late, size: usize) {
+    let sp = n.sp_task_count;
+    let dp = n.rdp.commands_executed;
+    let sync = n.dp_sync_count;
+    let pi = n.pi_dma_count;
+    let si = n.si_dma_count;
+    let p1 = m.p1_reads;
+    let status = n.cop0.status;
+    let pc = n.cpu.pc;
+    step(n, m, size);
+    if sp != n.sp_task_count { l.sp = n.cycles; }
+    if dp != n.rdp.commands_executed { l.dp = n.cycles; }
+    if sync != n.dp_sync_count { l.sync = n.cycles; }
+    if pi != n.pi_dma_count { l.pi = n.cycles; }
+    if si != n.si_dma_count {
+        l.si = n.cycles;
+        if n.si_dma_count <= 128 {
+            println!("DMA {} {} {}", n.cycles, n.si_dma_count, n.controller_poll_count);
+        }
+    }
+    if p1 != m.p1_reads {
+        l.p1 = n.cycles;
+        if n.pif.pads[0] == 0x1000_0000 { l.start = n.cycles; }
+    }
+    if n.cpu.in_delay_slot && n.cpu.next_pc == pc && n.cpu.pc == pc.wrapping_add(4) {
+        l.loops = l.loops.wrapping_add(1);
+        if l.target != pc { l.same = 0; }
+        l.target = pc;
+        l.same = l.same.wrapping_add(1);
+        if l.same > l.longest {
+            l.longest = l.same;
+            l.site = pc;
+        }
+    } else if n.cpu.pc != l.target { l.same = 0; }
+    let code = (n.cop0.cause >> 2) & 31;
+    if code != 0 && status & 2 == 0 && n.cop0.status & 2 != 0 {
+        println!("TRAP {} {} {} {} {} {} {}", n.cycles, code, pc, n.cpu.pc,
+                 n.cop0.epc, n.cop0.bad_vaddr, status);
+    }
+}
+
+fn late_window(n: &N64, m: &Monitor, l: &mut Late) {
+    println!("LAST {} {} {} {} {} {} {} {} {}", n.cycles, n.vi_intr_count,
+             l.sp, l.dp, l.sync, l.pi, l.si, l.p1, l.start);
+    println!("CPU {} {} {} {} {} {} {} {} {} {} {}", n.cpu.pc, n.vi.origin,
+             n.cpu.read_gpr(29), n.cpu.read_gpr(31), l.loops, l.longest, l.site,
+             n.cop0.status, m.rises[3], m.falls[3], m.sources[3]);
+    println!("DEV {} {} {} {} {} {} {} {} {} {} {} {} {}", n.rsp.halted as u32,
+             n.rsp.broke as u32, n.rsp.pc, n.rdp.current, n.rdp.end, n.rdp.freeze as u32,
+             n.bus.mi.intr, n.bus.mi.mask, n.bus.si.status, n.sp_task_count,
+             n.rdp.commands_executed, n.dp_sync_count, m.p1_reads);
+    l.same = 0;
+    l.loops = 0;
+    l.longest = 0;
+    l.site = 0;
+}
+
+// Channel, command and response length/error flags only. No payload.
+fn packets(n: &N64) {
+    let ram = &n.pif.ram;
+    let mut i = 0usize;
+    let mut ch = 0usize;
+    while i < 63 && ch < 5 {
+        let tx = ram[i];
+        if tx == 0xFE { break; }
+        if tx == 0xFF { i = i + 1; continue; }
+        if tx == 0 || tx == 0xFD {
+            i = i + 1;
+        } else {
+            if i + 1 >= 63 { break; }
+            let rx = ram[i+1];
+            let end = i + 2 + ((tx & 63) as usize) + ((rx & 63) as usize);
+            if end > 63 { break; }
+            if tx & 192 == 0 {
+                println!("PACKET {} {} {} {} {}", n.cycles, ch, tx, ram[i+2], rx);
+            }
+            i = end;
+        }
+        ch = ch + 1;
+    }
+}

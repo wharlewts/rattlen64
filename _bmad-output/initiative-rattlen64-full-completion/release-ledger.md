@@ -71,8 +71,19 @@ Retain the [historical comparison rules](../../goals.md#what-qualifies-as-progre
 Keep 20261232 frozen. README reports 78/107 on 20261235 versus Wave 9's 77/108. Recover both plans or record the discrepancy. Seed 20261236 is spent, including N64 3/7, RSP 4/9 and VR4300 4/7. Keep equivalence reasons reviewable. Freeze source, generator, count, strata, timeout, scoring and exclusions before drawing one new seed. Use a fresh RUN_DIR and set SEED only after freeze.
 
 ```sh
+set -eu
 m=tools/proof_mutation/mutate.py
-python3 -B "$m" gen --crates crates --seed "$SEED" --count 9 --out "$RUN_DIR/plan.json"
+python3 -B "$m" gen --crates crates --seed "$SEED" --count 9 --out "$RUN_DIR/native.json"
+python3 -B tools/completion/bind_holdout.py --crates crates --plan "$RUN_DIR/native.json" --out "$RUN_DIR/plan.json"
+```
+
+Keep the original draw. Follow the [P1 receipt protocol](../../docs/completion.md#p1-holdout). Independently review the execution copy and pin its SHA-256 as every P1 holdout case’s `input_sha256` before starting workers. Supply that independently recorded value as `HOLDOUT_PLAN_SHA256`. Stop on a mismatch.
+
+```sh
+set -eu
+m=tools/proof_mutation/mutate.py
+printf '%s  %s\n' "$HOLDOUT_PLAN_SHA256" "$RUN_DIR/plan.json" | sha256sum --check -
+mkdir "$RUN_DIR/jobs"
 python3 -B "$m" run --crates crates --mutants "$RUN_DIR/plan.json" --scratch "$RUN_DIR/jobs" --out "$RUN_DIR/results.jsonl"
 python3 -B "$m" score --mutants "$RUN_DIR/plan.json" --results "$RUN_DIR/results.jsonl"
 ```

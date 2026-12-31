@@ -9,6 +9,7 @@
         "rattlen64_bits",
         "rattlen64_bus",
         "rattlen64_vi_ai",
+        "rattlen64_pif",
         "rattlen64_n64"
       ]
     }

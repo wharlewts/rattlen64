@@ -1,0 +1,49 @@
+--- a/crates/vi_ai/src/vi.rt
++++ b/crates/vi_ai/src/vi.rt
+@@ -187,6 +187,34 @@
+ }
+
+ impl Vi {
++    /// Experimental uniform 64-byte fetches, 11 MClocks per row hit.
++    /// Assume the VI register port waits for an overlapping fetch to finish.
++    pub fn fetch_wait(&self) -> u32
++        ensures { result ≤ 17 }
++        ensures { self.now.ctrl % 4 < 2 → result ≡ 0 }
++    {
++        let first = (self.v_start >> 16) % 1024;
++        let end = self.v_start % 1024;
++        let h = self.h_sync % 4096;
++        let mode = self.ctrl % 4;
++        if mode < 2 || h == 0 || self.v_sync != 525 || self.width == 0
++            || self.half_line < first || self.half_line >= end {
++            return 0;
++        }
++        let bytes = if mode == 3 { 4u64 } else { 2u64 };
++        let bursts = (self.width as u64).wrapping_mul(bytes).wrapping_add(63) / 64;
++        let period = (h as u64).wrapping_add(1).wrapping_mul(23437500);
++        let line = period.wrapping_mul(2);
++        let parity = self.half_line.wrapping_sub(first) % 2;
++        let phase = self.ntsc_phase.wrapping_add(period.wrapping_mul(parity as u64));
++        let elapsed = (phase.wrapping_mul(bursts) % line) / bursts;
++        let busy = 11u64.wrapping_mul(36511359);
++        if elapsed >= busy {
++            return 0;
++        }
++        (busy.wrapping_sub(elapsed).wrapping_add(24340905) / 24340906) as u32
++    }
++
+     /// Experimental inclusive NTSC clock. Feed whole half-lines to step_vi.
+     pub fn ntsc_tick(&mut self) -> bool
+         ensures { result ≡ true → self.new.vi_irq ≡ true }
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -291,6 +291,9 @@
+             // for 14 RCP clocks. https://n64brew.dev/wiki/Video_Interface
+             if n64.power_on.pipeline_timing {
+                 if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
++                let delay = n64.vi.fetch_wait();
++                crate::pipeline::stall(n64, delay);
++                if !crate::rsp_ops::rcp_edge(n64.cycles) { crate::tick_timers(n64); }
+                 crate::pipeline::stall(n64, 21);
+             }
+             n64.vi.read_mmio(aligned & 0x3F)

@@ -1,3 +1,18 @@
+diff --git a/crates/n64/proofs/Invariants.antt b/crates/n64/proofs/Invariants.antt
+index 7a1a837..da8a33b 100644
+--- a/crates/n64/proofs/Invariants.antt
++++ b/crates/n64/proofs/Invariants.antt
+@@ -51,8 +51,6 @@ pipeline-stall = record {
+   loop-_i = λ now.
+       (now.args.delay ≡ 0 → now.n64.old ≡ now.args.n64.old)
+-      × (now.args.n64.old.ports.pi_remaining ≡ 0 → now.args.n64.old.ports.si_remaining ≡ 0 →
+-          now.args.n64.old.ports.si_io ≡ 0 → now.args.n64.old.rsp.halted ≡ true →
+-          now.n64.old.rdram_service ≡ now.args.n64.old.rdram_service
+-          × now.n64.old.ports ≡ now.args.n64.old.ports × now.n64.old.rsp.halted ≡ true)
++      × (now.args.n64.old.power_on.pipeline_timing ≡ false →
++          now.n64.old.rdram_service ≡ now.args.n64.old.rdram_service)
+       × (now.args.n64.old.power_on.pipeline_timing ≡ false →
+           now.n64.old.power_on ≡ now.args.n64.old.power_on
 diff --git a/crates/n64/src/cop0_ops.rt b/crates/n64/src/cop0_ops.rt
 index 2c939c3..23179ad 100644
 --- a/crates/n64/src/cop0_ops.rt
@@ -58,19 +73,16 @@ index 2c939c3..23179ad 100644
          0x00 | 0x02 => n64.cpu.write_gpr(rt, sign_ext32(n64.cop2_latch as u32)),
          0x01 => n64.cpu.write_gpr(rt, n64.cop2_latch),
 diff --git a/crates/n64/src/lib.rt b/crates/n64/src/lib.rt
-index 2d45326..860a246 100644
+index e53c202..94e93f8 100644
 --- a/crates/n64/src/lib.rt
 +++ b/crates/n64/src/lib.rt
-@@ -24,6 +24,7 @@ mod ports;
- pub mod interlocks;
+@@ -25,4 +25,5 @@ pub mod interlocks;
  pub mod rdp_ops;
  pub mod rsp_ops;
 +pub mod write_buf;
- 
+
  pub use power_on::PowerOn;
- 
-@@ -101,9 +102,14 @@ pub struct N64 {
-     pub emux_exit: bool,
+@@ -102,7 +103,12 @@ pub struct N64 {
      pub emux_log: Vec<u8>,
      pub cop2_latch: u64,
 +    pub cop2_bus: u64,
@@ -83,8 +95,14 @@ index 2d45326..860a246 100644
 +    pub rdp_tick_div: u8,
      pub interlocks: interlocks::Interlocks,
      pub decoded_valid: bool,
-     pub decoded_pc: u64,
-@@ -284,6 +290,8 @@ fn tick_timers(n64: &mut N64)
+@@ -283,11 +289,11 @@ fn tick_timers(n64: &mut N64)
+     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.bus.mi.mode ≡ n64.old.bus.mi.mode }
+     ensures {
+-        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+-        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+-        n64.new.rdram_service ≡ n64.old.rdram_service × n64.new.ports ≡ n64.old.ports × n64.new.rsp.halted ≡ true
++        n64.old.power_on.pipeline_timing ≡ false → n64.new.rdram_service ≡ n64.old.rdram_service
+     }
  {
      n64.cycles = n64.cycles.wrapping_add(1);
      if n64.power_on.pipeline_timing {
@@ -92,9 +110,7 @@ index 2d45326..860a246 100644
 +        write_buf::retire_due(n64);
          rsp_ops::tick_rcp(n64);
      }
-     if !n64.power_on.pipeline_timing && n64.cop0.wired <= 31 {
-@@ -298,16 +306,11 @@ fn tick_timers(n64: &mut N64)
-     }
+@@ -304,14 +310,9 @@ fn tick_timers(n64: &mut N64)
      let step_cyc = vi_step_cycles(n64.power_on.vi_line_period);
      if step_cyc > 0 {
 -        // Pipeline stalls already contribute to elapsed CPU time.
@@ -113,9 +129,7 @@ index 2d45326..860a246 100644
 +        if ai_irq { mi_raise_intr(&mut n64.bus.mi, MI_INTR_AI); }
      }
      if n64.bus.pi.io_busy_ticks > 0 {
-         n64.bus.pi.io_busy_ticks = n64.bus.pi.io_busy_ticks.wrapping_sub(1);
-@@ -567,38 +570,22 @@ impl N64 {
-         rsp.pipeline_timing = true;
+@@ -573,36 +574,20 @@ impl N64 {
          cpu.gpr[0] = 0;
          N64 {
 -            cpu,
@@ -165,7 +179,6 @@ index 2d45326..860a246 100644
 +            decoded_valid: false, decoded_pc: 0, decoded_word: 0,
          }
      }
- 
 diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
 index 5966310..88cea68 100644
 --- a/crates/n64/src/mem.rt
@@ -524,19 +537,38 @@ index 5966310..88cea68 100644
      }
  }
 diff --git a/crates/n64/src/pipeline.rt b/crates/n64/src/pipeline.rt
-index 74cb3e1..1fff8ad 100644
+index 0694140..1c93d19 100644
 --- a/crates/n64/src/pipeline.rt
 +++ b/crates/n64/src/pipeline.rt
-@@ -134,6 +134,7 @@ pub fn fetch(n64: &mut N64, vaddr: u64, phys: u32)
-     if idx < n64.cache.icache.len() {
+@@ -3,5 +3,4 @@
+ #![dialect(Rust)]
+ ghost { from native.List use get_elem?, length };
+-ghost { from Prim.Native.Nat use bit_and, bit_xor };
+ ghost { from Rattle.rattlen64_n64.specs use line_index, fetch_index };
+ use rattlen64_vr4300::cop0::COP0_STATUS;
+@@ -89,4 +88,5 @@ pub fn exception(n64: &mut N64)
+
+ pub fn stall(n64: &mut N64, delay: u32)
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.rdram_service ≡ n64.old.rdram_service }
+     ensures { delay ≡ 0 → n64.new ≡ n64.old }
+     ensures {
+@@ -96,9 +96,4 @@ pub fn stall(n64: &mut N64, delay: u32)
+         × n64.new.cache ≡ n64.old.cache
+     }
+-    ensures {
+-        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+-        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+-        n64.new.rdram_service ≡ n64.old.rdram_service
+-    }
+ {
+     for _i in 0..delay {
+@@ -141,4 +136,5 @@ pub fn fetch(n64: &mut N64, vaddr: u64, phys: u32)
          let line = n64.cache.icache[idx];
          if !line.valid || line.tag != icache_tag(phys) {
 +            crate::write_buf::defer_for_icache(n64, 46, 0);
              service(n64, 46);
          }
-     }
-@@ -150,29 +151,242 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
-     if idx < n64.cache.dcache.len() {
+@@ -157,4 +153,8 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
          let line = n64.cache.dcache[idx];
          if !line.valid || line.tag != dcache_tag(phys) {
 +            if line.valid && line.dirty {
@@ -545,9 +577,9 @@ index 74cb3e1..1fff8ad 100644
 +            }
              rdram(n64, phys, true);
          }
-     }
+@@ -162,32 +162,235 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
  }
- 
+
 -/// UNPINNED RDRAM approximation. A line fill has a longer transfer than
 -/// an uncached read. VI fetches contend for the bank containing VI_ORIGIN.
 +/// UNPINNED 562.5 MHz integer tick model (PClock = 6, MClock = 9, NTSC line = 35,750).
@@ -717,6 +749,11 @@ index 74cb3e1..1fff8ad 100644
 +/// UNPINNED Base RDRAM 8-bank x 2 KiB open-row + HSYNC refresh + discrete active-VI model.
  /// https://n64brew.dev/wiki/RDRAM_Interface
 -pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
+-    ensures {
+-        n64.old.power_on.pipeline_timing ≡ false →
+-        n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
+-        × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+-        × n64.new.cache ≡ n64.old.cache
 +pub fn rdram(n64: &mut N64, phys: u32, fill: bool) {
 +    let bank = ((phys >> 20) & 7) as usize;
 +    let row = ((phys >> 11) & 0x01FF) as u16;
@@ -756,17 +793,18 @@ index 74cb3e1..1fff8ad 100644
 +    // UNPINNED: a pending IRQ write retires during the miss, never at issue.
 +    if n64.write_buf.len > 0 {
 +        crate::write_buf::flush_all(n64);
-+    }
+     }
 +}
 +
 +/// Calibrated SP DMA RDRAM bus occupancy from next_timing_cal 4906.3/4/5
 +/// (708 / 2576 / 2348 Count ticks per 16x 64B-RD / 1024B-RD / 1024B-WR).
 +pub fn sp_dma_bus(n64: &mut N64, len_val: u32, is_write: bool)
      ensures {
--        n64.old.power_on.pipeline_timing ≡ false →
--        n64.new.power_on ≡ n64.old.power_on × n64.new.pending_load ≡ n64.old.pending_load
--        × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
--        × n64.new.cache ≡ n64.old.cache
+-        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+-        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+-        fill ≡ false → 2 ≤ bit_and n64.old.bus.vi.ctrl 3 →
+-        bit_and (bit_xor n64.old.bus.vi.origin phys) 0x0070_0000 ≡ 0 →
+-        n64.new.rdram_service ≡ ((n64.old.rdram_service + 35) % 4294967296) % 1500
 +        n64.new.rsp ≡ n64.old.rsp × n64.new.bus ≡ n64.old.bus
 +        × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
      }
@@ -789,11 +827,19 @@ index 74cb3e1..1fff8ad 100644
 +    let start = max_u64(n64.rdram_timing.tick_562, n64.rdram_timing.bus_free);
 +    n64.rdram_timing.bus_free = start.wrapping_add(dur);
  }
- 
+
  fn service(n64: &mut N64, base: u32)
-@@ -184,13 +398,37 @@ fn service(n64: &mut N64, base: u32)
++    ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.rdram_service ≡ n64.old.rdram_service }
+     ensures { base ≡ 0 → n64.old.rdram_service < 1500 → n64.new ≡ n64.old }
+     ensures {
+@@ -197,18 +400,37 @@ fn service(n64: &mut N64, base: u32)
          × n64.new.cache ≡ n64.old.cache
      }
+-    ensures {
+-        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+-        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+-        n64.new.rdram_service ≡ ((n64.old.rdram_service + base) % 4294967296) % 1500
+-    }
  {
 -    let mut delay = base;
 -    // UNPINNED amortized refresh cost, based on occupied bus time.
@@ -857,7 +903,7 @@ diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
 +        textured_rectangle(n64, cmd_addr, w0);
 +    } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 2 {
 +        copy_triangle(n64, cmd_addr, w0);
-+    } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 0 {
++    } else if op >= 10 && op <= 15 && (n64.rdp.other_modes >> 52) & 3 < 2 {
 +        textured_triangle(n64, cmd_addr, w0);
 +    } else if op == OP_FILL_RECT {
 +        rdp_exec_fill_rect(n64, w0);
@@ -879,7 +925,7 @@ diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
 -            textured_rectangle(n64, cmd_addr, w0);
 -        } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 2 {
 -            copy_triangle(n64, cmd_addr, w0);
--        } else if op >= 8 && op <= 15 && op & 2 != 0 && (n64.rdp.other_modes >> 52) & 3 == 0 {
+-        } else if op >= 10 && op <= 15 && (n64.rdp.other_modes >> 52) & 3 < 2 {
 -            textured_triangle(n64, cmd_addr, w0);
 -        } else if op == OP_FILL_RECT {
 -            rdp_exec_fill_rect(n64, w0);
@@ -984,17 +1030,21 @@ diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
          sync_rdp_mirrors(n64);
      }
 diff --git a/crates/n64/src/rsp_ops.rt b/crates/n64/src/rsp_ops.rt
-index 7d33018..9f2ef61 100644
+index 27e2a4b..ad7fdd4 100644
 --- a/crates/n64/src/rsp_ops.rt
 +++ b/crates/n64/src/rsp_ops.rt
-@@ -303,6 +303,7 @@ pub fn tick_rcp(n64: &mut N64)
- {
+@@ -310,4 +310,5 @@ pub fn tick_rcp(n64: &mut N64)
+     }
+     ensures {
++        n64.old.rdp.freeze ≡ true →
+         n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+         n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+@@ -317,4 +318,5 @@ pub fn tick_rcp(n64: &mut N64)
      if !rcp_edge(n64.cycles) { return; }
      crate::ports::tick(n64);
 +    crate::rdp_ops::tick_rdp(n64);
      n64.rdp.clock = n64.rdp.clock.wrapping_add(1) & DPC_CTR_MASK;
      n64.bus.dp.clock = n64.rdp.clock;
-     n64.rsp.cop0[12] = n64.rdp.clock;
 diff --git a/crates/n64/src/write_buf.rt b/crates/n64/src/write_buf.rt
 new file mode 100644
 index 0000000..6474bf0

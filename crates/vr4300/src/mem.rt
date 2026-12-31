@@ -306,6 +306,11 @@ fn exec_sdr(bus: &mut Bus, phys: u32, val: u64)
         bit_and phys 7 ≡ 7 → aligned + 8 ≤ 0x03F0_0000 → aligned + 8 ≤ length bus.old.rdram →
         bus.new.rdram ≡ set (set (set (set (set (set (set (set bus.old.rdram (aligned + 0) ((val / 72057594037927936) % 256)) (aligned + 1) ((val / 281474976710656) % 256)) (aligned + 2) ((val / 1099511627776) % 256)) (aligned + 3) ((val / 4294967296) % 256)) (aligned + 4) ((val / 16777216) % 256)) (aligned + 5) ((val / 65536) % 256)) (aligned + 6) ((val / 256) % 256)) (aligned + 7) ((val / 1) % 256)
     }
+    ensures {
+        let aligned = bit_and phys 0xFFFF_FFF8 in
+        bit_and phys 7 ≡ 0 → aligned + 8 ≤ 0x03F0_0000 → aligned + 8 ≤ length bus.old.rdram →
+        get_elem? bus.new.rdram aligned ≡ Some (val % 256)
+    }
 {
     let aligned = phys & !7;
     let n = phys & 7;

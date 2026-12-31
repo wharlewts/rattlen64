@@ -1,0 +1,11 @@
+{
+  "controls": 2,
+  "crates_sha256": "7a08bbff081c18f66fbf3df3a31017ca63ff94531c1840672279c5cf3129f2b4",
+  "edits_sha256": "468796ea3e855ad0ed1219593513479656b16500c8d0144c4a6e8872ecf694cc",
+  "killed": 13,
+  "plan_sha256": "16963aa8382000037fdfd4185d072e080a56c6f742cad10938b145d5780c55f5",
+  "results_sha256": "75427a6656c912152f7690a8e2df1dff8263cf49923bece982592f7fd79324d7",
+  "tree": "34d626f7fe1b4096e7f7a00620b036f95d17811459ff32b47a542b4eade2e1bd",
+  "unresolved": {},
+  "variant": "wait"
+}

@@ -1,0 +1,55 @@
+//! Untimed synthetic LW/SW followed by MFC0 $10, LLAddr.
+//! The two calls for each pair differ only in the initial cycle count.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+
+const PC: u64 = 0xFFFF_FFFF_A000_1000;
+
+fn initial(store: bool, valid: bool, cycle: u64) -> N64 {
+    let mut m = N64::power_on(vec![0u8; 4096], PowerOn::ntsc_4mb(0x8000_1000));
+    m.cpu.pc = PC;
+    m.cpu.next_pc = PC + 4;
+    m.cpu.gpr[8] = 55;
+    m.cpu.gpr[9] = 0xFFFF_FFFF_A000_2000;
+    m.cpu.gpr[10] = 0;
+    m.cop0.status = 0x3400_0000;
+    m.cop0.config = 3;
+    m.cop0.lladdr = 34;
+    m.cop0_hazards.lladdr_valid = valid;
+    m.cop0_hazards.lladdr_stale = 17;
+    m.cop0_hazards.lladdr_cycle = 20;
+    m.cycles = cycle;
+    let op: u8 = if store { 0xAD } else { 0x8D };
+    let code = [op, 0x28, 0, 0, 0x40, 0x0A, 0x88, 0];
+    for i in 0usize..8 { m.bus.rdram[0x1000 + i] = code[i]; }
+    for j in 0usize..4 { m.bus.rdram[0x2000 + j] = 0; }
+    m.bus.rdram[0x2003] = 77;
+    m
+}
+
+#[unconfined]
+fn observe(store: bool, valid: bool, cycle: u64) {
+    let mut m = initial(store, valid, cycle);
+    let ready = !m.power_on.pipeline_timing && m.rsp.halted && m.cop0.status == 0x3400_0000
+        && (m.bus.mi.mode & 128) == 0 && m.cpu.pc == PC && m.cpu.next_pc == PC + 4
+        && m.bus.rdram.len() >= 0x2004 && m.cpu.gpr[9] == 0xFFFF_FFFF_A000_2000;
+    m.step();
+    let value: u64 = if store { 55 } else { 77 };
+    let first = m.cpu.gpr[8] == value && m.bus.rdram[0x2003] == value as u8
+        && m.cpu.pc == PC + 4 && m.cpu.next_pc == PC + 8 && m.cpu.exc_raised == 0
+        && m.cpu.gpr[10] == 0 && m.cop0.lladdr == 34 && m.cycles == cycle.wrapping_add(1);
+    m.step();
+    let second = m.cpu.pc == PC + 8 && m.cpu.next_pc == PC + 12 && m.cpu.exc_raised == 0
+        && m.cpu.gpr[8] == value && m.cop0.lladdr == 34 && m.cycles == cycle.wrapping_add(2);
+    println!("{} {} {} {} {} {} {}", store, valid, cycle, ready, first, second, m.cpu.gpr[10]);
+}
+
+#[unconfined]
+fn main() {
+    for k in 0usize..4 {
+        observe(k >= 2, k % 2 == 1, 20);
+        observe(k >= 2, k % 2 == 1, 21);
+    }
+}

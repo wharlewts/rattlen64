@@ -6,7 +6,7 @@ from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌-◌, false, inl, inr
 from Prim.Native.Nat use ℕ, ◌/◌, ◌%◌, ◌*◌, ◌+◌, ◌<◌, bit_or, ◌≤◌, bit_and
 from std.Logic use ◌⊎◌
 from native.Bits use
-    bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
+    bit_and-le_right, bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
     bit_and-eq-zero, bit_or-eq-add, test_bit-bit_and, test_bit-bit_or, test_bit-two-pow
 from Rattle.rattlen64_n64.specs use word_at, effective, fetch_index, clean_fill, clean_allocation, dirty_fill, dirty_allocation
 from std.Option use some
@@ -2068,3 +2068,25 @@ mem-exec_cop1_mem_n64-returns-then-status-eq0-clause-unnamed-3 known =
 pub mem-write_sp_live_word-returns-clause-unnamed-3 {𝓁} : needs.mem-write_sp_live_word-returns-clause-unnamed-3-goal {𝓁}
 mem-write_sp_live_word-returns-clause-unnamed-3 known =
     grind (default_tactic, bit_and-two-pow-sub-one 8 known.args.word)
+
+pub rsp_ops-rsp_dma_rdram_to_sp_live-loop-i-preserved {𝓁} :
+    needs.rsp_ops-rsp_dma_rdram_to_sp_live-loop-i-preserved-goal {𝓁}
+rsp_ops-rsp_dma_rdram_to_sp_live-loop-i-preserved known =
+    grind (default_tactic, bit_and-two-pow-sub-one 12)
+
+pub rsp_ops-rsp_dma_rdram_to_sp_live-loop-r-preserved {𝓁} :
+    needs.rsp_ops-rsp_dma_rdram_to_sp_live-loop-r-preserved-goal {𝓁}
+rsp_ops-rsp_dma_rdram_to_sp_live-loop-r-preserved known =
+    grind (default_tactic, bit_and-le_right known.args.n64.old.bus.sp.dram_addr 16777208)
+
+pub rdp_ops-rdp_write_fill_pixel-returns-clause-unnamed-4 {𝓁} :
+    needs.rdp_ops-rdp_write_fill_pixel-returns-clause-unnamed-4-goal {𝓁}
+rdp_ops-rdp_write_fill_pixel-returns-clause-unnamed-4 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 8)
+
+pub mem-vi_read_u32-returns-clause-unnamed-6 {𝓁} : needs.mem-vi_read_u32-returns-clause-unnamed-6-goal {𝓁}
+mem-vi_read_u32-returns-clause-unnamed-6 known =
+    let mem = known.args.n64.old.rsp.dmem in
+    let off = known.args.phys % 4096 in
+    grind (default_tactic, get_elem?-eq-get_or,
+           word_or (get_or mem off 0) (get_or mem (off + 1) 0) (get_or mem (off + 2) 0) (get_or mem (off + 3) 0))

@@ -1,0 +1,126 @@
+{
+ "kind": "directed helper controls",
+ "crates_sha256": "5593e29c78a9a9361ab2f29af8a962729acfb91d26483d14d6486b896d6ab8c0",
+ "mutants": [
+  {
+   "id": "helper-tick_timers",
+   "crate": "n64",
+   "file": "n64/src/lib.rt",
+   "line": 292,
+   "function": "tick_timers",
+   "annotated": true,
+   "before": "        rsp_ops::tick_rcp(n64);\n",
+   "after": "        rsp_ops::tick_rcp(n64); n64.rdram_service = 0;\n"
+  },
+  {
+   "id": "helper-stall",
+   "crate": "n64",
+   "file": "n64/src/pipeline.rt",
+   "line": 105,
+   "function": "stall",
+   "annotated": true,
+   "before": "        tick_timers(n64);\n",
+   "after": "        tick_timers(n64); n64.rdram_service = 0;\n"
+  },
+  {
+   "id": "helper-service",
+   "crate": "n64",
+   "file": "n64/src/pipeline.rt",
+   "line": 209,
+   "function": "service",
+   "annotated": true,
+   "before": "    n64.rdram_service = service % 1500;\n",
+   "after": "    n64.rdram_service = service % 1501;\n"
+  },
+  {
+   "id": "helper-rdp_write_fill_pixel",
+   "crate": "n64",
+   "file": "n64/src/rdp_ops.rt",
+   "line": 188,
+   "function": "rdp_write_fill_pixel",
+   "annotated": true,
+   "before": "            n64.bus.rdram[dst.wrapping_add(3)] = (color & 0xFF) as u8;\n",
+   "after": "            n64.bus.rdram[dst.wrapping_add(3)] = (color & 0xF0) as u8;\n"
+  },
+  {
+   "id": "helper-sync_dma_readback",
+   "crate": "n64",
+   "file": "n64/src/rsp_ops.rt",
+   "line": 38,
+   "function": "sync_dma_readback",
+   "annotated": true,
+   "before": "    n64.rsp.cop0[0] = n64.bus.sp.current_mem;\n",
+   "after": "    n64.rsp.dmem[1] = 0; n64.rsp.cop0[0] = n64.bus.sp.current_mem;\n"
+  },
+  {
+   "id": "helper-tick_rcp",
+   "crate": "n64",
+   "file": "n64/src/rsp_ops.rt",
+   "line": 318,
+   "function": "tick_rcp",
+   "annotated": true,
+   "before": "    crate::ports::tick(n64);\n",
+   "after": "    crate::ports::tick(n64); n64.rdram_service = 0;\n"
+  },
+  {
+   "id": "helper-step_one_cmd",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 457,
+   "function": "step_one_cmd",
+   "annotated": true,
+   "before": "    if rdp.current >= end {\n",
+   "after": "    if rdp.current > end {\n"
+  },
+  {
+   "id": "helper-step_dp_bounded",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 473,
+   "function": "step_dp_bounded",
+   "annotated": true,
+   "before": "        let st = step_one_cmd(rdp, rdram, dmem);\n",
+   "after": "        let st = step_one_cmd(rdp, rdram, dmem); rdp.end_valid = true;\n"
+  },
+  {
+   "id": "helper-step_dp",
+   "crate": "rdp",
+   "file": "rdp/src/cmd.rt",
+   "line": 502,
+   "function": "step_dp",
+   "annotated": true,
+   "before": "    step_dp_bounded(rdp, rdram, dmem, max_cmds)\n",
+   "after": "    step_dp_bounded(rdp, rdram, dmem, max_cmds.wrapping_sub(1))\n"
+  },
+  {
+   "id": "helper-write_mmio_word",
+   "crate": "rdp",
+   "file": "rdp/src/mmio.rt",
+   "line": 265,
+   "function": "write_mmio_word",
+   "annotated": true,
+   "before": "        1 => write_dpc_end(rdp, val),\n",
+   "after": "        1 => write_dpc_end(rdp, 0),\n"
+  },
+  {
+   "id": "helper-load_packed",
+   "crate": "rsp",
+   "file": "rsp/src/vls.rt",
+   "line": 255,
+   "function": "load_packed",
+   "annotated": true,
+   "before": "            rsp.vpr[r][lane] = b << sh;\n",
+   "after": "            rsp.vpr[r][lane] = b << (sh & 14);\n"
+  },
+  {
+   "id": "helper-exec_op_high",
+   "crate": "vr4300",
+   "file": "vr4300/src/lib.rt",
+   "line": 296,
+   "function": "exec_op_high",
+   "annotated": true,
+   "before": "        0x28..=0x2E | 0x38 | 0x3C | 0x3F => mem::exec_store(cpu, bus, word),\n",
+   "after": "        0x28..=0x2E | 0x38 | 0x3C | 0x3F => { mem::exec_store(cpu, bus, word); if op == 45 { cpu.in_delay_slot = true; } },\n"
+  }
+ ]
+}

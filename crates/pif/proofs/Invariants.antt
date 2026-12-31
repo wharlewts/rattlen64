@@ -5,6 +5,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.rattlen64_pif.crate.given use
     cic-cic_nus_6105_challenge-given,
+    cic-crc32_ipl3-given,
     controller-pak_transfer-given,
     controller-rumble_transfer-given,
     controller-write_rx_bytes-given,
@@ -17,10 +18,10 @@ from Rattle.rattlen64_pif.crate.given use
     eeprom-write_rx_slice-given,
     joybus-process_joybus-given
 from Rattle.rattlen64_pif.specs use
-    cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
+    reflected_bits, ipl3_prefix, cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
     crc8_array_n, crc8_byte_n, crc8_slice_n, crc5_address_n, crc5_shifted
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌, bit_and
-from native.List use get_elem?
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, bit_and, bit_xor
+from native.List use get_elem?, length, get_or
 from std.Option use some
 from std.Bool use false
 from std.Path use ◌≡◌
@@ -98,7 +99,10 @@ abbrev pub controller-pak_transfer {𝓁} : controller-pak_transfer-given {𝓁,
 controller-pak_transfer = record {
   loop-i = λ now.
       get_elem? now.ram.old 63 ≡ get_elem? now.args.ram.old 63
-      × (now.args.write ≡ false → now.storage.old ≡ now.args.storage.old);
+      × (now.args.write ≡ false → now.storage.old ≡ now.args.storage.old)
+      × (now.args.write ≡ false → now.args.ch < 4 → now.addr < 32768 →
+          (j : ℕ) → j < now.i → now.start + j < length now.args.storage.old →
+          get_elem? now.ram.old (now.args.rx + j) ≡ get_elem? now.args.storage.old (now.start + j));
 }
 
 abbrev pub controller-rumble_transfer {𝓁} : controller-rumble_transfer-given {𝓁, _}
@@ -114,4 +118,12 @@ crc-joybus_addr_crc5 = record {
     now.a ≡ crc5_shifted now._i now.args.addr
     × now.crc ≡ crc5_address_n now._i now.args.addr
     × bit_and now.crc 31 ≡ now.crc;
+}
+
+abbrev pub cic-crc32_ipl3 {𝓁} : cic-crc32_ipl3-given {𝓁, _}
+cic-crc32_ipl3 = record {
+  loop-i = λ now. 64 ≤ now.i × now.crc ≡ ipl3_prefix (now.i - 64) now.args.rom.now;
+  loop-_bit = λ now.
+      now.crc ≡ reflected_bits now._bit
+          (bit_xor (ipl3_prefix (now.i - 64) now.args.rom.now) (get_or now.args.rom.now now.i 0));
 }

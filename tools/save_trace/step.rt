@@ -1,0 +1,39 @@
+    let cart = n.bus.pi.cart_addr;
+    let dram = n.bus.pi.dram_addr;
+    let pi_status = n.bus.pi.status;
+    let pgs = n.bus.pi.bsd_dom2_pgs;
+    n.save_word = 0;
+    n.save_phys = 0xFFFF_FFFF;
+    n.save_rs = 0;
+    n.save_rt = 0;
+    let transfers = n.pi_dma_count;
+    n.step();
+    // A doubleword write can start both DMA directions. Even a mixed-domain
+    // pair cannot share one address snapshot. Reject before filtering records.
+    if n.pi_dma_count.wrapping_sub(transfers) > 1 {
+        println!("AMBIGUOUS_PI {}", n.cycles);
+        n.save_log.clear();
+        return;
+    }
+    for i in 0usize..(n.save_log.len() / 4) {
+        let j = i * 4;
+        let kind = n.save_log[j];
+        let a = n.save_log[j+1];
+        let b = n.save_log[j+2];
+        let c = n.save_log[j+3];
+        if kind != 3 {
+            println!("SAVE {} {} {} {} {} {} {} {}", n.cycles, pc, kind, a, b, c, pi_status, pgs);
+        } else if cart >= 0x08000000 && cart < 0x10000000 {
+            println!("DMA {} {} {} {} {} {} {} {} {} {} {} {}", n.cycles, pc, b, cart, dram,
+                     a, pgs, pi_status, n.bus.pi.cart_addr, n.bus.pi.dram_addr,
+                     n.bus.read_u32(dram), n.bus.read_u32(dram.wrapping_add(4)));
+            if m.watch_until == 0 { m.watch_until = n.cycles.wrapping_add(100000); }
+        }
+    }
+    n.save_log.clear();
+    if n.cycles <= m.watch_until {
+        let w = n.save_word;
+        println!("USE {} {} {} {} {} {} {} {} {} {}", n.cycles, pc, w, n.save_phys,
+                 n.save_rs, n.save_rt, n.cpu.read_gpr((w >> 16) & 31),
+                 n.cpu.read_gpr((w >> 11) & 31), n.cpu.pc, n.cpu.next_pc);
+    }

@@ -1,0 +1,123 @@
+// Private, untimed MX29L1100 hypothesis. No persistence or elapsed-time model.
+#![dialect(Rust)]
+ghost { from native.List use get_elem? };
+
+const ARRAY: u8 = 0;
+const STATUS: u8 = 1;
+const ID: u8 = 2;
+const LOAD: u8 = 3;
+
+#[derive(Drop)]
+pub struct Flash {
+    pub bytes: Vec<u8>,
+    pub buffer: Vec<u8>,
+    pub mode: u8,
+    pub pending: u8, // 0 idle, 1..8 sector + 1, 9 chip
+}
+
+impl Flash {
+    pub fn disconnected() -> Flash
+        ensures { length result.bytes ≡ 0 × length result.buffer ≡ 0 }
+        ensures { result.mode ≡ 0 × result.pending ≡ 0 }
+    {
+        Flash { bytes: Vec::new(), buffer: Vec::new(), mode: ARRAY, pending: 0 }
+    }
+
+    pub fn connect(&mut self)
+        ensures { length self.new.bytes ≡ 131072 × length self.new.buffer ≡ 128 }
+        ensures { self.new.mode ≡ 0 × self.new.pending ≡ 0 }
+    {
+        self.bytes = vec![255u8; 131072];
+        self.buffer = vec![255u8; 128];
+        self.mode = ARRAY;
+        self.pending = 0;
+    }
+
+    pub fn active(&self) -> bool
+        ensures { result ≡ true → length self.now.bytes ≡ 131072 × length self.now.buffer ≡ 128 }
+        ensures { length self.now.bytes ≡ 131072 → length self.now.buffer ≡ 128 → result ≡ true }
+    {
+        self.bytes.len() == 131072 && self.buffer.len() == 128
+    }
+
+    // The starting bus offset is a halfword index. Subsequent bytes are linear.
+    pub fn burst(&self, origin: u32, index: u32) -> u8
+        ensures { self.now.mode ≡ 1 → result ≡ 140 * (index % 2) }
+        ensures { self.now.mode ≡ 2 → index % 8 ≡ 0 → result ≡ 17 }
+        ensures { self.now.mode ≡ 0 → origin * 2 + index < length self.now.bytes → get_elem? self.now.bytes (origin * 2 + index) ≡ Some result }
+    {
+        if self.mode == STATUS { return if index & 1 == 0 { 0 } else { 0x8C }; }
+        if self.mode == ID {
+            let id = [0x11u8, 0x11, 0x80, 1, 0, 0xC2, 0, 0x1E];
+            return id[(index & 7) as usize];
+        }
+        let at = (origin as usize).wrapping_mul(2).wrapping_add(index as usize);
+        if self.mode == ARRAY && at < self.bytes.len() { self.bytes[at] } else { 0 }
+    }
+
+    pub fn stage_byte(&mut self, offset: u32, data: u8)
+        ensures { self.new.bytes ≡ self.old.bytes × self.new.mode ≡ self.old.mode }
+        ensures { self.old.mode ≢ 3 → self.new.buffer ≡ self.old.buffer }
+        ensures { self.old.mode ≡ 3 → offset % 128 < length self.old.buffer → get_elem? self.new.buffer (offset % 128) ≡ Some data }
+    {
+        let pos = (offset & 127) as usize;
+        if self.mode == LOAD && pos < self.buffer.len() {
+            self.buffer[pos] = data;
+        }
+    }
+
+    fn program(&mut self, page: u32)
+        ensures { self.new.mode ≡ 1 × self.new.pending ≡ self.old.pending }
+        ensures { length self.new.bytes ≡ length self.old.bytes × length self.new.buffer ≡ 128 }
+    {
+        let start = ((page & 1023) as usize).wrapping_mul(128);
+        for i in 0usize..128 {
+            let at = start.wrapping_add(i);
+            if at < self.bytes.len() && i < self.buffer.len() {
+                self.bytes[at] = self.bytes[at] & self.buffer[i];
+            }
+        }
+        self.buffer = vec![255u8; 128];
+        self.mode = STATUS;
+    }
+
+    fn erase(&mut self)
+        ensures { self.old.pending ≡ 0 → self.new ≡ self.old }
+        ensures { 0 < self.old.pending → self.old.pending ≤ 9 → self.new.pending ≡ 0 × self.new.mode ≡ 1 }
+        ensures { length self.new.bytes ≡ length self.old.bytes × self.new.buffer ≡ self.old.buffer }
+    {
+        if self.pending == 0 || self.pending > 9 { return; }
+        let chip = self.pending == 9;
+        let start = if chip { 0usize } else {
+            (self.pending as usize).wrapping_sub(1).wrapping_mul(16384)
+        };
+        let count = if chip { 131072usize } else { 16384usize };
+        for i in 0usize..count {
+            let at = start.wrapping_add(i);
+            if at < self.bytes.len() { self.bytes[at] = 255; }
+        }
+        self.pending = 0;
+        self.mode = STATUS;
+    }
+
+    pub fn command(&mut self, value: u32)
+        ensures { value / 16777216 ≡ 225 → self.new.mode ≡ 2 × self.new.bytes ≡ self.old.bytes }
+        ensures { value / 16777216 ≡ 240 → self.new.mode ≡ 0 × self.new.bytes ≡ self.old.bytes }
+        ensures { value / 16777216 ≡ 180 → self.new.mode ≡ 3 × self.new.buffer ≡ self.old.buffer }
+        ensures { value / 16777216 ≡ 210 → self.new.mode ≡ 1 }
+        ensures { value / 16777216 ≡ 75 → self.new.pending ≡ (value / 128) % 8 + 1 }
+        ensures { value / 16777216 ≡ 60 → self.new.pending ≡ 9 }
+    {
+        match value >> 24 {
+            0xE1 => self.mode = ID,
+            0xF0 => self.mode = ARRAY,
+            0xB4 => self.mode = LOAD,
+            0xD2 => self.mode = STATUS,
+            0xA5 => self.program(value),
+            0x4B => self.pending = (((value >> 7) & 7) as u8).wrapping_add(1),
+            0x3C => self.pending = 9,
+            0x78 => self.erase(),
+            _ => {}
+        }
+    }
+}

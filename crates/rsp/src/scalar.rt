@@ -232,6 +232,12 @@ pub fn exec_imm(rsp: &mut Rsp, word: u32)
             × rsp.new.cop0 ≡ rsp.old.cop0
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
     }
+    ensures {
+        word / 67108864 ≡ 14 → 0 < (word / 65536) % 32 →
+        (a : ℕ) → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) →
+        (0 < (word / 2097152) % 32 → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some a) →
+        get_elem? rsp.new.gpr ((word / 65536) % 32) ≡ Some (bit_xor a (word % 65536))
+    }
 {
     let op = mips_opcode(word);
     let rs = rsp.read_gpr(mips_rs(word));

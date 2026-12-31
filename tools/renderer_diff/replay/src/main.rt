@@ -4,17 +4,31 @@
 
 use rattlen64_n64::{N64, PowerOn};
 use rattlen64_n64::rdp_ops::rdp_write_mmio_n64;
+use rattlen64_rdp::cmd_byte_len;
 use std::env;
 use std::fs;
 
 #[unconfined]
 fn seed(n64: &mut N64, args: &Vec<String>, first: usize) -> bool {
+    let mut seen_hidden = false;
     let mut seen_ram = false;
     let mut seen_tex = false;
     let mut i = first;
     while i + 1 < args.len() {
         let path = args[i + 1].as_str();
         match args[i].as_str() {
+            "--init-hidden" if !seen_hidden => {
+                let data = match fs::read(path) {
+                    Ok(data) => data,
+                    Err(_) => return false,
+                };
+                if data.len() != 2097152 { return false; }
+                for j in 0usize..2097152 {
+                    if data[j] > 3 { return false; }
+                }
+                n64.bus.rdram_hidden = data;
+                seen_hidden = true;
+            }
             "--init-rdram" if !seen_ram => {
                 let data = match fs::read(path) {
                     Ok(data) => data,
@@ -42,6 +56,36 @@ fn seed(n64: &mut N64, args: &Vec<String>, first: usize) -> bool {
     i == args.len()
 }
 
+// XBUS wraps individual fetches in DMEM. DPC_END and DPC_CURRENT
+// still advance in the 24-bit DP address space. Only refill after drain.
+#[unconfined]
+fn submit(n64: &mut N64, commands: &Vec<u8>, report: bool) -> bool {
+    let length = commands.len();
+    let mut start = 0usize;
+    rdp_write_mmio_n64(n64, 12, 2);
+    rdp_write_mmio_n64(n64, 0, 0);
+    while start < length {
+        let mut end = start;
+        while end < length {
+            let next = end + cmd_byte_len(commands[end] & 63) as usize;
+            if next > length || next <= end { return false; }
+            if next - start > 4096 { break; }
+            end = next;
+        }
+        if start == end { return false; }
+        for i in start..end {
+            n64.bus.sp_dmem[i & 4095] = commands[i];
+        }
+        rdp_write_mmio_n64(n64, 4, end as u32);
+        if n64.rdp.current != n64.rdp.end || n64.rdp.end != end as u32 { return false; }
+        if report && length >= 4096 {
+            println!("CHUNK {} {} {}", n64.rdp.current, n64.rdp.end, n64.dp_sync_count);
+        }
+        start = end;
+    }
+    n64.dp_sync_count == 1
+}
+
 #[unconfined]
 fn replay(args: &Vec<String>) -> bool {
     let input = args[1].as_str();
@@ -52,7 +96,7 @@ fn replay(args: &Vec<String>) -> bool {
     };
     // Use XBUS so the command bytes never occupy the RDRAM under comparison.
     let length = commands.len();
-    if length == 0 || length % 8 != 0 || length >= 4096 {
+    if length == 0 || length % 8 != 0 || length >= 16777216 {
         return false;
     }
     let mut n64 = N64::power_on(vec![0u8; 4], PowerOn::ntsc_4mb(0xA000_1000));
@@ -60,14 +104,17 @@ fn replay(args: &Vec<String>) -> bool {
     let report = args.len() > 3 && args[3].as_str() == "--report";
     let first = if report { 4usize } else { 3usize };
     if !seed(&mut n64, args, first) { return false; }
-    for i in 0usize..length {
-        n64.bus.sp_dmem[i] = commands[i];
+    let mut hidden = false;
+    let mut i = first;
+    while i < args.len() {
+        if args[i].as_str() == "--init-hidden" { hidden = true; }
+        i += 2;
     }
-    rdp_write_mmio_n64(&mut n64, 12, 2); // XBUS
-    rdp_write_mmio_n64(&mut n64, 0, 0);
-    rdp_write_mmio_n64(&mut n64, 4, length as u32);
-    if n64.rdp.end != length as u32 || n64.rdp.current != n64.rdp.end || n64.dp_sync_count != 1 {
-        return false;
+    if !hidden && length >= 4096 { return false; }
+    if !submit(&mut n64, &commands, report) { return false; }
+    if hidden {
+        let hidden_path = format!("{}.hidden", output);
+        if fs::write(hidden_path, &n64.bus.rdram_hidden).is_err() { return false; }
     }
     if args.len() > first {
         let texture_path = format!("{}.tmem", output);

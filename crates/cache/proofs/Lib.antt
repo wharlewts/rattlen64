@@ -327,3 +327,7 @@ dcache-dcache_read_u64_vi-returns-clause-unnamed-3 known =
         (grind only (default_tactic, high, h7, known.wrapping_add, known.wrapping_add-2))
     in
     grind (default_tactic, high, low) steps 11500000
+
+pub ops-cache_op_dcache_hit-returns-clause-unnamed-4 {𝓁} : needs.ops-cache_op_dcache_hit-returns-clause-unnamed-4-goal {𝓁}
+ops-cache_op_dcache_hit-returns-clause-unnamed-4 known =
+    grind (default_tactic, at_set_same, elements, lengths)

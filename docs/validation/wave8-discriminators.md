@@ -6,6 +6,12 @@
 
 ---
 
+> **Correction from the [full handoff trace](../../tools/boot_trace/README.md).**
+> The empty-IMEM conclusion below is superseded. On both images at step 5,386,
+> both complete banks contained 12 nonzero bytes. The RSP fetched 0x7C1C97C0
+> at PC 0. The zero sample and missing cookie remain reproducible. Both games
+> read the cookie address. A read alone does not establish how a game uses it.
+
 ## Summary of Verdicts
 
 | Discriminator | Titles Tested | Verdict | Confirmed / Falsified Hypotheses |

@@ -1,0 +1,38 @@
+
+fn trace_step(n: &mut N64, m: &mut Monitor, pc: u64, polls: u64) {
+    n.watching = n.cycles < m.until;
+    if n.watching {
+        n.use_word = 0;
+        n.use_addr = 0xFFFF_FFFF;
+        n.use_rs = 0;
+        n.use_rt = 0;
+    }
+    n.step();
+    for i in 0usize..(n.events.len() / 6) {
+        let j = i * 6;
+        println!("SP {} {} {} {} {} {} {} {}", n.cycles, pc as u32, n.events[j], n.events[j+1],
+                 n.events[j+2], n.events[j+3], n.events[j+4], n.events[j+5]);
+    }
+    n.events.clear();
+    if n.watching {
+        let w = n.use_word;
+        println!("USE {} {} {} {} {} {} {} {} {}", n.cycles, pc as u32, w, n.use_addr,
+                 n.use_rs as u32, n.use_rt as u32, n.cpu.read_gpr((w >> 16) & 31) as u32,
+                 n.cpu.read_gpr((w >> 11) & 31) as u32, n.cpu.pc as u32);
+    }
+    let count = n.controller_poll_count;
+    if count != polls {
+        if count == 2 || count == 32 || count == 128 || count == 1024 {
+            m.until = n.cycles.wrapping_add(20000);
+        }
+        if count <= 64 || (count >= 128 && count <= 160) || (count >= 1024 && count <= 1056) {
+            println!("POLL {} {} {} {} {} {}", n.cycles, count, n.vi_intr_count, n.bus.si.dram_addr,
+                     n.pif.pads[0], p1_reply(n) as u32);
+            for i in 0usize..16 {
+                let j = i * 4;
+                let b = &n.pif.ram;
+                println!("PIF {} {}", i, rattlen64_bits::be_u32(b[j], b[j+1], b[j+2], b[j+3]));
+            }
+        }
+    }
+}

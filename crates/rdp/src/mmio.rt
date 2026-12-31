@@ -253,6 +253,11 @@ pub fn write_dpc_status(rdp: &mut Rdp, val: u32)
 /// Writes to read-only registers (`0x08`, `0x10`, `0x14`, `0x18`, `0x1C`) are ignored.
 pub fn write_mmio_word(rdp: &mut Rdp, offset: u32, val: u32)
     ensures { (rdp.new.current % 8) ≡ 0 }
+    ensures {
+        bit_and offset 31 / 4 ≡ 1 → rdp.old.start_valid ≡ true → rdp.old.freeze ≡ false →
+        rdp.new.freeze ≡ false × rdp.new.current ≡ ((rdp.old.start / 8) % 2097152) * 8
+        × rdp.new.end ≡ ((val / 8) % 2097152) * 8 × rdp.new.end_valid ≡ true
+    }
 {
     rdp.current = align_dp_addr(rdp.current);
     match (offset & 0x1F) >> 2 {

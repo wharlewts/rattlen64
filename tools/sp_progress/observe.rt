@@ -1,0 +1,23 @@
+
+impl N64 {
+    pub fn sp_event(&mut self, tag: u32, fetch: u32, reg: u32, val: u32)
+        ensures { self.new.cpu ≡ self.old.cpu × self.new.bus ≡ self.old.bus }
+    {
+        self.events.push(tag);
+        self.events.push(fetch);
+        self.events.push(reg);
+        self.events.push(val);
+        self.events.push(self.bus.sp.mem_addr);
+        self.events.push(self.bus.sp.dram_addr);
+    }
+
+    pub fn snapshot_task(&mut self)
+        ensures { self.new.cpu ≡ self.old.cpu × self.new.bus ≡ self.old.bus }
+    {
+        let fetch = self.rsp.pc as u32;
+        for i in 0u32..16 {
+            let word = self.rsp.read_dmem_u32(0xFC0 + i * 4);
+            self.sp_event(9, fetch, i, word);
+        }
+    }
+}

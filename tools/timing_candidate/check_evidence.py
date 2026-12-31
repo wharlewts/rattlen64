@@ -7,6 +7,7 @@ import sys
 import tempfile
 
 from frame_panel import plan, mutate
+import g1_receipt
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -70,6 +71,7 @@ def check_wave4_replays(inspect_tree=None):
     reports = json.loads((data / "wave4-timing-replay.json").read_bytes())
     require(set(reports) == {"overlap", "overlap-lane", "wait", "wait-lane"},
             "missing Wave 4 timing replay")
+    gaps, runs = [], set()
     for variant, report in reports.items():
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -79,10 +81,19 @@ def check_wave4_replays(inspect_tree=None):
                 patches.append("drain.patch")
             if variant.endswith("-lane"):
                 patches.append("lane.patch")
+            patches.append("timing-contracts.patch")
             for name in patches:
                 subprocess.run(["git", "apply", "--no-index", "--include=crates/*", HERE / name],
                                cwd=root, check=True)
             inventory = write_inventory(root / "crates", root)
+            result = g1_receipt.verify(variant, root / "crates", HERE / "g1")
+            require(result["results_sha256"] not in runs, f"{variant} reuses directed worker output")
+            runs.add(result["results_sha256"])
+            print(variant, result["killed"], "of 13 directed edits rejected, two clean controls")
+            for key, verdict in result["unresolved"].items():
+                gap = f"G1 {variant} {key} {verdict}"
+                print("OPEN", gap)
+                gaps.append(gap)
             if inspect_tree is not None:
                 inspect_tree(variant, root / "crates")
         require(inventory == report["inventory"], f"{variant} source inventory differs")
@@ -92,6 +103,7 @@ def check_wave4_replays(inspect_tree=None):
             require(replay[field] == baseline[field], f"{variant} replay {field} differs")
         validate_modules(replay)
         print(variant, replay["checked"], "current modules per kernel")
+    return gaps
 
 
 ARCHIVED_TIMING_BASE = "b4d6bb1"

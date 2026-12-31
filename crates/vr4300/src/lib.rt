@@ -21,7 +21,7 @@ mod muldiv;
 use rattlen64_bits::{mips_funct, mips_opcode};
 use rattlen64_bus::{kseg_to_phys, Bus};
 
-ghost { from native.List use get_elem? };
+ghost { from native.List use get_elem?, get_or };
 ghost { from Prim.Native.Nat use bit_and, bit_or, bit_xor };
 
 /// Architectural state of the NEC VR4300i processor core.
@@ -288,6 +288,7 @@ fn exec_op_high(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_
     ensures { word / 67108864 ≡ 32 → bus.new ≡ bus.old }
     ensures { word / 67108864 ≡ 40 → cpu.new ≡ cpu.old }
     ensures { word / 67108864 ≡ 50 → cpu.new ≡ cpu.old × bus.new ≡ bus.old }
+    ensures { 40 ≤ word / 67108864 → word / 67108864 ≤ 46 → cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot }
 {
     let op = mips_opcode(word);
     match op {
@@ -302,6 +303,13 @@ fn exec_op_high(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_
 /// Execute exactly one VR4300i instruction at `cpu.pc` with exact MIPS III delay-slot sequencing.
 pub fn step(cpu: &mut Cpu, bus: &mut Bus)
     ensures { get_elem? cpu.new.gpr 0 ≡ Some 0 }
+    ensures {
+        (cpu.old.pc % 4294967296) / 1073741824 ≡ 2 →
+        let pa = cpu.old.pc % 536870912 in pa + 4 ≤ 0x03F0_0000 →
+        let word = get_or bus.old.rdram pa 0 * 16777216 + get_or bus.old.rdram (pa + 1) 0 * 65536
+            + get_or bus.old.rdram (pa + 2) 0 * 256 + get_or bus.old.rdram (pa + 3) 0 in
+        40 ≤ word / 67108864 → word / 67108864 ≤ 46 → cpu.new.in_delay_slot ≡ false
+    }
 {
     cpu.exc_raised = 0;
     let cur_pc = cpu.pc;

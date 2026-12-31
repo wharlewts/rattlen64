@@ -1,0 +1,11 @@
+{
+  "controls": 2,
+  "crates_sha256": "b9a09b1360f0448835100620e70dee33539dea9ca7e01391ac30eaa41145f6ac",
+  "edits_sha256": "468796ea3e855ad0ed1219593513479656b16500c8d0144c4a6e8872ecf694cc",
+  "killed": 13,
+  "plan_sha256": "85fcdc0131e76c6ee15cbc1aa0e943d506bc97c4065290b65657519e28b30cfd",
+  "results_sha256": "2151dc24f684f2eb7ce0a9758bc0dfb482d68aeef310527765cda55ead59dca5",
+  "tree": "e24507560e301da77d744ed8f5a0e04a94fdcd6b2f13d2ad981fcd2fc4a84c27",
+  "unresolved": {},
+  "variant": "overlap-lane"
+}

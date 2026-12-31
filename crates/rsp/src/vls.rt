@@ -236,6 +236,12 @@ fn load_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, shift: u32, stride:
             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
             × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
     }
+    ensures {
+        shift ≡ 7 → elem ≡ 0 → addr % 8 ≡ 0 →
+        (row : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some row →
+        (b : ℕ) → get_elem? rsp.old.dmem (addr % 4096) ≡ Some b →
+        get_elem? row 0 ≡ Some (b * 128)
+    }
 {
     let r = (vt & 0x1F) as usize;
     let idx = (addr & 7).wrapping_sub(elem);
@@ -512,6 +518,12 @@ pub fn exec_lwc2(rsp: &mut Rsp, word: u32)
             × ((word / 2048) % 32 ≢ 11 →
                 (i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
             × (12 ≤ (word / 2048) % 32 → rsp.new ≡ rsp.old)
+    }
+    ensures {
+        (word / 2048) % 32 ≡ 8 → (word / 128) % 16 ≡ 0 → (word / 2097152) % 32 ≡ 0 →
+        word % 128 < 64 → (row : _) → get_elem? rsp.new.vpr ((word / 65536) % 32) ≡ Some row →
+        (b : ℕ) → get_elem? rsp.old.dmem ((word % 128) * 16) ≡ Some b →
+        get_elem? row 0 ≡ Some (b * 128)
     }
 {
     let base = rsp.read_gpr(mips_rs(word));

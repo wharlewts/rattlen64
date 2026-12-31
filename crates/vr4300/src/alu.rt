@@ -210,6 +210,8 @@ pub fn exec_special_alu(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: b
             × (word % 64 ≡ 39 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (bit_not 64 (bit_or a b)))
             × (word % 64 ≡ 45 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((a + b) % 18446744073709551616))
             × (word % 64 ≡ 47 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((a + (18446744073709551616 - b)) % 18446744073709551616))
+            × (word % 64 ≡ 46 → let diff = (a + (18446744073709551616 - b)) % 18446744073709551616 in (bit_and (bit_and (bit_xor a b) (bit_xor a diff)) 0x8000_0000_0000_0000 ≢ 0 → cpu.new.exc_raised ≡ 12 × cpu.new.gpr ≡ cpu.old.gpr)
+                × (bit_and (bit_and (bit_xor a b) (bit_xor a diff)) 0x8000_0000_0000_0000 ≡ 0 → cpu.new.exc_raised ≡ cpu.old.exc_raised × get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some diff))
             × (word % 64 ≡ 44 → let sum = (a + b) % 18446744073709551616 in
                 (bit_and (bit_and (bit_xor a sum) (bit_xor b sum)) 0x8000_0000_0000_0000 ≢ 0 → cpu.new.exc_raised ≡ 12 × cpu.new.gpr ≡ cpu.old.gpr)
                 × (bit_and (bit_and (bit_xor a sum) (bit_xor b sum)) 0x8000_0000_0000_0000 ≡ 0 → cpu.new.exc_raised ≡ cpu.old.exc_raised))

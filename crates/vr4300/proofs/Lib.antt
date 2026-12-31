@@ -164,3 +164,11 @@ pub mem-exec_ldr-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_ldr-returns-cl
 mem-exec_ldr-returns-clause-unnamed-2 known =
     grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.phys,
            bit_and-bit_not-add 32 known.args.phys 7, bit_or-zero, bit_or_comm)
+
+pub mem-exec_sdr-returns-clause-unnamed-3 {𝓁} : needs.mem-exec_sdr-returns-clause-unnamed-3-goal {𝓁}
+mem-exec_sdr-returns-clause-unnamed-3 known =
+    let hi = (known.args.val * 72057594037927936) % 18446744073709551616 in
+    let lo = bit_and known.read_u64-old.result 72057594037927935 in
+    let bound = bit_and-le_right known.read_u64-old.result 72057594037927935 in
+    let disjoint = bit_and-eq-zero 56 hi lo (omega) (omega) in
+    grind (default_tactic, bit_or-eq-add hi lo disjoint)

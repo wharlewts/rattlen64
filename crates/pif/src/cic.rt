@@ -140,6 +140,7 @@ pub fn cic_nus_6105_challenge(ram: &mut [u8; 64])
 /// Returns `0` if `rom.len() < 0x1000`.
 pub fn crc32_ipl3(rom: &[u8]) -> u32
     ensures { length rom.now < 4096 → result ≡ 0 }
+    ensures { 4096 ≤ length rom.now → result ≡ specs.ipl3_crc rom.now }
 {
     if rom.len() < 4096 {
         return 0;

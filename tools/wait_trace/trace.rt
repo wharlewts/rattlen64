@@ -1,0 +1,81 @@
+fn observe(n: &mut N64, pads: &[u8], m: &mut Monitor, pulse: bool) {
+    let step = n.cycles;
+    n.boot_step = (step as u32).wrapping_add(1);
+    n.boot_pc = n.cpu.pc as u32;
+    n.watch_cpu = step < 60_000_000 || step >= 999_000_000;
+    let intr = n.bus.mi.intr;
+    let mask = n.bus.mi.mask;
+    let status = n.cop0.status;
+    let cause = n.cop0.cause;
+    let pi = n.pi_dma_count;
+    let si = n.si_dma_count;
+    let polls = n.controller_poll_count;
+    let sample_vi = n.vi_intr_count as u32;
+    let pif = n.pif.ram;
+    let bus = n.bus.pif_ram;
+    let start = pulse && step >= 4_000_000 && (step / 500_000) % 4 == 0;
+    advance(n, pads, m, start);
+    let pc = n.cpu.pc as u32;
+    if n.watch_cpu && pc != n.boot_pc.wrapping_add(4) {
+        n.watch(12, pc, n.cpu.read_gpr(31) as u32);
+    }
+    if intr != n.bus.mi.intr || mask != n.bus.mi.mask || status != n.cop0.status
+        || cause != n.cop0.cause || pi != n.pi_dma_count || si != n.si_dma_count
+        || polls != n.controller_poll_count || n.cycles % 5_000_000 == 0 || step == 0 {
+        n.watch(20, n.bus.mi.intr, n.bus.mi.mask);
+        n.watch(21, n.cop0.status, n.cop0.cause);
+        n.watch(22, n.cop0.epc as u32, pc);
+        n.watch(23, n.pi_dma_count as u32, n.si_dma_count as u32);
+        n.watch(24, n.vi_intr_count as u32, n.controller_poll_count as u32);
+    }
+    if pif != n.pif.ram || bus != n.bus.pif_ram || step == 0 {
+        for i in 0usize..64 {
+            if pif[i] != n.pif.ram[i] || bus[i] != n.bus.pif_ram[i] || step == 0 {
+                n.watch(25, i as u32, ((n.pif.ram[i] as u32) << 8) | n.bus.pif_ram[i] as u32);
+            }
+        }
+    }
+    if polls != n.controller_poll_count { n.watch(27, sample_vi, n.pif.pads[0]); }
+    if pulse && (step == 0 || step % 500_000 == 0) { n.watch(26, n.pif.pads[0], 0); }
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.len() != 5 { return; }
+    let pads = match fs::read(args[3].as_str()) {
+        Ok(bytes) => bytes,
+        Err(_) => return,
+    };
+    let pulse = args[4].as_str() == "start";
+    if pads.len() % 4 != 0 || (pulse && pads.len() != 0) { return; }
+    if !pulse && args[4].as_str() != "pad" { return; }
+    let rom = match fs::read(args[1].as_str()) {
+        Ok(bytes) => bytes,
+        Err(_) => return,
+    };
+    if rom.len() < 4096 { return; }
+    let p = PowerOn::ipl3_8mb_for_rom(&rom);
+    let mut n = N64::power_on(rom, p);
+    println!("BOOT {} {} {} {}", p.rdram_size, p.tv_type, p.cic_seed, n.pif.controller_mask);
+    let mut m = Monitor { polls_with_input: 0, exc0: 0, stall: false,
+                          repeat: 0, last_pc: 0, last_origin: 0 };
+    let mut pulse_polls = 0u64;
+    while n.cycles < 1_000_000_000 && n.vi_intr_count < 10_000 {
+        let polls = n.controller_poll_count;
+        observe(&mut n, pads.as_slice(), &mut m, pulse);
+        if pulse && polls != n.controller_poll_count && n.pif.pads[0] == 0x1000_0000 {
+            pulse_polls = pulse_polls.wrapping_add(1);
+        }
+        if n.cycles >= 19_999_992 && n.cycles <= 20_000_000 {
+            println!("TAIL {} {:08X}", n.cycles, n.cpu.pc as u32);
+        }
+        if n.cycles == 20_000_000 { report(&n); }
+    }
+    if fs::write(args[2].as_str(), n.boot_log.as_slice()).is_err() { return; }
+    frame(&n, "LAST");
+    report(&n);
+    println!("COUNTS {} {} {} {}", pads.len() / 4, m.polls_with_input, m.exc0, m.stall);
+    println!("PULSE {} {}", pulse, pulse_polls);
+    println!("DONE");
+}

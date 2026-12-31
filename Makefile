@@ -33,7 +33,7 @@ SMOKE_TOOLS := \
 .PHONY: help doctor check proof-preflight prove status recheck smoke audit runner-tests pipeline-test
 
 help:
-	@echo "Targets: doctor | check | proof-preflight | prove | status | recheck | smoke | audit | runner-tests | pipeline-test | regression-images | regression | source-check | evidence-check"
+	@echo "Targets: doctor | check | proof-preflight | prove | status | recheck | smoke | audit | runner-tests | pipeline-test | regression-images | regression | source-check | evidence-check | completion-tests | completion-regression"
 
 doctor:
 	@rattle --version
@@ -127,9 +127,13 @@ evidence-check: completion-tests
 	cd tools/timing_candidate/slot_trace && python3 -B -m unittest test_slot_trace
 
 # Validate the checker in CI. Only a frozen release run needs the private bundle.
-.PHONY: completion-tests completion-check
+.PHONY: completion-tests completion-check completion-regression
 completion-tests:
 	python3 -B -m unittest discover -s tools/completion
 
 completion-check: source-check evidence-check
 	python3 -B tools/completion/check.py
+
+# Additional offline host suites. See docs/completion-regression.md for opt-ins.
+completion-regression:
+	python3 -IBS tools/completion_regression/run.py

@@ -39,9 +39,10 @@ def prepare(out, event=False):
                        cwd=ROOT, stdout=f, check=True)
         f.seek(0)
         subprocess.run(["tar", "xf", "-"], cwd=out, stdin=f, check=True)
+    # Use the timing overlays archived with BASE, before the release contracts changed.
     for p in ("timing_candidate/tandem.patch", "timing_candidate/lane.patch",
               "external_suites/warm-entry.patch"):
-        subprocess.run(["git", "apply", ROOT / "tools" / p], cwd=out, check=True)
+        subprocess.run(["git", "apply", "tools/" + p], cwd=out, check=True)
     if sha256((out / PIPE).read_bytes()).hexdigest() != ORIGINAL:
         raise ValueError("unexpected pipeline")
     subprocess.run(["git", "apply", Path(__file__).with_name("schedule.patch").resolve()],

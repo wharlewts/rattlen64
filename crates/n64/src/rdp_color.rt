@@ -1,0 +1,248 @@
+//! RDP two-stage color and alpha muxes. Inputs except the nine-bit feedback
+//! are packed RGBA bytes. Keep the intermediate sign bit until final clamp.
+#![dialect(Rust)]
+ghost { from Prim.Native.Nat use bit_and };
+use rattlen64_rdp::Rdp;
+
+pub(crate) fn clamp9(v: u32) -> u32
+    ensures { result ≤ 255 }
+    ensures { v < 256 → result ≡ v }
+    ensures { 256 ≤ v → v < 384 → result ≡ 255 }
+    ensures { 384 ≤ v → v < 512 → result ≡ 0 }
+{
+    if v < 256 { return v; }
+    match (v >> 7) & 3 {
+        3 => 0,
+        2 => 255,
+        _ => v & 255,
+    }
+}
+
+// In the subtractors 0x100..0x17f remain positive. The multiplier
+// instead treats bit 8 as the sign bit for the whole negative range.
+fn extend(v: u32) -> u32
+    ensures { v < 384 → result ≡ v }
+    ensures { v ≡ 511 → result ≡ 4294967295 }
+{
+    if v & 384 == 384 { v | 0xFFFF_FE00 } else { v }
+}
+
+fn equation(a: u32, b: u32, c: u32, d: u32) -> u32
+    ensures { result < 512 }
+    ensures { c ≡ 0 → d < 512 → result ≡ d }
+    ensures { a ≡ b → d < 512 → result ≡ d }
+{
+    if c == 0 || a == b { return if d < 512 { d } else { d & 511 }; }
+    let m = (c ^ 256).wrapping_sub(256);
+    let product = extend(a).wrapping_sub(extend(b)).wrapping_mul(m);
+    (d.wrapping_add(product.wrapping_add(128) >> 8)) & 511
+}
+
+// Choose deterministic noise from pixel coordinates and primitive ordinal.
+// This follows the ParaLLEl-RDP validation convention, not a measured LFSR.
+pub(crate) fn pixel_seed(rdp: &Rdp, x: u32, y: u32) -> u32
+    ensures { result < 65536 }
+{
+    let n = rdp.triangles_count.wrapping_add(rdp.rects_count).wrapping_sub(1) as u32;
+    let k = 1103515245u32;
+    let p = (y ^ (x >> 8)).wrapping_mul(k);
+    let q = (n ^ (y >> 8)).wrapping_mul(k);
+    let r = (x ^ (n >> 8)).wrapping_mul(k);
+    let s = (q ^ (p >> 8)).wrapping_mul(k);
+    let t = (r ^ (q >> 8)).wrapping_mul(k);
+    (t ^ (s >> 8)).wrapping_mul(k) >> 16
+}
+
+fn source(rdp: &Rdp, id: u32, combined: u32, tex: (u32, u32, u32), shade: u32, shift: u32) -> u32
+    ensures { id ≡ 0 → result ≡ combined }
+    ensures { id ≡ 6 → result ≡ 256 }
+    ensures { id ≥ 7 → result ≡ 0 }
+{
+    let rgba = match id {
+        0 => return combined,
+        1 => tex.0,
+        2 => tex.1,
+        3 => rdp.prim_color,
+        4 => shade,
+        5 => rdp.env_color,
+        6 => return 256,
+        _ => return 0,
+    };
+    (rgba >> (shift & 31)) & 255
+}
+
+fn alpha_stage(rdp: &Rdp, first: bool, old: u32, tex: (u32, u32, u32), shade: u32) -> u32
+    ensures { result < 512 }
+{
+    let w = rdp.combine_mode;
+    let a = ((if first { w >> 44 } else { w >> 21 }) & 7) as u32;
+    let b = ((if first { w >> 12 } else { w >> 3 }) & 7) as u32;
+    let c = ((if first { w >> 41 } else { w >> 18 }) & 7) as u32;
+    let d = ((if first { w >> 9 } else { w }) & 7) as u32;
+    let m = if c == 0 { tex.2 } else if c == 6 { rdp.prim_lod_frac as u32 } else { source(rdp, c, 0, tex, shade, 0) };
+    equation(source(rdp, a, old, tex, shade, 0), source(rdp, b, old, tex, shade, 0),
+        m, source(rdp, d, old, tex, shade, 0))
+}
+
+fn color_stage(rdp: &Rdp, first: bool, old: u32, alpha: u32, tex: (u32, u32, u32), shade: u32,
+               shift: u32, noise: u32) -> u32
+    ensures { result < 512 }
+{
+    let w = rdp.combine_mode;
+    let a = ((if first { w >> 52 } else { w >> 37 }) & 15) as u32;
+    let b = ((if first { w >> 28 } else { w >> 24 }) & 15) as u32;
+    let c = ((if first { w >> 47 } else { w >> 32 }) & 31) as u32;
+    let d = ((if first { w >> 15 } else { w >> 6 }) & 7) as u32;
+    let add = source(rdp, d, old, tex, shade, shift);
+    if c >= 16 { return add & 511; }
+    let key = if shift == 24 { rdp.key_r as u32 } else if shift == 16 { rdp.key_gb >> 16 }
+        else { rdp.key_gb & 65535 };
+    let lhs = if a == 7 { noise } else { source(rdp, a, old, tex, shade, shift) };
+    let rhs = match b {
+        6 => key >> 8,
+        7 => ((rdp.convert_coeffs >> 9) as u32) & 511,
+        _ => source(rdp, b, old, tex, shade, shift),
+    };
+    let m = match c {
+        6 => key & 255,
+        7 => alpha,
+        8 | 9 | 10 | 11 | 12 => source(rdp, c.wrapping_sub(7), alpha, tex, shade, 0),
+        13 => tex.2,
+        14 => rdp.prim_lod_frac as u32,
+        15 => (rdp.convert_coeffs as u32) & 511,
+        _ => source(rdp, c, old, tex, shade, shift),
+    };
+    equation(lhs, rhs, m, add)
+}
+
+// The second cycle swaps the two current tile samples. A one-cycle
+// draw instead receives the pipeline lookahead as its second input.
+fn channel(rdp: &Rdp, two: bool, alpha: u32, tex: (u32, u32, u32), shade: u32, shift: u32, noise: u32) -> u32
+    ensures { result ≤ 255 }
+{
+    let old = if two { color_stage(rdp, true, 0, 0, tex, shade, shift, noise) } else { 0 };
+    clamp9(color_stage(rdp, false, old, alpha, if two { (tex.1, tex.0, tex.2) } else { tex }, shade, shift, noise))
+}
+
+pub(crate) fn combine(rdp: &Rdp, tex: (u32, u32, u32), shade: u32, seed: u32) -> (u32, u32)
+    ensures { result.1 ≤ 255 }
+{
+    let two = (rdp.other_modes >> 52) & 3 == 1;
+    let noise = ((seed & 7) << 6) | 32;
+    let first = if two { alpha_stage(rdp, true, 0, tex, shade) } else { 0 };
+    let a = clamp9(alpha_stage(rdp, false, first, if two { (tex.1, tex.0, tex.2) } else { tex }, shade));
+    let r = channel(rdp, two, first, tex, shade, 24, noise);
+    let g = channel(rdp, two, first, tex, shade, 16, noise);
+    let b = channel(rdp, two, first, tex, shade, 8, noise);
+    ((r << 24) | (g << 16) | (b << 8) | a, if two { clamp9(first) } else { a })
+}
+
+pub(crate) fn coverage(mode: u32, blend: bool, count: u32, stored: u32) -> u32
+    ensures { result < 8 }
+    ensures { mode ≡ 2 → result ≡ 7 }
+    ensures { mode ≡ 3 → result ≡ bit_and stored 7 }
+    ensures { mode ≡ 0 → blend ≡ false → count ≡ 8 → result ≡ 7 }
+{
+    let sum = count.wrapping_add(stored);
+    match mode {
+        1 => sum & 7,
+        2 => 7,
+        3 => stored & 7,
+        _ => {
+            let v = if blend { sum } else { count.wrapping_sub(1) };
+            if v > 7 { 7 } else { v }
+        }
+    }
+}
+
+fn blend_source(rdp: &Rdp, code: u32, pixel: u32, memory: u32) -> u32
+    ensures { code ≡ 0 → result ≡ pixel }
+    ensures { code ≡ 1 → result ≡ memory }
+    ensures { code ≡ 2 → result ≡ rdp.now.blend_color }
+    ensures { code ≡ 3 → result ≡ rdp.now.fog_color }
+{
+    match code {
+        0 => pixel,
+        1 => memory,
+        2 => rdp.blend_color,
+        _ => rdp.fog_color,
+    }
+}
+
+// Non-restoring division in the blender uses an eleven-bit numerator
+// and a four-bit denominator. The remainder carries only three bits.
+fn blend_div(n: u32, d: u32) -> u32
+    ensures { result ≤ 255 }
+    ensures { d ≡ 8 → result ≡ bit_and (n / 8) 255 }
+{
+    if d == 8 { return (n >> 3) & 255; }
+    let mut rem = (n >> 8).wrapping_sub(d) & 7;
+    let mut quotient = 0u32;
+    for i in 0u32..8 {
+        let digit = (n >> (7u32.wrapping_sub(i) & 7)) & 1;
+        let partial = (rem << 1) | digit;
+        let adjust = if quotient & 1 == 0 { d } else { 16u32.wrapping_sub(d) };
+        let value = partial.wrapping_add(adjust);
+        rem = value & 7;
+        quotient = (quotient << 1) | ((value >> 4) & 1);
+    }
+    quotient & 255
+}
+
+fn weighted(p: u32, q: u32, a: u32, b: u32, shift: u32, divide: bool) -> u32
+    ensures { result ≤ 255 }
+    ensures { divide ≡ false → a ≡ 0 → b ≡ 0 → result ≡ 0 }
+{
+    let x = (p >> (shift & 31)) & 255;
+    let y = (q >> (shift & 31)) & 255;
+    let sum = x.wrapping_mul(a).wrapping_add(y.wrapping_mul(b));
+    if !divide { return (sum >> 5) & 255; }
+    let den = (a >> 2).wrapping_add(b.wrapping_sub(1) >> 2).wrapping_add(1);
+    blend_div((sum >> 2) & 2047, den & 15)
+}
+
+// Blend weight selection. Inverse alpha complements the selected factor
+// before dropping three low bits. The second weight has an implicit one.
+fn blend_stage(rdp: &Rdp, mux: u32, pixel: u32, memory: u32, shade: u32, active: bool, keep: bool, delta: i32, divide: bool) -> u32
+    ensures { keep ≡ true → bit_and (mux / 4194304) 3 ≡ 1 → result ≡ memory }
+    ensures { keep ≡ false → active ≡ false → bit_and (mux / 1073741824) 3 ≡ 0 → result ≡ pixel }
+{
+    let p = blend_source(rdp, mux >> 30, pixel, memory);
+    let q = blend_source(rdp, (mux >> 22) & 3, pixel, memory);
+    if keep { return q; }
+    if !active { return p; }
+    let factor = match (mux >> 26) & 3 {
+        0 => pixel & 255,
+        1 => rdp.fog_color & 255,
+        2 => shade & 255,
+        _ => 0,
+    };
+    let mut a = factor >> 3;
+    let b = match (mux >> 18) & 3 {
+        0 => 32u32.wrapping_sub(a),
+        1 => {
+            let up = if delta < 0 { 0 } else if delta > 4 { 4 } else { delta as u32 };
+            let down = if delta > 0 { 0 } else if delta < -4 { 4 } else { 0u32.wrapping_sub(delta as u32) };
+            a = (a >> (up & 7)) & 28;
+            ((((memory >> 3) & 31) >> (down & 7)) | 3).wrapping_add(1)
+        }
+        2 => 32,
+        _ => 1,
+    };
+    let red = weighted(p, q, a, b, 24, divide);
+    let green = weighted(p, q, a, b, 16, divide);
+    let blue = weighted(p, q, a, b, 8, divide);
+    (red << 24) | (green << 16) | (blue << 8) | (pixel & 255)
+}
+
+pub(crate) fn blend(rdp: &Rdp, pixel: u32, memory: u32, shade: u32, enabled: bool, overflow: bool, delta: i32) -> u32
+    ensures { rdp.now.other_modes ≡ 0 → enabled ≡ false → result ≡ pixel }
+{
+    let modes = rdp.other_modes;
+    let two = (modes >> 52) & 3 == 1;
+    let mux = modes as u32;
+    let first = if two { blend_stage(rdp, mux, pixel, memory, shade, true, false, delta, false) } else { pixel };
+    let last = if two { mux << 2 } else { mux };
+    let bypass = last & 0x0C0C_0000 == 0 && pixel & 255 == 255;
+    blend_stage(rdp, last, first, memory, shade, enabled && !bypass, modes & 128 != 0 && !overflow, delta, modes & 0x4000 == 0)
+}

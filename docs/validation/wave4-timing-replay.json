@@ -1,7 +1,7 @@
 {
   "overlap": {
     "replay": {
-      "crates_sha256": "709a7371fa65603429ac3c5d3d9d4e8a9ab2551e7238c4651a977c4a583efbdd",
+      "crates_sha256": "55ad4ea79bb9b59f513c71935b60cc4b9b0f9bf4133c636418dd0fa1ca98aaf0",
       "crates": [
         "bits",
         "bus",
@@ -61,13 +61,13 @@
         "rattlen64_bus.theorem.cache": 221,
         "rattlen64_bus.typing.cache": 1,
         "rattlen64_cop0_tlb.contracts.cache": 44,
-        "rattlen64_cop0_tlb.theorem.cache": 210,
+        "rattlen64_cop0_tlb.theorem.cache": 217,
         "rattlen64_cop0_tlb.typing.cache": 1,
         "rattlen64_cache.contracts.cache": 26,
         "rattlen64_cache.theorem.cache": 200,
         "rattlen64_cache.typing.cache": 1,
         "rattlen64_rdp.contracts.cache": 20,
-        "rattlen64_rdp.theorem.cache": 207,
+        "rattlen64_rdp.theorem.cache": 205,
         "rattlen64_rdp.typing.cache": 1,
         "rattlen64_pif.contracts.cache": 25,
         "rattlen64_pif.theorem.cache": 204,
@@ -79,31 +79,31 @@
         "rattlen64_history.theorem.cache": 247,
         "rattlen64_history.typing.cache": 1,
         "rattlen64_vr4300.contracts.cache": 14,
-        "rattlen64_vr4300.theorem.cache": 237,
+        "rattlen64_vr4300.theorem.cache": 235,
         "rattlen64_vr4300.typing.cache": 1,
         "rattlen64_rcp_dma.contracts.cache": 29,
-        "rattlen64_rcp_dma.theorem.cache": 158,
+        "rattlen64_rcp_dma.theorem.cache": 157,
         "rattlen64_rcp_dma.typing.cache": 1,
         "rattlen64_rsp.contracts.cache": 10,
         "rattlen64_rsp.theorem.cache": 245,
         "rattlen64_rsp.typing.cache": 1,
         "rattlen64_n64.contracts.cache": 81,
-        "rattlen64_n64.theorem.cache": 345,
+        "rattlen64_n64.theorem.cache": 349,
         "rattlen64_n64.typing.cache": 1
       },
-      "checked": 9288,
-      "elapsed_seconds": 938.59
+      "checked": 9294,
+      "elapsed_seconds": 1178.94
     },
     "inventory": {
-      "tree": "709a7371fa65603429ac3c5d3d9d4e8a9ab2551e7238c4651a977c4a583efbdd",
-      "functions": 882,
-      "postconditions": 2722,
-      "annotated": 874
+      "tree": "55ad4ea79bb9b59f513c71935b60cc4b9b0f9bf4133c636418dd0fa1ca98aaf0",
+      "functions": 927,
+      "postconditions": 2876,
+      "annotated": 927
     }
   },
   "overlap-lane": {
     "replay": {
-      "crates_sha256": "e2bb166acc94db872ff78cd1f9bce29a03c712af3301a24acaf4942c5d62d218",
+      "crates_sha256": "e24507560e301da77d744ed8f5a0e04a94fdcd6b2f13d2ad981fcd2fc4a84c27",
       "crates": [
         "bits",
         "bus",
@@ -163,13 +163,13 @@
         "rattlen64_bus.theorem.cache": 221,
         "rattlen64_bus.typing.cache": 1,
         "rattlen64_cop0_tlb.contracts.cache": 44,
-        "rattlen64_cop0_tlb.theorem.cache": 210,
+        "rattlen64_cop0_tlb.theorem.cache": 217,
         "rattlen64_cop0_tlb.typing.cache": 1,
         "rattlen64_cache.contracts.cache": 26,
         "rattlen64_cache.theorem.cache": 200,
         "rattlen64_cache.typing.cache": 1,
         "rattlen64_rdp.contracts.cache": 20,
-        "rattlen64_rdp.theorem.cache": 207,
+        "rattlen64_rdp.theorem.cache": 205,
         "rattlen64_rdp.typing.cache": 1,
         "rattlen64_pif.contracts.cache": 25,
         "rattlen64_pif.theorem.cache": 204,
@@ -181,31 +181,31 @@
         "rattlen64_history.theorem.cache": 247,
         "rattlen64_history.typing.cache": 1,
         "rattlen64_vr4300.contracts.cache": 14,
-        "rattlen64_vr4300.theorem.cache": 237,
+        "rattlen64_vr4300.theorem.cache": 235,
         "rattlen64_vr4300.typing.cache": 1,
         "rattlen64_rcp_dma.contracts.cache": 29,
-        "rattlen64_rcp_dma.theorem.cache": 158,
+        "rattlen64_rcp_dma.theorem.cache": 157,
         "rattlen64_rcp_dma.typing.cache": 1,
         "rattlen64_rsp.contracts.cache": 10,
         "rattlen64_rsp.theorem.cache": 245,
         "rattlen64_rsp.typing.cache": 1,
         "rattlen64_n64.contracts.cache": 81,
-        "rattlen64_n64.theorem.cache": 345,
+        "rattlen64_n64.theorem.cache": 349,
         "rattlen64_n64.typing.cache": 1
       },
-      "checked": 9288,
-      "elapsed_seconds": 936.56
+      "checked": 9294,
+      "elapsed_seconds": 1198.2
     },
     "inventory": {
-      "tree": "e2bb166acc94db872ff78cd1f9bce29a03c712af3301a24acaf4942c5d62d218",
-      "functions": 882,
-      "postconditions": 2723,
-      "annotated": 874
+      "tree": "e24507560e301da77d744ed8f5a0e04a94fdcd6b2f13d2ad981fcd2fc4a84c27",
+      "functions": 927,
+      "postconditions": 2877,
+      "annotated": 927
     }
   },
   "wait": {
     "replay": {
-      "crates_sha256": "a24a74d45a7086efd1f82a10b3a5e17630b56c9434f93ecbb489b93ff7822caf",
+      "crates_sha256": "34d626f7fe1b4096e7f7a00620b036f95d17811459ff32b47a542b4eade2e1bd",
       "crates": [
         "bits",
         "bus",
@@ -265,13 +265,13 @@
         "rattlen64_bus.theorem.cache": 221,
         "rattlen64_bus.typing.cache": 1,
         "rattlen64_cop0_tlb.contracts.cache": 44,
-        "rattlen64_cop0_tlb.theorem.cache": 210,
+        "rattlen64_cop0_tlb.theorem.cache": 217,
         "rattlen64_cop0_tlb.typing.cache": 1,
         "rattlen64_cache.contracts.cache": 26,
         "rattlen64_cache.theorem.cache": 200,
         "rattlen64_cache.typing.cache": 1,
         "rattlen64_rdp.contracts.cache": 20,
-        "rattlen64_rdp.theorem.cache": 207,
+        "rattlen64_rdp.theorem.cache": 205,
         "rattlen64_rdp.typing.cache": 1,
         "rattlen64_pif.contracts.cache": 25,
         "rattlen64_pif.theorem.cache": 204,
@@ -283,31 +283,31 @@
         "rattlen64_history.theorem.cache": 247,
         "rattlen64_history.typing.cache": 1,
         "rattlen64_vr4300.contracts.cache": 14,
-        "rattlen64_vr4300.theorem.cache": 237,
+        "rattlen64_vr4300.theorem.cache": 235,
         "rattlen64_vr4300.typing.cache": 1,
         "rattlen64_rcp_dma.contracts.cache": 29,
-        "rattlen64_rcp_dma.theorem.cache": 158,
+        "rattlen64_rcp_dma.theorem.cache": 157,
         "rattlen64_rcp_dma.typing.cache": 1,
         "rattlen64_rsp.contracts.cache": 10,
         "rattlen64_rsp.theorem.cache": 245,
         "rattlen64_rsp.typing.cache": 1,
         "rattlen64_n64.contracts.cache": 81,
-        "rattlen64_n64.theorem.cache": 345,
+        "rattlen64_n64.theorem.cache": 349,
         "rattlen64_n64.typing.cache": 1
       },
-      "checked": 9288,
-      "elapsed_seconds": 951.28
+      "checked": 9294,
+      "elapsed_seconds": 1181.4
     },
     "inventory": {
-      "tree": "a24a74d45a7086efd1f82a10b3a5e17630b56c9434f93ecbb489b93ff7822caf",
-      "functions": 882,
-      "postconditions": 2722,
-      "annotated": 874
+      "tree": "34d626f7fe1b4096e7f7a00620b036f95d17811459ff32b47a542b4eade2e1bd",
+      "functions": 927,
+      "postconditions": 2876,
+      "annotated": 927
     }
   },
   "wait-lane": {
     "replay": {
-      "crates_sha256": "fd2d257688be634f7ebe50723ac1c0c4a5c6d65e6356a12ce90ede2b2aa9cd23",
+      "crates_sha256": "7455f36909d85394e886140c593e9581d158e7603d7220a4aa9798c2b9ed6429",
       "crates": [
         "bits",
         "bus",
@@ -367,13 +367,13 @@
         "rattlen64_bus.theorem.cache": 221,
         "rattlen64_bus.typing.cache": 1,
         "rattlen64_cop0_tlb.contracts.cache": 44,
-        "rattlen64_cop0_tlb.theorem.cache": 210,
+        "rattlen64_cop0_tlb.theorem.cache": 217,
         "rattlen64_cop0_tlb.typing.cache": 1,
         "rattlen64_cache.contracts.cache": 26,
         "rattlen64_cache.theorem.cache": 200,
         "rattlen64_cache.typing.cache": 1,
         "rattlen64_rdp.contracts.cache": 20,
-        "rattlen64_rdp.theorem.cache": 207,
+        "rattlen64_rdp.theorem.cache": 205,
         "rattlen64_rdp.typing.cache": 1,
         "rattlen64_pif.contracts.cache": 25,
         "rattlen64_pif.theorem.cache": 204,
@@ -385,26 +385,26 @@
         "rattlen64_history.theorem.cache": 247,
         "rattlen64_history.typing.cache": 1,
         "rattlen64_vr4300.contracts.cache": 14,
-        "rattlen64_vr4300.theorem.cache": 237,
+        "rattlen64_vr4300.theorem.cache": 235,
         "rattlen64_vr4300.typing.cache": 1,
         "rattlen64_rcp_dma.contracts.cache": 29,
-        "rattlen64_rcp_dma.theorem.cache": 158,
+        "rattlen64_rcp_dma.theorem.cache": 157,
         "rattlen64_rcp_dma.typing.cache": 1,
         "rattlen64_rsp.contracts.cache": 10,
         "rattlen64_rsp.theorem.cache": 245,
         "rattlen64_rsp.typing.cache": 1,
         "rattlen64_n64.contracts.cache": 81,
-        "rattlen64_n64.theorem.cache": 345,
+        "rattlen64_n64.theorem.cache": 349,
         "rattlen64_n64.typing.cache": 1
       },
-      "checked": 9288,
-      "elapsed_seconds": 942.95
+      "checked": 9294,
+      "elapsed_seconds": 1090.69
     },
     "inventory": {
-      "tree": "fd2d257688be634f7ebe50723ac1c0c4a5c6d65e6356a12ce90ede2b2aa9cd23",
-      "functions": 882,
-      "postconditions": 2723,
-      "annotated": 874
+      "tree": "7455f36909d85394e886140c593e9581d158e7603d7220a4aa9798c2b9ed6429",
+      "functions": 927,
+      "postconditions": 2877,
+      "annotated": 927
     }
   }
 }

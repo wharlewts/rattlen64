@@ -147,6 +147,10 @@ pub struct Rdp {
     pub fog_color: u32,
     pub blend_color: u32,
     pub prim_color: u32,
+    pub prim_lod_frac: u8,
+    pub min_level: u8,
+    pub key_r: u16,
+    pub key_gb: u32,
     pub env_color: u32,
     pub prim_depth_z: u16,
     pub prim_depth_dz: u16,
@@ -170,6 +174,7 @@ impl Rdp {
     {
         Rdp {
             start: 0, end: 0, current: 0,
+            prim_lod_frac: 0, min_level: 0, key_r: 0, key_gb: 0,
             clock: 0, bufbusy: 0, pipebusy: 0, tmem: 0,
             texture_ram: [0u8; 4096], tiles: [0u64; 8], tile_sizes: [0u64; 8],
             xbus_dmem_dma: false, freeze: false, flush: false, start_gclk: false,
@@ -309,6 +314,10 @@ impl Rdp {
         dmem: &[u8],
     ) -> u32
         ensures { (self.new.current % 8) ≡ 0 }
+        ensures {
+            bit_and offset 31 / 4 ≡ 1 → self.old.start_valid ≡ true → self.old.freeze ≡ false →
+            (self.old.start / 8) % 2097152 + 1 ≡ (val / 8) % 2097152 → self.new.end_valid ≡ false
+        }
     {
         write_mmio_word(self, offset, val);
         let reg = (offset & 0x1F) >> 2;

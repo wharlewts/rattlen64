@@ -1,5 +1,5 @@
-from RattleGenerated.Prelude use ThisTarget, ◌≡◌
-from Prim.Native.Nat use ◌+◌, ◌%◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget, false, ◌≡◌
+from Prim.Native.Nat use ◌+◌, ◌%◌, ◌/◌, ◌≤◌
 from Rattle.rattlen64_rdp.crate.given use cmd-step_dp_bounded-given
 
 mod invariants ⦃this_target : ThisTarget⦄ where
@@ -8,5 +8,10 @@ abbrev pub cmd-step_dp_bounded {𝓁} : cmd-step_dp_bounded-given {𝓁, _}
 cmd-step_dp_bounded = record {
   loop-_i = λ now.
     now.executed ≤ now._i
-    × now.rdp.old.commands_executed ≡ (now.args.rdp.old.commands_executed + now.executed) % 18446744073709551616;
+    × now.rdp.old.commands_executed ≡ (now.args.rdp.old.commands_executed + now.executed) % 18446744073709551616
+    × (now.args.max_cmds ≡ 1 → now.args.rdp.old.freeze ≡ false →
+        (now.args.rdp.old.current / 8) % 2097152 + 1 ≡ (now.args.rdp.old.end / 8) % 2097152 →
+        (now._i ≡ 0 → now.rdp.old.freeze ≡ false ×
+            (now.rdp.old.current / 8) % 2097152 + 1 ≡ (now.rdp.old.end / 8) % 2097152)
+        × (now._i ≡ 1 → now.rdp.old.end_valid ≡ false));
 }

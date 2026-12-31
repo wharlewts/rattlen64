@@ -117,3 +117,7 @@ regs-impl-SpRegs-write_status-loop-s-preserved known =
     grind (default_tactic, m1, m2,
            bit_and-lt-pow9 known.args.val (2 * s),
            bit_and-lt-pow9 known.args.val (1 + 2 * s))
+
+pub impl-Bus-read_u8-returns-clause-unnamed-4 {𝓁} : needs.impl-Bus-read_u8-returns-clause-unnamed-4-goal {𝓁}
+impl-Bus-read_u8-returns-clause-unnamed-4 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 6)

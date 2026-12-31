@@ -1,0 +1,109 @@
+// Synthetic bus transactions. All filesystem access remains in this host.
+use rattlen64_bus::Bus;
+use rattlen64_pif::{Pif, EepromKind, eeprom_byte_size};
+use rattlen64_rcp_dma::{DmaLog, pi_exec_cart_to_rdram, pi_dma_rdram_to_cart, pi_write_status};
+use std::fs;
+
+const BASE: u32 = 0x08000000;
+const CMD: u32 = 0x08010000;
+
+fn pull(b: &mut Bus, cart: u32, dram: u32, bytes: u32) {
+    let mut log = DmaLog::new();
+    let fp = pi_exec_cart_to_rdram(b, &mut log, dram, cart, bytes.wrapping_sub(1));
+    println!("PULL {} {} {} {} {} {} {} {}", b.pi.cart_addr, b.pi.dram_addr,
+             b.pi.status, b.mi.intr, fp.start, fp.end, log.total_bytes_written, log.entries.len());
+    pi_write_status(b, 2);
+}
+
+fn push(b: &mut Bus, offset: u32, dram: u32, bytes: u32) {
+    b.pi.cart_addr = BASE.wrapping_add(offset);
+    b.pi.dram_addr = dram;
+    let count = pi_dma_rdram_to_cart(b, bytes.wrapping_sub(1));
+    println!("PUSH {} {} {} {} {}", b.pi.cart_addr, b.pi.dram_addr,
+             b.pi.status, b.mi.intr, count);
+    pi_write_status(b, 2);
+}
+
+#[unconfined]
+fn sample(b: &Bus, dir: &str, tag: &str) {
+    println!("STATE {} {} {} {} {} {}", tag, b.flash.mode, b.flash.pending,
+             b.read_u32(BASE), b.pi.status, b.mi.intr);
+    if !fs::write(format!("{}/{}.ram", dir, tag), &b.rdram).is_ok()
+        || !fs::write(format!("{}/{}.hidden", dir, tag), &b.rdram_hidden).is_ok()
+        || !fs::write(format!("{}/{}.rom", dir, tag), &b.rom).is_ok()
+        || !fs::write(format!("{}/{}.sram", dir, tag), &b.sram).is_ok()
+        || !fs::write(format!("{}/{}.flash", dir, tag), &b.flash.bytes).is_ok()
+        || !fs::write(format!("{}/{}.page", dir, tag), &b.flash.buffer).is_ok() {
+        println!("WRITE_ERROR");
+    }
+}
+
+#[unconfined]
+fn pages(b: &mut Bus, dir: &str) {
+    b.write_u32(CMD, 0xB4000000);
+    push(b, 0, 0, 128);
+    sample(b, dir, "buffer");
+    b.write_u32(CMD, 0xA5000000);
+    sample(b, dir, "first");
+    b.write_u32(CMD, 0xB4000000);
+    push(b, 126, 0, 4);
+    b.write_u32(CMD, 0xA50003FF);
+    sample(b, dir, "last");
+    b.write_u32(CMD, 0xF0000000);
+    println!("CPU {} {} {}", b.read_u32(BASE + 2), b.read_u16(BASE + 4), b.read_u32(BASE + 65534));
+    pull(b, BASE + 2, 2040, 16);
+    pull(b, BASE + 65472, 3072, 128);
+    pull(b, BASE + 65536, 3200, 8);
+    pull(b, BASE, 3328, 256);
+    sample(b, dir, "array");
+    b.write_u32(CMD, 0xB4000000);
+    push(b, 0, 128, 128);
+    b.write_u32(CMD, 0xA5000000);
+    sample(b, dir, "again");
+    b.write_u32(CMD, 0x4B00007F);
+    sample(b, dir, "setup");
+    b.write_u32(CMD, 0x78000000);
+    sample(b, dir, "sector");
+    b.write_u32(CMD, 0x3C000000);
+    b.write_u32(CMD, 0x78000000);
+    sample(b, dir, "chip");
+}
+
+#[unconfined]
+pub fn run(dir: &str) {
+    let mut rom = vec![0u8; 128];
+    for i in 0usize..128 { rom[i] = (i as u8) | 128; }
+    let mut b = Bus::new(8192, rom);
+    b.rdram.fill(0xA5);
+    for i in 0usize..128 { b.rdram[i] = i as u8; }
+    let mut pif = Pif::new();
+    println!("EEPROM {}", eeprom_byte_size(pif.eeprom_kind));
+    b.write_u32(BASE, 0x12345678);
+    b.write_u32(CMD, 0xE1000000);
+    push(&mut b, 32764, 0, 8);
+    pull(&mut b, BASE + 32764, 512, 8);
+    pull(&mut b, 0x10000004, 528, 8);
+    sample(&b, dir, "legacy");
+    b.flash.connect();
+    b.write_u32(CMD + 4, 0xE1000000);
+    b.write_u32(CMD, 0x99000000);
+    b.write_u32(CMD, 0x78000000);
+    push(&mut b, 0, 0, 128);
+    pull(&mut b, BASE, 544, 8);
+    sample(&b, dir, "cold");
+    b.write_u32(CMD, 0xD2000000);
+    sample(&b, dir, "single");
+    b.write_u32(CMD, 0xD2000000);
+    pull(&mut b, BASE, 560, 8);
+    sample(&b, dir, "double");
+    b.write_u32(CMD, 0xE1000000);
+    pull(&mut b, BASE, 576, 16);
+    pull(&mut b, 0x10000078, 592, 16);
+    sample(&b, dir, "id");
+    pages(&mut b, dir);
+    pif.set_eeprom_kind(EepromKind::Eeprom16k);
+    println!("EEPROM {}", eeprom_byte_size(pif.eeprom_kind));
+    b.flash.connect();
+    sample(&b, dir, "fresh");
+    println!("DONE");
+}

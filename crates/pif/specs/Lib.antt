@@ -109,3 +109,18 @@ cic6105_rsp ram k = cic6105_step_r ram k (cic6105_state ram k).key
 abbrev pub cic6105_byte : (ram : List ℕ) (i : ℕ) → ℕ
 cic6105_byte ram i =
     bit_or ((cic6105_rsp ram (i * 2) * 16) % 256) (bit_and (cic6105_rsp ram (i * 2 + 1)) 15)
+
+-- Reflected CRC-32, starting after the 64-byte cartridge header.
+abbrev pub reflected_bits : (n state : ℕ) → ℕ
+reflected_bits zero state = state
+reflected_bits (suc n) state =
+    let c = reflected_bits n state in
+    cond (eqb (bit_and c 1) 0) (c / 2) (bit_xor (c / 2) 0xEDB88320)
+
+unfoldable pub ipl3_prefix : (n : ℕ) (rom : List ℕ) → ℕ
+ipl3_prefix zero _ = 0xFFFFFFFF
+ipl3_prefix (suc n) rom =
+    reflected_bits 8 (bit_xor (ipl3_prefix n rom) (get_or rom (n + 64) 0))
+
+abbrev pub ipl3_crc : List ℕ → ℕ
+ipl3_crc rom = bit_not 32 (ipl3_prefix 4032 rom)

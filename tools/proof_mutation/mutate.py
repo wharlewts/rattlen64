@@ -36,10 +36,19 @@ OPERATORS = [
 SKIP = re.compile(r'\bfn\b|\bensures\b|\brequires\b|\binvariant\b|\bdecreases\b|≡|→|×')
 
 
-def digest(root):
+def digest(root, edit=None):
     h = hashlib.sha256()
     for p in sorted(p for p in root.rglob('*') if p.is_file() and 'target' not in p.parts):
-        h.update(str(p.relative_to(root)).encode() + b'\0' + p.read_bytes() + b'\0')
+        path = str(p.relative_to(root))
+        data = p.read_bytes()
+        if edit and path == edit['file']:
+            lines = data.decode().splitlines(True)
+            index = edit['line'] - 1
+            if index < 0 or lines[index] != edit['before']:
+                raise ValueError('wrong mutation source line')
+            lines[index] = edit['after']
+            data = ''.join(lines).encode()
+        h.update(path.encode() + b'\0' + data + b'\0')
     return h.hexdigest()
 
 
@@ -119,7 +128,22 @@ def verdict(result):
     return 'invalid'
 
 
-def checked_results(plan, lines, partial=False):
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError('duplicate identity or result field')
+    return fields
+
+
+def binding(plan, plan_sha256, key):
+    if not plan_sha256:
+        raise ValueError('missing plan digest')
+    source = plan['crates_sha256']
+    target = source if key in ('base-n64', 'base-history') else plan['worker_sha256'][key]
+    return dict(id=key, crates_sha256=source, plan_sha256=plan_sha256, worker_sha256=target)
+
+
+def checked_results(plan, lines, partial=False, *, plan_sha256=None):
     """Check worker coverage and verdicts before resuming or scoring a sample."""
     crates = {'base-n64': 'n64', 'base-history': 'history'}
     for item in plan['mutants']:
@@ -128,10 +152,13 @@ def checked_results(plan, lines, partial=False):
             raise ValueError(f'duplicate mutation ID {key}')
         crates[key] = item['crate']
     rows = {}
-    for row in map(json.loads, lines):
+    for line in lines:
+        row = json.loads(line, object_pairs_hook=unique_fields if 'worker_sha256' in plan else None)
         key = row['id']
         if key in rows or key not in crates:
             raise ValueError(f'duplicate or unexpected result {key}')
+        if 'worker_sha256' in plan and row.get('binding') != binding(plan, plan_sha256, key):
+            raise ValueError(f'wrong mutation execution identity for {key}')
         own = verdict(row['own'])
         dependent = own == 'survived' and crates[key] not in ('n64', 'history')
         if dependent != ('n64' in row):
@@ -146,16 +173,28 @@ def checked_results(plan, lines, partial=False):
 
 
 def run(args):
-    plan = json.loads(args.mutants.read_text())
+    raw_plan = args.mutants.read_bytes()
+    plan_sha256 = hashlib.sha256(raw_plan).hexdigest()
+    plan = json.loads(raw_plan)
+    if 'worker_sha256' in plan:
+        plan = json.loads(raw_plan, object_pairs_hook=unique_fields)
     if digest(args.crates) != plan['crates_sha256']:
         raise SystemExit('crates differ from the tree used by gen')
     lines = args.out.read_text().splitlines() if args.out.exists() else []
-    done = checked_results(plan, lines, partial=True)
+    if 'worker_sha256' in plan:
+        expected = {m['id']: digest(args.crates, m) for m in plan['mutants']}
+        if expected != plan['worker_sha256'] or plan['crates_sha256'] in expected.values():
+            raise ValueError('wrong worker source digests')
+    done = checked_results(plan, lines, partial=True, plan_sha256=plan_sha256)
 
     def one(m):
         work = Path(tempfile.mkdtemp(prefix='mut-', dir=args.scratch))
         try:
             shutil.copytree(args.crates, work / 'crates', ignore=shutil.ignore_patterns('target'))
+            if 'worker_sha256' in plan:
+                source = digest(work / 'crates')
+                if source != plan['crates_sha256']:
+                    raise ValueError('copied mutation source differs')
             if 'file' in m:
                 p = work / 'crates' / m['file']
                 lines = p.read_text().splitlines(True)
@@ -163,12 +202,19 @@ def run(args):
                     raise RuntimeError('source line moved')
                 lines[m['line'] - 1] = m['after']
                 p.write_text(''.join(lines))
+            if 'worker_sha256' in plan:
+                identity = dict(id=m['id'], crates_sha256=source, plan_sha256=plan_sha256,
+                                worker_sha256=digest(work / 'crates'))
+                if identity != binding(plan, plan_sha256, m['id']):
+                    raise ValueError('edited mutation source differs')
             own = prove(work / 'crates', m['crate'], work, args.timeout)
             row = dict(id=m['id'], own=own, verdict=verdict(own))
             # n64 depends on every other console crate except history.
             if row['verdict'] == 'survived' and m['crate'] not in ('n64', 'history'):
                 row['n64'] = prove(work / 'crates', 'n64', work, args.timeout)
                 row['verdict'] = verdict(row['n64'])
+            if 'worker_sha256' in plan:
+                row['binding'] = identity
         finally:
             shutil.rmtree(work, ignore_errors=True)
         with args.out.open('a') as f:
@@ -181,8 +227,12 @@ def run(args):
 
 
 def score(args):
-    plan = json.loads(args.mutants.read_text())
-    rows = checked_results(plan, args.results.read_text().splitlines())
+    raw_plan = args.mutants.read_bytes()
+    plan_sha256 = hashlib.sha256(raw_plan).hexdigest()
+    plan = json.loads(raw_plan)
+    if 'worker_sha256' in plan:
+        plan = json.loads(raw_plan, object_pairs_hook=unique_fields)
+    rows = checked_results(plan, args.results.read_text().splitlines(), plan_sha256=plan_sha256)
     equivalent = json.loads(args.equivalent.read_text()) if args.equivalent else {}
     for base in ('base-n64', 'base-history'):
         if rows[base]['verdict'] != 'survived':

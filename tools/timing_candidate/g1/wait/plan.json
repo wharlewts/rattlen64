@@ -1,0 +1,150 @@
+{
+ "crates_sha256": "7a08bbff081c18f66fbf3df3a31017ca63ff94531c1840672279c5cf3129f2b4",
+ "mutants": [
+  {
+   "id": "timing-01",
+   "crate": "n64",
+   "function": "enqueue",
+   "file": "n64/src/write_buf.rt",
+   "annotated": true,
+   "line": 143,
+   "before": "    n64.write_buf.len = n64.write_buf.len.wrapping_add(1);\n",
+   "after": "    n64.write_buf.len = n64.write_buf.len;\n"
+  },
+  {
+   "id": "timing-02",
+   "crate": "n64",
+   "function": "posted_delay_562",
+   "file": "n64/src/write_buf.rt",
+   "annotated": true,
+   "line": 75,
+   "before": "        0x0430_000C => MI_DUE_562,\n",
+   "after": "        0x0430_000C => CBUS_DUE_562,\n"
+  },
+  {
+   "id": "timing-03",
+   "crate": "n64",
+   "function": "defer_for_icache",
+   "file": "n64/src/write_buf.rt",
+   "annotated": true,
+   "line": 217,
+   "before": "        n64.write_buf.last_accept_562 = n64.write_buf.last_accept_562.wrapping_add(delta);\n",
+   "after": "        n64.write_buf.len = 0;\n"
+  },
+  {
+   "id": "timing-04",
+   "crate": "n64",
+   "function": "vi_burst_target",
+   "file": "n64/src/pipeline.rt",
+   "annotated": true,
+   "line": 272,
+   "before": "    let bank = ((pa >> 20) & 7) as usize;\n",
+   "after": "    let bank = ((pa >> 20) & 15) as usize;\n"
+  },
+  {
+   "id": "timing-05",
+   "crate": "n64",
+   "function": "prefetch_mfc0_next",
+   "file": "n64/src/pipeline.rt",
+   "annotated": true,
+   "line": 440,
+   "before": "    if !n64.power_on.pipeline_timing {\n",
+   "after": "    if false {\n"
+  },
+  {
+   "id": "timing-06",
+   "crate": "n64",
+   "function": "tick_rdp",
+   "file": "n64/src/rdp_ops.rt",
+   "annotated": true,
+   "line": 1731,
+   "before": "    if n64.rdp.freeze || !n64.rdp.dma_busy {\n",
+   "after": "    if !n64.rdp.dma_busy {\n"
+  },
+  {
+   "id": "timing-07",
+   "crate": "n64",
+   "function": "record_cop2_load32",
+   "file": "n64/src/mem.rt",
+   "annotated": true,
+   "line": 1030,
+   "before": "    if !n64.power_on.pipeline_timing { return; }\n",
+   "after": "    if !n64.power_on.pipeline_timing { return; } n64.cpu.hi = n64.cpu.hi ^ 1;\n"
+  },
+  {
+   "id": "timing-08",
+   "crate": "n64",
+   "function": "record_cop2_load32",
+   "file": "n64/src/mem.rt",
+   "annotated": true,
+   "line": 1030,
+   "before": "    if !n64.power_on.pipeline_timing { return; }\n",
+   "after": "    if !n64.power_on.pipeline_timing { return; } n64.cop0.status = n64.cop0.status ^ 1;\n"
+  },
+  {
+   "id": "timing-09",
+   "crate": "n64",
+   "function": "record_cop2_after_load",
+   "file": "n64/src/mem.rt",
+   "annotated": true,
+   "line": 1086,
+   "before": "    if !n64.power_on.pipeline_timing { return; }\n",
+   "after": "    if !n64.power_on.pipeline_timing { return; } n64.cpu.hi = n64.cpu.hi ^ 1;\n"
+  },
+  {
+   "id": "timing-10",
+   "crate": "n64",
+   "function": "record_cop2_after_load",
+   "file": "n64/src/mem.rt",
+   "annotated": true,
+   "line": 1086,
+   "before": "    if !n64.power_on.pipeline_timing { return; }\n",
+   "after": "    if !n64.power_on.pipeline_timing { return; } n64.cop0.status = n64.cop0.status ^ 1;\n"
+  },
+  {
+   "id": "timing-11",
+   "crate": "n64",
+   "function": "record_cop2_load32",
+   "file": "n64/src/mem.rt",
+   "annotated": true,
+   "line": 1037,
+   "before": "        n64.read_lane[lane] = val;\n",
+   "after": "        n64.read_lane[lane] = val ^ 1;\n"
+  },
+  {
+   "id": "timing-12",
+   "crate": "n64",
+   "function": "ceil_mclk",
+   "file": "n64/src/pipeline.rt",
+   "annotated": true,
+   "line": 210,
+   "before": "    (t.wrapping_add(8) / MCLK_562).wrapping_mul(MCLK_562)\n",
+   "after": "    (t.wrapping_add(0) / MCLK_562).wrapping_mul(MCLK_562)\n"
+  },
+  {
+   "id": "timing-13",
+   "crate": "n64",
+   "function": "ceil_pclk",
+   "file": "n64/src/pipeline.rt",
+   "annotated": true,
+   "line": 216,
+   "before": "    (t.wrapping_add(5) / PCLK_562).wrapping_mul(PCLK_562)\n",
+   "after": "    (t.wrapping_add(0) / PCLK_562).wrapping_mul(PCLK_562)\n"
+  }
+ ],
+ "worker_sha256": {
+  "timing-01": "5823e544f7aa6106ae550e9689f0019bdb88c4f9ceba089479cd95f5ab65797a",
+  "timing-02": "362ca529df4c7b198827aa89df7bbf25872dfa44549839bd7636c5f7dbfa70a0",
+  "timing-03": "274afcfb265b2119bcd1b97e6447fc234ce1470bee17c1968c3374dfe3b661c0",
+  "timing-04": "28cfee77575ccf95aad894eba727875ac6caf336881f58f81be11537d69f2aec",
+  "timing-05": "4481bc3c1ce7d3843b6434839a8166231c17868f803763bd2f88e6bc6731fd35",
+  "timing-06": "4a6efaa058fcacee13d04ff82f7fa6c9baf14899f4f4be7837f2f5bc2b4d0dc0",
+  "timing-07": "4345e075bd4738020b449b8c0e4113597fb44dca83848e3e82fa4fa14abbce68",
+  "timing-08": "1e80a1edaabf37b485e5ec11f2154b2261494770573578704cf0c771fcc0d63c",
+  "timing-09": "431abd295d139e9204f9f1bceb1a0c324e7557615f41867ba52f716ed29df64b",
+  "timing-10": "84a5a58754e544ad1f9ca3608dbb16656bac2cd099221283e2ebb84ef9c8510b",
+  "timing-11": "4561c5568375596f4144a10200d77fdd68078e7aae4634b36cf953de2b3e1134",
+  "timing-12": "bad0520b5b5b6ee5fe7e0dca63563d23fb02207b9634e70d25507eb49bcb9346",
+  "timing-13": "d5d5d70922d0c9268276ae3edb8daa84508498df2dba18dc92e5036cc4dfdf95"
+ }
+}

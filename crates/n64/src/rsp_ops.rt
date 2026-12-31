@@ -33,6 +33,7 @@ fn sync_dma_readback(n64: &mut N64)
         × n64.new.rsp.halted ≡ n64.old.rsp.halted × n64.new.rsp.broke ≡ n64.old.rsp.broke
         × n64.new.power_on ≡ n64.old.power_on
     }
+    ensures { n64.new.rsp.dmem ≡ n64.old.rsp.dmem }
 {
     n64.rsp.cop0[0] = n64.bus.sp.current_mem;
     n64.rsp.cop0[1] = n64.bus.sp.current_dram;
@@ -158,6 +159,13 @@ fn rsp_dma_rdram_to_sp_live(n64: &mut N64, rd_len_val: u32)
         n64.new.bus.rdram ≡ n64.old.bus.rdram × n64.new.bus.mi ≡ n64.old.bus.mi
         × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
         × n64.new.power_on ≡ n64.old.power_on
+    }
+    ensures {
+        n64.old.bus.sp.mem_addr ≡ 0 → (rd_len_val / 4096) % 256 ≡ 0 →
+        let base = bit_and n64.old.bus.sp.dram_addr 0x00FF_FFF8 in
+        (j : ℕ) → j < ((rd_len_val / 8) % 512 + 1) * 8 →
+        base + j < length n64.old.bus.rdram →
+        get_elem? n64.new.rsp.dmem j ≡ get_elem? n64.old.bus.rdram (base + j)
     }
 {
     let row_len = sp_dma_row_len(rd_len_val);
@@ -299,6 +307,11 @@ pub fn tick_rcp(n64: &mut N64)
         n64.new.rdp.clock ≡ next_clk × n64.new.bus.dp.clock ≡ next_clk
         × get_elem? n64.new.rsp.cop0 12 ≡ Some next_clk
         × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+    }
+    ensures {
+        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+        n64.new.rdram_service ≡ n64.old.rdram_service × n64.new.ports ≡ n64.old.ports × n64.new.rsp.halted ≡ true
     }
 {
     if !rcp_edge(n64.cycles) { return; }

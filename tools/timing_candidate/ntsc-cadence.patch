@@ -1,0 +1,60 @@
+--- a/crates/vi_ai/src/vi.rt
++++ b/crates/vi_ai/src/vi.rt
+@@ -125,6 +125,7 @@
+     pub half_line: u32,
+     pub field: u32,
+     pub cycle_accum: u32,
++    pub ntsc_phase: u64,
+     pub vi_irq: bool,
+     pub frame_count: u64,
+ }
+@@ -186,6 +187,25 @@
+ }
+
+ impl Vi {
++    /// Experimental inclusive NTSC clock. Feed whole half-lines to step_vi.
++    pub fn ntsc_tick(&mut self) -> bool
++        ensures { result ≡ true → self.new.vi_irq ≡ true }
++        ensures { result ≡ false → self.new.vi_irq ≡ self.old.vi_irq }
++    {
++        let h = self.h_sync % 4096;
++        if self.v_sync != 525 || h == 0 {
++            self.ntsc_phase = 0;
++            return self.step_vi(1);
++        }
++        let period = (h as u64).wrapping_add(1).wrapping_mul(23437500);
++        let total = self.ntsc_phase.wrapping_add(24340906);
++        self.ntsc_phase = total % period;
++        if total >= period {
++            return self.step_vi(2976);
++        }
++        false
++    }
++
+     /// Create a freshly reset N64 VI with clean initial registers and no pending IRQ.
+     pub fn new() -> Vi
+         ensures { result.ctrl ≡ 0 }
+@@ -218,6 +238,7 @@
+             half_line: 0,
+             field: 0,
+             cycle_accum: 0,
++            ntsc_phase: 0,
+             vi_irq: false,
+             frame_count: 0,
+         }
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -300,7 +300,12 @@
+     if step_cyc > 0 {
+         // Pipeline stalls already contribute to elapsed CPU time.
+         let vi_cyc = if n64.power_on.pipeline_timing { 1 } else { step_cyc };
+-        if n64.vi.step_vi(vi_cyc) {
++        let crossed = if n64.power_on.pipeline_timing {
++            n64.vi.ntsc_tick()
++        } else {
++            n64.vi.step_vi(vi_cyc)
++        };
++        if crossed {
+             mi_raise_intr(&mut n64.bus.mi, MI_INTR_VI);
+             n64.vi_intr_count = n64.vi_intr_count.wrapping_add(1);
+         }

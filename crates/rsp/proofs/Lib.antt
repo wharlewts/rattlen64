@@ -112,7 +112,22 @@ scalar-exec_cop0-returns known =
 
 pub vls-load_packed-loop-i-preserved {𝓁} : needs.vls-load_packed-loop-i-preserved-goal {𝓁}
 vls-load_packed-loop-i-preserved known =
-    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.vt)
+    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.vt,
+           bit_and-two-pow-sub-one 3 known.args.addr,
+           bit_and-div-two-pow 3 known.args.addr 4088,
+           bit_and-mod-two-pow 3 known.args.addr 4088,
+           bit_and-zero (known.args.addr % 8),
+           bit_and-two-pow-sub-one 9 (known.args.addr / 8),
+           bit_and-two-pow-sub-one 4)
+
+pub vls-exec_lwc2-returns-clause-unnamed-2 {𝓁} : needs.vls-exec_lwc2-returns-clause-unnamed-2-goal {𝓁}
+vls-exec_lwc2-returns-clause-unnamed-2 known =
+    grind (default_tactic, bit_and-two-pow-sub-one 4 (known.args.word / 128))
+
+pub valu-exec_vcl-loop-i-preserved {𝓁} : needs.valu-exec_vcl-loop-i-preserved-goal {𝓁}
+valu-exec_vcl-loop-i-preserved known =
+    grind (default_tactic, bit_and-two-pow-sub-one 1 known.args.rsp.old.vce,
+           bit_and-two-pow-sub-one 16)
 
 pub impl-Rsp-broadcast-loop-i-preserved {𝓁} : needs.impl-Rsp-broadcast-loop-i-preserved-goal {𝓁}
 impl-Rsp-broadcast-loop-i-preserved known =

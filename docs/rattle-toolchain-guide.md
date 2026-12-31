@@ -21,7 +21,7 @@
   ```
   Or run the clean-room audit script across all 12 crates:
   ```sh
-  python3 tools/verify_cleanroom/audit_proofs.py --mode local
+  python3 -B tools/verify_cleanroom/audit_proofs.py --crates-root crates --output -
   ```
 
 ---

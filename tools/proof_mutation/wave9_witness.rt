@@ -1,0 +1,138 @@
+//! Synthetic observations on the reconstructed Wave 9 panel.
+//! No ROM or controller input. Timing is an unpinned model observation.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use rattlen64_n64::{N64, PowerOn};
+use rattlen64_rsp::Rsp;
+
+fn state() -> N64 {
+    N64::power_on(vec![0u8; 0], PowerOn::ntsc_4mb(0xA000_1000))
+}
+
+fn signal() {
+    let mut rsp = Rsp::new();
+    println!("rsp-E8 {}", rsp.in_delay_slot as u32);
+    rsp.vco = 1;
+    rsp.vce = 1;
+    rattlen64_rsp::valu::exec_vcl(&mut rsp, 1, [255u16; 8], [1u16; 8]);
+    println!("rsp-E2 {}", rsp.vpr[1][0]);
+    rsp.dmem[16] = 2;
+    rattlen64_rsp::vls::exec_lwc2(&mut rsp, 0xC802_4001);
+    println!("rsp-E3 {}", rsp.vpr[2][0]);
+    rattlen64_rsp::valu::exec_vch(&mut rsp, 1, [3u16; 8], [1u16; 8]);
+    println!("rsp-E7 {}", rsp.vco);
+    rsp.gpr[1] = 1;
+    rattlen64_rsp::scalar::exec_imm(&mut rsp, 0x3822_0001);
+    println!("rsp-E9 {}", rsp.gpr[2]);
+}
+
+fn console() {
+    let mut m = state();
+    m.bus.sp.mem_addr = 0;
+    m.bus.sp.dram_addr = 0;
+    m.bus.rdram[1] = 42;
+    rattlen64_n64::rsp_ops::rsp_dma_rdram_to_sp_live(&mut m, 7);
+    println!("n64-E1 {}", m.rsp.dmem[1]);
+
+    let mut live = state();
+    live.rsp.unhalt();
+    live.rsp.dmem[2] = 1;
+    let word = rattlen64_n64::mem::vi_read_u32(&mut live, 0xFFFF_FFFF_A400_0000, 0x0400_0000, false);
+    println!("n64-E3 {}", word);
+
+    // Fill exactly one 32-bit pixel at (0,1), avoiding a wrapping Y bound.
+    let mut rect = state();
+    rect.rdp.other_modes = 3u64 << 52;
+    rect.rdp.color_image_addr = 0;
+    rect.rdp.color_image_width = 0;
+    rect.rdp.color_image_size = 3;
+    rect.rdp.fill_color = 0x1234_5678;
+    rattlen64_n64::rdp_ops::rdp_exec_fill_rect(&mut rect, 0x3600_0004_0000_0004);
+    println!("n64-E2 {}", rect.bus.read_u32(4));
+
+    let mut timed = state();
+    timed.power_on.pipeline_timing = true;
+    timed.bus.vi.ctrl = 2;
+    timed.bus.vi.origin = 0;
+    timed.rdram_service = 0;
+    rattlen64_n64::pipeline::rdram(&mut timed, 0, false);
+    println!("n64-E8 {}", timed.rdram_service);
+}
+
+fn memory() {
+    let mut m = state();
+    m.bus.dp.status = 2;
+    m.bus.dp.write(12, 4);
+    println!("bus-E1 {}", m.bus.dp.status);
+    m.bus.sp.status = 0;
+    m.bus.sp.write(0x0404_0010, 256);
+    println!("bus-E2 {}", m.bus.sp.status);
+    m.bus.pif_ram[0] = 42;
+    println!("bus-E3 {}", m.bus.read_u8(0x1FC0_07C0));
+
+    m.cop0.status = 128;
+    let t = rattlen64_cop0_tlb::translate_vaddr(&m.cop0, &m.tlb, 0x9000_0000_0000_0000, false, false);
+    let cached = match t {
+        rattlen64_cop0_tlb::TranslateResult::Mapped(p) => p.cached as u32,
+        _ => 2,
+    };
+    println!("cop0_tlb-E6 {}", cached);
+
+    m.cache.dcache[0].valid = true;
+    m.cache.dcache[0].tag = 0;
+    let _ = rattlen64_cache::cache_op(&mut m.cache, &mut m.bus.rdram, 0x15, 0, 0);
+    println!("cache-E1 {}", m.cache.dcache[0].valid as u32);
+    m.cache.icache[0].valid = true;
+    m.cache.icache[0].tag = 1;
+    let _ = rattlen64_cache::cache_op(&mut m.cache, &mut m.bus.rdram, 0x10, 0, 0);
+    println!("cache-E6 {}", m.cache.icache[0].valid as u32);
+
+    m.rdp.write_mmio(0, 0);
+    let _ = m.rdp.write_mmio_and_step(4, 8, &m.bus.rdram, &m.rsp.dmem);
+    println!("rdp-E5 {}", m.rdp.current);
+    m.ai.write_mmio(8, 1);
+    println!("vi_ai-E8 {}", m.ai.dma_enabled as u32);
+}
+
+fn controller() {
+    let mut ram = [0u8; 64];
+    let mut storage = vec![0u8; 32768];
+    storage[256] = 42;
+    ram[0] = 2;
+    ram[1] = 1;
+    let _ = rattlen64_pif::controller::pak_transfer(&mut storage, 0, false, &mut ram, 0, 3, 3, 33);
+    let byte = ram[3];
+    let pads = [0u32; 4];
+    let status = rattlen64_pif::controller::dispatch_with_storage(
+        &mut storage, 1, 1, &pads, 0, &mut ram, 0, 3, 3, 33);
+    println!("pif-E1 {}", byte);
+    println!("pif-E3 {}", status);
+    let data = vec![0u8; 4096];
+    println!("pif-E8 {}", rattlen64_pif::crc32_ipl3(&data));
+}
+
+fn processor() {
+    let mut m = state();
+    m.cpu.gpr[1] = 0;
+    m.cpu.gpr[2] = 42;
+    m.bus.write_u32(0x1000, 0xB422_0000); // SDR r2,0(r1)
+    rattlen64_vr4300::step(&mut m.cpu, &mut m.bus);
+    println!("vr4300-E1 {}", m.bus.rdram[0]);
+    println!("vr4300-E5 {}", m.cpu.in_delay_slot as u32);
+
+    let mut d = state();
+    d.cpu.gpr[1] = 0xFFFF_FFFF_FFFF_FFFF;
+    d.cpu.gpr[2] = 0xFFFF_FFFF_FFFF_FFFE;
+    d.bus.write_u32(0x1000, 0x0022_182E); // DSUB r3,r1,r2
+    rattlen64_vr4300::step(&mut d.cpu, &mut d.bus);
+    println!("vr4300-E2 {}", d.cpu.exc_raised);
+}
+
+fn main() {
+    signal();
+    console();
+    memory();
+    controller();
+    processor();
+}

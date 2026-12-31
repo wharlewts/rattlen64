@@ -1,0 +1,883 @@
+diff --git a/crates/bus/proofs/Lib.antt b/crates/bus/proofs/Lib.antt
+index 7561366..8510daf 100644
+--- a/crates/bus/proofs/Lib.antt
++++ b/crates/bus/proofs/Lib.antt
+@@ -117,3 +117,7 @@ regs-impl-SpRegs-write_status-loop-s-preserved known =
+     grind (default_tactic, m1, m2,
+            bit_and-lt-pow9 known.args.val (2 * s),
+            bit_and-lt-pow9 known.args.val (1 + 2 * s))
++
++pub impl-Bus-read_u8-returns-clause-unnamed-4 {𝓁} : needs.impl-Bus-read_u8-returns-clause-unnamed-4-goal {𝓁}
++impl-Bus-read_u8-returns-clause-unnamed-4 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 6)
+diff --git a/crates/bus/src/lib.rt b/crates/bus/src/lib.rt
+index 9675b25..8ba3dac 100644
+--- a/crates/bus/src/lib.rt
++++ b/crates/bus/src/lib.rt
+@@ -311,6 +311,10 @@ impl Bus {
+         ensures { phys < 0x03F00000 → result ≡ get_or self.now.rdram phys 0 }
+         ensures { phys < 0x03F00000 → phys < length self.now.rdram → get_elem? self.now.rdram phys ≡ Some result }
+         ensures { phys < 0x03F00000 → length self.now.rdram ≤ phys → result ≡ 0 }
++        ensures {
++            0x1FC0_07C0 ≤ phys → phys ≤ 0x1FC0_07FF →
++            get_elem? self.now.pif_ram (phys - 0x1FC0_07C0) ≡ Some result
++        }
+     {
+         if phys < RDRAM_REGION_END {
+             self.read_rdram_u8(phys)
+diff --git a/crates/bus/src/regs.rt b/crates/bus/src/regs.rt
+index 73f0392..dc2d699 100644
+--- a/crates/bus/src/regs.rt
++++ b/crates/bus/src/regs.rt
+@@ -841,6 +841,7 @@ impl SpRegs {
+         ensures { val ≡ 1 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFE }
+         ensures { val ≡ 2 → self.new.status ≡ bit_or self.old.status 1 }
+         ensures { val ≡ 4 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFD }
++        ensures { val ≡ 256 → self.new.status ≡ bit_or self.old.status 64 }
+     {
+         if (val & (1 << 0)) != 0 && (val & (1 << 1)) == 0 { self.status &= !(1 << 0); }
+         if (val & (1 << 1)) != 0 && (val & (1 << 0)) == 0 { self.status |= 1 << 0; }
+@@ -941,6 +942,7 @@ impl DpRegs {
+         ensures { bit_and offset 31 ≡ 4 → self.new.end ≡ bit_and val 0x00FF_FFF8 }
+         ensures { bit_and offset 31 ≡ 4 → ¬(bit_and self.old.status 1024 ≡ 0) → self.new.current ≡ self.old.start }
+         ensures { bit_and offset 31 ≡ 12 → (bit_and val 512 ≢ 0 → self.new.clock ≡ 0) × (bit_and val 512 ≡ 0 → self.new.clock ≡ self.old.clock) }
++        ensures { bit_and offset 31 ≡ 12 → val ≡ 4 → self.new.status ≡ bit_and self.old.status 0xFFFF_FFFD }
+         ensures { bit_and offset 31 ≡ 12 → (bit_and val 64 ≢ 0 → self.new.tmem ≡ 0) × (bit_and val 128 ≢ 0 → self.new.pipebusy ≡ 0) × (bit_and val 256 ≢ 0 → self.new.bufbusy ≡ 0) }
+     {
+         match offset & 0x1F {
+diff --git a/crates/cache/proofs/Lib.antt b/crates/cache/proofs/Lib.antt
+index 013a50d..335c959 100644
+--- a/crates/cache/proofs/Lib.antt
++++ b/crates/cache/proofs/Lib.antt
+@@ -327,3 +327,7 @@ dcache-dcache_read_u64_vi-returns-clause-unnamed-3 known =
+         (grind only (default_tactic, high, h7, known.wrapping_add, known.wrapping_add-2))
+     in
+     grind (default_tactic, high, low) steps 11500000
++
++pub ops-cache_op_dcache_hit-returns-clause-unnamed-4 {𝓁} : needs.ops-cache_op_dcache_hit-returns-clause-unnamed-4-goal {𝓁}
++ops-cache_op_dcache_hit-returns-clause-unnamed-4 known =
++    grind (default_tactic, at_set_same, elements, lengths)
+diff --git a/crates/cache/src/ops.rt b/crates/cache/src/ops.rt
+index 7f2d046..122a54f 100644
+--- a/crates/cache/src/ops.rt
++++ b/crates/cache/src/ops.rt
+@@ -37,6 +37,11 @@ fn cache_op_icache(cache: &mut Cache, rdram: &mut [u8], op: u8, vaddr: u64, padd
+     ensures { op ≡ 4 → ((vaddr % 4294967296) / 32) % 512 ≥ length cache.old.icache → result ≡ tag_lo × cache.new ≡ cache.old × rdram.new ≡ rdram.old }
+     ensures { op ≡ 4 → let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache → (line : _) → get_elem? cache.old.icache idx ≡ Some line → cache.new ≡ cache.old × rdram.new ≡ rdram.old × (result / 256 ≡ line.tag % 1048576) × (result % 128 ≡ 0) × (line.valid ≡ false → (result / 128) % 2 ≡ 0) × (line.valid ≡ true → (result / 128) % 2 ≡ 1) }
+     ensures { op ≡ 16 → let idx = ((vaddr % 4294967296) / 32) % 512 in idx < length cache.old.icache → (line : _) → get_elem? cache.old.icache idx ≡ Some line → line.valid ≡ true → line.tag ≡ paddr / 4096 → cache.new.inval_count ≡ (cache.old.inval_count + 1) % 0x1_0000_0000_0000_0000 }
++    ensures {
++        op ≡ 16 → let idx = ((vaddr % 4294967296) / 32) % 512 in
++        (line : _) → get_elem? cache.old.icache idx ≡ Some line →
++        line.tag ≢ paddr / 4096 → cache.new ≡ cache.old
++    }
+ {
+     let idx = icache_index(vaddr as u32);
+     if idx >= cache.icache.len() {
+@@ -149,6 +154,12 @@ fn cache_op_dcache_hit(
+     ensures { length cache.new.icache ≡ length cache.old.icache × length cache.new.dcache ≡ length cache.old.dcache }
+     ensures { cache.new.icache ≡ cache.old.icache }
+     ensures { op ≡ 25 → let idx = ((vaddr % 4294967296) / 16) % 512 in idx < length cache.old.dcache → (cur : _) → get_elem? cache.old.dcache idx ≡ Some cur → cur.dirty ≡ false → cache.new ≡ cache.old × rdram.new ≡ rdram.old }
++    ensures {
++        op ≡ 21 → let idx = ((vaddr % 4294967296) / 16) % 512 in
++        idx < length cache.old.dcache → (line : _) → get_elem? cache.old.dcache idx ≡ Some line →
++        line.valid ≡ true → line.tag ≡ paddr / 4096 →
++        (after : _) → get_elem? cache.new.dcache idx ≡ Some after → after.valid ≡ false
++    }
+ {
+     let idx = dcache_index(vaddr as u32);
+     if idx >= cache.dcache.len() {
+diff --git a/crates/cop0_tlb/src/translate.rt b/crates/cop0_tlb/src/translate.rt
+index 61e5289..47df477 100644
+--- a/crates/cop0_tlb/src/translate.rt
++++ b/crates/cop0_tlb/src/translate.rt
+@@ -215,6 +215,13 @@ fn translate_64bit(cop0: &Cop0, tlb: &Tlb, vaddr: u64, is_write: bool, mode: u32
+         result ≡ Mapped (record { phys = vaddr - 0xFFFF_FFFF_8000_0000; cached = true })
+     }
+     ensures { bit_and cop0.now.status 4 ≡ 0 → vaddr ≤ 0x7FFF_FFFF → ((j : ℕ) → j < 32 → (e : _) → get_elem? tlb.now.entries j ≡ some e → ¬ (entry_matches_spec e 0 (vaddr / 8192) (bit_and cop0.now.entry_hi 255))) → result ≡ Fault TlbRefill }
++    ensures {
++        mode ≡ 0 → 0x8000_0000_0000_0000 ≤ vaddr → vaddr ≤ 0xBFFF_FFFF_FFFF_FFFF →
++        bit_and (vaddr / 4294967296) 0x07FF_FFFF ≡ 0 →
++        let cca = bit_and (vaddr / 576460752303423488) 7 in
++        (cca ≡ 2 → result ≡ Mapped (record { phys = bit_and vaddr 0xFFFF_FFFF; cached = false }))
++        × (cca ≢ 2 → result ≡ Mapped (record { phys = bit_and vaddr 0xFFFF_FFFF; cached = true }))
++    }
+ {
+     if vaddr <= 0x0000_00FF_FFFF_FFFF {
+         // XUSEG (40-bit user virtual address space).
+diff --git a/crates/n64/proofs/Invariants.antt b/crates/n64/proofs/Invariants.antt
+index 4090fbc..7a1a837 100644
+--- a/crates/n64/proofs/Invariants.antt
++++ b/crates/n64/proofs/Invariants.antt
+@@ -1,4 +1,4 @@
+-from RattleGenerated.Prelude use ThisTarget, false, Some
++from RattleGenerated.Prelude use ThisTarget, false, true, Some
+ mod invariants ⦃this_target : ThisTarget⦄ where
+
+ from Rattle.rattlen64_n64.crate.given use
+@@ -18,6 +18,7 @@ from Rattle.rattlen64_n64.crate.given use
+     rdp_ops-default_fill_rect-given,
+     rdp_ops-fill_triangle_span-given,
+     rdp_ops-rdp_run_commands-given,
++    rsp_ops-rsp_dma_rdram_to_sp_live-given,
+     rsp_ops-sync_bus_to_rsp-given,
+     rsp_ops-sync_rsp_dmem_to_bus-given,
+     ports-joybus_clocks-given,
+@@ -27,6 +28,7 @@ from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌%◌, ◌
+ from RattleGenerated.Prelude use Some
+ from native.List use get_elem?, get_or, length
+ from std.Path use ◌≡◌
++from Rattle.rattlen64_n64.specs use store_word
+
+ abbrev pub load_ipl3_image {𝓁} : load_ipl3_image-given {𝓁, _}
+ load_ipl3_image = record {
+@@ -48,6 +50,10 @@ abbrev pub pipeline-stall {𝓁} : pipeline-stall-given {𝓁, _}
+ pipeline-stall = record {
+   loop-_i = λ now.
+       (now.args.delay ≡ 0 → now.n64.old ≡ now.args.n64.old)
++      × (now.args.n64.old.ports.pi_remaining ≡ 0 → now.args.n64.old.ports.si_remaining ≡ 0 →
++          now.args.n64.old.ports.si_io ≡ 0 → now.args.n64.old.rsp.halted ≡ true →
++          now.n64.old.rdram_service ≡ now.args.n64.old.rdram_service
++          × now.n64.old.ports ≡ now.args.n64.old.ports × now.n64.old.rsp.halted ≡ true)
+       × (now.args.n64.old.power_on.pipeline_timing ≡ false →
+           now.n64.old.power_on ≡ now.args.n64.old.power_on
+           × now.n64.old.pending_load ≡ now.args.n64.old.pending_load
+@@ -69,14 +75,30 @@ rdp_ops-rdp_exec_fill_rect = record {
+       × now.n64.old.rdp ≡ now.args.n64.old.rdp
+       × now.n64.old.power_on ≡ now.args.n64.old.power_on
+       × now.n64.old.tlb ≡ now.args.n64.old.tlb
+-      × now.n64.old.cache ≡ now.args.n64.old.cache;
++      × now.n64.old.cache ≡ now.args.n64.old.cache
++      × now.yl ≤ now.y
++      × (now.is_12 ≡ false → now.args.n64.old.rdp.color_image_size ≡ 3 →
++          now.clip ≡ false → now.args.n64.old.rdp.scissor_field ≡ false →
++          now.xl ≡ now.xh → now.yl ≡ now.yh →
++          let dst = now.args.n64.old.rdp.color_image_addr + (now.yl * (now.args.n64.old.rdp.color_image_width + 1) + now.xl) * 4 in
++          dst < 4294967296 → dst + 4 ≤ length now.args.n64.old.bus.rdram →
++          (now.y ≡ now.yl → now.n64.old.bus.rdram ≡ now.args.n64.old.bus.rdram)
++          × (now.yl < now.y → now.n64.old.bus.rdram ≡ store_word now.args.n64.old.bus.rdram dst now.base_rgb));
+   loop-x = λ now.
+       now.n64.old.cpu ≡ now.args.n64.old.cpu
+       × now.n64.old.cop0 ≡ now.args.n64.old.cop0
+       × now.n64.old.rdp ≡ now.args.n64.old.rdp
+       × now.n64.old.power_on ≡ now.args.n64.old.power_on
+       × now.n64.old.tlb ≡ now.args.n64.old.tlb
+-      × now.n64.old.cache ≡ now.args.n64.old.cache;
++      × now.n64.old.cache ≡ now.args.n64.old.cache
++      × now.xl ≤ now.x
++      × (now.is_12 ≡ false → now.args.n64.old.rdp.color_image_size ≡ 3 →
++          now.clip ≡ false → now.args.n64.old.rdp.scissor_field ≡ false →
++          now.xl ≡ now.xh →
++          let dst = now.args.n64.old.rdp.color_image_addr + (now.y * (now.args.n64.old.rdp.color_image_width + 1) + now.xl) * 4 in
++          dst < 4294967296 → dst + 4 ≤ length now.n64-initial.old.bus.rdram →
++          (now.x ≡ now.xl → now.n64.old.bus.rdram ≡ now.n64-initial.old.bus.rdram)
++          × (now.xl < now.x → now.n64.old.bus.rdram ≡ store_word now.n64-initial.old.bus.rdram dst now.base_rgb));
+ }
+
+ abbrev pub rdp_ops-zap_span {𝓁} : rdp_ops-zap_span-given {𝓁, _}
+@@ -231,6 +253,21 @@ rdp_ops-rdp_run_commands = record {
+       × now.n64.old.power_on ≡ now.args.n64.old.power_on;
+ }
+
++abbrev pub rsp_ops-rsp_dma_rdram_to_sp_live {𝓁} : rsp_ops-rsp_dma_rdram_to_sp_live-given {𝓁, _}
++rsp_ops-rsp_dma_rdram_to_sp_live = record {
++  loop-r = λ now.
++      (now.r ≡ 0 → now.sp_off ≡ bit_and now.args.n64.old.bus.sp.mem_addr 4088
++          × now.dram ≡ bit_and now.args.n64.old.bus.sp.dram_addr 0x00FF_FFF8)
++      × (now.r ≡ 1 → now.args.n64.old.bus.sp.mem_addr ≡ 0 →
++          let base = bit_and now.args.n64.old.bus.sp.dram_addr 0x00FF_FFF8 in
++          (j : ℕ) → j < now.row_len → base + j < length now.args.n64.old.bus.rdram →
++          get_elem? now.n64.old.rsp.dmem j ≡ get_elem? now.args.n64.old.bus.rdram (base + j));
++  loop-i = λ now.
++      now.sp_off ≡ 0 → now.is_imem ≡ false → now.dram < 16777216 →
++      (j : ℕ) → j < now.i → now.dram + j < length now.args.n64.old.bus.rdram →
++      get_elem? now.n64.old.rsp.dmem j ≡ get_elem? now.args.n64.old.bus.rdram (now.dram + j);
++}
++
+ abbrev pub rsp_ops-sync_bus_to_rsp {𝓁} : rsp_ops-sync_bus_to_rsp-given {𝓁, _}
+ rsp_ops-sync_bus_to_rsp = record {
+   loop-i = λ now.
+diff --git a/crates/n64/proofs/Lib.antt b/crates/n64/proofs/Lib.antt
+index 9402e00..3b2d662 100644
+--- a/crates/n64/proofs/Lib.antt
++++ b/crates/n64/proofs/Lib.antt
+@@ -6,7 +6,7 @@ from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ◌-◌, false, inl, inr
+ from Prim.Native.Nat use ℕ, ◌/◌, ◌%◌, ◌*◌, ◌+◌, ◌<◌, bit_or, ◌≤◌, bit_and
+ from std.Logic use ◌⊎◌
+ from native.Bits use
+-    bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
++    bit_and-le_right, bit_and-two-pow-sub-one, bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero,
+     bit_and-eq-zero, bit_or-eq-add, test_bit-bit_and, test_bit-bit_or, test_bit-two-pow
+ from Rattle.rattlen64_n64.specs use word_at, effective, fetch_index, clean_fill, clean_allocation, dirty_fill, dirty_allocation
+ from std.Option use some
+@@ -2068,3 +2068,25 @@ mem-exec_cop1_mem_n64-returns-then-status-eq0-clause-unnamed-3 known =
+ pub mem-write_sp_live_word-returns-clause-unnamed-3 {𝓁} : needs.mem-write_sp_live_word-returns-clause-unnamed-3-goal {𝓁}
+ mem-write_sp_live_word-returns-clause-unnamed-3 known =
+     grind (default_tactic, bit_and-two-pow-sub-one 8 known.args.word)
++
++pub rsp_ops-rsp_dma_rdram_to_sp_live-loop-i-preserved {𝓁} :
++    needs.rsp_ops-rsp_dma_rdram_to_sp_live-loop-i-preserved-goal {𝓁}
++rsp_ops-rsp_dma_rdram_to_sp_live-loop-i-preserved known =
++    grind (default_tactic, bit_and-two-pow-sub-one 12)
++
++pub rsp_ops-rsp_dma_rdram_to_sp_live-loop-r-preserved {𝓁} :
++    needs.rsp_ops-rsp_dma_rdram_to_sp_live-loop-r-preserved-goal {𝓁}
++rsp_ops-rsp_dma_rdram_to_sp_live-loop-r-preserved known =
++    grind (default_tactic, bit_and-le_right known.args.n64.old.bus.sp.dram_addr 16777208)
++
++pub rdp_ops-rdp_write_fill_pixel-returns-clause-unnamed-4 {𝓁} :
++    needs.rdp_ops-rdp_write_fill_pixel-returns-clause-unnamed-4-goal {𝓁}
++rdp_ops-rdp_write_fill_pixel-returns-clause-unnamed-4 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 8)
++
++pub mem-vi_read_u32-returns-clause-unnamed-6 {𝓁} : needs.mem-vi_read_u32-returns-clause-unnamed-6-goal {𝓁}
++mem-vi_read_u32-returns-clause-unnamed-6 known =
++    let mem = known.args.n64.old.rsp.dmem in
++    let off = known.args.phys % 4096 in
++    grind (default_tactic, get_elem?-eq-get_or,
++           word_or (get_or mem off 0) (get_or mem (off + 1) 0) (get_or mem (off + 2) 0) (get_or mem (off + 3) 0))
+diff --git a/crates/n64/src/lib.rt b/crates/n64/src/lib.rt
+index 2d45326..e53c202 100644
+--- a/crates/n64/src/lib.rt
++++ b/crates/n64/src/lib.rt
+@@ -281,6 +281,11 @@ fn tick_timers(n64: &mut N64)
+     ensures { random_wrap n64.old n64.new }
+     ensures { random_decrement n64.old n64.new }
+     ensures { n64.old.power_on.pipeline_timing ≡ false → n64.new.bus.mi.mode ≡ n64.old.bus.mi.mode }
++    ensures {
++        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
++        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
++        n64.new.rdram_service ≡ n64.old.rdram_service × n64.new.ports ≡ n64.old.ports × n64.new.rsp.halted ≡ true
++    }
+ {
+     n64.cycles = n64.cycles.wrapping_add(1);
+     if n64.power_on.pipeline_timing {
+diff --git a/crates/n64/src/mem.rt b/crates/n64/src/mem.rt
+index a9bd9fb..cb70a4e 100644
+--- a/crates/n64/src/mem.rt
++++ b/crates/n64/src/mem.rt
+@@ -600,6 +600,10 @@ fn vi_read_u32(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u32
+         result ≡ word_at n64.new.bus.rdram phys
+     }
+     ensures { read_repeat n64.old n64.new vaddr phys cached result }
++    ensures {
++        n64.old.rsp.halted ≡ false → 0x0400_0000 ≤ phys → phys + 4 ≤ 0x0400_1000 →
++        result ≡ word_at n64.old.rsp.dmem (phys % 4096)
++    }
+ {
+     if cached && phys < RDRAM_REGION_END {
+         prepare_dcache_access(n64, vaddr, phys);
+diff --git a/crates/n64/src/pipeline.rt b/crates/n64/src/pipeline.rt
+index 74cb3e1..0694140 100644
+--- a/crates/n64/src/pipeline.rt
++++ b/crates/n64/src/pipeline.rt
+@@ -2,6 +2,7 @@
+ //! https://n64dev.org/p/U10504EJ7V0UMJ1.pdf
+ #![dialect(Rust)]
+ ghost { from native.List use get_elem?, length };
++ghost { from Prim.Native.Nat use bit_and, bit_xor };
+ ghost { from Rattle.rattlen64_n64.specs use line_index, fetch_index };
+ use rattlen64_vr4300::cop0::COP0_STATUS;
+ use rattlen64_cache::{dcache_index, dcache_tag, icache_index, icache_tag};
+@@ -94,6 +95,11 @@ pub fn stall(n64: &mut N64, delay: u32)
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+         × n64.new.cache ≡ n64.old.cache
+     }
++    ensures {
++        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
++        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
++        n64.new.rdram_service ≡ n64.old.rdram_service
++    }
+ {
+     for _i in 0..delay {
+         tick_timers(n64);
+@@ -165,6 +171,13 @@ pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+         × n64.new.cache ≡ n64.old.cache
+     }
++    ensures {
++        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
++        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
++        fill ≡ false → 2 ≤ bit_and n64.old.bus.vi.ctrl 3 →
++        bit_and (bit_xor n64.old.bus.vi.origin phys) 0x0070_0000 ≡ 0 →
++        n64.new.rdram_service ≡ ((n64.old.rdram_service + 35) % 4294967296) % 1500
++    }
+ {
+     let video = n64.bus.vi.ctrl & 3 >= 2;
+     let same_bank = (n64.bus.vi.origin ^ phys) & 0x0070_0000 == 0;
+@@ -183,6 +196,11 @@ fn service(n64: &mut N64, base: u32)
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.bus.rdram ≡ n64.old.bus.rdram
+         × n64.new.cache ≡ n64.old.cache
+     }
++    ensures {
++        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
++        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
++        n64.new.rdram_service ≡ ((n64.old.rdram_service + base) % 4294967296) % 1500
++    }
+ {
+     let mut delay = base;
+     // UNPINNED amortized refresh cost, based on occupied bus time.
+diff --git a/crates/n64/src/rdp_ops.rt b/crates/n64/src/rdp_ops.rt
+index 05e11fd..147de1e 100644
+--- a/crates/n64/src/rdp_ops.rt
++++ b/crates/n64/src/rdp_ops.rt
+@@ -9,6 +9,7 @@
+
+ ghost { from Prim.Native.Nat use bit_and, bit_or };
+ ghost { from native.List use get_elem?, length, set };
++ghost { from Rattle.rattlen64_n64.specs use store_word };
+ ghost { from RattleIntegers.Integer use positive_part, negative_part };
+ use crate::N64;
+ use rattlen64_rcp_dma::{mi_raise_intr, MI_INTR_DP};
+@@ -157,6 +158,12 @@ fn rdp_write_fill_pixel(n64: &mut N64, x: u32, y: u32, color: u32, opaque: bool)
+         n64.old.rdp.color_image_addr + 1 < length n64.old.bus.rdram →
+         n64.new.bus.rdram ≡ set (set n64.old.bus.rdram n64.old.rdp.color_image_addr 18) (n64.old.rdp.color_image_addr + 1) 52
+     }
++    ensures {
++        opaque ≡ false → n64.old.rdp.color_image_size ≡ 3 →
++        let dst = n64.old.rdp.color_image_addr + (y * (n64.old.rdp.color_image_width + 1) + x) * 4 in
++        dst < 4294967296 → dst + 4 ≤ length n64.old.bus.rdram →
++        n64.new.bus.rdram ≡ store_word n64.old.bus.rdram dst color
++    }
+ {
+     let fb_addr = n64.rdp.color_image_addr;
+     let fb_w = (n64.rdp.color_image_width as u32).wrapping_add(1);
+@@ -309,6 +316,16 @@ fn rdp_exec_fill_rect(n64: &mut N64, cmd: u64)
+         × n64.new.rdp ≡ n64.old.rdp × n64.new.power_on ≡ n64.old.power_on
+         × n64.new.tlb ≡ n64.old.tlb × n64.new.cache ≡ n64.old.cache
+     }
++    ensures {
++        bit_and (n64.old.rdp.other_modes / 4503599627370496) 3 ≡ 3 → n64.old.rdp.color_image_size ≡ 3 →
++        n64.old.rdp.scissor_set ≡ false → n64.old.rdp.scissor_xl ≡ 0 → n64.old.rdp.scissor_yl ≡ 0 →
++        n64.old.rdp.scissor_field ≡ false →
++        let x = bit_and (cmd / 4096) 4095 / 4 in let y = bit_and cmd 4095 / 4 in
++        bit_and (cmd / 17592186044416) 4095 / 4 ≡ x → bit_and (cmd / 4294967296) 4095 / 4 ≡ y →
++        let dst = n64.old.rdp.color_image_addr + (y * (n64.old.rdp.color_image_width + 1) + x) * 4 in
++        dst < 4294967296 → dst + 4 ≤ length n64.old.bus.rdram →
++        n64.new.bus.rdram ≡ store_word n64.old.bus.rdram dst n64.old.rdp.fill_color
++    }
+ {
+     if let Some(rgb) = default_rect_rgb(n64) {
+         default_fill_rect(n64, cmd, rgb);
+diff --git a/crates/n64/src/rsp_ops.rt b/crates/n64/src/rsp_ops.rt
+index 15fb1c2..27e2a4b 100644
+--- a/crates/n64/src/rsp_ops.rt
++++ b/crates/n64/src/rsp_ops.rt
+@@ -33,6 +33,7 @@ fn sync_dma_readback(n64: &mut N64)
+         × n64.new.rsp.halted ≡ n64.old.rsp.halted × n64.new.rsp.broke ≡ n64.old.rsp.broke
+         × n64.new.power_on ≡ n64.old.power_on
+     }
++    ensures { n64.new.rsp.dmem ≡ n64.old.rsp.dmem }
+ {
+     n64.rsp.cop0[0] = n64.bus.sp.current_mem;
+     n64.rsp.cop0[1] = n64.bus.sp.current_dram;
+@@ -159,6 +160,13 @@ fn rsp_dma_rdram_to_sp_live(n64: &mut N64, rd_len_val: u32)
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+         × n64.new.power_on ≡ n64.old.power_on
+     }
++    ensures {
++        n64.old.bus.sp.mem_addr ≡ 0 → (rd_len_val / 4096) % 256 ≡ 0 →
++        let base = bit_and n64.old.bus.sp.dram_addr 0x00FF_FFF8 in
++        (j : ℕ) → j < ((rd_len_val / 8) % 512 + 1) * 8 →
++        base + j < length n64.old.bus.rdram →
++        get_elem? n64.new.rsp.dmem j ≡ get_elem? n64.old.bus.rdram (base + j)
++    }
+ {
+     let row_len = sp_dma_row_len(rd_len_val);
+     let count = sp_dma_row_count(rd_len_val);
+@@ -300,6 +308,11 @@ pub fn tick_rcp(n64: &mut N64)
+         × get_elem? n64.new.rsp.cop0 12 ≡ Some next_clk
+         × n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0
+     }
++    ensures {
++        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
++        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
++        n64.new.rdram_service ≡ n64.old.rdram_service × n64.new.ports ≡ n64.old.ports × n64.new.rsp.halted ≡ true
++    }
+ {
+     if !rcp_edge(n64.cycles) { return; }
+     crate::ports::tick(n64);
+diff --git a/crates/pif/proofs/Invariants.antt b/crates/pif/proofs/Invariants.antt
+index 423d858..a95e767 100644
+--- a/crates/pif/proofs/Invariants.antt
++++ b/crates/pif/proofs/Invariants.antt
+@@ -5,6 +5,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
+
+ from Rattle.rattlen64_pif.crate.given use
+     cic-cic_nus_6105_challenge-given,
++    cic-crc32_ipl3-given,
+     controller-pak_transfer-given,
+     controller-rumble_transfer-given,
+     controller-write_rx_bytes-given,
+@@ -17,10 +18,10 @@ from Rattle.rattlen64_pif.crate.given use
+     eeprom-write_rx_slice-given,
+     joybus-process_joybus-given
+ from Rattle.rattlen64_pif.specs use
+-    cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
++    reflected_bits, ipl3_prefix, cic6105_byte, cic6105_chl, cic6105_rsp, cic6105_state,
+     crc8_array_n, crc8_byte_n, crc8_slice_n, crc5_address_n, crc5_shifted
+-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌, bit_and
+-from native.List use get_elem?
++from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, bit_and, bit_xor
++from native.List use get_elem?, length, get_or
+ from std.Option use some
+ from std.Bool use false
+ from std.Path use ◌≡◌
+@@ -98,7 +99,10 @@ abbrev pub controller-pak_transfer {𝓁} : controller-pak_transfer-given {𝓁,
+ controller-pak_transfer = record {
+   loop-i = λ now.
+       get_elem? now.ram.old 63 ≡ get_elem? now.args.ram.old 63
+-      × (now.args.write ≡ false → now.storage.old ≡ now.args.storage.old);
++      × (now.args.write ≡ false → now.storage.old ≡ now.args.storage.old)
++      × (now.args.write ≡ false → now.args.ch < 4 → now.addr < 32768 →
++          (j : ℕ) → j < now.i → now.start + j < length now.args.storage.old →
++          get_elem? now.ram.old (now.args.rx + j) ≡ get_elem? now.args.storage.old (now.start + j));
+ }
+
+ abbrev pub controller-rumble_transfer {𝓁} : controller-rumble_transfer-given {𝓁, _}
+@@ -115,3 +119,11 @@ crc-joybus_addr_crc5 = record {
+     × now.crc ≡ crc5_address_n now._i now.args.addr
+     × bit_and now.crc 31 ≡ now.crc;
+ }
++
++abbrev pub cic-crc32_ipl3 {𝓁} : cic-crc32_ipl3-given {𝓁, _}
++cic-crc32_ipl3 = record {
++  loop-i = λ now. 64 ≤ now.i × now.crc ≡ ipl3_prefix (now.i - 64) now.args.rom.now;
++  loop-_bit = λ now.
++      now.crc ≡ reflected_bits now._bit
++          (bit_xor (ipl3_prefix (now.i - 64) now.args.rom.now) (get_or now.args.rom.now now.i 0));
++}
+diff --git a/crates/pif/proofs/Lib.antt b/crates/pif/proofs/Lib.antt
+index 668922b..03ceb45 100644
+--- a/crates/pif/proofs/Lib.antt
++++ b/crates/pif/proofs/Lib.antt
+@@ -5,12 +5,12 @@ mod proofs ⦃this_target : ThisTarget⦄ where
+ from Rattle.core.specs.Lemmas.Auto use auto
+ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+ from Rattle.rattlen64_pif.specs use
+-    cic6105_lut_spec, cic6105_next_lut_spec, cic6105_state, cic6105_step_r,
++    reflected_bits, ipl3_prefix, cic6105_lut_spec, cic6105_next_lut_spec, cic6105_state, cic6105_step_r,
+     crc8_array_n, crc8_byte, crc8_slice_elem, crc8_slice_n, crc5_address_n, crc5_shifted, crc5_step
+ from RattleLanguage.Target use address_space
+ from native.List use elements, get_elem?, get_or, lengths, get_elem?-eq-get_or
+ from native.Bits use bit_and-two-pow-sub-one, bit_and-eq-zero, bit_or-eq-add
+-from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌*◌, ◌%◌, ◌/◌, ◌<◌, bit_or, bit_and, bit_xor
++from Prim.Native.Nat use ℕ, suc, ◌-◌, ◌+◌, ◌*◌, ◌%◌, ◌/◌, ◌<◌, bit_or, bit_and, bit_xor
+ from std.Path use refl
+ use Rattle.rattlen64_pif.crate.needs as needs
+
+@@ -126,3 +126,31 @@ crc-joybus_addr_crc5-loop-_i-preserved known =
+     let crc : crc5_address_n (suc n) addr ≡ crc5_step (crc5_address_n n addr) (crc5_shifted n addr) = refl in
+     let clipped = bit_xor known.if-a-ne0.crc known.if-crc-ne0.xor_tap in
+     grind (default_tactic, a, crc, bit_and-two-pow-sub-one 5 clipped, bit_and-two-pow-sub-one 5 (clipped % 32))
++
++pub cic-crc32_ipl3-loop-i-init {𝓁} : needs.cic-crc32_ipl3-loop-i-init-goal {𝓁}
++unfolding ipl3_prefix
++cic-crc32_ipl3-loop-i-init known = grind default_tactic
++
++pub cic-crc32_ipl3-loop-i-preserved {𝓁} : needs.cic-crc32_ipl3-loop-i-preserved-goal {𝓁}
++unfolding ipl3_prefix
++cic-crc32_ipl3-loop-i-preserved known =
++    let i = known.loop-i.i in
++    let n = i - 64 in
++    let rom = known.args.rom.now in
++    let step : (i + 1) % address_space known.target - 64 ≡ suc n = grind default_tactic in
++    let next : ipl3_prefix (suc n) rom ≡ reflected_bits 8 (bit_xor (ipl3_prefix n rom) (get_or rom (n + 64) 0)) = refl in
++    grind (default_tactic, step, next)
++
++pub cic-crc32_ipl3-loop-_bit-init {𝓁} : needs.cic-crc32_ipl3-loop-_bit-init-goal {𝓁}
++cic-crc32_ipl3-loop-_bit-init known = grind (default_tactic, get_elem?-eq-get_or)
++
++pub controller-pak_transfer-returns-clause-unnamed-7 {𝓁} : needs.controller-pak_transfer-returns-clause-unnamed-7-goal {𝓁}
++controller-pak_transfer-returns-clause-unnamed-7 known =
++    λ read tx_size rx_size tx_ok rx_ok channel hi lo upper lower mapped j bound present.
++    let addr : known.addr.result ≡ bit_or (hi * 256) (bit_and lo 224) =
++        grind only (default_tactic, known.addr.is, known.element-ram.is, known.ranges-ram.value,
++            known.element-ram-2.is, known.wide_words.address_space, upper, lower) in
++    let start : known.wrapping_add-start.result ≡ known.args.ch * 32768 + bit_or (hi * 256) (bit_and lo 224) =
++        grind (default_tactic, addr, channel, mapped) in
++    let item = known.loop-i.invariant.2 read channel (omega) j (omega) (omega) in
++    grind only (at_set_other, item, known.end-ram, known.if-rx_len-reply.is, rx_size, bound, start)
+diff --git a/crates/pif/specs/Lib.antt b/crates/pif/specs/Lib.antt
+index c993b1c..7f335ef 100644
+--- a/crates/pif/specs/Lib.antt
++++ b/crates/pif/specs/Lib.antt
+@@ -109,3 +109,18 @@ cic6105_rsp ram k = cic6105_step_r ram k (cic6105_state ram k).key
+ abbrev pub cic6105_byte : (ram : List ℕ) (i : ℕ) → ℕ
+ cic6105_byte ram i =
+     bit_or ((cic6105_rsp ram (i * 2) * 16) % 256) (bit_and (cic6105_rsp ram (i * 2 + 1)) 15)
++
++-- Reflected CRC-32, starting after the 64-byte cartridge header.
++abbrev pub reflected_bits : (n state : ℕ) → ℕ
++reflected_bits zero state = state
++reflected_bits (suc n) state =
++    let c = reflected_bits n state in
++    cond (eqb (bit_and c 1) 0) (c / 2) (bit_xor (c / 2) 0xEDB88320)
++
++unfoldable pub ipl3_prefix : (n : ℕ) (rom : List ℕ) → ℕ
++ipl3_prefix zero _ = 0xFFFFFFFF
++ipl3_prefix (suc n) rom =
++    reflected_bits 8 (bit_xor (ipl3_prefix n rom) (get_or rom (n + 64) 0))
++
++abbrev pub ipl3_crc : List ℕ → ℕ
++ipl3_crc rom = bit_not 32 (ipl3_prefix 4032 rom)
+diff --git a/crates/pif/src/cic.rt b/crates/pif/src/cic.rt
+index 9715023..3cf5866 100644
+--- a/crates/pif/src/cic.rt
++++ b/crates/pif/src/cic.rt
+@@ -140,6 +140,7 @@ pub fn cic_nus_6105_challenge(ram: &mut [u8; 64])
+ /// Returns `0` if `rom.len() < 0x1000`.
+ pub fn crc32_ipl3(rom: &[u8]) -> u32
+     ensures { length rom.now < 4096 → result ≡ 0 }
++    ensures { 4096 ≤ length rom.now → result ≡ specs.ipl3_crc rom.now }
+ {
+     if rom.len() < 4096 {
+         return 0;
+diff --git a/crates/pif/src/controller.rt b/crates/pif/src/controller.rt
+index 80362bb..037cd90 100644
+--- a/crates/pif/src/controller.rt
++++ b/crates/pif/src/controller.rt
+@@ -54,6 +54,13 @@ fn pak_transfer(
+     ensures { write ≡ false → (tx_len ≢ 3 → result ≡ 64) × (rx_len ≢ 33 → result ≡ 64) × (60 < tx → result ≡ 64) × (30 < rx → result ≡ 64) }
+     ensures { write ≡ true → tx_len ≡ 35 → rx_len ≡ 1 → tx ≤ 28 → rx ≤ 62 → result ≡ 0 }
+     ensures { write ≡ false → tx_len ≡ 3 → rx_len ≡ 33 → tx ≤ 60 → rx ≤ 30 → result ≡ 0 × storage.new ≡ storage.old }
++    ensures {
++        write ≡ false → tx_len ≡ 3 → rx_len ≡ 33 → tx ≤ 60 → rx ≤ 30 → ch < 4 →
++        (hi lo : ℕ) → get_elem? ram.old (tx + 1) ≡ Some hi → get_elem? ram.old (tx + 2) ≡ Some lo →
++        let addr = bit_or (hi * 256) (bit_and lo 224) in addr < 32768 →
++        (j : ℕ) → j < 32 → ch * 32768 + addr + j < length storage.old →
++        get_elem? ram.new (rx + j) ≡ get_elem? storage.old (ch * 32768 + addr + j)
++    }
+ {
+     let request = if write { 35usize } else { 3usize };
+     let reply = if write { 1usize } else { 33usize };
+@@ -163,6 +170,7 @@ pub fn dispatch_with_storage(
+     ensures { ch < 4 → bit_and controller_mask ((2 ^ ch) % 256) ≡ 0 → result ≡ 128 × ram.new ≡ ram.old × storage.new ≡ storage.old }
+     ensures { ch < 4 → ¬(bit_and controller_mask ((2 ^ ch) % 256) ≡ 0) → get_elem? ram.old tx_start ≡ Some 0 → result ≡ 0 × storage.new ≡ storage.old }
+     ensures { ch < 4 → ¬(bit_and controller_mask ((2 ^ ch) % 256) ≡ 0) → get_elem? ram.old tx_start ≡ Some 1 → 4 ≤ rx_len → rx_start + 3 < 63 → (p : ℕ) → get_elem? pads.now ch ≡ Some p → get_elem? ram.new (rx_start + 1) ≡ Some (bit_and (p / 65536) 255) }
++    ensures { ch < 4 → bit_and controller_mask ((2 ^ ch) % 256) ≢ 0 → bit_and pak_mask ((2 ^ ch) % 256) ≢ 0 → get_elem? ram.old tx_start ≡ Some 2 → tx_len ≡ 3 → rx_len ≡ 33 → tx_start ≤ 60 → rx_start ≤ 30 → result ≡ 0 }
+ {
+     if ch >= 4 {
+         return JOYBUS_ERR_NO_DEVICE;
+diff --git a/crates/rdp/proofs/Invariants.antt b/crates/rdp/proofs/Invariants.antt
+index 59c871e..3a56ca8 100644
+--- a/crates/rdp/proofs/Invariants.antt
++++ b/crates/rdp/proofs/Invariants.antt
+@@ -1,5 +1,5 @@
+-from RattleGenerated.Prelude use ThisTarget, ◌≡◌
+-from Prim.Native.Nat use ◌+◌, ◌%◌, ◌≤◌
++from RattleGenerated.Prelude use ThisTarget, false, ◌≡◌
++from Prim.Native.Nat use ◌+◌, ◌%◌, ◌/◌, ◌≤◌
+ from Rattle.rattlen64_rdp.crate.given use cmd-step_dp_bounded-given
+
+ mod invariants ⦃this_target : ThisTarget⦄ where
+@@ -8,5 +8,10 @@ abbrev pub cmd-step_dp_bounded {𝓁} : cmd-step_dp_bounded-given {𝓁, _}
+ cmd-step_dp_bounded = record {
+   loop-_i = λ now.
+     now.executed ≤ now._i
+-    × now.rdp.old.commands_executed ≡ (now.args.rdp.old.commands_executed + now.executed) % 18446744073709551616;
++    × now.rdp.old.commands_executed ≡ (now.args.rdp.old.commands_executed + now.executed) % 18446744073709551616
++    × (now.args.max_cmds ≡ 1 → now.args.rdp.old.freeze ≡ false →
++        (now.args.rdp.old.current / 8) % 2097152 + 1 ≡ (now.args.rdp.old.end / 8) % 2097152 →
++        (now._i ≡ 0 → now.rdp.old.freeze ≡ false ×
++            (now.rdp.old.current / 8) % 2097152 + 1 ≡ (now.rdp.old.end / 8) % 2097152)
++        × (now._i ≡ 1 → now.rdp.old.end_valid ≡ false));
+ }
+diff --git a/crates/rdp/src/cmd.rt b/crates/rdp/src/cmd.rt
+index 5293bb9..359f471 100644
+--- a/crates/rdp/src/cmd.rt
++++ b/crates/rdp/src/cmd.rt
+@@ -422,6 +422,7 @@ pub fn step_one_cmd(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u8
+     ensures { result ≡ 1 → rdp.new.clock ≡ bit_and ((rdp.old.clock + (rdp.new.current / 8 - (rdp.old.current / 8) % 2097152)) % 4294967296) 16777215 }
+     ensures { result ≡ 2 → (rdp.old.end / 8) % 2097152 < (rdp.old.current / 8) % 2097152 + 22 }
+     ensures { result ≡ 1 → rdp.new.current / 8 ≤ (rdp.old.current / 8) % 2097152 + 22 }
++    ensures { rdp.old.freeze ≡ false → (rdp.old.current / 8) % 2097152 + 1 ≡ (rdp.old.end / 8) % 2097152 → rdp.new.end_valid ≡ false }
+ {
+     let cur = align_dp_addr(rdp.current);
+     let end = align_dp_addr(rdp.end);
+@@ -464,6 +465,7 @@ pub fn step_one_cmd(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u8
+ pub fn step_dp_bounded(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8], max_cmds: u32) -> u32
+     ensures { (rdp.new.current % 8) ≡ 0 }
+     ensures { rdp.new.commands_executed ≡ (rdp.old.commands_executed + result) % 18446744073709551616 }
++    ensures { max_cmds ≡ 1 → rdp.old.freeze ≡ false → (rdp.old.current / 8) % 2097152 + 1 ≡ (rdp.old.end / 8) % 2097152 → rdp.new.end_valid ≡ false }
+ {
+     rdp.current = align_dp_addr(rdp.current);
+     let mut executed: u32 = 0;
+@@ -484,6 +486,7 @@ pub fn step_dp_bounded(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8], max_cmds: u32)
+ /// (`8` bytes), so at most `(end - current) >> 3` commands can execute.
+ pub fn step_dp(rdp: &mut Rdp, rdram: &[u8], dmem: &[u8]) -> u32
+     ensures { (rdp.new.current % 8) ≡ 0 }
++    ensures { rdp.old.freeze ≡ false → (rdp.old.current / 8) % 2097152 + 1 ≡ (rdp.old.end / 8) % 2097152 → rdp.new.end_valid ≡ false }
+ {
+     let cur = align_dp_addr(rdp.current);
+     let end = align_dp_addr(rdp.end);
+diff --git a/crates/rdp/src/lib.rt b/crates/rdp/src/lib.rt
+index 3316ef9..afb4fc7 100644
+--- a/crates/rdp/src/lib.rt
++++ b/crates/rdp/src/lib.rt
+@@ -309,6 +309,10 @@ impl Rdp {
+         dmem: &[u8],
+     ) -> u32
+         ensures { (self.new.current % 8) ≡ 0 }
++        ensures {
++            bit_and offset 31 / 4 ≡ 1 → self.old.start_valid ≡ true → self.old.freeze ≡ false →
++            (self.old.start / 8) % 2097152 + 1 ≡ (val / 8) % 2097152 → self.new.end_valid ≡ false
++        }
+     {
+         write_mmio_word(self, offset, val);
+         let reg = (offset & 0x1F) >> 2;
+diff --git a/crates/rdp/src/mmio.rt b/crates/rdp/src/mmio.rt
+index c2afc02..e58b0dd 100644
+--- a/crates/rdp/src/mmio.rt
++++ b/crates/rdp/src/mmio.rt
+@@ -253,6 +253,11 @@ pub fn write_dpc_status(rdp: &mut Rdp, val: u32)
+ /// Writes to read-only registers (`0x08`, `0x10`, `0x14`, `0x18`, `0x1C`) are ignored.
+ pub fn write_mmio_word(rdp: &mut Rdp, offset: u32, val: u32)
+     ensures { (rdp.new.current % 8) ≡ 0 }
++    ensures {
++        bit_and offset 31 / 4 ≡ 1 → rdp.old.start_valid ≡ true → rdp.old.freeze ≡ false →
++        rdp.new.freeze ≡ false × rdp.new.current ≡ ((rdp.old.start / 8) % 2097152) * 8
++        × rdp.new.end ≡ ((val / 8) % 2097152) * 8 × rdp.new.end_valid ≡ true
++    }
+ {
+     rdp.current = align_dp_addr(rdp.current);
+     match (offset & 0x1F) >> 2 {
+diff --git a/crates/rsp/proofs/Invariants.antt b/crates/rsp/proofs/Invariants.antt
+index 04d1e46..e7820b2 100644
+--- a/crates/rsp/proofs/Invariants.antt
++++ b/crates/rsp/proofs/Invariants.antt
+@@ -12,6 +12,7 @@ from Rattle.rattlen64_rsp.crate.given use
+     impl-Rsp-run-given,
+     scalar-write_sp_status-given,
+     valu-exec_vcmp_vmrg-given,
++    valu-exec_vcl-given,
+     valu-exec_vmul-given,
+     valu-exec_vadd_sub-given,
+     valu-exec_vabs-given,
+@@ -61,6 +62,14 @@ impl-Rsp-run = record {
+       × now.self.old.imem ≡ now.args.self.old.imem;
+ }
+
++abbrev pub valu-exec_vcl {𝓁} : valu-exec_vcl-given {𝓁, _}
++valu-exec_vcl = record {
++  loop-i = λ now.
++      0 < now.i → now.old_vco % 2 ≡ 1 → (now.old_vco / 256) % 2 ≡ 0 → now.old_vce % 2 ≡ 1 →
++      (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
++      a + b ≤ 65536 → get_elem? now.out 0 ≡ Some ((65536 - b) % 65536);
++}
++
+ abbrev pub valu-exec_vcmp_vmrg {𝓁} : valu-exec_vcmp_vmrg-given {𝓁, _}
+ valu-exec_vcmp_vmrg = record {
+   loop-i = λ now.
+@@ -218,7 +227,11 @@ vls-store_sqv_srv = record {
+ abbrev pub vls-load_packed {𝓁} : vls-load_packed-given {𝓁, _}
+ vls-load_packed = record {
+   loop-i = λ now.
+-      (i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i;
++      ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
++      × (0 < now.i → now.args.shift ≡ 7 → now.args.elem ≡ 0 → now.args.addr % 8 ≡ 0 →
++          (row : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some row →
++          (b : ℕ) → get_elem? now.args.rsp.old.dmem (now.args.addr % 4096) ≡ Some b →
++          get_elem? row 0 ≡ Some (b * 128));
+ }
+
+ abbrev pub vls-store_packed {𝓁} : vls-store_packed-given {𝓁, _}
+diff --git a/crates/rsp/proofs/Lib.antt b/crates/rsp/proofs/Lib.antt
+index af61183..d7b3c41 100644
+--- a/crates/rsp/proofs/Lib.antt
++++ b/crates/rsp/proofs/Lib.antt
+@@ -112,7 +112,22 @@ scalar-exec_cop0-returns known =
+
+ pub vls-load_packed-loop-i-preserved {𝓁} : needs.vls-load_packed-loop-i-preserved-goal {𝓁}
+ vls-load_packed-loop-i-preserved known =
+-    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.vt)
++    grind (default_tactic, bit_and-two-pow-sub-one 5 known.args.vt,
++           bit_and-two-pow-sub-one 3 known.args.addr,
++           bit_and-div-two-pow 3 known.args.addr 4088,
++           bit_and-mod-two-pow 3 known.args.addr 4088,
++           bit_and-zero (known.args.addr % 8),
++           bit_and-two-pow-sub-one 9 (known.args.addr / 8),
++           bit_and-two-pow-sub-one 4)
++
++pub vls-exec_lwc2-returns-clause-unnamed-2 {𝓁} : needs.vls-exec_lwc2-returns-clause-unnamed-2-goal {𝓁}
++vls-exec_lwc2-returns-clause-unnamed-2 known =
++    grind (default_tactic, bit_and-two-pow-sub-one 4 (known.args.word / 128))
++
++pub valu-exec_vcl-loop-i-preserved {𝓁} : needs.valu-exec_vcl-loop-i-preserved-goal {𝓁}
++valu-exec_vcl-loop-i-preserved known =
++    grind (default_tactic, bit_and-two-pow-sub-one 1 known.args.rsp.old.vce,
++           bit_and-two-pow-sub-one 16)
+
+ pub impl-Rsp-broadcast-loop-i-preserved {𝓁} : needs.impl-Rsp-broadcast-loop-i-preserved-goal {𝓁}
+ impl-Rsp-broadcast-loop-i-preserved known =
+diff --git a/crates/rsp/src/lib.rt b/crates/rsp/src/lib.rt
+index 972fe49..0134632 100644
+--- a/crates/rsp/src/lib.rt
++++ b/crates/rsp/src/lib.rt
+@@ -85,6 +85,7 @@ impl Rsp {
+     /// Create a freshly reset RSP (halted at PC 0, `gpr[0] == 0`, zeroed IMEM/DMEM/VPR).
+     pub fn new() -> Rsp
+         ensures { get_elem? result.gpr 0 ≡ Some 0 }
++        ensures { result.in_delay_slot ≡ false }
+     {
+         let mut gpr = [0u32; 32];
+         gpr[0] = 0;
+diff --git a/crates/rsp/src/scalar.rt b/crates/rsp/src/scalar.rt
+index 4083daf..4b0a183 100644
+--- a/crates/rsp/src/scalar.rt
++++ b/crates/rsp/src/scalar.rt
+@@ -232,6 +232,12 @@ pub fn exec_imm(rsp: &mut Rsp, word: u32)
+             × rsp.new.cop0 ≡ rsp.old.cop0
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+     }
++    ensures {
++        word / 67108864 ≡ 14 → 0 < (word / 65536) % 32 →
++        (a : ℕ) → ((word / 2097152) % 32 ≡ 0 → a ≡ 0) →
++        (0 < (word / 2097152) % 32 → get_elem? rsp.old.gpr ((word / 2097152) % 32) ≡ Some a) →
++        get_elem? rsp.new.gpr ((word / 65536) % 32) ≡ Some (bit_xor a (word % 65536))
++    }
+ {
+     let op = mips_opcode(word);
+     let rs = rsp.read_gpr(mips_rs(word));
+diff --git a/crates/rsp/src/valu.rt b/crates/rsp/src/valu.rt
+index da3019c..69a0719 100644
+--- a/crates/rsp/src/valu.rt
++++ b/crates/rsp/src/valu.rt
+@@ -358,6 +358,12 @@ fn exec_vcl(rsp: &mut Rsp, vd: usize, vs_v: [u16; 8], vt_v: [u16; 8])
+             × rsp.new.cop0 ≡ rsp.old.cop0
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+     }
++    ensures {
++        rsp.old.vco % 2 ≡ 1 → (rsp.old.vco / 256) % 2 ≡ 0 → rsp.old.vce % 2 ≡ 1 →
++        (a b : ℕ) → get_elem? vs_v 0 ≡ Some a → get_elem? vt_v 0 ≡ Some b →
++        a + b ≤ 65536 → vd < 32 → (row : _) → get_elem? rsp.new.vpr vd ≡ Some row →
++        get_elem? row 0 ≡ Some ((65536 - b) % 65536)
++    }
+ {
+     let mut out = [0u16; 8];
+     let old_vco = rsp.vco;
+diff --git a/crates/rsp/src/vls.rt b/crates/rsp/src/vls.rt
+index d6735ae..52988b5 100644
+--- a/crates/rsp/src/vls.rt
++++ b/crates/rsp/src/vls.rt
+@@ -236,6 +236,12 @@ fn load_packed(rsp: &mut Rsp, vt: u32, elem: u32, addr: u32, shift: u32, stride:
+             × rsp.new.pipeline_timing ≡ rsp.old.pipeline_timing
+             × ((i : ℕ) → i ≢ vt % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+     }
++    ensures {
++        shift ≡ 7 → elem ≡ 0 → addr % 8 ≡ 0 →
++        (row : _) → get_elem? rsp.new.vpr (vt % 32) ≡ Some row →
++        (b : ℕ) → get_elem? rsp.old.dmem (addr % 4096) ≡ Some b →
++        get_elem? row 0 ≡ Some (b * 128)
++    }
+ {
+     let r = (vt & 0x1F) as usize;
+     let idx = (addr & 7).wrapping_sub(elem);
+@@ -513,6 +519,12 @@ pub fn exec_lwc2(rsp: &mut Rsp, word: u32)
+                 (i : ℕ) → i ≢ (word / 65536) % 32 → get_elem? rsp.new.vpr i ≡ get_elem? rsp.old.vpr i)
+             × (12 ≤ (word / 2048) % 32 → rsp.new ≡ rsp.old)
+     }
++    ensures {
++        (word / 2048) % 32 ≡ 8 → (word / 128) % 16 ≡ 0 → (word / 2097152) % 32 ≡ 0 →
++        word % 128 < 64 → (row : _) → get_elem? rsp.new.vpr ((word / 65536) % 32) ≡ Some row →
++        (b : ℕ) → get_elem? rsp.old.dmem ((word % 128) * 16) ≡ Some b →
++        get_elem? row 0 ≡ Some (b * 128)
++    }
+ {
+     let base = rsp.read_gpr(mips_rs(word));
+     let vt = mips_rt(word);
+diff --git a/crates/vi_ai/src/ai.rt b/crates/vi_ai/src/ai.rt
+index bcf4416..37c8ca1 100644
+--- a/crates/vi_ai/src/ai.rt
++++ b/crates/vi_ai/src/ai.rt
+@@ -375,6 +375,11 @@ impl Ai {
+         ensures { offset ≡ 0x0C → self.new.ai_irq ≡ false }
+         ensures { offset ≡ 0 → self.old.fifo_count ≡ 2 → get_or self.new.fifo_addr 1 0 ≡ ((val / 8) % 0x0020_0000) * 8 }
+         ensures { self.new.fifo_count ≤ 2 }
++        ensures {
++            (offset % 32) / 4 ≡ 2 →
++            (bit_and val 1 ≡ 0 → self.new.dma_enabled ≡ false)
++            × (bit_and val 1 ≢ 0 → self.new.dma_enabled ≡ true)
++        }
+     {
+         if self.fifo_count > 2 {
+             self.fifo_count = 2;
+diff --git a/crates/vr4300/proofs/Lib.antt b/crates/vr4300/proofs/Lib.antt
+index c4cc71d..26e463e 100644
+--- a/crates/vr4300/proofs/Lib.antt
++++ b/crates/vr4300/proofs/Lib.antt
+@@ -164,3 +164,11 @@ pub mem-exec_ldr-returns-clause-unnamed-2 {𝓁} : needs.mem-exec_ldr-returns-cl
+ mem-exec_ldr-returns-clause-unnamed-2 known =
+     grind (default_tactic, bit_and-two-pow-sub-one 3 known.args.phys,
+            bit_and-bit_not-add 32 known.args.phys 7, bit_or-zero, bit_or_comm)
++
++pub mem-exec_sdr-returns-clause-unnamed-3 {𝓁} : needs.mem-exec_sdr-returns-clause-unnamed-3-goal {𝓁}
++mem-exec_sdr-returns-clause-unnamed-3 known =
++    let hi = (known.args.val * 72057594037927936) % 18446744073709551616 in
++    let lo = bit_and known.read_u64-old.result 72057594037927935 in
++    let bound = bit_and-le_right known.read_u64-old.result 72057594037927935 in
++    let disjoint = bit_and-eq-zero 56 hi lo (omega) (omega) in
++    grind (default_tactic, bit_or-eq-add hi lo disjoint)
+diff --git a/crates/vr4300/src/alu.rt b/crates/vr4300/src/alu.rt
+index 5f72791..93729e2 100644
+--- a/crates/vr4300/src/alu.rt
++++ b/crates/vr4300/src/alu.rt
+@@ -210,6 +210,8 @@ pub fn exec_special_alu(cpu: &mut Cpu, word: u32, cur_pc: u64, was_delay_slot: b
+             × (word % 64 ≡ 39 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some (bit_not 64 (bit_or a b)))
+             × (word % 64 ≡ 45 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((a + b) % 18446744073709551616))
+             × (word % 64 ≡ 47 → get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some ((a + (18446744073709551616 - b)) % 18446744073709551616))
++            × (word % 64 ≡ 46 → let diff = (a + (18446744073709551616 - b)) % 18446744073709551616 in (bit_and (bit_and (bit_xor a b) (bit_xor a diff)) 0x8000_0000_0000_0000 ≢ 0 → cpu.new.exc_raised ≡ 12 × cpu.new.gpr ≡ cpu.old.gpr)
++                × (bit_and (bit_and (bit_xor a b) (bit_xor a diff)) 0x8000_0000_0000_0000 ≡ 0 → cpu.new.exc_raised ≡ cpu.old.exc_raised × get_elem? cpu.new.gpr ((word / 2048) % 32) ≡ Some diff))
+             × (word % 64 ≡ 44 → let sum = (a + b) % 18446744073709551616 in
+                 (bit_and (bit_and (bit_xor a sum) (bit_xor b sum)) 0x8000_0000_0000_0000 ≢ 0 → cpu.new.exc_raised ≡ 12 × cpu.new.gpr ≡ cpu.old.gpr)
+                 × (bit_and (bit_and (bit_xor a sum) (bit_xor b sum)) 0x8000_0000_0000_0000 ≡ 0 → cpu.new.exc_raised ≡ cpu.old.exc_raised))
+diff --git a/crates/vr4300/src/lib.rt b/crates/vr4300/src/lib.rt
+index 931a77e..f696c81 100644
+--- a/crates/vr4300/src/lib.rt
++++ b/crates/vr4300/src/lib.rt
+@@ -21,7 +21,7 @@ mod muldiv;
+ use rattlen64_bits::{mips_funct, mips_opcode};
+ use rattlen64_bus::{kseg_to_phys, Bus};
+
+-ghost { from native.List use get_elem? };
++ghost { from native.List use get_elem?, get_or };
+ ghost { from Prim.Native.Nat use bit_and, bit_or, bit_xor };
+
+ /// Architectural state of the NEC VR4300i processor core.
+@@ -288,6 +288,7 @@ fn exec_op_high(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_
+     ensures { word / 67108864 ≡ 32 → bus.new ≡ bus.old }
+     ensures { word / 67108864 ≡ 40 → cpu.new ≡ cpu.old }
+     ensures { word / 67108864 ≡ 50 → cpu.new ≡ cpu.old × bus.new ≡ bus.old }
++    ensures { 40 ≤ word / 67108864 → word / 67108864 ≤ 46 → cpu.new.in_delay_slot ≡ cpu.old.in_delay_slot }
+ {
+     let op = mips_opcode(word);
+     match op {
+@@ -302,6 +303,13 @@ fn exec_op_high(cpu: &mut Cpu, bus: &mut Bus, word: u32, cur_pc: u64, was_delay_
+ /// Execute exactly one VR4300i instruction at `cpu.pc` with exact MIPS III delay-slot sequencing.
+ pub fn step(cpu: &mut Cpu, bus: &mut Bus)
+     ensures { get_elem? cpu.new.gpr 0 ≡ Some 0 }
++    ensures {
++        (cpu.old.pc % 4294967296) / 1073741824 ≡ 2 →
++        let pa = cpu.old.pc % 536870912 in pa + 4 ≤ 0x03F0_0000 →
++        let word = get_or bus.old.rdram pa 0 * 16777216 + get_or bus.old.rdram (pa + 1) 0 * 65536
++            + get_or bus.old.rdram (pa + 2) 0 * 256 + get_or bus.old.rdram (pa + 3) 0 in
++        40 ≤ word / 67108864 → word / 67108864 ≤ 46 → cpu.new.in_delay_slot ≡ false
++    }
+ {
+     cpu.exc_raised = 0;
+     let cur_pc = cpu.pc;
+diff --git a/crates/vr4300/src/mem.rt b/crates/vr4300/src/mem.rt
+index 3230968..d04ecc2 100644
+--- a/crates/vr4300/src/mem.rt
++++ b/crates/vr4300/src/mem.rt
+@@ -306,6 +306,11 @@ fn exec_sdr(bus: &mut Bus, phys: u32, val: u64)
+         bit_and phys 7 ≡ 7 → aligned + 8 ≤ 0x03F0_0000 → aligned + 8 ≤ length bus.old.rdram →
+         bus.new.rdram ≡ set (set (set (set (set (set (set (set bus.old.rdram (aligned + 0) ((val / 72057594037927936) % 256)) (aligned + 1) ((val / 281474976710656) % 256)) (aligned + 2) ((val / 1099511627776) % 256)) (aligned + 3) ((val / 4294967296) % 256)) (aligned + 4) ((val / 16777216) % 256)) (aligned + 5) ((val / 65536) % 256)) (aligned + 6) ((val / 256) % 256)) (aligned + 7) ((val / 1) % 256)
+     }
++    ensures {
++        let aligned = bit_and phys 0xFFFF_FFF8 in
++        bit_and phys 7 ≡ 0 → aligned + 8 ≤ 0x03F0_0000 → aligned + 8 ≤ length bus.old.rdram →
++        get_elem? bus.new.rdram aligned ≡ Some (val % 256)
++    }
+ {
+     let aligned = phys & !7;
+     let n = phys & 7;

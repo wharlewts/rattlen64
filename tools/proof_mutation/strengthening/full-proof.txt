@@ -1,0 +1,32 @@
+python3 -B tools/verify_cleanroom/invariant_preflight.py
+N64 invariant source preflight passed
+    Checking rattlen64_bits v0.1.0 (./crates/bits)
+    Checking rattlen64_bus v0.1.0 (./crates/bus)
+    Checking rattlen64_vr4300 v0.1.0 (./crates/vr4300)
+    Checking rattlen64_cop0_tlb v0.1.0 (./crates/cop0_tlb)
+    Checking rattlen64_cache v0.1.0 (./crates/cache)
+    Checking rattlen64_rcp_dma v0.1.0 (./crates/rcp_dma)
+    Checking rattlen64_rsp v0.1.0 (./crates/rsp)
+    Checking rattlen64_pif v0.1.0 (./crates/pif)
+    Checking rattlen64_vi_ai v0.1.0 (./crates/vi_ai)
+    Checking rattlen64_rdp v0.1.0 (./crates/rdp)
+    Checking rattlen64_n64 v0.1.0 (./crates/n64)
+    Finished `check` target(s) in 0.90s
+note: nothing was proved: this read the code and checked its types, not its contracts; `cargo rattle prove` proves them.
+    Checking the proof kit of <toolchain>
+     Proving rattlen64_bits v0.1.0 (./crates/bits)
+     Proving rattlen64_bus v0.1.0 (./crates/bus)
+     Proving rattlen64_vr4300 v0.1.0 (./crates/vr4300)
+     Proving rattlen64_cop0_tlb v0.1.0 (./crates/cop0_tlb)
+     Proving rattlen64_cache v0.1.0 (./crates/cache)
+     Proving rattlen64_rcp_dma v0.1.0 (./crates/rcp_dma)
+     Proving rattlen64_rsp v0.1.0 (./crates/rsp)
+     Proving rattlen64_pif v0.1.0 (./crates/pif)
+     Proving rattlen64_vi_ai v0.1.0 (./crates/vi_ai)
+     Proving rattlen64_rdp v0.1.0 (./crates/rdp)
+     Proving rattlen64_n64 v0.1.0 (.)
+      Proved `rattlen64_bits`, `rattlen64_bus`, `rattlen64_vr4300`, `rattlen64_cop0_tlb`, `rattlen64_cache`, `rattlen64_rcp_dma`, `rattlen64_rsp`, `rattlen64_pif`, `rattlen64_vi_ai`, `rattlen64_rdp`, `rattlen64_n64` (55 steps, 143.4s)
+note: this proof is for no features (another feature set is another program).
+note: this rests on this compiler's own checker, which is not itself verified, and on the logic and the standard library's proofs, which are taken from the proof kit, which was checked when it was made. It says that the code meets its contracts (specs/), and nothing about whether they say enough: read them.
+note: this package is in the Rust dialect: `Proved` says that it has no undefined behavior. It may still panic (an overflow, an index past the end, an `unwrap` of `None`) unless a function says `#[total]` or `#[never_panics]`.
+note: this proved a library alone. Some checks run only on a whole program, so rely on a library's contracts through a program that is proved.

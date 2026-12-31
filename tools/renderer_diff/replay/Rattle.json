@@ -6,6 +6,7 @@
       "path": ".",
       "deps": [
         "std",
+        "rattlen64_rdp",
         "rattlen64_n64"
       ]
     }

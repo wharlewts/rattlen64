@@ -600,6 +600,10 @@ fn vi_read_u32(n64: &mut N64, vaddr: u64, phys: u32, cached: bool) -> u32
         result ≡ word_at n64.new.bus.rdram phys
     }
     ensures { read_repeat n64.old n64.new vaddr phys cached result }
+    ensures {
+        n64.old.rsp.halted ≡ false → 0x0400_0000 ≤ phys → phys + 4 ≤ 0x0400_1000 →
+        result ≡ word_at n64.old.rsp.dmem (phys % 4096)
+    }
 {
     if cached && phys < RDRAM_REGION_END {
         prepare_dcache_access(n64, vaddr, phys);

@@ -1,0 +1,24 @@
+
+// Independent extension to the frozen 85 outputs, for a separate binary only.
+#[unconfined]
+pub fn sectors(dir: &str) {
+    let mut b = Bus::new(8192, vec![0x5Au8; 128]);
+    b.flash.connect();
+    let pages = [127u32, 128, 255, 256];
+    for i in 0usize..4 {
+        let page = pages[i];
+        let start = i.wrapping_mul(128);
+        for j in 0usize..128 {
+            b.rdram[start.wrapping_add(j)] = (i as u8).wrapping_add(1);
+        }
+        b.write_u32(CMD, 0xB4000000);
+        push(&mut b, 0, start as u32, 128);
+        b.write_u32(CMD, 0xA5000000 | page);
+    }
+    sample(&b, dir, "before");
+    b.write_u32(CMD, 0x4B0000FF);
+    sample(&b, dir, "armed");
+    b.write_u32(CMD, 0x78000000);
+    sample(&b, dir, "after");
+    println!("DONE");
+}

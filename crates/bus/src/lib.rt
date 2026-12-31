@@ -68,6 +68,9 @@ pub fn kseg_to_phys(vaddr: u64) -> u32
 #[derive(Drop)]
 pub struct Bus {
     pub rdram: Vec<u8>,
+    // Two extra bits per physical RDRAM halfword for RDP coverage and depth.
+    // The CPU byte-addressed view and DMA transfers do not expose this plane.
+    pub rdram_hidden: Vec<u8>,
     pub rom: Vec<u8>,
     pub sram: Vec<u8>,
     pub sp_dmem: Vec<u8>,
@@ -89,6 +92,7 @@ impl Bus {
     /// Allocate a fresh N64 bus with `rdram_size` bytes of zeroed RDRAM and `rom`.
     pub fn new(rdram_size: usize, rom: Vec<u8>) -> Bus
         ensures { length result.rdram ≡ rdram_size }
+        ensures { length result.rdram_hidden ≡ rdram_size / 2 }
         ensures { result.rom ≡ rom }
         ensures { length result.sram ≡ 32768 }
         ensures { length result.sp_dmem ≡ 4096 }
@@ -101,6 +105,7 @@ impl Bus {
     {
         Bus {
             rdram: vec![0u8; rdram_size],
+            rdram_hidden: vec![0u8; rdram_size >> 1],
             rom,
             sram: vec![0xFFu8; CART_SRAM_SIZE],
             sp_dmem: vec![0u8; 4096],
@@ -162,6 +167,22 @@ impl Bus {
         } else {
             0
         }
+    }
+
+    /// RDP-only two-bit storage addressed by physical halfword index.
+    pub fn read_hidden(&self, index: usize) -> u8
+        ensures { index < length self.now.rdram_hidden → get_elem? self.now.rdram_hidden index ≡ Some result }
+        ensures { length self.now.rdram_hidden ≤ index → result ≡ 0 }
+    {
+        if index < self.rdram_hidden.len() { self.rdram_hidden[index] } else { 0 }
+    }
+
+    pub fn write_hidden(&mut self, index: usize, bits: u8)
+        ensures { index < length self.old.rdram_hidden → self.new.rdram_hidden ≡ set self.old.rdram_hidden index (bit_and bits 3) }
+        ensures { length self.old.rdram_hidden ≤ index → self.new.rdram_hidden ≡ self.old.rdram_hidden }
+        ensures { self.new.rdram ≡ self.old.rdram × self.new.rom ≡ self.old.rom }
+    {
+        if index < self.rdram_hidden.len() { self.rdram_hidden[index] = bits & 3; }
     }
 
     /// Write one byte to physical RDRAM. Out-of-range writes are ignored.
@@ -311,6 +332,10 @@ impl Bus {
         ensures { phys < 0x03F00000 → result ≡ get_or self.now.rdram phys 0 }
         ensures { phys < 0x03F00000 → phys < length self.now.rdram → get_elem? self.now.rdram phys ≡ Some result }
         ensures { phys < 0x03F00000 → length self.now.rdram ≤ phys → result ≡ 0 }
+        ensures {
+            0x1FC0_07C0 ≤ phys → phys ≤ 0x1FC0_07FF →
+            get_elem? self.now.pif_ram (phys - 0x1FC0_07C0) ≡ Some result
+        }
     {
         if phys < RDRAM_REGION_END {
             self.read_rdram_u8(phys)

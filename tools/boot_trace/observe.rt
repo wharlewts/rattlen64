@@ -1,0 +1,41 @@
+// Included only in the disposable, unproved host diagnostic build.
+impl N64 {
+    fn trace_word(&mut self, v: u32)
+        ensures { self.new.bus ≡ self.old.bus × self.new.rsp ≡ self.old.rsp }
+    {
+        self.boot_log.push((v >> 24) as u8);
+        self.boot_log.push((v >> 16) as u8);
+        self.boot_log.push((v >> 8) as u8);
+        self.boot_log.push(v as u8);
+    }
+
+    // Every record has tag, CPU step and two event-specific arguments.
+    // Retirement and CPU edges are dense. All other events carry both IMEM banks verbatim.
+    pub fn boot_event(&mut self, tag: u32, a: u32, b: u32)
+        ensures { self.new.bus ≡ self.old.bus × self.new.rsp ≡ self.old.rsp }
+    {
+        if !self.capture_boot { return; }
+        self.trace_word(tag);
+        self.trace_word(self.boot_step);
+        self.trace_word(a);
+        self.trace_word(b);
+        if tag == 1 || tag == 12 { return; }
+        self.trace_word(self.boot_pc);
+        self.trace_word(self.rsp.pc as u32);
+        self.trace_word(self.bus.sp.status);
+        self.trace_word(self.bus.sp.mem_addr);
+        self.trace_word(self.bus.sp.dram_addr);
+        self.trace_word(self.bus.sp.wr_len);
+        let cookie = self.bus.read_u32(0x002F_E1C0);
+        self.trace_word(cookie);
+        self.trace_word(self.bus.sp_imem.len() as u32);
+        for i in 0usize..4096 {
+            if i < self.bus.sp_imem.len() {
+                self.boot_log.push(self.bus.sp_imem[i]);
+            }
+        }
+        for i in 0usize..4096 {
+            self.boot_log.push(self.rsp.imem[i]);
+        }
+    }
+}

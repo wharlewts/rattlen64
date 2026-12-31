@@ -12,6 +12,7 @@ from Rattle.rattlen64_rsp.crate.given use
     impl-Rsp-run-given,
     scalar-write_sp_status-given,
     valu-exec_vcmp_vmrg-given,
+    valu-exec_vcl-given,
     valu-exec_vmul-given,
     valu-exec_vadd_sub-given,
     valu-exec_vabs-given,
@@ -59,6 +60,14 @@ impl-Rsp-run = record {
       × (now.args.self.old.halted ≡ true → now._i ≡ 0 × now.self.old ≡ now.args.self.old)
       × get_elem? now.self.old.gpr 0 ≡ get_elem? now.args.self.old.gpr 0
       × now.self.old.imem ≡ now.args.self.old.imem;
+}
+
+abbrev pub valu-exec_vcl {𝓁} : valu-exec_vcl-given {𝓁, _}
+valu-exec_vcl = record {
+  loop-i = λ now.
+      0 < now.i → now.old_vco % 2 ≡ 1 → (now.old_vco / 256) % 2 ≡ 0 → now.old_vce % 2 ≡ 1 →
+      (a b : ℕ) → get_elem? now.args.vs_v 0 ≡ Some a → get_elem? now.args.vt_v 0 ≡ Some b →
+      a + b ≤ 65536 → get_elem? now.out 0 ≡ Some ((65536 - b) % 65536);
 }
 
 abbrev pub valu-exec_vcmp_vmrg {𝓁} : valu-exec_vcmp_vmrg-given {𝓁, _}
@@ -218,7 +227,11 @@ vls-store_sqv_srv = record {
 abbrev pub vls-load_packed {𝓁} : vls-load_packed-given {𝓁, _}
 vls-load_packed = record {
   loop-i = λ now.
-      (i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i;
+      ((i : ℕ) → i ≢ now.args.vt % 32 → get_elem? now.rsp.old.vpr i ≡ get_elem? now.args.rsp.old.vpr i)
+      × (0 < now.i → now.args.shift ≡ 7 → now.args.elem ≡ 0 → now.args.addr % 8 ≡ 0 →
+          (row : _) → get_elem? now.rsp.old.vpr (now.args.vt % 32) ≡ Some row →
+          (b : ℕ) → get_elem? now.args.rsp.old.dmem (now.args.addr % 4096) ≡ Some b →
+          get_elem? row 0 ≡ Some (b * 128));
 }
 
 abbrev pub vls-store_packed {𝓁} : vls-store_packed-given {𝓁, _}

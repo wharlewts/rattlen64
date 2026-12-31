@@ -85,6 +85,7 @@ impl Rsp {
     /// Create a freshly reset RSP (halted at PC 0, `gpr[0] == 0`, zeroed IMEM/DMEM/VPR).
     pub fn new() -> Rsp
         ensures { get_elem? result.gpr 0 ≡ Some 0 }
+        ensures { result.in_delay_slot ≡ false }
     {
         let mut gpr = [0u32; 32];
         gpr[0] = 0;
