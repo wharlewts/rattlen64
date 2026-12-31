@@ -1,0 +1,44 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Validate the input library"
+description = "Establish a reproducible gameReplays manifest for the consumer comparison."
+verify = "Run only the gameReplays validation in D1. Compare validated entries against the historical 101 by identity. Check P1 extraction against the 4398-tick Dam Agent control and reject a truncated stream."
+covers = ["E06-REQ-01", "E06-REQ-02", "E06-REQ-03"]
+okrs = ["OKR-6"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "_bmad-output/initiative-rattlen64-full-completion/planning-inputs.md", "docs/validation/wave5-commercial.md", "crates/n64/src/power_on.rt"]
+after = []
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Verify the isolated trueN64 pin"
+description = "Use validated inputs and platform receipts to compare trueN64 with the frozen source. Supply replay checkpoints."
+verify = "Run D1. Require all workspace tests, positive bounded samples, positive VI and polls, cycle parity and independently measured changing framebuffers. Confirm original sibling state is unchanged."
+covers = ["E06-REQ-04", "E06-REQ-05", "E06-REQ-06"]
+okrs = ["OKR-6"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "_bmad-output/initiative-rattlen64-full-completion/planning-inputs.md", "docs/validation/wave5-commercial.md", "crates/n64/src/power_on.rt"]
+after = [1, "5.2"]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Compare FrameZero checkpoint continuation"
+description = "Use the verified replay checkpoints to provide deterministic consumer receipts for initiative review."
+verify = "Reject empty or unequal checkpoint inventories before comparison. Run D1 twice from cold software initialization and once from a saved checkpoint. Compare polls, input cursor, cycle, memory and framebuffer hashes. Keep route-search and performance findings separate."
+covers = ["E06-REQ-07", "E06-REQ-08", "E06-REQ-09"]
+okrs = ["OKR-6"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "_bmad-output/initiative-rattlen64-full-completion/planning-inputs.md", "docs/validation/wave5-commercial.md", "crates/n64/src/power_on.rt"]
+after = [2]
+hitl = false
+risk = "high"
+refine = true

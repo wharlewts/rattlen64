@@ -1,0 +1,74 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Reproduce seeded replay on a compliant build"
+description = "Qualify the existing texture store and replay runner while resolving the command length violation. Supply a hashed runner for draw and transfer scoring."
+verify = "Run ledger R1 after a behavior-preserving step_one_cmd split. Require zero hygiene issues, independent 24-bit counter, unchanged unseeded results, exactly one detected last-bit fault and 14538 differing fb4 bytes against drawn output for a no-op."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "_bmad-output/initiative-rattlen64-full-completion/planning-inputs.md", "docs/validation/wave9-rdp-copy-textured.md", "crates/rdp/src/cmd.rt", "crates/rdp/src/lib.rt", "crates/n64/src/rdp_ops.rt", "tools/renderer_diff/replay/src/main.rt", "tools/renderer_diff/upstream_fill.py"]
+after = []
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Lock copy and one cycle results"
+description = "Use the qualified runner to verify rectangle and triangle writes across the eight seeded streams. Supply byte-level controls for transfer work."
+verify = "Run R1 seeded replay. Split copy 1 rectangle + 3 triangles and textured 2 + 2. Trace tile, coordinates, texel, coverage and mask at the first write. Check clipping, packed neighbors, load-free TMEM and 20/20 fill."
+covers = ["E01-REQ-04", "E01-REQ-05", "E01-REQ-06"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "_bmad-output/initiative-rattlen64-full-completion/planning-inputs.md", "docs/validation/wave9-rdp-copy-textured.md", "crates/rdp/src/cmd.rt", "crates/rdp/src/lib.rt", "crates/n64/src/rdp_ops.rt", "tools/renderer_diff/replay/src/main.rt", "tools/renderer_diff/upstream_fill.py"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Verify transfers and flipped rectangles"
+description = "Use the eight draw controls to isolate texture transfer and flip behavior. Deliver independent flip vectors to the expansion panel."
+verify = "Run R1 loads and compare horizontal versus vertical gradients against dual-renderer captures. Check tile/block 8, 16, 32 and TLUT 16, boundary wrapping and sync. Recheck all prior draws."
+covers = ["E01-REQ-07", "E01-REQ-08", "E01-REQ-09"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "_bmad-output/initiative-rattlen64-full-completion/planning-inputs.md", "docs/validation/wave9-rdp-copy-textured.md", "crates/rdp/src/cmd.rt", "crates/rdp/src/lib.rt", "crates/n64/src/rdp_ops.rt", "tools/renderer_diff/replay/src/main.rt", "tools/renderer_diff/upstream_fill.py"]
+after = [2]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Resolve expanded sampling mismatches"
+description = "Use flipped controls to separate sampling failures from combiner failures. Deliver matched texel traces."
+verify = "Run R2. Require 32 copy and 8 each of I8, interpolation and conversion. Reduce the first difference per family with old and new masks. Preserve all 16 combiner rows for the next comparison."
+covers = ["E01-REQ-10", "E01-REQ-11", "E01-REQ-12"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "_bmad-output/initiative-rattlen64-full-completion/planning-inputs.md", "docs/validation/wave9-rdp-copy-textured.md", "crates/rdp/src/cmd.rt", "crates/rdp/src/lib.rt", "crates/n64/src/rdp_ops.rt", "tools/renderer_diff/replay/src/main.rt", "tools/renderer_diff/upstream_fill.py"]
+after = [3]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "Close combiner coverage and blending"
+description = "Use matched samples to verify one-cycle and two-cycle color, coverage and blend outcomes. Supply the RDP matrix for candidate freeze."
+verify = "Run R2 family by family. Require 72/72 expanded, both 8/8 combiners, sync-only hidden-bit identity and one-bit rejection. Recheck fill, copy, textured, transfers and graphics diagnostics without silently dropping unsupported operations."
+covers = ["E01-REQ-13", "E01-REQ-14", "E01-REQ-15"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "_bmad-output/initiative-rattlen64-full-completion/planning-inputs.md", "docs/validation/wave9-rdp-copy-textured.md", "crates/rdp/src/cmd.rt", "crates/rdp/src/lib.rt", "crates/n64/src/rdp_ops.rt", "tools/renderer_diff/replay/src/main.rt", "tools/renderer_diff/upstream_fill.py"]
+after = [4]
+hitl = false
+risk = "high"
+refine = true

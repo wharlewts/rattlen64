@@ -1,0 +1,60 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Distinguish active scanout from empty video"
+description = "Test an isolated cadence and contention candidate on held-out geometry. Supply paired residuals to the bank analysis."
+verify = "Run T1. Reproduce the cadence-only negative control. Require per-op signed residuals, MAE, exact totals, held-out predictions and an isolated rejection report for any miss. Keep timing changes outside release."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03"]
+okrs = ["OKR-3"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "docs/validation/wave8-vi-cadence.md", "docs/validation/wave5-vi-bank-conflict.md", "docs/validation/cop1-vi-console.json", "crates/vi_ai/src/vi.rt", "tools/timing_candidate/vi_bank_conflict_score.py"]
+after = []
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Test bank conflict predictions offline"
+description = "Use paired residuals to test a frozen arbitration rule. Supply predictions and missing contrasts for adjudication."
+verify = "Run T1 and the archived bank scorer. Preserve 36 hot controls. Score 36 conflicts, six bit-13 and six bit-20 contrasts. Save a bounded paired protocol with predictions, visit split and rejection rules only."
+covers = ["E03-REQ-04", "E03-REQ-05", "E03-REQ-06"]
+okrs = ["OKR-3"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "docs/validation/wave8-vi-cadence.md", "docs/validation/wave5-vi-bank-conflict.md", "docs/validation/cop1-vi-console.json", "crates/vi_ai/src/vi.rt", "tools/timing_candidate/vi_bank_conflict_score.py"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Adjudicate recorded timing evidence"
+description = "A reviewer supplies independently authorized archived captures for unresolved contrasts. Use the frozen predictions to decide timing admission."
+verify = "Compare every T1 target, including timer, DMA, IP7, COP2, DP, AI and SP observations, to disjoint capture records. Preserve gap 17 and the 18–22 bracket. Require updated timing contracts and fresh proof before promotion."
+covers = ["E03-REQ-07", "E03-REQ-08", "E03-REQ-09"]
+okrs = ["OKR-3"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "docs/validation/wave8-vi-cadence.md", "docs/validation/wave5-vi-bank-conflict.md", "docs/validation/cop1-vi-console.json", "crates/vi_ai/src/vi.rt", "tools/timing_candidate/vi_bank_conflict_score.py"]
+after = [2]
+hitl = true
+risk = "high"
+refine = true
+unknown = "Independent silicon records are required for disputed timing. No device access is authorized."
+
+[[entry]]
+id = 4
+type = "story"
+title = "Verify VI output against the pinned suites"
+description = "Use adjudicated cadence to score VI pixels separately from timing. Supply the VI inventory for candidate freeze."
+verify = "Replay all 24 suites offline under T1. Compare full outputs and preserve raw timing results separately. Recheck InterruptVI and both scrolling DMA cases."
+covers = ["E03-REQ-10", "E03-REQ-11", "E03-REQ-12"]
+okrs = ["OKR-3"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "docs/validation/wave8-vi-cadence.md", "docs/validation/wave5-vi-bank-conflict.md", "docs/validation/cop1-vi-console.json", "crates/vi_ai/src/vi.rt", "tools/timing_candidate/vi_bank_conflict_score.py"]
+after = [3]
+hitl = false
+risk = "high"
+refine = true

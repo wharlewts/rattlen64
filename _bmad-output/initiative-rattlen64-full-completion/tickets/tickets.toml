@@ -1,0 +1,50 @@
+[[epic]]
+id = 1
+slug = "epic-renderer"
+title = "Reproduce and complete renderer conformance"
+description = "Match every frozen RDP case byte for byte, including hidden state where applicable."
+covers = ["CAP-1"]
+okrs = ["OKR-1"]
+
+[[epic]]
+id = 2
+slug = "epic-commercial"
+title = "Recover commercial execution"
+description = "Reach 317/317 active and independently 317/317 clean."
+covers = ["CAP-2"]
+okrs = ["OKR-2"]
+
+[[epic]]
+id = 3
+slug = "epic-timing"
+title = "Adjudicate pipeline timing"
+description = "Meet all pinned timing bands and exact cases while retaining variable observations."
+covers = ["CAP-3"]
+okrs = ["OKR-3"]
+
+[[epic]]
+id = 4
+slug = "epic-proof"
+title = "Strengthen contracts and prove console behavior"
+description = "Pass the unseen panel and prove M2–M5 over all reachable states."
+covers = ["CAP-4"]
+okrs = ["OKR-4"]
+after = [{ epic = 1, needs = "RDP matrix for device proofs" }, { epic = 2, needs = "boot and input transition witnesses" }, { epic = 3, needs = "adjudicated VI events" }]
+
+[[epic]]
+id = 5
+slug = "epic-certification"
+title = "Certify the frozen release matrix"
+description = "Pass every applicable release check on one candidate across all five trees."
+covers = ["CAP-5"]
+okrs = ["OKR-5"]
+after = [{ epic = 4, needs = "frozen proof candidate" }]
+
+[[epic]]
+id = 6
+slug = "epic-consumers"
+title = "Verify downstream determinism"
+description = "Reproduce the candidate in isolated consumers with verified input, visible frame changes and deterministic restore."
+covers = ["CAP-6"]
+okrs = ["OKR-6"]
+after = [{ epic = 5, needs = "platform receipts for consumer comparison" }]

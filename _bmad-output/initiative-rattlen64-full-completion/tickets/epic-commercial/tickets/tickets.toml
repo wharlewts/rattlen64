@@ -1,0 +1,74 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Trace the first DK64 instruction"
+description = "Compare the DK64 handoff with booting Banjo-Tooie. Supply a reproducible event trace for the remaining boot investigations."
+verify = "Run C1. Compare PC and fetched word, bisect visibility on disagreement. Check 0xAD170014 and the first missed event. Require DK64 active with Banjo still active for recovery. Preserve a reduced witness if unresolved."
+covers = ["E02-REQ-01", "E02-REQ-02", "E02-REQ-03"]
+okrs = ["OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "docs/validation/wave4-commercial.md", "docs/validation/wave5-commercial.md", "docs/validation/wave8-discriminators.md", "crates/n64/src/power_on.rt", "crates/n64/src/mem.rt", "crates/n64/src/rsp_ops.rt", "tools/rom_runner/src/main.rt"]
+after = []
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Locate the Namco wait after PI"
+description = "Reuse the event trace to identify the first unmet Namco Museum 64 condition. Supply scheduler observations for fault tracing."
+verify = "Run C1 with both streams. Compare PI, SI, PIF, scheduler, MI and COP0 timelines against the prior one PI and zero SI result. Verify active SP and VI with a passing boot control."
+covers = ["E02-REQ-04", "E02-REQ-05", "E02-REQ-06"]
+okrs = ["OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "docs/validation/wave4-commercial.md", "docs/validation/wave5-commercial.md", "docs/validation/wave8-discriminators.md", "crates/n64/src/power_on.rt", "crates/n64/src/mem.rt", "crates/n64/src/rsp_ops.rt", "tools/rom_runner/src/main.rt"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Find both BattleTanx list producers"
+description = "Use scheduler observations to trace both null list links to the first divergent writer. Supply the final pair of boot controls."
+verify = "Run C1. Preserve ASID, all 32 TLB entries, BadVAddr and producer history. Compare paired event order and verify active SP and VI for both with prior controls."
+covers = ["E02-REQ-07", "E02-REQ-08", "E02-REQ-09"]
+okrs = ["OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "docs/validation/wave4-commercial.md", "docs/validation/wave5-commercial.md", "docs/validation/wave8-discriminators.md", "crates/n64/src/power_on.rt", "crates/n64/src/mem.rt", "crates/n64/src/rsp_ops.rt", "tools/rom_runner/src/main.rt"]
+after = [2]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Separate genuine stalls from interrupt counts"
+description = "Use all four boot controls to classify the 31 historical non-clean runs. Supply per-title evidence to the full sweep."
+verify = "Verify the complete manifest and classifier hashes in C1 before the full horizon. Separately recheck the Command & Conquer zero-RDP lead and every newly non-clean case against the earlier clean controls. Retain original classification alongside enabled pending sources, acknowledgements, progress windows and frame deltas. Reduce each real failure to a reusable regression before proposing generic repairs."
+covers = ["E02-REQ-10", "E02-REQ-11", "E02-REQ-12"]
+okrs = ["OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "docs/validation/wave4-commercial.md", "docs/validation/wave5-commercial.md", "docs/validation/wave8-discriminators.md", "crates/n64/src/power_on.rt", "crates/n64/src/mem.rt", "crates/n64/src/rsp_ops.rt", "tools/rom_runner/src/main.rt"]
+after = [3]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "Verify both commercial denominators"
+description = "Replay the classified corpus with the original inputs. Supply the commercial manifest for candidate freeze."
+verify = "Verify the original classifier and manifest. Run C1 on all 62 streams and 255 attract runs. Verify 317 unique receipts and positive polls for playback claims. Retain 314 as an intermediate milestone only. Rerun the four controls and reject any previously clean regression."
+covers = ["E02-REQ-13", "E02-REQ-14", "E02-REQ-15"]
+okrs = ["OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/initiative-rattlen64-full-completion/release-ledger.md", "docs/validation/wave4-commercial.md", "docs/validation/wave5-commercial.md", "docs/validation/wave8-discriminators.md", "crates/n64/src/power_on.rt", "crates/n64/src/mem.rt", "crates/n64/src/rsp_ops.rt", "tools/rom_runner/src/main.rt"]
+after = [4]
+hitl = false
+risk = "high"
+refine = true
