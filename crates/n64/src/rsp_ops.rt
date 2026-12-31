@@ -245,6 +245,8 @@ fn rsp_dma_sp_to_rdram_live(n64: &mut N64, wr_len_val: u32)
 fn handle_rsp_cop0_write(n64: &mut N64)
     ensures { n64.old.rsp.cop0_write_reg ≡ 0 → n64.new.bus.sp.mem_addr ≡ bit_and n64.old.rsp.cop0_write_val 0x1FF8 }
     ensures { n64.old.rsp.cop0_write_reg ≡ 1 → n64.new.bus.sp.dram_addr ≡ bit_and n64.old.rsp.cop0_write_val 0x00FF_FFF8 }
+    ensures { n64.old.rsp.cop0_write_reg ≡ 4 → bit_and n64.old.rsp.cop0_write_val 0x08 ≡ 0 → bit_and n64.old.rsp.cop0_write_val 0x10 ≡ 0 → n64.new ≡ n64.old }
+    ensures { n64.old.rsp.cop0_write_reg ≡ 4 → bit_and n64.old.rsp.cop0_write_val 0x08 ≢ 0 → bit_and n64.old.rsp.cop0_write_val 0x10 ≢ 0 → n64.new ≡ n64.old }
     ensures { n64.old.rsp.cop0_write_reg ≡ 7 → n64.new.bus.sp.semaphore ≡ 0 × get_elem? n64.new.rsp.cop0 7 ≡ Some 0 }
     ensures { 12 ≤ n64.old.rsp.cop0_write_reg → n64.new ≡ n64.old }
     ensures { n64.old.rsp.cop0_write_reg < 8 → n64.new.cpu ≡ n64.old.cpu × n64.new.cop0 ≡ n64.old.cop0 × n64.new.power_on ≡ n64.old.power_on }

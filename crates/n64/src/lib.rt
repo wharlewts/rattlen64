@@ -198,6 +198,8 @@ fn code_to_exc(code: u32) -> ExcCode
 // byte limit, even when the ROM contains additional payload.
 fn load_ipl3_image(bus: &mut Bus, boot_pc: u64, max_copy: usize)
     ensures { length bus.new.rdram ≡ length bus.old.rdram }
+    ensures { length bus.new.sp_dmem ≡ length bus.old.sp_dmem }
+    ensures { (i : ℕ) → 4096 ≤ i → get_elem? bus.new.sp_dmem i ≡ get_elem? bus.old.sp_dmem i }
     ensures {
         (base i : ℕ) →
         ((boot_pc % 4294967296) / 1073741824 ≡ 2 → base ≡ boot_pc % 536870912) →

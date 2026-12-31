@@ -33,9 +33,14 @@ from Rattle.rattlen64_n64.specs use store_word
 
 abbrev pub load_ipl3_image {𝓁} : load_ipl3_image-given {𝓁, _}
 load_ipl3_image = record {
-  loop-i = λ now. now.bus.old.rdram ≡ now.args.bus.old.rdram;
+  loop-i = λ now. now.bus.old.rdram ≡ now.args.bus.old.rdram
+      × now.hdr_len ≤ 4096
+      × length now.bus.old.sp_dmem ≡ length now.args.bus.old.sp_dmem
+      × ((i : ℕ) → 4096 ≤ i → get_elem? now.bus.old.sp_dmem i ≡ get_elem? now.args.bus.old.sp_dmem i);
   loop-j = λ now. now.copy_len ≤ now.args.max_copy
       × length now.bus.old.rdram ≡ length now.args.bus.old.rdram
+      × length now.bus.old.sp_dmem ≡ length now.args.bus.old.sp_dmem
+      × ((i : ℕ) → 4096 ≤ i → get_elem? now.bus.old.sp_dmem i ≡ get_elem? now.args.bus.old.sp_dmem i)
       × ((i : ℕ) → now.phys_base + now.args.max_copy ≤ i →
           get_elem? now.bus.old.rdram i ≡ get_elem? now.args.bus.old.rdram i)
       × ((i : ℕ) → now.phys_base + now.args.max_copy ≤ 18446744073709551616 → i < now.phys_base →

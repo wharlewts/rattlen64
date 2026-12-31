@@ -77,6 +77,9 @@ pub fn rdp_read_mmio_n64(n64: &N64, offset: u32) -> u32
 // https://github.com/MiSTer-devel/N64_MiSTer/blob/main/rtl/RDP_Zbuffer.vhd
 fn packed_depth(z: u32, dz: u16) -> u16
     ensures { z ≡ 0 → dz < 16 → result ≡ 0 }
+    ensures { z ≡ 0 → 16 ≤ dz → dz < 4096 → bit_and dz 0xFF00 ≡ 0 → bit_and dz 0xF0F0 ≢ 0 → result ≡ 1 }
+    ensures { z ≡ 0 → 16 ≤ dz → dz < 4096 → bit_and dz 0xFF00 ≢ 0 → bit_and dz 0xF0F0 ≡ 0 → result ≡ 2 }
+    ensures { z ≡ 0 → 16 ≤ dz → dz < 4096 → bit_and dz 0xFF00 ≢ 0 → bit_and dz 0xF0F0 ≢ 0 → result ≡ 3 }
     ensures { z ≡ 0 → 4096 ≤ dz → result ≡ 3 }
 {
     let mut exp = 0u16;

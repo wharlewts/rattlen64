@@ -48,6 +48,10 @@ pub fn issue(n64: &mut N64, word: u32)
         × (word / 67108864 ≡ 0x23 → n64.new.pending_load ≡ (word / 65536) % 32)
         × (word / 67108864 ≡ 0x2B → n64.new.pending_load ≡ 0)
     }
+    ensures {
+        n64.old.power_on.pipeline_timing ≡ false → bit_and n64.old.cop0.status 0x2000_0000 ≡ 0 →
+        word / 67108864 ≡ 0x23 → n64.old.pending_load ≡ 0 → n64.new.cycles ≡ n64.old.cycles
+    }
 {
     let reg = n64.pending_load;
     if reg != 0 && dependency(word, reg) {
