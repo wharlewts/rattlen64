@@ -164,9 +164,10 @@ fn execute(n: &mut N64, pads: &[u8], limit: u64) {
 
 #[unconfined]
 pub fn run(args: &[String]) {
-    if args.len() != 7 || (args[5] != "0" && args[5] != "1")
-        || (args[6] != "4" && args[6] != "16") {
-        println!("ROM_ERROR usage --c1 ROM PAD CYCLES TV EEPROM");
+    let valid_len = args.len() == 7 || (args.len() == 8 && args[7] == "--flashram");
+    let valid_save = args.len() >= 7 && (args[6] == "4" || args[6] == "16" || args[6] == "flashram");
+    if !valid_len || (args[5] != "0" && args[5] != "1") || !valid_save {
+        println!("ROM_ERROR usage --c1 ROM PAD CYCLES TV EEPROM [--flashram]");
         return;
     }
     let limit = match args[4].parse::<u64>() {
@@ -195,5 +196,8 @@ pub fn run(args: &[String]) {
     println!("C1 {} {} {} {} {}", limit, cfg.tv_type, args[6], pads.len(), cfg.cic_seed);
     let mut n = N64::power_on(rom, cfg);
     if args[6] == "16" { n.pif.set_eeprom_kind(EepromKind::Eeprom16k); }
+    if args[6] == "flashram" || (args.len() == 8 && args[7] == "--flashram") {
+        n.bus.flash.connect();
+    }
     execute(&mut n, &pads, limit);
 }
