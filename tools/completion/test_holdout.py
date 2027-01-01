@@ -141,7 +141,8 @@ class Holdout(unittest.TestCase):
         self.assertEqual(Counter(reviewed.values()), dict(killed=80, survived=22, invalid=5, equivalent=1))
         self.assertEqual(holdout.scores(self.plan["mutants"], reviewed)["rsp"],
                          dict(killed=4, survived=4, equivalent=1, invalid=0, timeout=0))
-        for seed in (20261228, 20261232, 20261235, 20261236, True, 20261236.0):
+        for seed in (20261228, 20261229, 20261230, 20261231, 20261232, 20261234,
+                     20261235, 20261236, 20261237, 20261238, 20261239, True, 20261236.0):
             with self.subTest(seed=seed), self.assertRaisesRegex(ValueError, "spent"):
                 holdout.check_plan(dict(self.plan, seed=seed), self.plan["crates_sha256"])
 

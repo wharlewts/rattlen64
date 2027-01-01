@@ -17,7 +17,9 @@ CRATES = ROOT / "crates"
 COMMAND = ["python3", "-B", "tools/proof_mutation/mutate.py", "run", "--crates", "crates",
            "--mutants", "plan.json", "--scratch", "jobs", "--out", "results.jsonl"]
 ORACLE = "proof-mutation"
-SPENT = (20261228, 20261229, 20261231, 20261232, 20261234, 20261235, 20261236)
+# Published draws include goals-overnight.md (20261230) and AGENT_HANDOFF.md (20261237–39).
+SPENT = (20261228, 20261229, 20261230, 20261231, 20261232, 20261234,
+         20261235, 20261236, 20261237, 20261238, 20261239)
 OUTCOMES = ("killed", "survived", "equivalent", "invalid", "timeout")
 STRONG = ("n64", "rsp", "vr4300")
 BASES = {"base-history": "history", "base-n64": "n64"}
