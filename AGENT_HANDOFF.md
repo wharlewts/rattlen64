@@ -1,5 +1,22 @@
 # RattleN64 & N64 Suite Handoff · 2026-12-31
 
+## P1 continuation · SP status
+
+Resume on local main after 46b8719. The suite snapshot below is historical. Local molt64 main also advanced to 2e6e094. Keep the separate p1/sp-status-contracts branch at 775ffa5 until G1 and P1 are resolved. No hardware runs or pushes.
+
+- **P0 toolchain verified.** User-local Rattle, cargo-rattle and ANTT preview.3 (5e4eded2ac55), Maraca 0.1.12. The archived build kit lacked prove/KIT.json. The matching Linux release passed SHA-256 and internal checksums. Run make doctor. For make audit export MARACA_RATTLE_DIR="$(dirname "$(realpath "$(command -v rattle)")")". The swarmit skill was unavailable. All proof work ran locally.
+- **P1 tests on main.** f1871da excludes four spent seeds. f0fd390 checks all 128 low command values over four prior states in both modes. 46b8719 tests SP IRQ conflicts across halt transitions and delayed HALT followed by CLR_HALT. All 13 smoke suites passed on both branches. Main passed make evidence-check (329 tests) before the cycle-only test addition. No new holdout was drawn.
+- **P1 candidate.** 8ee4df6 adds 11 postconditions without executable changes. 2e19294 records the reversible historical transition. 95eb61f includes both smoke suites. 775ffa5 records console evidence. The unmodified candidate passed make check, make prove, make smoke, make audit (25/25 standard mutations), Maraca strict and used-functional, and both kernels (9,261 modules). The proof covers the contracts, not full hardware correctness. make regression passed 613 image tests, 55 packs and 5,088 matches per mode, and VNULL. All 86 witness tests passed.
+- **Directed negative controls.** In separate copies replace the MTC0 SET_SSTEP assignment of 2 with 1. In crates/rsp, cargo-rattle prove passed under the old contracts and failed under the candidate at write_sp_status clause 11. RSP T12 failed on that change. Changing the halt_now comparison from 1 to 2 or clearing the IRQ despite conflicting commands independently failed the corresponding cycle test. These are development checks only.
+- **Review.** Claude and AGY flagged untested side effects and conflicts. Added the tests above. Exact single-command MI bit effects and the complete COP0 status word remain incompletely specified. Grok supplied a preliminary opinion only. Hardware behavior of the conflict cases was not adjudicated.
+- **G1 blocked.** Candidate make evidence-check passes check_recorded.py then rejects the overlap plan. All four overlay source digests changed. Preserve historical receipts. Follow tools/timing_candidate/g1_panel.md to rerun each variant's 13 directed edits and two controls plus independent replay, then run make evidence-check. No timing recertification or fresh P1 score is claimed.
+
+**Standalone continuation prompt.** Resume rattlen64 P1 at p1/sp-status-contracts, 775ffa5. Review the SP clauses and harden the remaining output effects across branches. Keep hardware offline. Rerun make check, make prove, make smoke, make regression, make audit and python3 -B tools/verify_cleanroom/replay_core.py --out <new-directory> on any changed candidate. Refresh all four G1 variant receipts on the final tree. Follow docs/completion.md P1 to freeze sources, binary, protocol and independent seed custody before any unseen draw. Require both scores at least 85%, crate floors 6/9 and 7/9 for n64, rsp and vr4300, and no timeouts. Preserve failures without replacement. Do not merge or publish unverified results.
+
+---
+
+## Historical suite snapshot
+
 Resume from `main @ f908e43` in `rattlen64` (or spawn from the umbrella workspace `rattle/`).
 Work offline by default. Physical N64 hardware access, flashing, and power cycling require explicit user authorization.
 Always commit inside each repo separately and push after committing when authorized.
