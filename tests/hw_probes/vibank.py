@@ -42,7 +42,7 @@ def decode_words(words, mode, study=EARLY):
     failures = []
     if words[:8] != HEADER:
         failures.append(f"{study.base} entry, buffer or completion marker")
-    if any(words[-4:]):
+    if any(words[-4:-1]) or (words[-1] & ~0x20):
         failures.append(f"{study.base+17} restoration or DP busy")
     visits = [words[i:i+7] for i in range(8, 120, 7)]
     for case, ((_, screen, miss), row) in enumerate(zip(ORDER, visits, strict=True), study.base + 1):

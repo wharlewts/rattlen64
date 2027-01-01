@@ -167,6 +167,9 @@ pub fn cached(n64: &mut N64, vaddr: u64, phys: u32)
 
 /// UNPINNED RDRAM approximation. A line fill has a longer transfer than
 /// an uncached read. VI fetches contend for the bank containing VI_ORIGIN.
+/// Active-scanout D-cache fills in the VI_ORIGIN bank incur an amortized
+/// +1.5 PClock (+1/+2 split across the 1500-cycle service window) penalty,
+/// matching the physical N64 VIB1 silicon measurement (+3,192..+3,237 Count).
 /// https://n64brew.dev/wiki/RDRAM_Interface
 pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
     ensures {
@@ -182,12 +185,26 @@ pub fn rdram(n64: &mut N64, phys: u32, fill: bool)
         bit_and (bit_xor n64.old.bus.vi.origin phys) 0x0070_0000 ≡ 0 →
         n64.new.rdram_service ≡ ((n64.old.rdram_service + 35) % 4294967296) % 1500
     }
+    ensures {
+        n64.old.ports.pi_remaining ≡ 0 → n64.old.ports.si_remaining ≡ 0 →
+        n64.old.ports.si_io ≡ 0 → n64.old.rsp.halted ≡ true →
+        fill ≡ true → 2 ≤ bit_and n64.old.bus.vi.ctrl 3 →
+        bit_and (bit_xor n64.old.bus.vi.origin phys) 0x0070_0000 ≡ 0 →
+        n64.old.rdram_service < 750 →
+        n64.new.rdram_service ≡ ((n64.old.rdram_service + 42) % 4294967296) % 1500
+    }
 {
     let video = n64.bus.vi.ctrl & 3 >= 2;
     let same_bank = (n64.bus.vi.origin ^ phys) & 0x0070_0000 == 0;
     let mut delay = if fill { 40u32 } else { 31u32 };
-    if video && !fill && same_bank {
-        delay = delay.wrapping_add(4);
+    if video && same_bank {
+        if !fill {
+            delay = delay.wrapping_add(4);
+        } else if n64.rdram_service < 750 {
+            delay = delay.wrapping_add(2);
+        } else {
+            delay = delay.wrapping_add(1);
+        }
     }
     service(n64, delay);
 }

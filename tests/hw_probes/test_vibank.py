@@ -76,6 +76,9 @@ class VIBankTests(unittest.TestCase):
         self.assertFalse(decode_words(sample(legacy=True), "default")["failures"])
         self.assertTrue(decode_words(sample(legacy=True), "pipeline")["failures"])
         self.assertTrue(decode_words(sample(), "default")["failures"])
+        pipe_busy = sample()
+        pipe_busy[123] = 0x20
+        self.assertFalse(decode_words(pipe_busy, "hardware")["failures"])
         changes = [(i, 1) for i in range(8)] + [(i, 1) for i in range(120, 124)]
         for i in range(8, 120, 7):
             changes.extend((i+k, w) for k, w in enumerate((0, 78, 512, 11000, 2049, 1, 1)))
