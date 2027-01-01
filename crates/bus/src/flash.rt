@@ -1,0 +1,153 @@
+//! Verified Nintendo 64 1 Mbit FlashRAM (MX29L1100) state machine.
+//!
+//! Pure plain-data state (zero IO, zero unsafe, `#![total]`).
+//! Disconnected by default so existing Domain 2 SRAM behavior is preserved
+//! unless explicitly connected via `Bus.flash.connect()`.
+#![dialect(Rust)]
+ghost { from native.List use get_elem?, set };
+ghost { from Prim.Native.Nat use bit_and };
+
+/// Standard 128 KiB (1 Mbit) FlashRAM capacity.
+pub const FLASH_SIZE: usize = 131072;
+/// FlashRAM page buffer size (128 bytes).
+pub const FLASH_PAGE_SIZE: usize = 128;
+/// Physical command port address in Cartridge Domain 2 (`0x0801_0000`).
+pub const FLASH_CMD_ADDR: u32 = 0x0801_0000;
+
+const ARRAY: u8 = 0;
+const STATUS: u8 = 1;
+const ID: u8 = 2;
+const LOAD: u8 = 3;
+
+/// Pure plain-data N64 FlashRAM (MX29L1100) device state.
+#[derive(Drop)]
+pub struct Flash {
+    pub bytes: Vec<u8>,
+    pub buffer: Vec<u8>,
+    pub mode: u8,
+    /// Pending erase target: 0 = idle, 1..=8 = sector + 1, 9 = full chip.
+    pub pending: u8,
+}
+
+impl Flash {
+    /// Construct a disconnected FlashRAM (0-byte array, falls back to SRAM).
+    pub fn disconnected() -> Flash
+        ensures { length result.bytes ≡ 0 × length result.buffer ≡ 0 }
+        ensures { result.mode ≡ 0 × result.pending ≡ 0 }
+    {
+        Flash { bytes: Vec::new(), buffer: Vec::new(), mode: ARRAY, pending: 0 }
+    }
+
+    /// Connect a fresh 128 KiB FF-initialized FlashRAM in array read mode.
+    pub fn connect(&mut self)
+        ensures { length self.new.bytes ≡ 131072 × length self.new.buffer ≡ 128 }
+        ensures { self.new.mode ≡ 0 × self.new.pending ≡ 0 }
+    {
+        self.bytes = vec![255u8; FLASH_SIZE];
+        self.buffer = vec![255u8; FLASH_PAGE_SIZE];
+        self.mode = ARRAY;
+        self.pending = 0;
+    }
+
+    /// Return `true` when FlashRAM is connected and overrides Domain 2 SRAM.
+    pub fn active(&self) -> bool
+        ensures { result ≡ true → length self.now.bytes ≡ 131072 × length self.now.buffer ≡ 128 }
+        ensures { length self.now.bytes ≡ 131072 → length self.now.buffer ≡ 128 → result ≡ true }
+    {
+        self.bytes.len() == FLASH_SIZE && self.buffer.len() == FLASH_PAGE_SIZE
+    }
+
+    /// Read one byte from a FlashRAM burst starting at halfword `origin` + linear `index`.
+    pub fn burst(&self, origin: u32, index: u32) -> u8
+        ensures { self.now.mode ≡ 1 → bit_and index 1 ≡ 0 → result ≡ 0 }
+        ensures { self.now.mode ≡ 1 → ¬(bit_and index 1 ≡ 0) → result ≡ 140 }
+        ensures { self.now.mode ≡ 2 → bit_and index 7 ≡ 0 → result ≡ 17 }
+        ensures { self.now.mode ≡ 0 → origin * 2 + index < length self.now.bytes → get_elem? self.now.bytes (origin * 2 + index) ≡ Some result }
+    {
+        if self.mode == STATUS {
+            return if index & 1 == 0 { 0 } else { 0x8C };
+        }
+        if self.mode == ID {
+            let id = [0x11u8, 0x11, 0x80, 1, 0, 0xC2, 0, 0x1E];
+            return id[(index & 7) as usize];
+        }
+        let at = (origin as usize).wrapping_mul(2).wrapping_add(index as usize);
+        if self.mode == ARRAY && at < self.bytes.len() { self.bytes[at] } else { 0 }
+    }
+
+    /// Stage one byte into the 128-byte page buffer while in LOAD mode (`0xB4`).
+    pub fn stage_byte(&mut self, offset: u32, val: u8)
+        ensures { self.new.bytes ≡ self.old.bytes × self.new.mode ≡ self.old.mode × self.new.pending ≡ self.old.pending }
+        ensures { self.old.mode ≢ 3 → self.new.buffer ≡ self.old.buffer }
+        ensures { self.old.mode ≡ 3 → bit_and offset 127 < length self.old.buffer → self.new.buffer ≡ set self.old.buffer (bit_and offset 127) val }
+    {
+        let pos = (offset & 127) as usize;
+        if self.mode == LOAD && pos < self.buffer.len() {
+            self.buffer[pos] = val;
+        }
+    }
+
+    /// Program one 128-byte page using bitwise AND, refill buffer with 0xFF, and enter STATUS.
+    fn program(&mut self, page: u32)
+        ensures { self.new.mode ≡ 1 × self.new.pending ≡ self.old.pending }
+        ensures { length self.new.bytes ≡ length self.old.bytes × length self.new.buffer ≡ 128 }
+    {
+        let start = ((page & 1023) as usize).wrapping_mul(FLASH_PAGE_SIZE);
+        for i in 0usize..FLASH_PAGE_SIZE {
+            let at = start.wrapping_add(i);
+            if at < self.bytes.len() && i < self.buffer.len() {
+                self.bytes[at] = self.bytes[at] & self.buffer[i];
+            }
+        }
+        self.buffer = vec![255u8; FLASH_PAGE_SIZE];
+        self.mode = STATUS;
+    }
+
+    /// Execute a previously armed sector (16 KiB) or full-chip (128 KiB) erase.
+    fn erase(&mut self)
+        ensures { self.old.pending ≡ 0 → self.new ≡ self.old }
+        ensures { 0 < self.old.pending → self.old.pending ≤ 9 → self.new.pending ≡ 0 × self.new.mode ≡ 1 }
+        ensures { length self.new.bytes ≡ length self.old.bytes × self.new.buffer ≡ self.old.buffer }
+    {
+        if self.pending == 0 || self.pending > 9 {
+            return;
+        }
+        let chip = self.pending == 9;
+        let start = if chip {
+            0usize
+        } else {
+            (self.pending as usize).wrapping_sub(1).wrapping_mul(16384)
+        };
+        let count = if chip { FLASH_SIZE } else { 16384usize };
+        for i in 0usize..count {
+            let at = start.wrapping_add(i);
+            if at < self.bytes.len() {
+                self.bytes[at] = 255;
+            }
+        }
+        self.pending = 0;
+        self.mode = STATUS;
+    }
+
+    /// Process a 32-bit FlashRAM command word written to `0x0801_0000`.
+    pub fn command(&mut self, value: u32)
+        ensures { value / 16777216 ≡ 225 → self.new.mode ≡ 2 × self.new.bytes ≡ self.old.bytes }
+        ensures { value / 16777216 ≡ 240 → self.new.mode ≡ 0 × self.new.bytes ≡ self.old.bytes }
+        ensures { value / 16777216 ≡ 180 → self.new.mode ≡ 3 × self.new.buffer ≡ self.old.buffer }
+        ensures { value / 16777216 ≡ 210 → self.new.mode ≡ 1 }
+        ensures { value / 16777216 ≡ 75 → self.new.pending ≡ bit_and (value / 128) 7 + 1 }
+        ensures { value / 16777216 ≡ 60 → self.new.pending ≡ 9 }
+    {
+        match value >> 24 {
+            0xE1 => self.mode = ID,
+            0xF0 => self.mode = ARRAY,
+            0xB4 => self.mode = LOAD,
+            0xD2 => self.mode = STATUS,
+            0xA5 => self.program(value),
+            0x4B => self.pending = (((value >> 7) & 7) as u8).wrapping_add(1),
+            0x3C => self.pending = 9,
+            0x78 => self.erase(),
+            _ => {}
+        }
+    }
+}

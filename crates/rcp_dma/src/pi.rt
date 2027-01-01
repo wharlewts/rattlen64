@@ -35,6 +35,11 @@ fn read_cart_byte(bus: &Bus, cart_addr: u32) -> u8
             return bus.rom[off];
         }
     } else if cart_addr >= CART_SRAM_START && cart_addr <= CART_SRAM_END {
+        if bus.flash.active() {
+            let base = bus.pi.cart_addr & 0xFFFF_FFFE;
+            let index = cart_addr.wrapping_sub(base);
+            return bus.flash.burst(base.wrapping_sub(CART_SRAM_START), index);
+        }
         let off = cart_addr.wrapping_sub(CART_SRAM_START) as usize;
         if off < bus.sram.len() {
             return bus.sram[off];
@@ -239,7 +244,16 @@ pub fn pi_dma_rdram_to_cart(bus: &mut Bus, rd_len_val: u32) -> u32
     let even_len = raw_len.wrapping_add(1) & !1u32;
     let dram = bus.pi.dram_addr & 0x00FF_FFFE;
     let cart = bus.pi.cart_addr & 0xFFFF_FFFE;
-    if cart >= CART_SRAM_START && cart <= CART_SRAM_END {
+    if cart >= CART_SRAM_START && cart <= CART_SRAM_END && bus.flash.active() {
+        for i in 0u32..even_len {
+            let src = dram.wrapping_add(i) as usize;
+            let addr = cart.wrapping_add(i);
+            if src < bus.rdram.len() && addr <= CART_SRAM_END {
+                let value = bus.rdram[src];
+                bus.flash.stage_byte(addr.wrapping_sub(CART_SRAM_START), value);
+            }
+        }
+    } else if cart >= CART_SRAM_START && cart <= CART_SRAM_END {
         let limit = if even_len > 32768 { 32768 } else { even_len };
         for i in 0u32..limit {
             let src = dram.wrapping_add(i) as usize;

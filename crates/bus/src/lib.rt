@@ -12,7 +12,10 @@
 ghost { from native.List use get_elem?, set, get_or };
 ghost { from Prim.Native.Nat use bit_and };
 
+pub mod flash;
 pub mod regs;
+
+pub use flash::{Flash, FLASH_CMD_ADDR, FLASH_PAGE_SIZE, FLASH_SIZE};
 
 use regs::{AiRegs, DpRegs, MiRegs, PiRegs, RiRegs, SiRegs, SpRegs, ViRegs};
 
@@ -73,6 +76,7 @@ pub struct Bus {
     pub rdram_hidden: Vec<u8>,
     pub rom: Vec<u8>,
     pub sram: Vec<u8>,
+    pub flash: flash::Flash,
     pub sp_dmem: Vec<u8>,
     pub sp_imem: Vec<u8>,
     pub pif_ram: [u8; 64],
@@ -95,6 +99,7 @@ impl Bus {
         ensures { length result.rdram_hidden ≡ rdram_size / 2 }
         ensures { result.rom ≡ rom }
         ensures { length result.sram ≡ 32768 }
+        ensures { length result.flash.bytes ≡ 0 × length result.flash.buffer ≡ 0 }
         ensures { length result.sp_dmem ≡ 4096 }
         ensures { length result.sp_imem ≡ 4096 }
         ensures { length result.isv_buf ≡ 544 }
@@ -108,6 +113,7 @@ impl Bus {
             rdram_hidden: vec![0u8; rdram_size >> 1],
             rom,
             sram: vec![0xFFu8; CART_SRAM_SIZE],
+            flash: flash::Flash::disconnected(),
             sp_dmem: vec![0u8; 4096],
             sp_imem: vec![0u8; 4096],
             pif_ram: [0u8; 64],
@@ -355,7 +361,11 @@ impl Bus {
             let base = phys & !3;
             if (phys & 1) == 0 { ((base >> 8) & 0xFF) as u8 } else { (base & 0xFF) as u8 }
         } else if phys >= CART_SRAM_START && phys <= CART_SRAM_END {
-            self.read_sram_u8(phys)
+            if self.flash.active() {
+                self.flash.burst(phys.wrapping_sub(CART_SRAM_START), 0)
+            } else {
+                self.read_sram_u8(phys)
+            }
         } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
             let off = phys.wrapping_sub(ISV_REG_START) as usize;
             if off < self.isv_buf.len() { self.isv_buf[off] } else { 0 }
@@ -373,6 +383,12 @@ impl Bus {
     pub fn read_u16(&self, phys: u32) -> u16
         ensures { phys + 2 ≤ 0x03F00000 → result ≡ get_or self.now.rdram (phys + 0) 0 * 256 + get_or self.now.rdram (phys + 1) 0 * 1 }
     {
+        if phys >= CART_SRAM_START && phys <= CART_SRAM_END && self.flash.active() {
+            let start = phys.wrapping_sub(CART_SRAM_START);
+            let b0 = self.flash.burst(start, 0) as u16;
+            let b1 = self.flash.burst(start, 1) as u16;
+            return (b0 << 8) | b1;
+        }
         let b0 = self.read_u8(phys) as u16;
         let b1 = self.read_u8(phys.wrapping_add(1)) as u16;
         (b0 << 8) | b1
@@ -387,6 +403,14 @@ impl Bus {
         }
         if phys >= 0x0404_0000 && phys < 0x0490_0000 {
             return self.read_mmio_u32(phys);
+        }
+        if phys >= CART_SRAM_START && phys <= CART_SRAM_END && self.flash.active() {
+            let start = phys.wrapping_sub(CART_SRAM_START);
+            let b0 = self.flash.burst(start, 0) as u32;
+            let b1 = self.flash.burst(start, 1) as u32;
+            let b2 = self.flash.burst(start, 2) as u32;
+            let b3 = self.flash.burst(start, 3) as u32;
+            return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
         }
         let b0 = self.read_u8(phys) as u32;
         let b1 = self.read_u8(phys.wrapping_add(1)) as u32;
@@ -425,7 +449,11 @@ impl Bus {
             let shift = (3u32.wrapping_sub(phys & 3)) << 3;
             self.write_mmio_u32(phys & !3, (val as u32) << shift);
         } else if phys >= CART_SRAM_START && phys <= CART_SRAM_END {
-            self.write_sram_u8(phys, val);
+            if self.flash.active() {
+                self.flash.stage_byte(phys.wrapping_sub(CART_SRAM_START), val);
+            } else {
+                self.write_sram_u8(phys, val);
+            }
         } else if phys >= ISV_REG_START && phys < ISV_BUF_END {
             let off = phys.wrapping_sub(ISV_REG_START) as usize;
             if off < self.isv_buf.len() { self.isv_buf[off] = val; }
@@ -458,6 +486,10 @@ impl Bus {
     {
         if phys >= 0x0404_0000 && phys < 0x0490_0000 {
             self.write_mmio_u32(phys, val);
+            return;
+        }
+        if phys == FLASH_CMD_ADDR && self.flash.active() {
+            self.flash.command(val);
             return;
         }
         if phys == ISV_WRITE_LEN {

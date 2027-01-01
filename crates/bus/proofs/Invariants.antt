@@ -2,11 +2,22 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rattlen64_bus.crate.given use regs-impl-SpRegs-write_status-given
+from Rattle.rattlen64_bus.crate.given use regs-impl-SpRegs-write_status-given, flash-impl-Flash-program-given, flash-impl-Flash-erase-given
 from Prim.Native.Nat use ◌<◌
+from native.List use length
 from std.Path use ◌≡◌
 
 abbrev pub regs-impl-SpRegs-write_status {𝓁} : regs-impl-SpRegs-write_status-given {𝓁, _}
 regs-impl-SpRegs-write_status = record {
   loop-s = λ now. now.val < 512 → now.self.old.status ≡ now.self-initial.old.status;
+}
+
+abbrev pub flash-impl-Flash-program {𝓁} : flash-impl-Flash-program-given {𝓁, _}
+flash-impl-Flash-program = record {
+  loop-i = λ now. length now.self.old.bytes ≡ length now.self-initial.old.bytes;
+}
+
+abbrev pub flash-impl-Flash-erase {𝓁} : flash-impl-Flash-erase-given {𝓁, _}
+flash-impl-Flash-erase = record {
+  loop-i = λ now. length now.self.old.bytes ≡ length now.self-initial.old.bytes;
 }
