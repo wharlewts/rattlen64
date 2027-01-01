@@ -6,6 +6,8 @@
 
 use rattlen64_n64::rdp_ops::{rdp_read_mmio_n64, rdp_write_mmio_n64};
 use rattlen64_n64::{N64, PowerOn};
+use rattlen64_n64::mem::exec_store_n64;
+use rattlen64_n64::rsp_ops::step_rsp_n64;
 
 const OLD: u32 = 0x3403_0007; // ori v1, zero, 7
 const NEW: u32 = 0x3403_0009; // ori v1, zero, 9
@@ -121,6 +123,42 @@ fn vi_reads(pipeline: bool) -> bool {
     }
 }
 
+// SW to uncached SP_STATUS. A clear/set conflict preserves the pending bit
+// across both halt transitions and leaves the other MI sources untouched.
+fn sp_irq_commands(pipeline: bool) -> bool {
+    for pending in 0u32..2 {
+        for pair in 0u32..4 {
+            let mut n = setup(0, pipeline);
+            n.cpu.gpr[1] = 0xFFFF_FFFF_A404_0010;
+            let before = 0x2A | pending;
+            let expected = match pair { 1 => 0x2A, 2 => 0x2B, _ => before };
+            for command in 1u32..3 {
+                n.bus.mi.intr = before;
+                n.cpu.gpr[2] = ((pair << 3) | command) as u64;
+                exec_store_n64(&mut n, 0xAC22_0000, 0xFFFF_FFFF_8000_0000, false);
+                if n.bus.mi.intr != expected || n.rsp.halted != (command == 2) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+// SET_HALT takes effect after the successor, even if it issues CLR_HALT.
+fn sp_halt_delay(pipeline: bool) -> bool {
+    let mut n = setup(0, pipeline);
+    n.rsp.unhalt();
+    n.rsp.gpr[1] = 2;
+    n.rsp.gpr[2] = 1;
+    n.rsp.write_imem_u32(0, 0x4081_2000); // mtc0 r1, SP_STATUS
+    n.rsp.write_imem_u32(4, 0x4082_2000); // mtc0 r2, SP_STATUS
+    step_rsp_n64(&mut n);
+    if n.rsp.halted || n.rsp.halt_skid != 1 || n.rsp.pc != 4 { return false; }
+    step_rsp_n64(&mut n);
+    n.rsp.halted && n.rsp.halt_skid == 0 && n.rsp.pc == 8 && n.bus.sp.status & 1 != 0
+}
+
 fn main() {
     let store = uncached(20, true, 9) && uncached(24, true, 7) && uncached(24, false, 9);
     let wb = writeback(20, 9) && writeback(24, 7);
@@ -132,8 +170,11 @@ fn main() {
     let dp = dp_reads();
     let vi = vi_reads(true) && vi_reads(false);
     println!("CYCLE_SMOKE rcp_clock={} dp_reads={} vi_reads={}", clock, dp, vi);
-    if store && wb && inv && fpe && clock && dp && vi {
-        println!("CYCLE_SMOKE ALL 7/7 PASSED");
+    let irq = sp_irq_commands(false) && sp_irq_commands(true);
+    let halt = sp_halt_delay(false) && sp_halt_delay(true);
+    println!("CYCLE_SMOKE sp_irq={} sp_halt_delay={}", irq, halt);
+    if store && wb && inv && fpe && clock && dp && vi && irq && halt {
+        println!("CYCLE_SMOKE ALL 9/9 PASSED");
     } else {
         println!("CYCLE_SMOKE FAILED");
     }
