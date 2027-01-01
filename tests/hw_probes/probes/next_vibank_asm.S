@@ -85,7 +85,7 @@ probe_vibank:
     andi    $s3, $s3, 0xfff
     andi    $t0, $t0, 0x3ff
     andi    $t1, $t1, 0xfff
-    andi    $t2, $t2, 0x770
+    andi    $t2, $t2, 0x750
     sw      $s1, 4($s7)
     sw      $s2, 8($s7)
     sw      $s3, 12($s7)
