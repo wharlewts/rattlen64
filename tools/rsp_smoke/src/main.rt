@@ -12,6 +12,7 @@
 //! - T09: LQV spacing, duplicate loads and MTC2 overwrite
 //! - T10: Reserved vector operations after multiply, with and without LQV and register aliasing
 //! - T11: BREAK holds the successor store until explicit resume
+//! - T12: MTC0 SP_STATUS command pairs and delayed halt/single-step
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
@@ -441,6 +442,33 @@ fn test_break_successor_store(pipeline: bool) -> bool {
     before_break && at_break && while_halted && after_resume
 }
 
+// Decode paired commands as two-bit fields, independently of the implementation's masks.
+fn test_status_commands(pipeline: bool) -> bool {
+    for val in 0u32..128 {
+        for prior in 0u32..4 {
+            let mut rsp = Rsp::new();
+            rsp.unhalt();
+            rsp.pipeline_timing = pipeline;
+            rsp.broke = prior & 1 != 0;
+            rsp.halt_skid = 1;
+            rsp.sstep_skid = 1;
+            let status = 0x5540 | ((prior & 1) << 1) | ((prior & 2) << 4);
+            rsp.cop0[4] = status;
+            rsp.gpr[1] = val;
+            rsp.write_imem_u32(0, enc_cop0(4, 1, 4));
+            let halt = match val % 4 { 1 => 0, 2 => 2, _ => 1 };
+            let step = (val / 32) % 4 == 2;
+            let broke = prior & 1 != 0 && val & 4 == 0;
+            let expected = (status & !2) | (if broke { 2 } else { 0 }) | (if step { 32 } else { 0 });
+            if !rsp.step() || rsp.halted || rsp.broke != broke || rsp.halt_skid != halt
+                || rsp.sstep_skid != (if step { 2 } else { 1 }) || rsp.cop0[4] != expected {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 fn main() {
     let t1 = test_scalar_mips();
     let t2 = test_vector_load_store();
@@ -468,8 +496,10 @@ fn main() {
     let break_pipeline = test_break_successor_store(true);
     let t11 = break_default && break_pipeline;
     println!("RSP_SMOKE T11_BREAK_SUCCESSOR: default={} pipeline={}", if break_default { "PASS" } else { "FAIL" }, if break_pipeline { "PASS" } else { "FAIL" });
-    if t11 && t10 && t9 && t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 {
-        println!("RSP_SMOKE ALL 11/11 PASSED");
+    let t12 = test_status_commands(false) && test_status_commands(true);
+    println!("RSP_SMOKE T12_STATUS_COMMANDS: {}", if t12 { "PASS" } else { "FAIL" });
+    if t12 && t11 && t10 && t9 && t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 {
+        println!("RSP_SMOKE ALL 12/12 PASSED");
     } else {
         println!("RSP_SMOKE FAILED");
     }
