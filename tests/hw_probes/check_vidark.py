@@ -14,7 +14,8 @@ def visit(cpu, screen, miss, blank):
 
 
 # Preserve full VI_CTRL in s8. Entry failures jump to verification only.
-ENTRY = EARLY_SETUP.replace(bytes.fromhex("afb70020"), bytes.fromhex("afb70020 afbe0024"))
+ENTRY = EARLY_SETUP.replace(bytes.fromhex("314a0750"), bytes.fromhex("314a0770"))
+ENTRY = ENTRY.replace(bytes.fromhex("afb70020"), bytes.fromhex("afb70020 afbe0024"))
 ENTRY = ENTRY.replace(bytes.fromhex("3231030f"), bytes.fromhex("0220f025 3231030f"))
 ENTRY = ENTRY.replace(bytes.fromhex("15400086"), bytes.fromhex("15400114"))
 ENTRY = ENTRY.replace(bytes.fromhex("1580006a"), bytes.fromhex("158000f8"))

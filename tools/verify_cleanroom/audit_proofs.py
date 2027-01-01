@@ -185,7 +185,8 @@ MUTANTS: list[MutantSpec] = [
         original=(
             "    pub fn new() -> Rsp\n"
             "        ensures { get_elem? result.gpr 0 ≡ Some 0 }\n"
-            "        ensures { result.in_delay_slot ≡ false }\n"
+            "        ensures { result.in_delay_slot ≡ false × result.halted ≡ true × result.broke ≡ false }\n"
+            "        ensures { result.pc ≡ 0 × result.next_pc ≡ 4 × result.vco ≡ 0 × result.vcc ≡ 0 × result.vce ≡ 0 }\n"
             "    {\n"
             "        let mut gpr = [0u32; 32];\n"
             "        gpr[0] = 0;"
@@ -193,7 +194,8 @@ MUTANTS: list[MutantSpec] = [
         mutated=(
             "    pub fn new() -> Rsp\n"
             "        ensures { get_elem? result.gpr 0 ≡ Some 0 }\n"
-            "        ensures { result.in_delay_slot ≡ false }\n"
+            "        ensures { result.in_delay_slot ≡ false × result.halted ≡ true × result.broke ≡ false }\n"
+            "        ensures { result.pc ≡ 0 × result.next_pc ≡ 4 × result.vco ≡ 0 × result.vcc ≡ 0 × result.vce ≡ 0 }\n"
             "    {\n"
             "        let mut gpr = [0u32; 32];\n"
             "        gpr[0] = 1;"

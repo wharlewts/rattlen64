@@ -889,18 +889,14 @@ fn exec_lwl_lwr(n64: &mut N64, vaddr: u64, rt: u32, is_right: bool, cur_pc: u64,
         get_elem? n64.new.cpu.gpr rt ≡ Some (bit_or (bit_and old_v 0xFFFF_FFFF_FFFF_0000) (word_at n64.old.bus.rdram pa / 65536))
     }
     ensures {
-        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
-        is_right ≡ false → bit_and vaddr 3 ≡ 1 →
-        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
-        let pa = bit_and (vaddr - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFFC in pa + 4 ≤ 0x03F0_0000 →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 → is_right ≡ false → bit_and vaddr 3 ≡ 1 →
+        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF → let pa = bit_and (vaddr - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFFC in pa + 4 ≤ 0x03F0_0000 →
         (old_v : ℕ) → 0 < rt → rt < 32 → get_elem? n64.old.cpu.gpr rt ≡ Some old_v →
         get_elem? n64.new.cpu.gpr rt ≡ Some (sign_word (bit_or ((word_at n64.old.bus.rdram pa * 256) % 4294967296) (bit_and (old_v % 4294967296) 255)))
     }
     ensures {
-        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 →
-        is_right ≡ false → bit_and vaddr 3 ≡ 2 →
-        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF →
-        let pa = bit_and (vaddr - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFFC in pa + 4 ≤ 0x03F0_0000 →
+        n64.old.power_on.pipeline_timing ≡ false → (n64.old.cop0.status / 8) % 4 ≡ 0 → is_right ≡ false → bit_and vaddr 3 ≡ 2 →
+        0xFFFF_FFFF_A000_0000 ≤ vaddr → vaddr ≤ 0xFFFF_FFFF_BFFF_FFFF → let pa = bit_and (vaddr - 0xFFFF_FFFF_A000_0000) 0xFFFF_FFFC in pa + 4 ≤ 0x03F0_0000 →
         (old_v : ℕ) → 0 < rt → rt < 32 → get_elem? n64.old.cpu.gpr rt ≡ Some old_v →
         get_elem? n64.new.cpu.gpr rt ≡ Some (sign_word (bit_or ((word_at n64.old.bus.rdram pa * 65536) % 4294967296) (bit_and (old_v % 4294967296) 65535)))
     }

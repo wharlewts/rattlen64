@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from prove_repeat_lw import (
-    CONTRACT_HARDENING, EXTENDED, PRESERVED, RDP_SHADING, SEEDED_REPLAY, TEXTURE_SAMPLING, WAVE5, WAVE9, ROOT, HERE,
+    CONTRACT_HARDENING, EXTENDED, FLASHRAM_VIBANK, PRESERVED, RDP_SHADING, SEEDED_REPLAY, TEXTURE_SAMPLING, WAVE5, WAVE9, ROOT, HERE,
     change_version, materialize, tree_digest,
 )
 
@@ -40,11 +40,14 @@ class Archives(unittest.TestCase):
             self.assertEqual(tree_digest(tree), CONTRACT_HARDENING)
             change_version(tree, CONTRACT_HARDENING, RDP_SHADING)
             self.assertEqual(tree_digest(tree), RDP_SHADING)
+            change_version(tree, RDP_SHADING, FLASHRAM_VIBANK)
+            self.assertEqual(tree_digest(tree), FLASHRAM_VIBANK)
 
     def test_transition_guards(self):
         for current, previous, name in (
             (TEXTURE_SAMPLING, SEEDED_REPLAY, 'texture-sampling.patch'),
             (CONTRACT_HARDENING, TEXTURE_SAMPLING, 'contract-hardening.patch'),
+            (FLASHRAM_VIBANK, RDP_SHADING, 'flashram-vibank.patch'),
             (RDP_SHADING, CONTRACT_HARDENING, 'rdp-shading.patch'),
         ):
             with self.subTest(name=name):
@@ -66,7 +69,7 @@ class Archives(unittest.TestCase):
                 change_version(tree, current, previous)
 
     def test_release(self):
-        self.assertEqual(tree_digest(ROOT / 'crates'), RDP_SHADING)
+        self.assertEqual(tree_digest(ROOT / 'crates'), FLASHRAM_VIBANK)
         matrix = json.loads((HERE / 'repeat-matrix.json').read_bytes())
         self.assertEqual(matrix['jobs'], 336)
         self.assertEqual(matrix['passed'], 336)

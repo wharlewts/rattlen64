@@ -11,9 +11,9 @@
     "rattlen64_bus": {
       "called": 1,
       "called_covered": 1,
-      "covered": 21,
+      "covered": 27,
       "gaps": [],
-      "public": 21
+      "public": 27
     },
     "rattlen64_cache": {
       "called": 8,
@@ -79,9 +79,9 @@
   "totals": {
     "called": 29,
     "called_covered": 29,
-    "covered": 404,
-    "public": 404
+    "covered": 410,
+    "public": 410
   },
-  "tree": "c4c09c72170249123b5d0fd85b1631b377deefd319a6fe8d839fff9a733a7372",
+  "tree": "087b685adb17c5cc12fbbc5ed39a659b7a401dff0fa8793e7aa54306870bdf0e",
   "version": "maraca 0.1.12"
 }
