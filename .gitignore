@@ -41,3 +41,7 @@ suite_manifest.json
 *.state
 *.st[0-9]*
 *.m64p.*
+
+# Local planning / BMad artifacts
+_bmad/
+_bmad-output/

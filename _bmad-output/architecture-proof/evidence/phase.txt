@@ -1,8 +1,0 @@
-Lib.antt: 49 declaration(s) admitted, 0 rejected, 0 with holes; native code enabled (nat: "native-extensions" in the project file): it answered in the checks of 71 of the kernel item(s) this session admitted
-Lib.antt: note: this answer rests on 1 native extension(s) enabled (--allow-native-ext, or the project file) (`antt report` has more, under `trust`)
-kernel: new
-kernel: proved
-checked: 144 items
-native extensions enabled: nat; items that took an answer from native code: 94
-passed
-Age erasure rejected at twin_stale

@@ -2,18 +2,18 @@
 
 A deterministic, headless Nintendo 64 model written in total Rattle with ANTT proofs. The verified console core supplies downstream emulators.
 
-**Release open.** Thirteen of [27 stories](_bmad-output/initiative-rattlen64-full-completion/initiative-rattlen64-full-completion.md) are built (48.1%) and one is blocked (3.2). Story counts measure delivery. Production requires every gate to pass on one frozen candidate.
+**Release open.** Production requires every gate below to pass on one frozen candidate.
 
 ## Production goals
 
 | Goal | Measured result | Required for release |
 |---|---|---|
 | [Rendering](docs/validation/hidden-rdp-replay.md) | 445/445 sampled RDP cases (100%, 235 suite names), 72/72 expansion (100%), 112/112 seeded (100%). VI suites open | Every pinned RDP and VI suite, including hidden state and VI pixel semantics |
-| [Commercial execution](_bmad-output/initiative-rattlen64-full-completion/devomile-122238-result.md) | Fresh paired 1B run: active 313/317 (98.7%), clean 284/317 (89.6%), changing 283/317 (89.3%), inputs 57/62 (91.9%) | 317/317 for each measure on a fresh run |
-| [Timing](docs/validation/wave8-vi-cadence.md) | Cadence/contention rejected: 114/114 no-VI controls, CP1 0/40, CPU 0/42 (0%); bank-conflict phase 0/36 (3.2 blocked) | All exact and bounded targets, including active scanout and independent holdouts |
+| Commercial execution | Fresh paired 1B run: active 313/317 (98.7%), clean 284/317 (89.6%), changing 283/317 (89.3%), inputs 57/62 (91.9%) | 317/317 for each measure on a fresh run |
+| [Timing](docs/validation/wave8-vi-cadence.md) | Cadence/contention rejected: 114/114 no-VI controls, CP1 0/40, CPU 0/42 (0%); bank-conflict phase 0/36 | All exact and bounded targets, including active scanout and independent holdouts |
 | [Proof strength](docs/validation/wave9-mutation-hardening.md) | Spent 20261236 panel 80/102 reviewed (78.4%); 22/22 surviving edits + 12/12 helper faults now killed. Fresh holdout unrun | ≥85% on one new frozen panel, per-crate floors and M2–M5 |
-| [Certification](_bmad-output/initiative-rattlen64-full-completion/devomile-122238-result.md) | 5,088/5,088 records per mode (100%), 656/656 tie-breakers, 44/44 D-cache controls, 5/5 proof trees dual-kernel verified | All five proof trees, software suites, negative controls and adjudicated diagnostics |
-| [Consumers](_bmad-output/initiative-rattlen64-full-completion/release-ledger.md#d1--consumers) | gameReplays 101/101 validated (72/101 local carts); isolated trueN64 build passed 9/9 tests, `restore_from` bug reproduced 8/8 | All five playback receipts plus identical cold and restored continuations |
+| Certification | 5,088/5,088 records per mode (100%), 656/656 tie-breakers, 44/44 D-cache controls, 5/5 proof trees dual-kernel verified | All five proof trees, software suites, negative controls and adjudicated diagnostics |
+| Consumers | gameReplays 101/101 validated (72/101 local carts); isolated trueN64 build passed 9/9 tests, `restore_from` bug reproduced 8/8 | All five playback receipts plus identical cold and restored continuations |
 
 ### Contract coverage
 
@@ -37,7 +37,7 @@ make completion-check                 # exits nonzero while evidence is incomple
 make check proof-preflight smoke      # software build and subsystem checks
 ```
 
-[Completion plan and tests](docs/completion.md) · [Release ledger](_bmad-output/initiative-rattlen64-full-completion/release-ledger.md) · [Build and runner commands](VALIDATION.md#quick-start) · [Validation history](VALIDATION.md) · [Architecture](docs/architecture.md)
+[Completion plan and tests](docs/completion.md) · [Build and runner commands](VALIDATION.md#quick-start) · [Validation history](VALIDATION.md) · [Architecture](docs/architecture.md)
 
 ## Credits
 
