@@ -1,0 +1,15 @@
+Candidate 087b685adb17c5cc12fbbc5ed39a659b7a401dff0fa8793e7aa54306870bdf0e
+main postconditions 901/901 (100.0%)
+overlap postconditions 935/935 (100.0%)
+overlap-lane postconditions 935/935 (100.0%)
+wait postconditions 935/935 (100.0%)
+wait-lane postconditions 935/935 (100.0%)
+overlap 13 of 13 directed edits rejected, two clean controls
+overlap 9314 current modules per kernel
+overlap-lane 13 of 13 directed edits rejected, two clean controls
+overlap-lane 9314 current modules per kernel
+wait 13 of 13 directed edits rejected, two clean controls
+wait 9313 current modules per kernel
+wait-lane 13 of 13 directed edits rejected, two clean controls
+wait-lane 9313 current modules per kernel
+OPEN Supply RELEASE_BUNDLE and independently frozen PLAN_SHA256 for C1, D1, G1, G2, G3, P1, P2, R1, R2, T1

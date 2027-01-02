@@ -18,7 +18,7 @@ from replay_core import tree_digest
 # The annotations below were mapped to these sources. Drift requires remapping.
 PINS = {
     'crates/n64/specs/Lib.antt': '66f6f2d2b9ce1e244fb920b496e3a7ac4378ae7b25937be0e41978ac18927616',
-    'crates/n64/src/lib.rt': '6b697851f58f22b8182d33625614965868683da0eca5a7bf79f60911a64be468',
+    'crates/n64/src/lib.rt': '884603c4918f9ca1203522751a6a9b606f07e8e71fe18c952439ef116ae199cf',
 }
 FETCH = ('uncached', 'hit', 'miss')
 DATA = ('uncached', 'hit', 'clean', 'invalid', 'dirty')

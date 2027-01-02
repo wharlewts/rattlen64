@@ -1,0 +1,17 @@
+//! Offline classification of the two address bytes of a Controller Pak request.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![total]
+
+use rattlen64_pif::joybus_addr_crc5;
+
+ghost { from Prim.Native.Nat use bit_and };
+ghost { from Rattle.rattlen64_pif.specs use crc5_address_n };
+
+/// Input is the entire big-endian wire word, including its low five check bits.
+pub fn valid_address(word: u16) -> bool
+    ensures { result ≡ true → bit_and word 31 ≡ crc5_address_n 16 word }
+    ensures { result ≡ false → bit_and word 31 ≢ crc5_address_n 16 word }
+{
+    (word & 31) == (joybus_addr_crc5(word) as u16)
+}

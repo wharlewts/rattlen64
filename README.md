@@ -17,11 +17,11 @@ A deterministic, headless Nintendo 64 model written in total Rattle with ANTT pr
 
 ### Contract coverage
 
-[Main audit](docs/validation/console-audit.json) &nbsp; 893/893 functions (100%), 2,805 postconditions, 25/25 standard mutations rejected (100%). [Timing variants](docs/validation/wave4-timing-replay.json) &nbsp; 927/927 functions each (100%), 13/13 directed mutations rejected per tree (100%).
+[Main audit](docs/validation/console-audit.json) &nbsp; 901/901 functions (100%), 2,853 postconditions, 9,261 dual-kernel modules, 25/25 standard mutations rejected (100%). [Timing variants](docs/validation/wave4-timing-replay.json) &nbsp; 935/935 functions each (100%), 2,923–2,924 postconditions, 9,313–9,314 dual-kernel modules each, 13/13 directed mutations rejected per tree (100%).
 
 ### How close are we to a 1:1 proof?
 
-M1 verifies the core against its own contracts. The [top-level theorem](docs/spec/toplevel.md) still needs an independent specification (M2), silicon validation (M3), transition proofs (M4) and timed trace soundness for every reachable state (M5).
+M1 verifies the core against its own contracts (`#![total]`, zero `unsafe`, zero `#[partial]`, zero user axioms). The [top-level theorem](docs/spec/toplevel.md) still needs an independent specification (M2), silicon validation (M3), transition proofs (M4) and timed trace soundness for every reachable state (M5).
 
 ### Adjudicated Release Matrix & Mode Scope
 

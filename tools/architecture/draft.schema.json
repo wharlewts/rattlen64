@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RattleN64 unscored architecture inventory v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "review", "source", "requirements", "domains", "profiles"],
+  "properties": {
+    "version": {"const": "draft-1"},
+    "review": {"const": "pending"},
+    "source": {"const": "1001f5a4cd608f2b339e045f2d69f9947f310c02c2eb3febf0815a15c6e9ef30"},
+    "domains": {"type": "object", "minProperties": 18, "maxProperties": 18, "additionalProperties": {"type":"integer", "minimum":1}},
+    "profiles": {"type":"object","required":["memory_mib","region","reset","revisions","cartridges","peripherals"]},
+    "requirements": {
+      "type":"array", "minItems":50, "maxItems":50, "uniqueItems":true,
+      "items":{
+        "type":"object",
+        "required":["id","domain","group","name","entry","observation","scope","revision","source_pinpoint","timing_bounds","unchanged_fields","dependencies","witness","negative_control","lemma","assumptions","software_receipt","silicon_receipt","reviewer","disputes","evidence","comparisons"],
+        "properties":{
+          "id":{"type":"string","pattern":"^N64-[A-Z0-9]+-[0-9]{3}$"},
+          "domain":{"$ref":"#/$defs/text"}, "group":{"$ref":"#/$defs/text"},
+          "name":{"$ref":"#/$defs/text"}, "entry":{"$ref":"#/$defs/text"},
+          "source_pinpoint":{"type":["string","null"]}, "observation":{"$ref":"#/$defs/text"}, "scope":{"enum":["optional","unresolved"]},
+          "evidence":{"$ref":"#/$defs/open"},
+          "comparisons":{"$ref":"#/$defs/open"}
+        },
+        "maxProperties":22, "additionalProperties":{"type":"null"}
+      }
+    }
+  },
+  "$defs":{
+    "text":{"type":"string","minLength":1},
+    "open":{"type":"object","minProperties":7,"maxProperties":7,"additionalProperties":{"const":"unknown"}}
+  }
+}

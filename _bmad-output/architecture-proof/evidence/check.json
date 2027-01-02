@@ -1,0 +1,43 @@
+{
+  "cycle_erasure": "failed",
+  "pairs": [
+    {
+      "equal": true,
+      "gpr10": [
+        34,
+        34
+      ],
+      "op": "lw",
+      "valid": false
+    },
+    {
+      "equal": false,
+      "gpr10": [
+        17,
+        34
+      ],
+      "op": "lw",
+      "valid": true
+    },
+    {
+      "equal": true,
+      "gpr10": [
+        34,
+        34
+      ],
+      "op": "sw",
+      "valid": false
+    },
+    {
+      "equal": false,
+      "gpr10": [
+        17,
+        34
+      ],
+      "op": "sw",
+      "valid": true
+    }
+  ],
+  "scope": "synthetic, reachability unknown",
+  "stdout_sha256": "b04c0daad8025356c117e49a34714f69c1d9f7f3c9c2896706af78a842258870"
+}

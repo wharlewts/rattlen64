@@ -1,0 +1,6 @@
+error: `cop0_hazards-read` has goals that its tactic doesn't prove
+  --> src/cop0_hazards.rt:68:1
+   |
+68 | pub fn read(n64: &N64, rd: u32) -> u64
+   | ^
+    goal returns-clause-unnamed-5, line 93 : ⟦rd ≡ 17 → n64.now.cop0_hazards.lladdr_valid ≡ true → n64.now.cycles ≡ (n64.now.cop0_hazards.lladdr_cycle + 1) % 18446744073709551616 → result ≡ n64.now.cop0_hazards.lladdr_stale⟧ where n64 = args.n64, rd = args.rd, result = after-if-rd-eq17.value

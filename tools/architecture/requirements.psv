@@ -1,0 +1,50 @@
+VR4300|Integer|Signed ADD overflow|two positive words with negative wrapped sum|raise overflow and preserve destination
+VR4300|Branch|Taken branch delay slot|ordinary branch with nonfaulting slot|execute slot once before target
+VR4300|Encoding|Reserved encoding|reserved primary opcode in kernel mode|identify exception and saved PC
+COP0|LLAddr|Read after LL|cached LL or LLD after prior LL then MFC0 with 0 or 1 separators|distinguish old and new address and sign extension
+COP0|Count|Timer equality|increment reaches Compare|observe IP7 before and after Compare write
+COP0|Status|Interrupt masking|pending IP2 masked or EXL set|defer interrupt until enabled
+COP0|Exception|Delay slot fault|fault in ordinary branch slot|check BD and EPC against branch PC
+COP1|Rounding|Halfway result|precision and rounding mode selected|check rounded bits and inexact flag
+COP1|Exception|Exceptional operands|NaN or subnormal input|check cause, trap and destination preservation
+COP2|Readback|Transfer round trip|transfer then read with CU2 controlled|record bits or precise exception
+MMU|Translation|ASID isolation|same virtual page with distinct ASIDs|select matching non-global mapping
+MMU|Fault|Write protection|valid clean TLB entry and store|modification exception without memory write
+CACHE|Visibility|Cached load hit|tag matches stale resident line|use resident data without changing RAM
+CACHE|Replacement|Dirty replacement|valid dirty conflicting victim|write victim then fill before use
+CACHE|Overlap|Fetch overlapping writeback|instruction miss aliases dirty victim|fetch entry bytes before writeback
+CACHE|DMA|DMA beneath stale CPU line|DMA replaces backing bytes|physical bytes update while hit stays stale
+CACHE|Invalid|Invalid line with dirty metadata|invalid victim with dirty bit|refill without victim writeback
+CACHE|Maintenance|Hit invalidate|matching and mismatching tags|distinguish invalidated and retained line
+RDRAM|Aperture|Installed boundary|transfer straddles installed memory|resolve missing reads and preserve length
+RDRAM|Bank|Bank conflict|same versus different bank under scanout|measure completion and refresh bounds
+RDRAM|Hidden|Ninth bit|coverage and depth writes|check hidden bits and untouched neighbors
+RSP|Scalar|Delayed halt|SET_HALT followed by CLR_HALT|resolve halt and skid state
+RSP|Vector|VNULL retention|preload vector accumulator|retain all accumulator lanes
+RSP|DMA|IMEM handoff|DMA into code memory|compare entire IMEM and subsequent fetch
+RSP|Flags|Vector carry|carry out across distinct lanes|check flags and dependent instruction
+RDP|Raster|Edge coverage|triangle crosses tile boundary|resolve sample coverage and untouched pixels
+RDP|Texture|TMEM addressing|load then draw with DPC counter reset|check texels independently of counter
+RDP|Depth|Z test|overlapping depths|compare Z, hidden bits and color masks
+RDP|Blend|Cycle type|same opcode in copy and one-cycle|check blend and write masks by mode
+VI|Scanout|Native field|16 and 32 bit pixels|compare RGB, dimensions, blanking and untouched memory
+VI|Filters|Coverage filtering|vary AA, divot, gamma and dither|compare native output per filter
+VI|Scale|Scaling|vary start and fractional bias|compare sampling positions and boundaries
+VI|Regions|Interlace|PAL and NTSC alternating fields|check order, cadence and field geometry
+AI|DMA|FIFO depth|third DMA during two pending buffers|resolve admission and interrupt order
+AI|Clock|Audio stream|DAC rate changes with active DMA|check sample stream and clock phase
+MI|Mask|Interrupt propagation|masked and unmasked pending sources|check CPU visibility and unrelated bits
+MI|Repeat|Dirty writeback|Repeat armed and victim crosses aperture|check memory, mode and refill order
+PI|DMA|Unaligned copy|odd lengths and source alignment|check byte footprint and busy interval
+PI|Latency|Domain timing|vary page geometry and bus contention|bound completion and IRQ
+SI|Joybus|Controller read|valid, absent and malformed channels|check reply, poll count and error bits
+SI|Accessory|Accessory transfer|controller pak read and write|verify payload, status and preservation
+RESET|Boot|Cold initialization|supported CIC and memory configuration|compare CPU, SP, MI and initial memory
+RESET|Warm|Reset interrupt|warm reset with pending interrupt|retain independently justified visibility interval
+CART|SRAM|Save addressing|boundary writes|preserve neighboring bytes and persistence
+CART|EEPROM|Write busy|4 and 16 Kbit devices|check response and busy duration
+CART|Flash|Erase program|page boundaries and command order|verify status, data and persistence
+EXPANSION|Memory|Expansion Pak|4 versus 8 MiB|check alias and aperture behavior
+EXPANSION|Disk|64DD transfers|mounted and absent drive|resolve registers, interrupts and DMA
+TIMING|Contention|Concurrent requests|CPU, RSP, RDP, VI, AI and DMA active|bound arbitration and event ordering
+TIMING|Progress|Cross-domain progress|finite legal workload|exclude missing outputs and indefinite stalls

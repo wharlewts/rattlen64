@@ -1,0 +1,11 @@
+{
+  "name": "pak_enumerate",
+  "version": "0.1.0",
+  "crates": {
+    "pak_enumerate": {"path": ".", "deps": ["std", "pak_address", "rattlen64_pif"]}
+  },
+  "packages": {
+    "pak_address": {"version": "0.1.0", "path": ".."},
+    "rattlen64_pif": {"version": "0.1.0", "path": "../../../crates/pif"}
+  }
+}

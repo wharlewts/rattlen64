@@ -1,0 +1,15 @@
+//! Host enumeration. Print wire word, computed check and accepted flag.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use pak_address::valid_address;
+use rattlen64_pif::joybus_addr_crc5;
+
+#[unconfined]
+fn main() {
+    for n in 0u32..65536 {
+        let w = n as u16;
+        let accept = if valid_address(w) { 1u8 } else { 0u8 };
+        println!("{},{},{}", n, joybus_addr_crc5(w), accept);
+    }
+}

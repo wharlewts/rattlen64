@@ -1,0 +1,20 @@
+{
+  "angrylion": {
+    "fields": 660,
+    "empty": 94,
+    "nonblack": 541,
+    "nonempty_black": 25,
+    "dual_raw": 25,
+    "dual_raw_nonblack": 0,
+    "alpha_differences": 79040180
+  },
+  "analytic": {
+    "fields": 4,
+    "empty": 0,
+    "nonblack": 4,
+    "nonempty_black": 0,
+    "dual_raw": 0,
+    "dual_raw_nonblack": 0,
+    "alpha_differences": 1027600
+  }
+}

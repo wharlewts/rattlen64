@@ -1,0 +1,3 @@
+Lib.antt:81:19: BoundaryMismatch: in `twin_stale`: on the face `i = 0` this λ's body is `17`, but the extension (path) type requires `(Next lw (twin (live 0))).dest` there
+  computed as far as they go, the two values are `17` (found) and `34` (required)
+Lib.antt: 48 declaration(s) admitted, 1 rejected, 0 with holes; native code enabled (nat: "native-extensions" in the project file): it answered in the checks of 69 of the kernel item(s) this session admitted

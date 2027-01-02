@@ -33,7 +33,7 @@ SMOKE_TOOLS := \
 .PHONY: help doctor check proof-preflight prove status recheck smoke audit runner-tests pipeline-test
 
 help:
-	@echo "Targets: doctor | check | proof-preflight | prove | status | recheck | smoke | audit | runner-tests | pipeline-test | regression-images | regression | source-check | evidence-check | completion-tests | completion-regression"
+	@echo "Targets: doctor | architecture-check | check | proof-preflight | prove | status | recheck | smoke | audit | runner-tests | pipeline-test | regression-images | regression | source-check | evidence-check | completion-tests | completion-regression"
 
 doctor:
 	@rattle --version
@@ -137,3 +137,16 @@ completion-check: source-check evidence-check
 # Additional offline host suites. See docs/completion-regression.md for opt-ins.
 completion-regression:
 	python3 -IBS tools/completion_regression/run.py
+
+# Scoped development evidence only. Keep all release gates independent.
+.PHONY: architecture-check
+architecture-check:
+	@set -eu; run=$$(mktemp -d); echo "Architecture evidence $$run"; \
+	python3 -B tools/reference_review/packet.py > "$$run/review.json"; \
+	python3 -B tools/reference_review/packet.py --check "$$run/review.json"; \
+	python3 -B -m unittest discover -s tools/reference_review; \
+	python3 -B -m unittest discover -s tools/architecture; \
+	(cd tools/architecture && cargo-rattle build --release); \
+	tools/architecture/target/release/architecture_probe > "$$run/guest.txt"; \
+	cmp "$$run/guest.txt" _bmad-output/architecture-proof/evidence/guest.txt; \
+	python3 -B tools/architecture/replay.py "$$run/guest.txt" "$$run/phase"

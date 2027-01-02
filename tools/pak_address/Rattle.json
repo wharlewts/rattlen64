@@ -1,0 +1,10 @@
+{
+  "name": "pak_address",
+  "version": "0.1.0",
+  "crates": {
+    "pak_address": {"path": ".", "deps": ["std", "rattlen64_pif"]}
+  },
+  "packages": {
+    "rattlen64_pif": {"version": "0.1.0", "path": "../../crates/pif"}
+  }
+}

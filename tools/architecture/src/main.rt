@@ -1,0 +1,50 @@
+//! Synthetic guest LL followed by an optional separator and MFC0 LLAddr.
+//! No model state is injected after power_on except in the wrap controls.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+use rattlen64_n64::{N64, PowerOn};
+
+#[unconfined]
+fn run(id: usize, separator: u32, wrap: bool) {
+    let mut rom = vec![0u8; 4116];
+    // LUI r12,0x8000. First cached LL sets LLAddr to 0x201.
+    // The second LL or LLD sets it to 0x200. Separators use r11 in KSEG1.
+    let read: u32 = 0x400A8800;
+    let code = [0x3C0C8000u32, 0xC1882010,
+        if id == 4 { 0xD1882000 } else { 0xC1882000 },
+        if id == 0 || id == 4 { read } else { separator }, read];
+    for i in 0usize..5 {
+        for j in 0usize..4 {
+            rom[4096 + i * 4 + j] = (code[i] >> ((3 - j) * 8)) as u8;
+        }
+    }
+    let mut m = N64::power_on(rom, PowerOn::ntsc_4mb(0xA0001000));
+    if wrap { m.cycles = 0xFFFF_FFFF_FFFF_FFFD; }
+    m.step();
+    m.step();
+    for step in 0usize..4 {
+        if step != 0 { m.step(); }
+        let mut word = 0u32;
+        for offset in 0usize..4 { word = (word << 8) | m.bus.rdram[0x2000 + offset] as u32; }
+        println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            id, wrap, step, m.cycles, m.cpu.pc, m.cpu.gpr[8], m.cpu.gpr[10],
+            m.cpu.exc_raised, m.cop0.lladdr, m.cop0_hazards.lladdr_valid,
+            m.cop0_hazards.lladdr_cycle, m.cop0_hazards.lladdr_stale,
+            m.cop0.count, m.cop0.random, word, m.cpu.ll_bit, m.bus.mi.mode,
+            m.cpu.gpr[9], m.cpu.gpr[20], m.vi.cycle_accum, m.vi.half_line,
+            m.ai.fifo_count, m.ai.bytes_consumed, m.cpu.next_pc,
+            m.cpu.gpr[12], m.cop0.config & 7, m.cache.fill_count, m.cache.dcache[0].valid,
+            m.cache.dcache[1].valid, m.cache.dcache[0].data[3]);
+    }
+}
+
+#[unconfined]
+fn main() {
+    for k in 0usize..2 {
+        run(0, 0, k == 1);
+        run(1, 0x8D741000, k == 1); // LW r20
+        run(2, 0xAD741000, k == 1); // SW r20
+        run(3, 0, k == 1); // NOP
+        run(4, 0, k == 1); // LLD then immediate read
+    }
+}

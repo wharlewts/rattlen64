@@ -1,0 +1,156 @@
+from Prim.Native.Nat use ◌<◌, zero, suc, ℕ, ◌*◌, ◌/◌, ◌+◌, ◌%◌
+abbrev pub inc : ℕ → ℕ
+inc x = (x + 1) % 18446744073709551616
+
+abbrev pub Eq : ℕ → ℕ → Type 0
+Eq a b = (i : 𝕀) → ℕ [ i = 0 ↦ a | i = 1 ↦ b ]
+
+pub wrap : Eq (inc 18446744073709551615) 0
+wrap = λ i. 0
+
+-- Untimed KSEG1 projection. A single aligned, non-code data cell.
+-- Age is elapsed ticks modulo 2^64 since LL. A disabled hazard never fires.
+pub data Age : Type 0 where
+  off : Age
+  live : ℕ → Age
+
+pub data Op : Type 0 where
+  lw : Op
+  sw : Op
+
+pub record Reference : Type 0 where
+  pub pc : ℕ
+  pub rt : ℕ
+  pub word : ℕ
+  pub dest : ℕ
+  pub age : Age
+  pub stale : ℕ
+  pub current : ℕ
+  pub count : ℕ
+  pub vi : ℕ
+  pub ai : ℕ
+  pub mi : ℕ
+
+abbrev pub tick : Age → Age
+tick off = off
+tick (live a) = live (inc a)
+
+abbrev pub select : Age → ℕ → ℕ → ℕ
+select (live (suc zero)) old now = old
+select _ _ now = now
+
+abbrev pub sext : ℕ → ℕ
+sext w = w % 4294967296 + ((w / 2147483648) % 2) * 18446744069414584320
+
+abbrev pub advance : Reference → ℕ → ℕ → ℕ → Reference
+advance s r w d = record {
+  pc = (s.pc + 4) % 18446744073709551616;
+  rt = r; word = w; dest = d; age = tick s.age;
+  vi = s.vi + 5; ai = s.ai; mi = s.mi; stale = s.stale; current = s.current; count = (s.count + 1) % 4294967296 }
+
+abbrev pub memory : Op → Reference → Reference
+memory lw s = advance s (sext s.word) s.word s.dest
+memory sw s = advance s s.rt (s.rt % 4294967296) s.dest
+
+abbrev pub mfc : Reference → Reference
+mfc s = advance s s.rt s.word (sext (select s.age s.stale s.current))
+
+abbrev pub Next : Op → Reference → Reference
+Next op s = mfc (memory op s)
+
+abbrev pub Rel : Reference → Reference → Type 0
+Rel a b = (i : 𝕀) → Reference [ i = 0 ↦ a | i = 1 ↦ b ]
+
+-- Independent closed examples and general projected frame lemmas.
+pub load_cell : (s : Reference) → Eq (Next lw s).word s.word
+load_cell s = λ i. s.word
+
+pub store_cell : (s : Reference) → Eq (Next sw s).word (s.rt % 4294967296)
+store_cell s = λ i. s.rt % 4294967296
+
+pub read_after : (op : Op) (s : Reference) →
+    Eq (Next op s).dest (sext (select (tick s.age) s.stale s.current))
+read_after lw s = λ i. sext (select (tick s.age) s.stale s.current)
+read_after sw s = λ i. sext (select (tick s.age) s.stale s.current)
+
+abbrev pub twin : Age → Reference
+twin a = record { pc = 18446744072098942976; rt = 55; word = 77; dest = 0;
+  age = a; stale = 17; current = 34; count = 0; vi = 0; ai = 0; mi = 0 }
+
+pub twin_stale : Eq (Next lw (twin (live 0))).dest 17
+twin_stale = λ i. 17
+pub twin_fresh : Eq (Next sw (twin (live 1))).dest 34
+twin_fresh = λ i. 34
+pub twin_disabled : Eq (Next lw (twin off)).dest 34
+twin_disabled = λ i. 34
+pub age_wrap : Eq (Next sw (twin (live 18446744073709551615))).dest 34
+age_wrap = λ i. 34
+
+-- Scope: selected no-interrupt post-IPL3 states with fixed count_step=1,
+-- no active audio, first VI half-line, a single distinct aligned data word.
+-- Support here only checks the local time window of this projection.
+pub data Supported : Reference → Type 0 where
+  start : (r w : ℕ) → Supported (record {
+    pc = 18446744072098942988; rt = r; word = w; dest = 0;
+    age = live 1; stale = 513; current = 512;
+    count = 3; vi = 15; ai = 0; mi = 0 })
+
+pub separated : (op : Op) (s : Reference) → Supported s → Eq (Next op s).dest 512
+separated lw _ (start r w) = λ i. 512
+separated sw _ (start r w) = λ i. 512
+
+abbrev pub entry : ℕ → Reference
+entry r = record { pc = 18446744072098942988; rt = r; word = 0; dest = 0;
+  age = live 1; stale = 513; current = 512;
+  count = 3; vi = 15; ai = 0; mi = 0 }
+
+-- Relate absolute timestamps to the modular elapsed phase without subtraction.
+abbrev pub PhaseRel : ℕ → ℕ → ℕ → Type 0
+PhaseRel issued clock age = Eq ((issued + age) % 18446744073709551616) clock
+
+pub phase_step : (issued clock age : ℕ) → PhaseRel issued clock age →
+    PhaseRel issued (inc clock) (inc age)
+phase_step issued clock age rel = omega
+
+pub hazard_sound : (issued clock age : ℕ) → PhaseRel issued clock age →
+    Eq age 1 → Eq clock (inc issued)
+hazard_sound issued clock age rel one = omega
+
+pub hazard_complete : (issued clock age : ℕ) → age < 18446744073709551616 →
+    PhaseRel issued clock age → Eq clock (inc issued) → Eq age 1
+hazard_complete issued clock age bound rel hit = omega
+
+pub separated_clock : (issued : ℕ) → Eq (inc (inc issued)) (inc issued) → Eq 0 1
+separated_clock issued hit = omega
+
+-- Composition for traces with one tick per step and no replacement of LLAddr.
+-- This does not assume that every console step has those properties.
+abbrev pub ticks : ℕ → ℕ → ℕ
+ticks zero x = x
+ticks (suc n) x = inc (ticks n x)
+
+pub phase_trace : (n issued clock age : ℕ) → PhaseRel issued clock age →
+    PhaseRel issued (ticks n clock) (ticks n age)
+phase_trace zero _ _ _ rel = rel
+phase_trace (suc n) issued clock age rel =
+    phase_step issued (ticks n clock) (ticks n age) (phase_trace n issued clock age rel)
+
+pub phase_after_ll : (issued : ℕ) → PhaseRel issued (inc issued) 1
+phase_after_ll issued = λ i. inc issued
+
+pub after_separator : (issued : ℕ) → PhaseRel issued (inc (inc issued)) 2
+after_separator issued = phase_step issued (inc issued) 1 (phase_after_ll issued)
+
+-- Finite two-step result including all fields of the projected state.
+abbrev pub final : ℕ → ℕ → Reference
+final r w = record { pc = 18446744072098942996; rt = r; word = w; dest = 512;
+  age = live 3; stale = 513; current = 512;
+  count = 5; vi = 25; ai = 0; mi = 0 }
+
+pub load_end : (s : Reference) → Supported s →
+    Rel (Next lw s) (final (sext s.word) s.word)
+load_end _ (start r w) = λ i. final (sext w) w
+
+pub store_end : (s : Reference) → Supported s →
+    Rel (Next sw s) (final s.rt (s.rt % 4294967296))
+store_end _ (start r w) = λ i. final r (r % 4294967296)

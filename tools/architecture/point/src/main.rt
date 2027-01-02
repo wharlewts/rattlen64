@@ -1,0 +1,66 @@
+//! Host diagnostic for a full-width NTSC field at unit sampling.
+//! Input is a big-endian VI register header and word-swapped renderer RAM.
+//! Output is packed RGB. No alpha or AA behavior is inferred.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+use std::env;
+use std::fs;
+
+fn reg(data: &[u8], index: usize) -> usize {
+    let mut value = 0usize;
+    for j in 0usize..4 { value = (value << 8) | data[index * 4 + j] as usize; }
+    value
+}
+
+fn rgb(data: &[u8], pixel: usize, size: usize, out: &mut Vec<u8>) {
+    let base = 56 + pixel;
+    let a = data[base ^ 3];
+    let b = data[(base + 1) ^ 3];
+    if size == 4 {
+        out.push(a);
+        out.push(b);
+        out.push(data[(base + 2) ^ 3]);
+    } else {
+        let bits = ((a as u16) << 8) | b as u16;
+        for shift in [11u32, 6, 1] {
+            out.push((((bits >> shift) & 31) << 3) as u8);
+        }
+    }
+}
+
+fn field(data: &[u8]) -> Option<Vec<u8>> {
+    if data.len() != 56 + (4 << 20) { return None; }
+    let ctrl = reg(data, 0);
+    if ctrl != 0x302 && ctrl != 0x303 { return None; }
+    let size = if ctrl == 0x302 { 2usize } else { 4usize };
+    let origin = (reg(data, 1) & 0xFFFFFF) & !(size - 1);
+    let stride = reg(data, 2);
+    let timing = reg(data, 10);
+    if reg(data, 4) != 0 || reg(data, 6) != 525 || reg(data, 9) != (108 << 16) + 748
+        || reg(data, 12) != 1024 || reg(data, 13) != 1024 || (timing >> 16) != 34
+        || (timing & 65535) < 34 || stride == 0 || stride > 4095 { return None; }
+    let lines = ((timing & 65535) - 34) / 2;
+    if lines > 240 || origin + (lines * stride + 640) * size > data.len() - 56 { return None; }
+    let mut out = Vec::new();
+    for y in 0usize..240 {
+        for x in 0usize..640 {
+            if y >= lines || x < 8 || x >= 633 {
+                out.push(0u8); out.push(0u8); out.push(0u8);
+            } else {
+                rgb(data, origin + (y * stride + x) * size, size, &mut out);
+            }
+        }
+    }
+    Some(out)
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.len() != 3 { return; }
+    if let Ok(data) = fs::read(&args[1]) {
+        if let Some(image) = field(&data) {
+            if fs::write(&args[2], &image).is_ok() { println!("RGB"); }
+        }
+    }
+}
