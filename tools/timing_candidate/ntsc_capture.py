@@ -13,7 +13,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools/external_suites"))
 from run_external_suites import TIMING_IMAGES, capture_result, timing_counts
 
-REVISION = "0091d7af6ed1d68b3e07af519871b87e374ed70a"
+REVISION = "9d2391cc23bfef7f8d87a5e35dd4b3ea33b942bd"
 LIMIT = 180_000_000
 FONT = "ffe17229abdb8352297c4f8a71a8bc623cb8eef7ab60f5e9fe03f384eb2c7fcf"
 RUNNERS = {

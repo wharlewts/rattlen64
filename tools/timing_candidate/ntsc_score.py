@@ -23,7 +23,7 @@ PINS = {
     HERE / "ntsc-plan.md": "ce7e55e382af8c2f3864d086ecded5229340a41a625183a4a424bd1712923d63",
     HERE / "ntsc-cadence.patch": "3e4cff39a71c583bcff6f145a50334b2248f3fba30137dfadcb7cc73d8bd3457",
     HERE / "ntsc-contention.patch": "9661e881b8c9b591dacc8734d6f3dd174cf19d0c28917e8e3bce529528cefb7a",
-    HERE / "ntsc_capture.py": "e6d4a6ba0a9bac755c1de1da222ff319bc6a2e75a27cdc860c37e3232c5b1181",
+    HERE / "ntsc_capture.py": "8621d5e565bc23254a08f3ffd6c01c9574730ddce16bedba2bae933faf9c7f92",
     HERE / "ntsc_short.py": "c226a66064a02f76dfbcc4415243052f5e86a4f1a731fa81b1e489e51161e564",
     HERE / "ntsc-warm.patch": "5c3417d4bb4121c4a23a921b60f29cfb1e0eaebf6a5d8c5b58140d87b2d95b3e",
     HERE / "ntsc-short-baseline.json": "ab17c5dc6cc91c4ed5f409eee559f659870913aae8c670f5663fdd0373e58f54",
