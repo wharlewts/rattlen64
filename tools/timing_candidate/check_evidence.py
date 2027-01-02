@@ -106,7 +106,7 @@ def check_wave4_replays(inspect_tree=None):
     return gaps
 
 
-ARCHIVED_TIMING_BASE = "b4d6bb1"
+ARCHIVED_TIMING_BASE = "eab6a8b"
 
 
 def main():
