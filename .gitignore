@@ -45,3 +45,6 @@ suite_manifest.json
 # Local planning / BMad artifacts
 _bmad/
 _bmad-output/
+
+# Local agent docs, handoffs, goals, and session notes
+agent/
